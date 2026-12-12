@@ -56,7 +56,7 @@ function workItems(record, work, filters) {
   if (!visibleContent(content, filters)) return null;
   const artists = artistCredits({ name: record.userName, id });
   return {
-    platform: 'pixiv', page: artworkLink(work), title: typeof record.title === 'string' ? record.title.slice(0, 180) : null,
+    platform: 'pixiv', pageCount: record.pageCount, postedAt: Date.parse(record.createDate) || null, page: artworkLink(work), title: typeof record.title === 'string' ? record.title.slice(0, 180) : null,
     source: null, artists, credit: artists[0].name, size: null, preview: null, ...content,
   };
 }
@@ -89,7 +89,11 @@ export async function scanPixiv(source, cursor, filters, read) {
     if (results.data.length && Number.isSafeInteger(lastPage) && batch < lastPage) nextBatch = batch + 1;
     label += ' · ' + source.tag;
   }
-  const resumed = cursor?.work ? ids.indexOf(cursor.work) : 0;
+  let resumed = cursor?.work ? ids.indexOf(cursor.work) : 0;
+  if (resumed < 0 && source.user && cursor.catalog) {
+    resumed = ids.findIndex(id => byNewest(id, cursor.work) > 0);
+    if (resumed < 0) return { label, items: [], filtered: 0, skipped: 0, cursor: null };
+  }
   if (resumed < 0) throw new IrisError(409, 'A lista de obras do Pixiv mudou. Analise o endereço novamente.');
   const items = [];
   let skipped = 0;

@@ -153,3 +153,21 @@ test('keeps Danbooru when variants are ambiguous or reverse lookup only looks si
   assert.equal(result.proof, 'related_post_comparacao_visual');
   assert.equal(result.item.fromDanbooru, 12731369);
 });
+
+test('the server-side Pixiv catalogue can resume below a removed work without exposing its cursor mode', async t => {
+  t.mock.method(globalThis, 'fetch', async href => {
+    const path = new URL(href).pathname;
+    if (path === '/ajax/user/42/profile/all') return response({ illusts: { 104: null, 102: null, 101: null } });
+    const id = path.split('/').at(-1);
+    return response(work(id, { createDate: '2025-03-01T00:00:00Z' }));
+  });
+  const url = 'https://www.pixiv.net/users/42';
+  const cursor = { work: '103', offset: 2 };
+  assert.equal((await call({ mode: 'scan', url, before: cursor })).status, 403);
+  const result = await irisRequest(new Request('https://rhea.example/api/rhea/iris', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://rhea.example' },
+    body: JSON.stringify({ mode: 'scan', url }),
+  }), { sub: 'owner', secret, pixivCatalog: { cursor } });
+  assert.equal(result.status, 200);
+  assert.deepEqual((await result.json()).items.map(item => item.name), ['102_p0.jpg', '101_p0.jpg']);
+});
