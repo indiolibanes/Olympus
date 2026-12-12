@@ -215,6 +215,7 @@ async function scanBooru(url, before, signal, filters, account, accountId, after
       platform: 'danbooru', mediaKey, artists, ...content, ...(sourceDeleted ? { sourceDeleted } : {}),
       postId: post.id, postedAt: Date.parse(post.created_at) || null,
       pixivWorkId: pixivId.test(String(post.pixiv_id)) ? String(post.pixiv_id) : null,
+      md5: /^[0-9a-f]{32}$/.test(post.md5 ?? '') ? post.md5 : null,
       page,
       source: webUrl(post.source)?.href ?? null,
       credit: artists.map(artist => artist.name).join(', '),
@@ -491,7 +492,7 @@ async function pixivItem(sub, item) {
 }
 
 export async function irisRequest(request, {
-  sub, secret, galleries, protectedDomains = '', sauceKey = '', danbooruRead, danbooruUserId = '', danbooruFavorites,
+  sub, secret, galleries, protectedDomains = '', sauceKey = '', danbooruRead, danbooruUserId = '', danbooruFavorites, pixivCatalog,
 } = {}) {
   if (!sub) return json({ error: 'Entre na RHEA para usar a Íris.' }, 401);
   if (request.method !== 'POST') return json({ error: 'Método não permitido.' }, 405);
@@ -603,11 +604,13 @@ export async function irisRequest(request, {
     let result;
     if (pixiv) {
       const purpose = JSON.stringify(['rhea-iris-pixiv-cursor', page.href, filters]);
-      const state = data.before ? await verify(key, sub, data.before, purpose) : null;
-      if (data.before && !state?.cursor) throw new IrisError(403, 'A busca anterior expirou. Analise o endereço novamente.');
+      const catalog = pixivCatalog && pixiv.user;
+      const state = catalog ? { cursor: pixivCatalog.cursor && { ...pixivCatalog.cursor, catalog: true } }
+        : data.before ? await verify(key, sub, data.before, purpose) : null;
+      if (!catalog && data.before && !state?.cursor) throw new IrisError(403, 'A busca anterior expirou. Analise o endereço novamente.');
       const { cursor, ...collection } = await scanPixiv(pixiv, state?.cursor, filters, (path, referer) =>
         providerJson('https://www.pixiv.net' + path, request.signal, undefined, { Referer: referer }));
-      result = { ...collection, next: cursor ? await sign(key, sub, { cursor }, purpose) : null };
+      result = { ...collection, next: catalog ? cursor : cursor ? await sign(key, sub, { cursor }, purpose) : null };
     } else if (general) {
       const network = publicNetwork(new URL(request.url).hostname, fetch, protectedDomains);
       if (!network.url(page.href)) throw new IrisError(422, 'A Íris só consulta endereços públicos HTTPS.');
