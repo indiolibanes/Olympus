@@ -145,10 +145,10 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
                   <button type="button" class="gd-primary" id="gd-recognize">Reconhecer imagens desta pasta</button>
                   <button type="button" class="gd-btn" id="gd-recognize-stop" hidden>Cancelar</button>
                   <button type="button" class="gd-btn gd-yellow" id="gd-artists">Organizar por artista (Pixiv)</button>
-                  <button type="button" class="gd-btn" id="gd-illustration-duplicates">Comparar coleções de Illusts</button>
+                  <button type="button" class="gd-btn" id="gd-illustration-duplicates">Verificar imagens duplicadas</button>
                 </div>
                 <progress id="gd-progress" max="1" value="0" hidden aria-label="Progresso do reconhecimento"></progress>
-                <p class="meta" id="gd-recog-status" role="status"></p>
+                <p class="meta" id="gd-recog-status" role="status" tabindex="-1"></p>
                 <div class="gd-chips" id="gd-lens" role="group" aria-label="Destacar resultados" hidden>
                   <button type="button" data-lens="" aria-pressed="true">Todas</button>
                   <button type="button" data-lens="pixiv" aria-pressed="false">Pixiv</button>

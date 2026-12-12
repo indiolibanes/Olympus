@@ -165,7 +165,7 @@ async function exclusive(task) {
 export function updateShaft({ signal, onProgress = () => {}, full = false } = {}) {
   return exclusive(async () => {
     const client = driveClient();
-    const session = await client.session();
+    const session = await client.session(signal);
     if (!session.configured) throw new Error('O acesso completo ao Drive não está configurado nesta RHEA.');
     if (!session.connected) throw Object.assign(new Error('Autorize o Drive completo em Meu Drive para a Íris ler a pasta Shaft.'), { code: 'connect' });
     const meta = await readMeta().catch(() => null) ?? {};

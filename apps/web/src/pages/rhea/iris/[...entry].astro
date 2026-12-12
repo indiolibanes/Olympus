@@ -36,6 +36,7 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
   <script is:inline src="/rhea-ui/settings.js"></script>
   <script>
     import '../../../rhea/iris/panel.mjs';
+    import '../../../rhea/iris/ShaftActions.tsx';
   </script>
 </head>
 <body>
@@ -62,6 +63,7 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
           <p>Baixe ilustrações em um ZIP organizado por artista, com reconhecimento de personagens.</p>
           <ol class="iris-steps" aria-label="Etapas"><li>Localizar</li><li>Escolher</li><li>ZIP</li></ol>
         </header>
+        <div id="iris-shaft-actions"></div>
         <section class="iris-panel prism-surface" aria-label="Gerenciador de mídias">
           <form id="iris-form" autocomplete="off">
             <label for="iris-url">URL da galeria, perfil ou publicação</label>
@@ -99,14 +101,6 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
             <ul id="iris-following-tags" aria-label="Tags acompanhadas"></ul>
             <ul id="iris-following-grid" class="iris-grid" aria-label="Ilustrações novas"></ul>
           </details>
-          <section class="iris-shaft" aria-labelledby="iris-shaft-title">
-            <h3 id="iris-shaft-title">Pasta Shaft</h3>
-            <a class="editorial-action" href="/rhea/gdrive/#gd-illustration-duplicates">Comparar Shaft, Danbooru e Portfolio no Meu Drive</a>
-            <p class="meta">Quando a busca online não acha a mesma arte, a Íris compara a imagem com as ilustrações da sua pasta Shaft no Drive: formas e cores (cabelo, olhos, roupa) de imagens parecidas, com os nomes dos arquivos, os metadados e as etiquetas do Pixiv. A leitura fica guardada neste aparelho: depois da primeira vez, só as ilustrações novas são lidas, e uma leitura interrompida continua de onde parou.</p>
-            <p id="iris-shaft-status" class="meta" role="status"></p>
-            <progress id="iris-shaft-progress" aria-label="Leitura da Shaft" hidden></progress>
-            <button type="button" class="editorial-action" id="iris-shaft-update">Verificar novidades agora</button>
-          </section>
           <section class="iris-shaft" aria-labelledby="iris-learning-title">
             <h3 id="iris-learning-title">O que a Íris aprendeu com você</h3>
             <p class="meta">Em cada imagem você pode corrigir o nome (o artista chamou de “baal” e é a Raiden Shogun; a Íris sugeriu “Ethyria” e é a Galbrena). Ao tocar em Ensinar à Íris, a imagem fica guardada com o seu nome e passa a valer mais que a Shaft e as fontes online. Cada correção melhora a próxima análise, aqui e no catálogo do Drive. Fica neste aparelho.</p>

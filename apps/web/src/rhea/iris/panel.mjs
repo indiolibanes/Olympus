@@ -13,7 +13,7 @@ import { canonical, expandedHint, irisApi, knownNames, otherNamesFor, pause, rec
 import { forgetLesson, forgetLessons, learningStatus } from './learning.mjs';
 import { sourceStem } from './learning-core.mjs';
 import { forgetModel, loadModel, saveModel } from './model-store.mjs';
-import { shaftHints, shaftStatus, shaftSuggestions, updateShaft } from './shaft-index.mjs';
+import { shaftHints, shaftSuggestions } from './shaft-index.mjs';
 
 const find = name => document.getElementById('iris-' + name);
 const form = find('form');
@@ -62,13 +62,8 @@ const analyze = find('analyze');
 const analyzeStatus = find('analyze-status');
 const modelStatus = find('model-status');
 const modelForget = find('model-forget');
-const shaftState = find('shaft-status');
-const shaftUpdate = find('shaft-update');
-const shaftProgress = find('shaft-progress');
-const shaftCard = find('shaft-progress').closest('.iris-shaft');
 const learningState = find('learning-status');
 const learningClear = find('learning-clear');
-let shaftJob = null;
 const nameFields = new Map();
 const previews = new Map();
 const candidates = new Map();
@@ -727,26 +722,6 @@ showHints();
 
 const when = time => new Date(time).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
-// Each sentence answers one question: how much was read, how much can be used, what happens to the rest.
-function shaftSummary({ total, labelled, pending, resume, checkedAt }) {
-  if (!total) return resume ? 'Leitura pausada: faltam ' + count(resume, 'ilustração', 'ilustrações') + '. Ela continua de onde parou.'
-    : 'A Íris ainda não leu a pasta Shaft.';
-  const unnamed = total - labelled;
-  const parts = [count(total, 'ilustração lida', 'ilustrações lidas') + '.',
-    labelled === total ? 'Todas têm nome de personagem e entram na comparação.'
-      : labelled ? count(labelled, 'tem', 'têm') + ' nome de personagem e ' + (labelled === 1 ? 'entra' : 'entram') + ' na comparação.'
-      : 'Nenhuma tem nome de personagem ainda, então a comparação por nome não funciona.'];
-  if (unnamed) {
-    parts.push(pending >= unnamed
-      ? (unnamed === 1 ? 'A outra ainda está sem nome: a Íris busca as etiquetas dela' : 'As outras ' + unnamed.toLocaleString('pt-BR') +
-        ' ainda estão sem nome: a Íris busca as etiquetas delas') + ' no Pixiv na próxima verificação.'
-      : count(unnamed, 'fica', 'ficam') + ' de fora por não ter nome' + (pending ? '; ' + pending.toLocaleString('pt-BR') + ' ainda serão buscadas no Pixiv' : '') + '.');
-  }
-  if (resume) parts.push('Leitura pausada: faltam ' + count(resume, 'ilustração nova', 'ilustrações novas') + '. Ela continua de onde parou.');
-  if (checkedAt) parts.push('Última verificação: ' + when(checkedAt) + '.');
-  return parts.join(' ');
-}
-
 // What the Íris has learned from the owner, and a way to start over.
 async function showLearning() {
   const { total, corrected, names } = await learningStatus().catch(() => ({ total: 0, corrected: 0, names: 0 }));
@@ -755,53 +730,6 @@ async function showLearning() {
     ? 'A Íris aprendeu ' + count(total, 'imagem', 'imagens') + ' com você (' + count(names, 'nome', 'nomes') + '; ' +
       count(corrected, 'correção sua', 'correções suas') + '). Essas imagens valem mais que a Shaft nas próximas análises.'
     : 'A Íris ainda não aprendeu nada com você. Corrija o nome de uma imagem e toque em Ensinar à Íris: ela passa a reconhecer as imagens parecidas.';
-}
-
-async function showShaft(note = '') {
-  const state = await shaftStatus().catch(() => ({ total: 0, labelled: 0, pending: 0, resume: 0 }));
-  shaftState.textContent = note || shaftSummary(state);
-  shaftCard.dataset.state = state.resume ? 'paused' : state.total ? 'ready' : 'empty';
-  return state;
-}
-
-// Runs in the background; the ZIP uses whatever is already indexed. Every file read is saved at once, so closing or
-// reloading the page loses nothing: the next visit resumes with the files that were left.
-async function refreshShaft(full = false) {
-  if (shaftJob) { shaftJob.abort(); return; }
-  const job = new AbortController();
-  shaftJob = job;
-  shaftUpdate.textContent = 'Pausar leitura';
-  shaftCard.dataset.state = 'running';
-  shaftProgress.hidden = false;
-  shaftProgress.removeAttribute('value');
-  try {
-    const result = await updateShaft({ full, signal: job.signal, onProgress: step => {
-      if (step.phase === 'list') shaftState.textContent = 'Procurando novidades: ' + step.folder + '…';
-      if (step.phase === 'index') {
-        shaftProgress.max = step.total || 1;
-        shaftProgress.value = step.done;
-        shaftState.textContent = (step.mode === 'resume' ? 'Retomando: imagem ' : 'Lendo imagem nova ') + (step.done + 1) + ' de ' + step.total + '…';
-      }
-    } });
-    await showShaft();
-    if (!result.read) shaftState.textContent += ' Nenhuma ilustração nova.';
-    else shaftState.textContent += ' ' + result.read + (result.read === 1 ? ' imagem lida agora.' : ' imagens lidas agora.');
-    if (result.pixivPaused) shaftState.textContent += ' O Pixiv pediu uma pausa; o restante fica para a próxima verificação.';
-  } catch (error) {
-    if (job.signal.aborted) {
-      await showShaft();
-      shaftState.textContent += ' Leitura pausada; ela continua daqui na próxima vez.';
-    } else if (error.code === 'busy') shaftState.textContent = error.message;
-    else {
-      await showShaft(error.message);
-      if (error.code === 'connect') shaftState.append(' ', Object.assign(document.createElement('a'), { href: '/rhea/gdrive', textContent: 'Abrir Meu Drive' }));
-    }
-  } finally {
-    shaftJob = null;
-    shaftUpdate.textContent = 'Verificar novidades agora';
-    shaftProgress.hidden = true;
-    if (shaftCard.dataset.state === 'running') shaftCard.dataset.state = 'ready';
-  }
 }
 
 // One session per operation, created only when an image actually needs recognition.
@@ -1541,7 +1469,6 @@ window.addEventListener('pagehide', () => {
 });
 updateControls();
 loadModel().then(files => { storedModel = files ?? null; }).catch(() => {}).finally(showModel);
-shaftUpdate.addEventListener('click', () => void refreshShaft());
 learningClear.addEventListener('click', async () => {
   if (!window.confirm('Esquecer tudo o que a Íris aprendeu com você? A pasta Shaft não é alterada.')) return;
   await forgetLessons().catch(() => {});
@@ -1549,8 +1476,3 @@ learningClear.addEventListener('click', async () => {
   await showLearning();
 });
 void showLearning();
-// Automatic: an unfinished reading resumes when the page opens; otherwise the Drive is asked for new files,
-// which costs one listing when nothing changed.
-showShaft().then(state => {
-  if (state.resume || !state.checkedAt || Date.now() - state.checkedAt > 15 * 60_000) void refreshShaft();
-});
