@@ -43,8 +43,8 @@ export function driveClient() {
   return {
     get account() { return account; },
     // `configured: false` means the server has no full-Drive setup; `connected: false` means the owner has not authorized yet.
-    async session() {
-      const response = await send('', { query: { list: '', folder: 'root' } });
+    async session(signal) {
+      const response = await send('', { query: { list: '', folder: 'root' }, signal });
       const payload = await response.json().catch(() => null);
       if (!payload) throw new DriveApiError('A RHEA respondeu de forma inesperada.', response.status);
       if (!response.ok && payload.configured !== false) {

@@ -1090,7 +1090,9 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const returned = params.get('cloud-drive');
   if (returned) {
-    history.replaceState(null, '', location.pathname + location.hash);
+    const url = new URL(location.href);
+    url.searchParams.delete('cloud-drive');
+    history.replaceState(null, '', url);
     setTimeout(() => toast(returnMessages[returned] ?? 'A conexão ao Drive não foi concluída.', { tone: returned === 'connected' ? 'green' : 'yellow' }), 200);
   }
   await checkConnection();
@@ -1120,6 +1122,14 @@ async function checkConnection() {
   if (session.listing?.folder) state.folder = { id: session.listing.folder.id, name: root.name, can: session.listing.folder.can };
   state.trail = [{ id: state.folder.id, name: root.name }];
   if (state.order !== 'name') await load(); else paint();
+  const url = new URL(location.href);
+  if (url.searchParams.get('acao') === 'duplicatas' && url.hash === '#gd-illustration-duplicates') {
+    url.searchParams.delete('acao');
+    history.replaceState(null, '', url);
+    byId('gd-recog').open = true;
+    void reviewIllustrationDuplicates();
+    byId('gd-recog-status').focus();
+  }
   recognizer.restoreModel().then(restored => {
     if (!restored) return;
     byId('gd-model-note').textContent = 'Modelo local pronto (guardado neste navegador).';

@@ -37,6 +37,10 @@ a portfolio subdomain later — serve an exact copy.
 
 - The Telegram reconstruction panel uses `three@0.185.0` at build time. Install it in the host before mirroring.
 
+- The Acervo Shaft controls on the Íris page use `react@19.3.1` and `react-dom@19.3.1`. Install both
+  in the host before mirroring. The TypeScript React entry is bundled by Astro's page script. It uses
+  the existing full-Drive session for the local index and the existing Meu Drive comparison for duplicates.
+
 - Íris uses `fflate@0.8.2` and requires a protected `POST /<host API prefix>/iris` route calling the mirrored `irisRequest` with the verified Access subject, host cookie key, and optional `RHEA_IRIS_GALLERIES`.
   For general web discovery, run the handler with public-only global fetch routing
   (`global_fetch_strictly_public`) and no private network egress. Pass the optional

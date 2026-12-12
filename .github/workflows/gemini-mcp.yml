@@ -55,7 +55,9 @@ jobs:
         working-directory: apps/web
         env:
           ASTRO_TELEMETRY_DISABLED: '1'
-        run: npm run build
+        run: |
+          npm run typecheck:iris
+          npm run build
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -66,6 +68,9 @@ jobs:
       - name: Exercise the mobile explorer and upload queue
         working-directory: apps/web
         run: python tests/rhea-mobile-smoke.py
+      - name: Exercise the Iris Shaft controls
+        working-directory: apps/web
+        run: python tests/iris-shaft-actions-smoke.py
       - name: Exercise Iris scroll and cross-page selection
         working-directory: apps/web
         run: python tests/iris-pagination-smoke.py
