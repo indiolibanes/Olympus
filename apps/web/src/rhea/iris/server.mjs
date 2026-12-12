@@ -214,6 +214,7 @@ async function scanBooru(url, before, signal, filters, account, accountId, after
       title: danbooruTitle(post) || booruTitle(post),
       platform: 'danbooru', mediaKey, artists, ...content, ...(sourceDeleted ? { sourceDeleted } : {}),
       postId: post.id, postedAt: Date.parse(post.created_at) || null,
+      pixivWorkId: pixivId.test(String(post.pixiv_id)) ? String(post.pixiv_id) : null,
       page,
       source: webUrl(post.source)?.href ?? null,
       credit: artists.map(artist => artist.name).join(', '),

@@ -1,0 +1,15 @@
+[Unit]
+Description=Archive followed artists to Shaft
+After=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=true
+StateDirectory=iris-shaft
+EnvironmentFile=/etc/iris-shaft.env
+Environment=SHAFT_DB=/var/lib/iris-shaft/ledger.sqlite
+WorkingDirectory=/opt/rhea/apps/web
+ExecStart=/usr/bin/node scripts/iris-daily.mjs
+UMask=0077
+NoNewPrivileges=true
+ProtectHome=true

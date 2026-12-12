@@ -56,7 +56,7 @@ function workItems(record, work, filters) {
   if (!visibleContent(content, filters)) return null;
   const artists = artistCredits({ name: record.userName, id });
   return {
-    platform: 'pixiv', page: artworkLink(work), title: typeof record.title === 'string' ? record.title.slice(0, 180) : null,
+    platform: 'pixiv', postedAt: Date.parse(record.createDate) || null, page: artworkLink(work), title: typeof record.title === 'string' ? record.title.slice(0, 180) : null,
     source: null, artists, credit: artists[0].name, size: null, preview: null, ...content,
   };
 }
