@@ -6,7 +6,9 @@
   <a href="https://indiolibanes.dev/rhea/">Project page</a> ·
   <a href="docs/google-drive-oauth.md">Drive setup</a> ·
   <a href="docs/mcp-gateway.md">MCP gateway</a> ·
+  <a href="#íris">Íris</a> ·
   <a href="docs/library/13-topic-mirror-pilot.md">Telegram Library</a> ·
+  <a href="docs/telegram-cloud.md">Telegram Cloud</a> ·
   <a href="apps/web/MIRROR.md">UI mirroring</a> ·
   <a href="LICENSE">MIT License</a>
 </p>
@@ -15,11 +17,11 @@
 
 **A self-hosted workspace for private, custom digital libraries you organize and manage. Diverse specialized libraries.**
 
-RHEA helps you organize private, custom digital libraries that you manage yourself, across Google Drive, MEGA and Telegram. It combines flexible file organization, diverse specialized library modules, controlled Telegram publication workflows and a remote Model Context Protocol (MCP) gateway for assistants you authorize.
+RHEA helps you organize private, custom digital libraries that you manage yourself, across Google Drive, MEGA and Telegram. It combines flexible file organization, diverse specialized library modules, Íris for visual discovery and organization, controlled Telegram publication workflows, a dedicated Telegram storage interface and a remote Model Context Protocol (MCP) gateway for assistants you authorize.
 
 RHEA is software you deploy in your own infrastructure—not a hosted service that takes custody of your files. The web workspace, remote MCP Worker and isolated Telegram reader have distinct trust boundaries. This repository is the canonical source of the interface; other hosts consume verified mirrors.
 
-> **Status: active development.** Drive, MEGA browsing, the MCP gateway, metadata providers and Telegram reconstruction are implemented in the codebase. Telegram publication remains a bounded, opt-in pilot that requires an authorized account, protected infrastructure and explicit approval. Repository implementation does not establish live deployment health or production readiness.
+> **Status: active development.** Drive, MEGA browsing, Íris, the MCP gateway, metadata providers, Telegram Cloud and Telegram reconstruction are implemented in the codebase. Telegram publication remains a bounded, opt-in pilot that requires an authorized account, protected infrastructure and explicit approval. Repository implementation does not establish live deployment health or production readiness.
 
 ## Integrations
 
@@ -39,15 +41,34 @@ Google Drive, MEGA and Telegram are storage/library integrations. ChatGPT, Claud
 | Area | Implemented capabilities | Boundary |
 | --- | --- | --- |
 | **Google Drive** | Browse, search, preview, download, upload and organize files. | Restricted to the authorized app tree; requires Google OAuth and Cloudflare. |
-| <img src="docs/brand/iris-mark.svg" alt="" width="20" height="20" align="absmiddle"> **Íris visual learning** | Teach Íris from owner-confirmed image names in the catalog and Íris workspace. | Lessons stay in the teaching browser; comparisons remain in the current workspace. |
+| <img src="docs/brand/iris-mark.svg" alt="" width="24" height="24" align="absmiddle"> **[Íris](#íris)** | Discover public illustrations, suggest character names, compare against an authorized Drive collection, learn from owner corrections and prepare resumable ZIP archives organized by artist. | Source permissions and browser storage limits apply; lessons stay in the teaching browser. |
 | **MEGA** | Browse and search a shared folder, navigate subfolders and open files in the official client. | Read-only; share link and decrypted names are handled in the browser. |
 | **Telegram Library** | Private forum inventory, A–Z catalog, episode grouping, duplicates, local corrections and Markdown reference imports. | Authorized reader only; incomplete inventories must be identified and resolved before publication. |
+| **Telegram Cloud** | Browse, search and filter private forum topics as folders; download or queue uploads where explicitly enabled. | Dedicated private forum for writes; optional view-only mode and separate reconstruction permissions. |
 | **Specialized library metadata** | Optional metadata lookups, batch retrieval, source cross-checks and manual review. | Provider availability and matches are not guaranteed. |
 | **Telegram reconstruction** | Alphabetical plans from Requests and the current letter, metadata and caption previews, approved copying, backup verification and recovery. | Bounded pilot; empty destinations, supported publications and valid receipts required. Originals remain intact. |
 | **Execution monitoring** | Per-destination verified progress, active stage, estimated remaining time when available, read/write request counts, wait countdown and cancellation controls. | Counts are operations, not media throughput; cancellation does not undo published messages. |
 | **Remote MCP gateway** | Streamable HTTP, OAuth discovery, revocable read/propose/organize grants and scoped Drive tools. | No Telegram sessions or Google credentials exposed to assistants. |
 | **Local MCP server** | Allowlisted project documentation over stdio. | Separate from remote integrations. |
 | **Android alpha** | Access the hosted Drive, MEGA, Íris, Telegram and MCP modules, plus local Shaft migration and file shortcuts. | Hosted modules use the browser session and deployment permissions. |
+
+## Íris
+
+<p align="center">
+  <img src="docs/brand/iris-mark.svg" alt="Íris — a six-blade iris diaphragm with a rainbow gradient on a violet disc" width="120" height="120">
+</p>
+
+<p align="center"><strong>Discover, recognize and organize illustrations.</strong></p>
+
+Íris is RHEA's visual discovery and organization module, available in the protected workspace at `/rhea/iris`. It discovers images and GIFs in supported public galleries, profiles and publications, helps identify characters, and prepares ZIP archives organized by artist while retaining source information.
+
+- **Discovery and selection:** review media from supported sources, including Pixiv and Danbooru. Filter content using source-provided sensitive-content and AI labels, and select only material you are authorized to download.
+- **Recognition and learning:** compare illustrations with online metadata, an authorized Shaft collection in Drive and owner-confirmed examples. Corrections are stored in the teaching browser; suggestions remain reviewable and are not guaranteed identifications.
+- **Archive organization:** group selected originals by artist, retain source information and separate flagged or review-needed items. Archive preparation supports up to 500 selected items, 60 MB per original and 2 GiB of media per bundle, subject to the browser's available storage and memory.
+- **Pause and resume:** completed originals and their CRCs are checkpointed in IndexedDB before progress advances. Resume an interrupted archive or reopen a completed one on the same browser and origin, subject to the same authenticated account and available local data. ZIP assembly uses stored Blob handles. Clearing site data, storage eviction or browser restrictions can prevent recovery; this is not an unattended background download service.
+- **New illustrations:** follow supported Danbooru tags while the workspace is open and keep a local record of already downloaded posts.
+
+See the [Íris implementation](apps/web/src/rhea/iris), [ZIP checkpoint implementation](apps/web/src/rhea/iris/zip-checkpoint.mjs) and [visual identity guide](docs/brand/IDENTITY.md#íris-mark). Persistent ZIP recovery was exercised with synthetic originals in Chromium in [PR #212](https://github.com/indiolibanes/RHEA/pull/212); that result is not a guarantee of recovery on every physical device.
 
 ## Telegram Library
 
@@ -93,6 +114,10 @@ Eligible media can be republished through existing MTProto references without do
 
 RHEA does not bypass forwarding restrictions, rename Telegram media files, automatically delete source posts, perform unrestricted channel-wide reordering or expose account credentials to assistants. Use only material you own or are authorized to republish.
 
+## Telegram Cloud
+
+The separate `/rhea/cloud` workspace uses Telegram as storage rather than the Library catalog or Google Drive. A dedicated private forum maps topics to folders and stores uploads as documents to preserve the original bytes. Deployments can use a read-only fallback or an explicit view-only mode; dedicated writes and optional post-reconstruction copies require their own configured permissions. See the [Telegram Cloud runbook](docs/telegram-cloud.md) for configuration, operation-specific limits and safety boundaries.
+
 ## Architecture
 
 | Component | Purpose |
@@ -100,6 +125,7 @@ RHEA does not bypass forwarding restrictions, rename Telegram media files, autom
 | [Web workspace](apps/web) | Astro interface, Cloudflare Access boundary, Drive explorer, connection settings and Telegram Library views. |
 | [Remote MCP implementation](apps/web/src/rhea/mcp) | OAuth, scoped Drive tools, grant enforcement and the remote gateway runtime. |
 | [D1 migrations](apps/web/mcp-gateway) | Gateway credentials, approvals, Drive links and Library schema, applied in numerical order. |
+| [Íris](apps/web/src/rhea/iris) | Visual discovery, naming, local learning and persistent ZIP preparation. |
 | [Telegram Library UI and planner](apps/web/src/rhea/library) | Catalog, metadata enrichment, Markdown imports, letter planning, caption preparation and execution monitoring. |
 | [Isolated MTProto adapter](apps/web/telegram-mtproto) | Enrollment, private channel/forum inventory, approved copy pilots, reconstruction, persistent journals and verification. |
 | [Metadata API](apps/web/functions/api/rhea) | Protected catalog metadata lookups and source cross-checks. |
@@ -212,6 +238,8 @@ See the [MCP gateway security contract](docs/mcp-gateway.md), [Library MCP propo
 | Drive explorer and uploads | [Drive explorer](docs/drive-explorer.md), [upload queue](docs/upload-queue.md) |
 | Android app | [Android alpha](docs/android-alpha.md) |
 | Local Pixiv artist migration | [Shaft migration on Android](docs/shaft-migration.md) |
+| Íris visual discovery and resumable archives | [Íris implementation](apps/web/src/rhea/iris), [ZIP recovery](apps/web/src/rhea/iris/zip-checkpoint.mjs) |
+| Telegram Cloud | [Storage, configuration and safety](docs/telegram-cloud.md) |
 | Gemini CLI | [Gemini MCP integration](docs/gemini-mcp-integration.md) |
 | Telegram design and safe planning | [Architecture](docs/library/02-architecture.md), [security and recovery](docs/library/03-security-and-recovery.md) |
 | Telegram test connection and history | [Bot sandbox](docs/library/06-telegram-sandbox.md), [MTProto reader](docs/library/07-mtproto-sandbox.md) |
@@ -234,6 +262,7 @@ See the [visual identity guide](docs/brand/IDENTITY.md) for the palette, typogra
 | --- | --- |
 | [rhea-icon.svg](docs/brand/rhea-icon.svg) | App icon and favicon, with an [animated variant](docs/brand/rhea-icon-animated.svg). |
 | [rhea-mark.svg](docs/brand/rhea-mark.svg) | Standalone lamp face, with an [animated variant](docs/brand/rhea-mark-animated.svg). |
+| [iris-mark.svg](docs/brand/iris-mark.svg) | Canonical Íris module mark: a rainbow-colored diaphragm on a violet disc, also used by the web and Android interfaces. |
 | [rhea-wordmark.svg](docs/brand/rhea-wordmark.svg) | Name and face on dark surfaces. |
 | [rhea-banner.svg](docs/brand/rhea-banner.svg) | Repository and social banner. |
 
