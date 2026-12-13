@@ -1,3 +1,4 @@
+import { mountDriveAction } from './DriveAction.tsx';
 import { saveIrisArchive } from '../activity/iris-drive.mjs';
 import { recordActivity } from '../activity/journal.mjs';
 import { host } from '../host.mjs';
@@ -35,7 +36,7 @@ const selectDeleted = find('select-deleted');
 const favoriteSource = find('favorite-source');
 const historyStatus = find('history-status');
 const rights = find('rights');
-const saveDrive = find('save-drive');
+const renderDriveAction = mountDriveAction(find('drive-action'));
 const preferPixiv = find('prefer-pixiv');
 const pixivCuration = find('pixiv-curation');
 const pixivCurationList = find('pixiv-curation-list');
@@ -75,6 +76,10 @@ let collection = null;
 let active = null;
 let batch = [];
 let savedZip;
+let directDriveId;
+const driveSource = value => ['danbooru', 'pixiv'].includes(value);
+const readyForDrive = () => savedZip?.done && driveSource(savedZip.platform) &&
+  (directDriveId === savedZip.id || [...archives.values()].some(archive => archive.jobId === savedZip.id));
 const archives = new Map();
 const history = new Map();
 const historyBadges = new Map();
@@ -109,6 +114,7 @@ function clearArchive(link) {
 
 function resetBatch() {
   batch = [];
+  directDriveId = null;
   clearArchive(download);
   clearArchive(downloadMissing);
   packStatus.textContent = '';
@@ -130,6 +136,11 @@ function updateSelection() {
   selectDeleted.hidden = !includeDeleted.checked || (!moreDanbooru() && !candidates.some(item => item.sourceDeleted));
   selectDeleted.disabled = Boolean(active);
   pack.disabled = Boolean(active) || !count || !rights.checked;
+  renderDriveAction({
+    available: driveSource(collection?.platform) || Boolean(readyForDrive()),
+    disabled: Boolean(active) || !rights.checked || (!count && !readyForDrive()),
+    onSave: () => void saveSelectedToDrive(),
+  });
   analyze.disabled = Boolean(active) || !eligible().some(item => selected.has(item.token) && analyzable(item));
 }
 
@@ -141,8 +152,6 @@ function updateControls() {
   pageCancel.hidden = cancel.hidden || !collection?.next;
   packCancel.hidden = !busy || phase === 'scan';
   packCancel.textContent = { analyze: 'Cancelar análise', file: 'Cancelar download', drive: 'Pausar envio ao Drive' }[phase] ?? 'Pausar ZIP';
-  saveDrive.hidden = savedZip?.platform !== 'danbooru' || ![...archives.values()].some(archive => archive.jobId === savedZip?.id);
-  saveDrive.disabled = busy || !rights.checked || !savedZip?.done;
   for (const [token, row] of nameFields) {
     row.input.disabled = busy;
     row.apply.disabled = busy || !candidates.has(token);
@@ -1025,16 +1034,16 @@ function showSavedZip(job, message = '') {
   savedZip = job;
   resumePanel.hidden = !job && !message;
   resumeZip.hidden = discardZip.hidden = !job;
-  resumeZip.textContent = job?.done ? 'Abrir ZIP guardado' : 'Retomar ZIP';
+  resumeZip.textContent = job?.driveOnly ? 'Retomar envio ao Drive' : job?.done ? 'Abrir ZIP guardado' : 'Retomar ZIP';
   resumeStatus.textContent = message || (job
-    ? (job.done ? 'ZIP guardado neste navegador. ' : 'Preparação guardada. ') +
+    ? (job.done && !job.driveOnly ? 'ZIP guardado neste navegador. ' : 'Lote guardado neste navegador. ') +
       job.next + ' de ' + (job.total ?? job.indices.length) + ' arquivos verificados.'
     : '');
 }
 
-function makeZipJob(rows, missingOnly) {
+function makeZipJob(rows, missingOnly, driveOnly) {
   return {
-    id: crypto.randomUUID(), createdAt: Date.now(), next: 0, missingOnly,
+    id: crypto.randomUUID(), createdAt: Date.now(), next: 0, missingOnly, driveOnly,
     url: sourceUrl, label: collection.label, platform: collection.platform,
     filters: { adult: hideAdult.checked, ai: hideAi.checked, deleted: includeDeleted.checked },
     hints: hintsField.value, canFavorite: collection.canFavoriteAtSource, preferPixiv: preferPixiv.checked,
@@ -1122,9 +1131,10 @@ async function finishZip(job, rows, entries, signal) {
   }
   if (!files.length) {
     packStatus.textContent = job.blocked === 'danbooru_media_challenge'
-      ? 'O servidor de mídias do Danbooru bloqueou o download dos originais. Nenhum ZIP foi criado.'
+      ? 'O servidor de mídias do Danbooru bloqueou o download dos originais.'
+        + (job.driveOnly ? ' Nenhum arquivo foi enviado.' : ' Nenhum ZIP foi criado.')
       : 'Nenhum arquivo incluído. ' + (skipped[0]?.motivo || '');
-  } else {
+  } else if (!job.driveOnly) {
     const manifest = new Blob([JSON.stringify({
       colecao: job.label, pagina: job.url, arquivos: files.map(entry => entry.metadata), ignorados: skipped,
     }, null, 2)]);
@@ -1159,12 +1169,13 @@ async function finishZip(job, rows, entries, signal) {
     row.individualError = '';
   }
   await loadCuration(rows);
+  return { files, skipped };
 }
 
-async function prepareZip(rows, missingOnly = false, resumeId = null) {
+async function prepareZip(rows, missingOnly = false, resumeId = null, driveOnly = false) {
   if (active || (!resumeId && (!rights.checked || !rows.length))) return;
   if (!resumeId && savedZip && !savedZip.done) {
-    showSavedZip(savedZip, 'Retome ou descarte o ZIP guardado antes de começar outro.');
+    showSavedZip(savedZip, 'Retome ou descarte o lote guardado antes de começar outro.');
     resumeZip.focus();
     return;
   }
@@ -1175,12 +1186,13 @@ async function prepareZip(rows, missingOnly = false, resumeId = null) {
   const controller = new AbortController();
   const { signal } = controller;
   active = controller;
-  phase = 'pack';
-  progress.setAttribute('aria-label', 'Preparação do ZIP');
+  const uploading = driveOnly || (resumeId && savedZip?.driveOnly);
+  phase = uploading ? 'drive' : 'pack';
+  progress.setAttribute('aria-label', uploading ? 'Preparação do envio ao Drive' : 'Preparação do ZIP');
   progress.hidden = false;
   progress.value = 0;
   progress.max = Math.max(1, rows.length);
-  packStatus.textContent = 'Abrindo a preparação do ZIP…';
+  packStatus.textContent = uploading ? 'Preparando o envio ao Drive…' : 'Abrindo a preparação do ZIP…';
   updateControls();
   try {
     await withZipLock(async () => {
@@ -1190,7 +1202,7 @@ async function prepareZip(rows, missingOnly = false, resumeId = null) {
         await restoreZipJob(job, signal);
         rows = job.indices.map(index => batch[index]);
       } else {
-        job = makeZipJob(rows, missingOnly);
+        job = makeZipJob(rows, missingOnly, driveOnly);
         await startZipJob(job);
       }
       showSavedZip(job);
@@ -1254,6 +1266,7 @@ async function prepareZip(rows, missingOnly = false, resumeId = null) {
               outras_origens: [archived.page], correspondencia_pixiv: media.proof ?? 'link_pixiv' } : {}),
             ...(media.reason ? { tentativa_pixiv: media.reason } : {}) };
             entry = { index, name, blob, mime, crc, metadata, pixiv, pixivReason: media.reason,
+              ...(pixiv && item.platform === 'danbooru' ? { danbooruArtists: (item.artists ?? []).map(artist => artist.name) } : {}),
               unnamed: !custom && nameFields.has(item.token) && !nameFields.get(item.token).descriptive };
           } catch (error) {
             signal.throwIfAborted();
@@ -1271,19 +1284,23 @@ async function prepareZip(rows, missingOnly = false, resumeId = null) {
           progress.value = job.next;
           showSavedZip(job);
         }
-        packStatus.textContent = 'Finalizando o ZIP…';
+        if (!job.driveOnly) packStatus.textContent = 'Finalizando o ZIP…';
         // Reload only the durable Blob handles. Keeping the original fetch Blobs would retain the batch in memory.
         const { entries } = await loadZipJob(job.id, true);
-        await finishZip(job, rows, entries, signal);
+        const { files, skipped } = await finishZip(job, rows, entries, signal);
         if (!job.done) job = await saveZipStep(job, job.next, null, { done: true });
         showSavedZip(job);
+        if (job.driveOnly && files.length) {
+          directDriveId = job.id;
+          await sendArchive(job, files, signal, skipped.length);
+        }
       } finally {
         await tagger.release();
       }
     });
   } catch (error) {
     const saved = await readZipJob().catch(() => null);
-    const message = signal.aborted ? 'Preparação pausada.' : error.name === 'QuotaExceededError'
+    const message = signal.aborted ? (uploading ? 'Envio pausado.' : 'Preparação pausada.') : error.name === 'QuotaExceededError'
       ? 'O navegador ficou sem espaço para guardar o próximo arquivo.'
       : error.message || 'O navegador não conseguiu guardar a preparação.';
     showSavedZip(saved, message + (saved && !saved.done ? ' O progresso anterior foi preservado.' : ''));
@@ -1386,29 +1403,41 @@ retryMissing.addEventListener('click', () => void prepareZip(missingRows(), true
 resumeZip.addEventListener('click', () => {
   if (savedZip) void prepareZip([], false, savedZip.id);
 });
-saveDrive.addEventListener('click', async () => {
-  if (active || !rights.checked || !savedZip?.done || savedZip.platform !== 'danbooru') return;
+async function sendArchive(job, files, signal, skipped = 0) {
+  packStatus.textContent = 'Localizando as pastas dos artistas no Meu Drive…';
+  const summary = await saveIrisArchive(job, files, { signal, progress: (index, total, path) => {
+    progress.setAttribute('aria-label', 'Envio de ilustrações ao Drive');
+    progress.hidden = false;
+    progress.max = total;
+    progress.value = index - 1;
+    packStatus.textContent = 'Enviando ' + index + ' de ' + total + ' · ' + path;
+  } });
+  packStatus.textContent = count(summary.confirmed, 'ilustração confirmada no Drive', 'ilustrações confirmadas no Drive') + '.'
+    + (summary.prior ? ' ' + count(summary.prior, 'já confirmada neste lote', 'já confirmadas neste lote') + '.' : '')
+    + (summary.failed ? ' ' + count(summary.failed, 'falha', 'falhas') + '. ' +
+      (summary.issue || 'Confira o histórico.') : '')
+    + (summary.pending ? ' ' + count(summary.pending, 'arquivo pendente', 'arquivos pendentes') + '.' : '')
+    + (skipped ? ' ' + count(skipped, 'original indisponível', 'originais indisponíveis') + '.' : '');
+}
+
+async function saveSelectedToDrive() {
+  if (active || !rights.checked) return;
+  if (!readyForDrive()) {
+    if (driveSource(collection?.platform)) {
+      await prepareZip(eligible().filter(item => selected.has(item.token)).map(item => ({ item })), false, null, true);
+    }
+    return;
+  }
   const controller = new AbortController();
   const { signal } = controller;
   active = controller;
   phase = 'drive';
-  packStatus.textContent = 'Conferindo o destino Illusts/Danbooru no Meu Drive…';
   updateControls();
   try {
     const { job, entries } = await loadZipJob(savedZip.id, true);
     await api({ mode: 'archive-check', token: job.rows[job.indices[0]].item.token }, signal);
     const { files } = groupArchiveFiles(entries);
-    const summary = await saveIrisArchive(job, files, { signal, progress: (index, total, path) => {
-      progress.setAttribute('aria-label', 'Envio de ilustrações ao Drive');
-      progress.hidden = false;
-      progress.max = total;
-      progress.value = index - 1;
-      packStatus.textContent = 'Enviando ' + index + ' de ' + total + ' · ' + path;
-    } });
-    packStatus.textContent = count(summary.confirmed, 'ilustração confirmada no Drive', 'ilustrações confirmadas no Drive') + '.'
-      + (summary.prior ? ' ' + summary.prior + ' já confirmadas neste lote.' : '')
-      + (summary.failed ? ' ' + count(summary.failed, 'falha', 'falhas') + '. Confira o histórico.' : '')
-      + (summary.pending ? ' ' + count(summary.pending, 'arquivo pendente', 'arquivos pendentes') + '.' : '');
+    await sendArchive(job, files, signal);
   } catch (error) {
     packStatus.textContent = signal.aborted ? 'Envio pausado. Os arquivos confirmados continuam no histórico.' : error.message;
   } finally {
@@ -1417,9 +1446,9 @@ saveDrive.addEventListener('click', async () => {
     progress.hidden = true;
     updateControls();
   }
-});
+}
 discardZip.addEventListener('click', async () => {
-  if (active || !savedZip || !window.confirm('Descartar o ZIP guardado neste navegador?')) return;
+  if (active || !savedZip || !window.confirm('Descartar o lote guardado neste navegador?')) return;
   const id = savedZip.id;
   try {
     await withZipLock(() => discardZipJob(id));

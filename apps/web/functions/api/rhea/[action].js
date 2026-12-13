@@ -2,6 +2,7 @@ import { intentLifetime } from '../../../src/rhea/mcp/admission.mjs';
 import { storage } from '../../../src/rhea/mcp/storage.mjs';
 import { driveLinks, fullDriveScope } from '../../../src/rhea/mcp/drive-link.mjs';
 import { irisUploadDrive, mobileDrive } from '../../../src/rhea/mobile-drive.mjs';
+import { irisDriveMappings } from '../../../src/rhea/iris/drive-targets.mjs';
 import { lookupAuthors } from '../../../src/rhea/pixiv-lookup.mjs';
 import { PixivPause } from '../../../src/rhea/pixiv.mjs';
 import { mobileDriveConfiguration } from '../../../src/rhea/mcp/full-drive-config.mjs';
@@ -390,7 +391,7 @@ const methods = { 'mobile-drive': 'GET', 'mobile-drive-connect': 'GET', 'mobile-
   'mobile-drive-rename': 'POST', 'mobile-drive-move': 'POST', 'mobile-drive-organize': 'POST', 'mobile-drive-disconnect': 'POST', 'mobile-drive-download': 'GET',
   'mobile-drive-trash': 'POST', 'mobile-drive-folder': 'POST', 'mobile-drive-copy': 'POST', 'mobile-drive-star': 'POST',
   'mobile-drive-info': 'GET', 'mobile-drive-image': 'GET', 'mobile-drive-pixiv': 'GET', 'mobile-drive-characters': 'GET', 'mobile-drive-reference': 'GET',
-  'mobile-drive-iris-reserve': 'POST', 'mobile-drive-iris-start': 'POST', 'mobile-drive-iris-chunk': 'PUT',
+  'mobile-drive-iris-targets': 'POST', 'mobile-drive-iris-target': 'POST', 'mobile-drive-iris-reserve': 'POST', 'mobile-drive-iris-start': 'POST', 'mobile-drive-iris-chunk': 'PUT',
   'mobile-drive-reserve': 'POST', 'mobile-drive-start': 'POST', 'mobile-drive-chunk': 'PUT', status: 'GET', connect: 'GET', callback: 'GET', disconnect: 'POST',
   'image-catalog-files': 'GET', 'image-catalog-image': 'GET', 'image-catalog-document': 'GET',
   'image-catalog-rename': 'POST', 'image-catalog-characters': 'GET', 'image-catalog-reference': 'GET',
@@ -477,7 +478,11 @@ export async function onRequest({ request, env, data, params }) {
       if (action.startsWith('mobile-drive-iris-')) {
         if (request.headers.get('Origin') !== url.origin) throw new RheaError(403, 'Abra a Íris na RHEA.');
         if (request.headers.get('X-Rhea-Account') !== session.account) throw new RheaError(409, 'A conta mudou desde a seleção.');
-        const iris = irisUploadDrive(service);
+        const mappings = irisDriveMappings(env, sub);
+        if (!mappings) throw new RheaError(503, 'Os vínculos de pastas do Hyperion estão inválidos.');
+        const iris = irisUploadDrive(service, mappings);
+        if (action === 'mobile-drive-iris-targets') return json({ artists: mappings.artists });
+        if (action === 'mobile-drive-iris-target') return json(await iris.artistTarget((await bodyJson(request))?.id));
         const transfer = { 'mobile-drive-iris-reserve': reserveUpload, 'mobile-drive-iris-start': startUpload,
           'mobile-drive-iris-chunk': writeChunk }[action];
         return await transfer(env, request, subject + ':iris', session, iris);

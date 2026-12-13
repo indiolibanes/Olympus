@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dailyReport, localDay, reduceActivity } from '../src/rhea/activity/journal.mjs';
+import { archiveArtist } from '../src/rhea/activity/iris-drive.mjs';
+import { irisDriveMappings } from '../src/rhea/iris/drive-targets.mjs';
 import { irisUploadDrive } from '../src/rhea/mobile-drive.mjs';
 
 const base = () => ({ actions: [], days: {} });
@@ -39,16 +41,47 @@ test('reports only confirmed Iris writes, without losing earlier daily totals wh
   assert.equal(dailyReport(journal.days, 'month', new Date(time)).length, 31);
 });
 
-test('the Iris upload context admits only an editable artist folder under Illusts/Danbooru', async () => {
+test('Iris routes Pixiv by artist ID and carries the Danbooru identity across an original substitution', () => {
+  const job = { platform: 'danbooru' };
+  const entry = { danbooruArtists: ['synthetic_tag'], metadata: {
+    provedor_download: 'pixiv', artistas: [{ name: 'New Display Name', id: '42' }],
+  } };
+  assert.deepEqual(archiveArtist(job, entry, []), {
+    collection: 'Pixiv', mapped: null, name: 'New Display Name (42)', pixiv: '42',
+  });
+  const settings = { IRIS_SUB: 'actor', SHAFT_ROOT: 'shaftRoot', SHAFT_ARTISTS: JSON.stringify([
+    { tag: 'synthetic_tag', pixiv: '42', folder: 'stableDestination', backfill: true },
+  ]) };
+  assert.deepEqual(irisDriveMappings(settings, 'another-actor').artists, []);
+  const mappings = irisDriveMappings(settings, 'actor').artists;
+  assert.equal(archiveArtist(job, entry, mappings).mapped, 'stableDestination');
+  assert.equal(archiveArtist(job, { metadata: { artistas: [{ name: 'synthetic_tag' }] } }, mappings).mapped, 'stableDestination');
+  assert.throws(() => archiveArtist(job, entry, [...mappings, { pixiv: '42', folder: 'otherFolder' }]), /mais de um destino/);
+  assert.throws(() => archiveArtist(job, { metadata: { artistas: [] } }, mappings), /autoria/);
+  assert.equal(irisDriveMappings({ ...settings, SHAFT_ARTISTS: '[{}]' }, 'actor'), null);
+});
+
+test('Iris accepts editable artist folders in Danbooru and Pixiv or an explicitly mapped folder under Shaft', async () => {
+  const editable = { canAddChildren: true };
   const entries = {
-    artist: { id: 'artist', name: 'ていね', parents: ['catalog'], capabilities: { canAddChildren: true } },
-    catalog: { id: 'catalog', name: 'Danbooru', parents: ['library'] },
-    library: { id: 'library', name: 'Illusts' },
-    unrelated: { id: 'unrelated', name: 'Artist', parents: ['wrong'], capabilities: { canAddChildren: true } },
-    wrong: { id: 'wrong', name: 'Pixiv', parents: ['library'] },
+    danbooruArtist: { id: 'danbooruArtist', name: 'Synthetic Tag', parents: ['danbooru'], capabilities: editable },
+    pixivArtist: { id: 'pixivArtist', name: 'Renamed Artist (42)', parents: ['pixiv'], capabilities: editable },
+    danbooru: { id: 'danbooru', name: 'Danbooru', parents: ['illusts'] },
+    pixiv: { id: 'pixiv', name: 'Pixiv', parents: ['illusts'] },
+    illusts: { id: 'illusts', name: 'Illusts' },
+    shaftRoot: { id: 'shaftRoot', name: 'Shaft' },
+    subgroup: { id: 'subgroup', name: 'Illustrators', parents: ['shaftRoot'] },
+    mapped: { id: 'mapped', name: 'New Name', parents: ['subgroup'], capabilities: editable },
+    unrelated: { id: 'unrelated', name: 'Artist', parents: ['subgroup'], capabilities: editable },
   };
-  const service = irisUploadDrive({ authorize: async id => ({ file: entries[id] }) });
-  assert.equal((await service.authorize('artist', true)).file.id, 'artist');
+  const drive = { authorize: async id => ({ file: entries[id] }) };
+  const service = irisUploadDrive(drive, { root: 'shaftRoot', artists: [{ folder: 'mapped' }] });
+  assert.equal((await service.authorize('danbooruArtist', true)).file.id, 'danbooruArtist');
+  assert.equal((await service.artistTarget('pixivArtist')).path, 'Illusts/Pixiv/Renamed Artist (42)');
+  assert.equal((await service.artistTarget('mapped')).path, 'Shaft/Illustrators/New Name');
   await assert.rejects(service.authorize('unrelated', true), error => error.status === 403);
-  await assert.rejects(service.authorize('catalog', true), error => error.status === 403);
+  await assert.rejects(service.authorize('danbooru', true), error => error.status === 403);
+  entries.subgroup.parents = ['illusts'];
+  await assert.rejects(service.authorize('mapped', true), error => error.status === 403);
+  assert.equal((await service.authorize('mapped')).file.id, 'mapped');
 });

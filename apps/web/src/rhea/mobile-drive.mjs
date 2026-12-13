@@ -1,6 +1,7 @@
 import { DriveError, driveRequest, folderType, publicFile, requireName, validId } from './drive-files.mjs';
 import { serveRaster } from './image-catalog-drive.mjs';
 import { readBytes } from './iris/limits.mjs';
+import { irisDriveCollections } from './iris/drive-targets.mjs';
 import { appendSourceLinks, descriptionSources, filenameSource, illustrationCollection, illustrationRootName,
   manifestSources, normalizedFolderName } from './illustration-sources.mjs';
 
@@ -470,28 +471,44 @@ export function mobileDrive(token, fetcher = fetch) {
   };
 }
 
-// Keep the Iris transfer capability confined to existing Illusts/Danbooru artist folders.
-export function irisUploadDrive(service) {
+// Verify the current ancestry whenever a transfer uses a directory, including on resume.
+export function irisUploadDrive(service, mappings = { root: null, artists: [] }) {
+  const configuredFolders = new Set(mappings.artists.map(row => row.folder));
+  const singleParent = file => file.parents?.length === 1 ? file.parents[0] : null;
+  const folder = async id => (await service.authorize(id, true)).file;
+  const outside = () => new DriveError(403, 'O destino da Íris está fora do acervo autorizado.');
+  async function path(id) {
+    if (!validId(id)) throw outside();
+    const target = await folder(id);
+    if (target.capabilities?.canAddChildren !== true || !singleParent(target)) {
+      throw new DriveError(403, 'O destino da Íris precisa ser uma pasta de artista editável.');
+    }
+    if (configuredFolders.has(id)) {
+      const names = [target.name];
+      const seen = new Set([id]);
+      let parentId = singleParent(target);
+      while (parentId && !seen.has(parentId) && seen.size <= 12) {
+        seen.add(parentId);
+        const parent = await folder(parentId);
+        names.unshift(parent.name);
+        if (parent.id === mappings.root) return { file: target, path: names.join('/') };
+        parentId = singleParent(parent);
+      }
+      throw outside();
+    }
+    const parent = await folder(singleParent(target));
+    if (!irisDriveCollections.includes(illustrationCollection(parent.name)) || !singleParent(parent)) throw outside();
+    const root = await folder(singleParent(parent));
+    if (normalizedFolderName(root.name) !== normalizedFolderName(illustrationRootName)) throw outside();
+    return { file: target, path: [root.name, parent.name, target.name].join('/') };
+  }
   return {
     ...service,
     iris: true,
-    async authorize(value, directory = false) {
-      const target = await service.authorize(value, directory);
-      if (!directory) return target;
-      const parentId = target.file.parents?.length === 1 && target.file.parents[0];
-      if (!parentId || target.file.capabilities?.canAddChildren !== true) {
-        throw new DriveError(403, 'O destino da Íris precisa ser uma pasta de artista editável.');
-      }
-      const { file: parent } = await service.authorize(parentId, true);
-      const rootId = parent.parents?.length === 1 && parent.parents[0];
-      if (normalizedFolderName(parent.name) !== 'danbooru' || !rootId) {
-        throw new DriveError(403, 'Escolha uma pasta de artista em Illusts/Danbooru.');
-      }
-      const { file: root } = await service.authorize(rootId, true);
-      if (normalizedFolderName(root.name) !== normalizedFolderName(illustrationRootName)) {
-        throw new DriveError(403, 'O destino está fora de Illusts/Danbooru.');
-      }
-      return target;
+    async artistTarget(id) {
+      const target = await path(id);
+      return { id: target.file.id, name: target.file.name, path: target.path };
     },
+    authorize: (value, directory = false) => directory ? path(value) : service.authorize(value),
   };
 }

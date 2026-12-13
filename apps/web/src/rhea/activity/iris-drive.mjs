@@ -1,12 +1,15 @@
 import { apiPath, headerName } from '../host.mjs';
 import { driveClient, DriveApiError } from '../gdrive/api.mjs';
 import { safeName } from '../iris/archive.mjs';
+import { artistCredits } from '../iris/content.mjs';
+import { irisDriveCollections, mappedArtistFolder } from '../iris/drive-targets.mjs';
+import { artistFolder as pixivFolder, artistId, pixivId } from '../pixiv.mjs';
 import { illustrationRootName, normalizedFolderName } from '../illustration-sources.mjs';
 import { irisTransfers, recordActivity } from './journal.mjs';
 
 const folderType = 'application/vnd.google-apps.folder';
 
-async function matches(client, query, name, signal) {
+async function matches(client, query, match, signal) {
   const found = new Map();
   const pages = new Set();
   let page;
@@ -14,31 +17,38 @@ async function matches(client, query, name, signal) {
     if (pages.has(page) || pages.size >= 200) throw new Error('A listagem do Drive ficou incompleta.');
     pages.add(page);
     const response = await client.list({ ...query, page, kind: 'folder' }, signal);
+    if (response.account !== client.account) throw new DriveApiError('A conta do Drive mudou.', 409);
     for (const file of response.files) {
-      if (file.mimeType === folderType && normalizedFolderName(file.name) === normalizedFolderName(name)) found.set(file.id, file);
+      if (file.mimeType === folderType && match(file.name)) found.set(file.id, file);
     }
     page = response.next;
   } while (page);
   return [...found.values()];
 }
 
-async function catalog(client, signal) {
-  const roots = await matches(client, { search: illustrationRootName }, illustrationRootName, signal);
+const exactName = name => candidate => normalizedFolderName(candidate) === normalizedFolderName(name);
+
+async function catalog(client, collection, signal) {
+  const roots = await matches(client, { search: illustrationRootName }, exactName(illustrationRootName), signal);
   const destinations = [];
   for (const root of roots) {
-    destinations.push(...await matches(client, { folder: root.id }, 'Danbooru', signal));
+    destinations.push(...await matches(client, { folder: root.id }, exactName(collection), signal));
   }
+  const path = illustrationRootName + '/' + collection;
   if (destinations.length !== 1) throw new Error(destinations.length
-    ? 'Há mais de uma pasta Illusts/Danbooru no Drive. Revise os destinos duplicados.'
-    : 'A pasta Illusts/Danbooru precisa existir no Meu Drive.');
+    ? 'Há mais de uma pasta ' + path + ' no Drive. Revise os destinos duplicados.'
+    : 'A pasta ' + path + ' precisa existir no Meu Drive.');
   return destinations[0];
 }
 
-async function artistFolder(client, root, name, signal) {
-  const find = () => matches(client, { folder: root.id }, name, signal);
+async function artistFolder(client, root, { name, pixiv, legacy }, signal) {
+  const find = () => matches(client, { folder: root.id },
+    pixiv ? candidate => artistId(candidate) === pixiv : exactName(name), signal);
   const existing = await find();
   if (existing.length > 1) throw new Error('Há mais de uma pasta para este artista.');
   if (existing.length) return existing[0];
+  if (legacy) throw new Error('A pasta do envio anterior mudou. Confira o histórico antes de iniciar outro lote.');
+  signal.throwIfAborted();
   try { return await client.createFolder(root.id, name); }
   catch (error) {
     if (error.status !== 409) throw error;
@@ -46,6 +56,23 @@ async function artistFolder(client, root, name, signal) {
     if (retry.length === 1) return retry[0];
     throw error;
   }
+}
+
+export function archiveArtist(job, entry, mappings, legacy = false) {
+  const { metadata } = entry;
+  if (legacy) return { collection: 'Danbooru', name: safeName(metadata.autoria || 'Artista não identificado', 100), legacy };
+  const provider = metadata.provedor_download ?? job.platform;
+  const destination = irisDriveCollections.find(name => name.toLowerCase() === provider);
+  if (!destination) throw new Error('A origem desta ilustração não tem um destino no acervo.');
+  const artists = artistCredits(metadata.artistas);
+  if (artists.length !== 1) throw new Error('Confirme a autoria da ilustração antes de enviá-la ao Drive.');
+  const artist = artists[0];
+  const pixiv = destination === 'Pixiv' && pixivId.test(artist.id ?? '') ? artist.id : null;
+  if (destination === 'Pixiv' && !pixiv) throw new Error('O Pixiv não informou um ID de artista verificável.');
+  const tags = destination === 'Danbooru' ? [artist.name] : (entry.danbooruArtists ?? []);
+  const mapped = mappedArtistFolder(mappings, { tags, pixiv });
+  return { collection: destination, mapped, pixiv,
+    name: pixiv ? pixivFolder(safeName(artist.name, 70, 160), pixiv) : safeName(artist.name, 100) };
 }
 
 async function uploadResponse(action, account, { body, signal, headers = {}, range } = {}) {
@@ -69,7 +96,7 @@ async function transfer(account, folder, entry, name, state, checkpoint, signal)
       avif: 'image/avif', webp: 'image/webp' })[name.split('.').at(-1)?.toLowerCase()] },
   })).reservation;
   if (!reservation) throw new Error('O Drive não reservou um identificador para o envio.');
-  await checkpoint({ reservation });
+  await checkpoint({ reservation, target: folder.id });
   // Reopening a reservation first rechecks the reserved file ID on the server. It doesn't duplicate a confirmed upload.
   const start = await send('start', { headers: { [headerName('Reservation')]: reservation } });
   if (start.file) return start.file;
@@ -97,18 +124,35 @@ export async function saveIrisArchive(job, files, { signal, progress, client = d
   const { account } = session;
   document.dispatchEvent(new CustomEvent('rhea:activity-account', { detail: { account } }));
   const execute = async () => {
-    const root = await catalog(client, signal);
+    const { artists } = await uploadResponse('targets', account, { signal });
+    const roots = new Map();
     const dirs = new Map();
+    async function destination(route, state) {
+      const { mapped, collection, pixiv, name, legacy } = route;
+      if (state?.target && ((mapped && mapped !== state.target) || (state.mapped && !mapped))) {
+        throw new Error('O destino mudou durante o envio. Confira o destino anterior e o histórico antes de iniciar outro lote.');
+      }
+      const pinned = mapped ?? state?.target;
+      const key = pinned ?? JSON.stringify([collection, pixiv ?? name, Boolean(legacy)]);
+      if (!dirs.has(key)) {
+        if (pinned) {
+          dirs.set(key, await uploadResponse('target', account, { body: { id: pinned }, signal }));
+        } else {
+          if (!roots.has(collection)) roots.set(collection, await catalog(client, collection, signal));
+          const target = await artistFolder(client, roots.get(collection), route, signal);
+          dirs.set(key, await uploadResponse('target', account, { body: { id: target.id }, signal }));
+        }
+      }
+      return dirs.get(key);
+    }
     const transfers = irisTransfers(account, job.id);
     const action = { id: job.id, type: 'iris-drive', at: Date.now(), label: job.label, scheduledAt: job.scheduledAt };
     const summary = { confirmed: 0, prior: 0, failed: 0 };
     for (const [index, entry] of files.entries()) {
       signal.throwIfAborted();
-      const artist = safeName(entry.metadata.autoria || 'Artista não identificado', 100);
-      const path = 'Illusts/Danbooru/' + artist;
+      let path;
       const name = safeName(entry.metadata.arquivo_pixiv ?? entry.metadata.nome_original, 160);
       const key = String(entry.index);
-      progress(index + 1, files.length, path);
       const state = await transfers.get(key);
       if (state?.file) {
         await recordActivity('iris', account, action, { key: state.file.id, at: state.at,
@@ -119,9 +163,12 @@ export async function saveIrisArchive(job, files, { signal, progress, client = d
 
       let file;
       try {
-        if (!dirs.has(artist)) dirs.set(artist, await artistFolder(client, root, artist, signal));
-        const target = dirs.get(artist);
-        file = await transfer(account, target, entry, name, state, value => transfers.save(key, value), signal);
+        const route = archiveArtist(job, entry, artists, Boolean(state?.reservation && !state.target));
+        const target = await destination(route, state);
+        path = target.path;
+        progress(index + 1, files.length, path);
+        file = await transfer(account, target, entry, name, state,
+          value => transfers.save(key, { ...value, mapped: Boolean(route.mapped) }), signal);
         if (!file?.id || file.name !== name || file.size !== entry.blob.size || file.parent !== target.id) {
           throw new Error('O Drive devolveu um arquivo divergente.');
         }
@@ -130,6 +177,7 @@ export async function saveIrisArchive(job, files, { signal, progress, client = d
         await recordActivity('iris', account, action, { key: 'failed:' + key + ':' + Date.now(), at: Date.now(),
           name, to: path, result: 'failed', note: error.message });
         summary.failed++;
+        summary.issue ??= error.message;
         if ([0, 401, 403, 429, 503].includes(error.status)) break;
         continue;
       }
