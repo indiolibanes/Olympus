@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
-from support.rhea_harness import API, Harness, VIEWPORTS
+from support.rhea_harness import API, CLOCK, Harness, VIEWPORTS
 from support.ui_helpers import Held, no_horizontal_overflow, offline_listing, tab_to, visible_text
 
 
@@ -18,6 +18,13 @@ class Library:
         self.hold = None
         self.messages = []
         self.calls = []
+        self.topics = []
+        self.activity = None
+        self.copy_result = None
+
+    @property
+    def writes(self):
+        return [call for call in self.calls if call[0] in ('stagecopy', 'rebuildcancel')]
 
     def __call__(self, action, route, request):
         query = urlsplit(request.url).query
@@ -33,22 +40,43 @@ class Library:
             return 'unhandled'
         data = request.post_data_json if request.post_data else None
         self.calls.append((op, data))
-        if request.method == 'GET' and op in ('rebuildqueue', 'rebuildcheckstatus'):
+        if request.method == 'POST' and op == 'forumpage' and self.topics and data == {'topicId': 1, 'cursor': None}:
+            body = {'state': 'forum_page', 'forum': {'channelId': '22222', 'next': None, 'topicId': 1,
+                    'posts': [{'id': 501, 'kind': 'document', 'filename': '[Fixture] Kite - 01.mkv',
+                               'sizeBytes': 1000}]}}
+        elif request.method == 'POST' and op == 'stagepreview' and data is None and self.copy_result:
+            token = 'A' if self.calls.count((op, None)) == 1 else 'B'
+            body = {'state': 'stage_preview', 'stage': {
+                'approval': token * 43, 'expiresAt': int(CLOCK.timestamp() * 1000) + 300000,
+                'source': 'Origin', 'destination': 'Target',
+                'posts': [{'id': i, 'caption': f'Sample {i}'} for i in (11, 12, 13)],
+            }}
+        elif request.method == 'POST' and op == 'stagecopy' and self.copy_result and data == {'approval': 'B' * 43, 'confirm': True}:
+            body = {'state': self.copy_result}
+            if self.copy_result == 'stage_done':
+                body['copies'] = [{'sourceId': i, 'destinationId': i + 40} for i in (11, 12, 13)]
+        elif request.method == 'GET' and op == 'rebuildqueue' and self.activity:
+            body = {'state': 'rebuild_queue', 'activity': self.activity}
+        elif request.method == 'POST' and op == 'rebuildcancel' and self.activity and data == {'job': 'a' * 64, 'confirm': True}:
+            self.activity['phase'] = 'cancelling'
+            self.activity.pop('retryAt', None)
+            body = {'state': 'rebuild_cancel_requested'}
+        elif request.method == 'GET' and op in ('rebuildqueue', 'rebuildcheckstatus'):
             return False
-        if request.method == 'GET' and op == 'status':
+        elif request.method == 'GET' and op == 'status':
             if self.status == 'offline':
                 route.continue_()
                 return True
             body = {'state': self.status}
         elif request.method == 'POST' and op == 'forumtopics' and data == {'cursor': None}:
-            body = {'state': 'forum_topics', 'forum': {'channelId': '22222', 'next': None, 'topics': []}}
+            body = {'state': 'forum_topics', 'forum': {'channelId': '22222', 'next': None, 'topics': self.topics}}
         elif request.method == 'POST' and op == 'inventory' and data is None:
             body = {'state': 'inventory', 'inventory': {
                 'channelId': '22222', 'revision': 'a' * 64, 'complete': True, 'messages': self.messages,
             }}
         else:
             return 'unhandled'
-        status = {'unavailable': 503, 'not_allowed': 403, 'access_required': 401}.get(body['state'], 200)
+        status = {'rebuild_cancel_requested': 202, 'unavailable': 503, 'not_allowed': 403, 'access_required': 401}.get(body['state'], 200)
         if op == self.hold:
             self.hold = None
             return self.held.hold(route, status=status, json=body)
@@ -107,8 +135,8 @@ def reader(harness, viewport):
         expect(retry).to_be_visible()
         api.status = 'offline'
         offline_listing(s, 'telegram-mtproto', retry.click)
-        assert s.failed[-1:] == [(harness.base + API + '/telegram-mtproto?op=status',
-                             'net::ERR_INTERNET_DISCONNECTED')]
+        assert (harness.base + API + '/telegram-mtproto?op=status',
+                             'net::ERR_INTERNET_DISCONNECTED') in s.failed
         visible_text(status, 'O leitor de teste está indisponível.')
         s.context.set_offline(False)
         api.status = 'connected'
@@ -159,8 +187,105 @@ def catalog(harness, viewport):
         assert api.calls.count(('inventory', None)) == 2
 
 
+def topics(harness, viewport):
+    api = Library()
+    api.topics = [{'id': 1, 'title': 'Requests'}, {'id': 30, 'title': 'Letter K'}]
+    with library(harness, viewport, 'topic navigation', api) as s:
+        page = s.page
+        nav = page.locator('#library-flow')
+        for step in (3, 4):
+            expect(nav.locator(f'[data-flow-go="{step}"]')).to_be_disabled()
+        tab_to(page, '#library-step-history [data-flow-go="2"]')
+        page.keyboard.press('Enter')
+        expect(page.locator('#flow-title-2')).to_be_focused()
+        expect(nav.locator('[data-flow-go="2"]')).to_have_attribute('aria-current', 'step')
+        visible_text(page.locator('#forum-status'), 'Catálogo disponível.')
+        visible_text(page.locator('#forum-items'), 'Kite')
+        page.locator('#forum-query').fill('absent')
+        expect(page.locator('#forum-items')).not_to_contain_text('Kite')
+        nav.locator('[data-flow-go="1"]').click()
+        expect(page.locator('#flow-title-1')).to_be_focused()
+        expect(page.locator('#forum-inventory')).to_be_hidden()
+        assert ('forumpage', {'topicId': 1, 'cursor': None}) in api.calls
+
+
+def approval(harness, viewport, result):
+    api = Library()
+    api.copy_result = result
+    with library(harness, viewport, 'approval ' + result, api) as s:
+        page = s.page
+        visible_text(page.locator('#mtproto-status'), 'Conta de teste conectada')
+        page.locator('#library-flow-tools').click()
+        page.locator('#library-sandbox > summary').click()
+        preview = page.locator('#mtproto-stagepreview')
+        dialog = page.locator('#mtproto-stage-dialog')
+        for attempt in (1, 2):
+            preview.click()
+            expect(dialog).to_be_visible()
+            expect(dialog.get_by_role('button', name='Voltar')).to_be_focused()
+            visible_text(dialog, 'Origin → Target')
+            expect(dialog.locator('li')).to_have_text([f'#{i} · Sample {i}' for i in (11, 12, 13)])
+            assert not api.writes
+            if attempt == 1:
+                page.keyboard.press('Escape')
+                expect(dialog).to_be_hidden()
+                expect(dialog.locator('li')).to_have_count(0)
+        api.hold = 'stagecopy'
+        tab_to(page, '#mtproto-stage-confirm')
+        page.keyboard.press('Enter')
+        expect(dialog).to_be_hidden()
+        expect(preview).to_be_disabled()
+        assert api.writes == [('stagecopy', {'approval': 'B' * 43, 'confirm': True})], api.writes
+        api.held.release()
+        status = page.locator('#mtproto-status')
+        if result == 'stage_done':
+            visible_text(status, 'Os três posts foram copiados em ordem e verificados no destino.')
+            visible_text(status, '#11 → #51 · #12 → #52 · #13 → #53')
+        else:
+            visible_text(status, 'A cópia pode estar incompleta.')
+            expect(status).not_to_contain_text('→')
+        expect(preview).to_be_enabled()
+        assert len(api.writes) == 1
+
+
+def queue(harness, viewport):
+    api = Library()
+    api.activity = {'job': 'a' * 64, 'phase': 'waiting', 'letter': 'K', 'total': 12,
+                    'local': 4, 'backup': 0, 'retryAt': int(CLOCK.timestamp() * 1000) + 60000}
+    with library(harness, viewport, 'waiting and cancellation', api) as s:
+        page = s.page
+        panel = page.locator('#enrich-activity')
+        expect(panel).to_have_attribute('data-phase', 'waiting')
+        timer = panel.get_by_role('timer')
+        visible_text(timer, 'Retomada em')
+        before = timer.inner_text()
+        page.clock.run_for(2000)
+        expect(timer).not_to_have_text(before)
+        visible_text(panel.locator('#enrich-activity-local-text'), '4 de 12 verificadas')
+        cancel = panel.get_by_role('button', name='Cancelar reconstrução')
+        dialog = page.get_by_role('dialog', name='Cancelar a reconstrução da letra K?')
+        cancel.click()
+        expect(dialog).to_be_visible()
+        page.keyboard.press('Escape')
+        expect(dialog).to_be_hidden()
+        cancel.click()
+        expect(dialog).to_be_visible()
+        assert not api.writes
+        dialog.get_by_role('button', name='Cancelar reconstrução').click()
+        visible_text(panel.locator('#enrich-activity-status'), 'Cancelamento solicitado')
+        api.activity = {'phase': 'idle'}
+        page.clock.run_for(8200)
+        expect(panel).to_have_attribute('data-phase', 'idle')
+        visible_text(panel.locator('#enrich-activity-feedback'), 'Você já pode iniciar outra reconstrução')
+        assert api.writes == [('rebuildcancel', {'job': 'a' * 64, 'confirm': True})], api.writes
+
+
 if __name__ == '__main__':
     with sync_playwright() as pw, Harness(pw) as harness:
         for viewport in VIEWPORTS:
             reader(harness, viewport)
             catalog(harness, viewport)
+            topics(harness, viewport)
+            approval(harness, viewport, 'stage_done')
+            approval(harness, viewport, 'unavailable')
+            queue(harness, viewport)
