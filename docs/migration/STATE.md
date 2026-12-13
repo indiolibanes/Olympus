@@ -2,9 +2,9 @@
 
 Stage: 1 — `chore/ui-safety-net`
 
-Status: in progress (round S1-R01 complete)
+Status: in progress (S1-R02 unit 0)
 
-Last good commit: the head of `chore/ui-safety-net` after S1-R01 unit 3.
+Last good commit: `1fb6b4e` (R01 ending confirmed by owner).
 
 Done: S1-R01 — intent, design note (`design/S1-safety-net.md`), shared harness and default fixtures (`apps/web/tests/support/`), route test with CSP golden (`apps/web/tests/ui-routes-smoke.py`).
 
@@ -12,4 +12,4 @@ Next action: S1-R02 — add `apps/web/tests/ui-states-smoke.py` for empty, loadi
 
 Broken or unverified: no CI job yet (R08). Adapter tests intermittent (separate `fix/mtproto-test-determinism`). Astra's push access unverified (S1-R01 ran under Claude). Private, visual parity, live integrations and Android hardware unverified.
 
-Tests: Node 24.24.0 — web 620 pass, 1 skipped; build and Iris typecheck pass; adapter 260/260 at the baseline run; MCP 1 pass; `python3 tests/ui-routes-smoke.py` passes (3 of 3 runs, about 52 s each).
+Tests: R02 baseline web 620 passed, one skipped. Build, Iris types, MCP and route smoke passed. Adapter 258 of 260, see log/S1-R02.md.
