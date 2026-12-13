@@ -1,0 +1,31 @@
+{
+  "mega_key": "AAECAwQFBgcICQoLDA0ODw",
+  "mega_nodes": [
+    {
+      "h": "RRRRRRRR",
+      "t": 1,
+      "k": "RRRRRRRR:w1KAV1QjfzEawP_04-A-eA",
+      "a": "iTiP41hAEoDWNpb3zNaW3pJ9j8jd4mDkIRsJiSmAnKo"
+    },
+    {
+      "h": "BBBBBBBB",
+      "p": "RRRRRRRR",
+      "t": 1,
+      "k": "RRRRRRRR:vYYv-5etL7j4uJH2Ay82yw",
+      "a": "jRcM0AcWMGvqAlsawV8m__b8M92asuuvI-wnWzOARyU"
+    },
+    {
+      "h": "CCCCCCCC",
+      "p": "BBBBBBBB",
+      "t": 0,
+      "s": 2048,
+      "k": "RRRRRRRR:waeroaI6lAZYB6CMyO7QbupeYa6BZ8qgWGOI65p8t1U",
+      "a": "WdV0a8IabllM_3IoL-QiFcVilMoyi20uO20sOss7oeenxObY7DPWbOD5RUjsFu23"
+    }
+  ],
+  "_source": "Synthetic nodes and key from tests/rhea-mobile-smoke.py. Long attributes encode 200 D or F characters under the same synthetic node keys.",
+  "long_attributes": [
+    "sXHQ2-8mNcqJbqgbefQcS4UW9sxs3mBeHw0VykrS6pQPUMmEaoMF_dfSKVbKA2cAqT_gBzxzbPaSbFFbAJNpjVxQkAj64VeuYio7mXZaain9FhcoLJhgzkeipu_q5FcxUNkv6OSRDpty8igBgTPoUHfDgcwbh6migZY5Ei6kFqwV5U1RfeKcoqVdmuBVAj6b2wMx0Rt0W66TBnfo67EEEGRIihC6r49cpN2cDRvENJ5IE76Uo2t7ApJYqphOH54ai0tJUutHAaKpTkmPv7Rhtf7zj4RhNeZqEbhG18cWEM8",
+    "S664XVq69sRCyhuM76w0P26Xfmw-CzTtOmsPZv66d88j8o2JOHg4zB103RzN1zWrHydr9jRXVtrn9PNOPprDqyTv5U4lQW5yp0hYyh9PblHyEZN47iNN6LuFX8AMUvAPH9PnTW8hVMPndyXbsWYSolbfbUA0D_eiBPOnPTjAZo-brl_TTgAHVq3dczQyPDr2PBaHzmaEp1ZlHccW06wQL3Np3WQ9oG0cR1KxikKB881DLKhTGz4mRw49mzeQHPRMkYinioVa9-AkBAytf9HGQunjT951MK0nNmJJB29VNmo"
+  ]
+}
