@@ -29,10 +29,10 @@ Planned files: `routes` = `tests/ui-routes-smoke.py` (R01), `states` = `tests/ui
 | Output | Direct entry and CSP | Empty | Loading | Error | Offline | Long names | Keyboard | 390 / 1200 | Missing capability | Account change |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `/` | G routes | — (a) | — (a) | — (a) | — (a) | — (a) | — (a) | G routes | — (a) | — (a) |
-| `/rhea` | E routes | E states | E states | E states | E states | E states | E states | E routes, states. G shots | G identity | G identity |
-| `/rhea/arquivos` and fragments | E routes | E states | E states | E states | E states | E states | E states | E routes, states. G shots | G identity | G identity |
-| `/rhea/gdrive` | E routes | E states | E states | E states | E states | E states | E states | E routes, states. G shots | G identity | G identity |
-| `/rhea/iris/acervo` | E routes | E states | E states | E states | E states | E states | E states | E routes, states. G shots | G identity | G identity |
+| `/rhea` | E routes | E states | E states | E states | E states | E states | E smoke (states) | E routes, states. G shots | G identity | G identity |
+| `/rhea/arquivos` and fragments | E routes | E states | E states | E states | E states | E states | E smoke (states) | E routes, states. G shots | G identity | G identity |
+| `/rhea/gdrive` | E routes | E states | E states | E states | E states | E states | E smoke (states) | E routes, states. G shots | G identity | G identity |
+| `/rhea/iris/acervo` | E routes | E states | E states | E states | E states | E states | E smoke (states) | E routes, states. G shots | G identity | G identity |
 | `/rhea/mega` | G routes | G states | G states | E invalid link (`rhea-mobile-smoke.py`) | G states | G states | G states | E 390 (`rhea-mobile-smoke.py`); G 1200 | — (b) | — (b) |
 | `/rhea/cloud` | G routes (redirect keeps query and hash) | — (c) | — (c) | — (c) | — (c) | — (c) | — (c) | G routes | — (c) | — (c) |
 | `/rhea/acervo` | G routes | G states | G states | G states (denied) | G states | G states | G states | E isolated (`convergence/testing/collection-browser.py`) | G identity | G identity |
@@ -44,7 +44,7 @@ Notes: (a) the site root is a static page outside RHEA; only the route test appl
 
 ### S1-R02 coverage at both widths
 
-For the four updated rows, E routes refers to `tests/ui-routes-smoke.py` and E states to `tests/ui-states-smoke.py`. The latter runs 44 isolated browser contexts. Empty includes both the disconnected prompt and a connected folder with no items. A controlled refresh holds the listing until its loading message is visible, then renders a file and folder with 200-character unbroken names and checks the page width. Error includes a 404 and a successful manual retry. Offline requires Chromium to report a disconnected network and the page to show its connection message. Each scenario checks harness diagnostics.
+For the four updated rows, E routes refers to `tests/ui-routes-smoke.py` and E states to `tests/ui-states-smoke.py`. R03 extends the original 44 contexts to 48. Both Explorer pages start with an unconfigured session, then hold a disconnected reply on retry and check the transition. The shared view requires its actual query. Keyboard checks are smoke coverage only. Empty includes both the disconnected prompt and a connected folder with no items. A controlled refresh holds the listing until its loading message is visible, then renders a file and folder with 200-character unbroken names and checks the page width. Error includes a 404 and a successful manual retry. Offline requires Chromium to report a disconnected network and the page to show its connection message. Each scenario checks harness diagnostics.
 
 The two workspace outputs also cover one 503 renewal and automatic retry, navigation order, the upload picker and Enter to switch views. The full Drive and Iris collection exercise keyboard selection of a shared view or Shaft through the explorer navigation. The collection opens Shaft below Illusts before exercising listings. Screenshots and identity behavior remain separate gaps.
 
@@ -70,7 +70,7 @@ Dormant Cloud controls stay disconnected; no test reconnects them.
 - Routes the synthetic host API from `tests/support/fixtures/`. Only fields that exist in the current status response are used; a missing field stays missing.
 - Network containment: any request to a host other than the local server fails the scenario, unless it matches an explicit mock (MEGA API, MediaPipe model). Mocks never reach the real hosts.
 - Deterministic context: fixed clock, locale `pt-BR`, time zone `America/Campo_Grande`, reduced motion selectable, 390×844 and 1200×900 viewports.
-- Collects console errors, page errors, `securitypolicyviolation` events and every request; a scenario fails on any unexpected entry.
+- Collects console errors, page errors, cross-navigation `securitypolicyviolation` events, every request and failed requests matched against one-use URL/error declarations; a scenario fails on any unexpected entry.
 - Each scenario gets a fresh browser context, so storage never leaks between scenarios.
 
 ## Rules

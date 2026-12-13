@@ -22,10 +22,11 @@ import os
 import re
 import sys
 from pathlib import Path
+from contextlib import contextmanager, nullcontext
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'support'))
 from playwright.sync_api import sync_playwright, expect  # noqa: E402
-from rhea_harness import DIST, Harness  # noqa: E402
+from rhea_harness import API, DIST, Harness  # noqa: E402
 
 GOLDEN = Path(__file__).resolve().parent / 'support' / 'golden' / 'csp.json'
 OUTPUTS = ['/', '/rhea', '/rhea/arquivos', '/rhea/gdrive', '/rhea/mega', '/rhea/cloud', '/rhea/acervo',
@@ -93,13 +94,29 @@ def check_headers():
 
 
 # Browser ------------------------------------------------------------------------------------------
+@contextmanager
+def library_observer(scenario):
+    # Organization restore replaces the initial check observer. Only its superseded
+    # read may abort, and a completed replacement must still be observed.
+    url = scenario.harness.base + API + '/telegram-mtproto?op=rebuildcheckstatus'
+    expected = (re.escape(url), 'net::ERR_ABORTED')
+    scenario.expected_failures.append(expected)
+    completed = []
+    scenario.page.on('requestfinished', lambda r: completed.append(r) if r.url == url else None)
+    yield
+    if expected in scenario.expected_failures:
+        scenario.expected_failures.remove(expected)
+    assert completed and completed[-1].response().ok, 'Missing completed Library status check'
+
+
 def visit(harness, output, viewport):
     with harness.scenario(f'route {output}', viewport=viewport) as scenario:
         page = scenario.page
-        response = page.goto(harness.base + output, wait_until='load')
+        with library_observer(scenario) if output == '/rhea/library' else nullcontext():
+            response = page.goto(harness.base + output, wait_until='load')
+            page.wait_for_timeout(SETTLE_MS)
         assert response and response.status == 200, f'{output}: status {response and response.status}'
         page.wait_for_url(harness.base + LANDS_ON[output])
-        page.wait_for_timeout(SETTLE_MS)
         assert page.evaluate('document.documentElement.lang') == 'pt-BR' or output == '/', f'{output}: lang'
         assert page.title(), f'{output}: empty title'
         scenario.assert_clean()
@@ -126,9 +143,10 @@ def fragments(harness, viewport):
             scenario.assert_clean()
     # Old links to the Telegram tab land on the Library page.
     with harness.scenario('fragment /rhea#telegram', viewport=viewport) as scenario:
-        scenario.page.goto(harness.base + '/rhea#telegram', wait_until='load')
-        scenario.page.wait_for_url(re.compile(re.escape(harness.base) + r'/rhea/library/?$'))
-        scenario.page.wait_for_timeout(SETTLE_MS)
+        with library_observer(scenario):
+            scenario.page.goto(harness.base + '/rhea#telegram', wait_until='load')
+            scenario.page.wait_for_url(re.compile(re.escape(harness.base) + r'/rhea/library/?$'))
+            scenario.page.wait_for_timeout(SETTLE_MS)
         scenario.assert_clean()
 
 

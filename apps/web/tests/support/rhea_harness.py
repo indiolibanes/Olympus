@@ -50,8 +50,10 @@ MEDIAPIPE_MODEL = 'https://storage.googleapis.com/mediapipe-models/'
 _INIT = """
 window.__rheaHarness = { csp: [] };
 addEventListener('securitypolicyviolation', event => {
-  window.__rheaHarness.csp.push({ directive: event.effectiveDirective, blocked: event.blockedURI,
-    source: event.sourceFile, line: event.lineNumber, sample: event.sample });
+  const report = { directive: event.effectiveDirective, blocked: event.blockedURI,
+    source: event.sourceFile, line: event.lineNumber, sample: event.sample, page: location.pathname };
+  window.__rheaHarness.csp.push(report);
+  window.reportRheaCsp(report);
 }, true);
 """
 
@@ -89,15 +91,18 @@ class Harness:
         self.server.server_close()
 
     @contextmanager
-    def scenario(self, name: str, viewport: str = 'mobile', reduced_motion: str = 'reduce', api=None, mocks=None):
+    def scenario(self, name: str, viewport: str = 'mobile', reduced_motion: str = 'reduce', api=None, mocks=None, expected_failures=()):
         """Yield a Scenario with a fresh context and page.
 
         api: callable(action, route, request) -> bool that may answer a host API call first; falls back to
-             the default fixtures. mocks: dict of URL prefix -> callable(route) for allowed external hosts.
+             the default fixtures. Return 'unhandled' to reject a call without fallback.
+        expected_failures: one (URL regex, exact browser error) per anticipated failed request.
+        mocks: dict of URL prefix -> callable(route) for allowed external hosts.
         """
         context = self.browser.new_context(locale=LOCALE, timezone_id=TIMEZONE, reduced_motion=reduced_motion,
                                            color_scheme='dark', **VIEWPORTS[viewport])
         scenario = Scenario(self, name, viewport, context, api, mocks or {})
+        scenario.expected_failures.extend(expected_failures)
         try:
             yield scenario
         finally:
@@ -111,6 +116,9 @@ class Scenario:
         self.api, self.mocks = api, mocks
         self.console_errors, self.page_errors, self.requests = [], [], []
         self.unexpected, self.unhandled_api, self.static_errors = [], [], []
+        self.csp, self.failed, self.expected_failures, self.unexpected_failures = [], [], [], []
+        context.expose_binding('reportRheaCsp', lambda source, report: self.csp.append(report))
+        context.on('requestfailed', self._failed)
         context.add_init_script(_INIT)
         context.route('**/*', self._route)
         self.page = context.new_page()
@@ -137,9 +145,10 @@ class Scenario:
         return route.abort('blockedbyclient')
 
     def _api(self, route, request, action):
-        if self.api and self.api(action, route, request):
+        result = self.api and self.api(action, route, request)
+        if result and result != 'unhandled':
             return None
-        answer = default_api(action, request)
+        answer = None if result == 'unhandled' else default_api(action, request)
         if answer is None:
             self.unhandled_api.append(f'{request.method} {action}')
             return route.fulfill(status=404, json={'code': 'synthetic_unhandled'})
@@ -161,11 +170,17 @@ class Scenario:
         if not (path.startswith(API + '/') or path == API):
             self.static_errors.append(f'{response.status} {path}')
 
+    def _failed(self, request):
+        failure = (request.url, request.failure)
+        self.failed.append(failure)
+        for index, (pattern, error) in enumerate(self.expected_failures):
+            if re.fullmatch(pattern, request.url) and request.failure == error:
+                self.expected_failures.pop(index)
+                return
+        self.unexpected_failures.append(failure)
+
     def csp_violations(self):
-        try:
-            return self.page.evaluate('window.__rheaHarness ? window.__rheaHarness.csp : []')
-        except Exception:
-            return []
+        return list(self.csp)
 
     def problems(self):
         """Everything that should fail a scenario that expects a clean page."""
@@ -173,6 +188,8 @@ class Scenario:
         csp = self.csp_violations()
         for key, value in (('console', self.console_errors), ('pageerror', self.page_errors), ('csp', csp),
                            ('unexpected_request', self.unexpected), ('unhandled_api', self.unhandled_api),
+                           ('requestfailed', self.unexpected_failures),
+                           ('missing_failure', [str(item) for item in self.expected_failures]),
                            ('static_error', self.static_errors)):
             if value:
                 found[key] = value
@@ -187,7 +204,7 @@ class Scenario:
         if target:
             with open(target, 'a') as log:
                 log.write(json.dumps({'scenario': self.name, 'viewport': self.viewport, 'requests': self.requests,
-                                      'problems': self.problems()}, ensure_ascii=False) + '\n')
+                                      'failed': self.failed, 'problems': self.problems()}, ensure_ascii=False) + '\n')
 
 
 def default_api(action: str, request):

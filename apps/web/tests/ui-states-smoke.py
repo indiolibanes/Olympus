@@ -5,6 +5,7 @@ from urllib.parse import parse_qsl, urlsplit
 from playwright.sync_api import expect, sync_playwright
 
 from support.rhea_harness import Harness, VIEWPORTS
+from support.ui_helpers import Held, no_horizontal_overflow, offline_listing, tab_to, visible_text
 
 WORKSPACE = ('/rhea', '/rhea/arquivos')
 FOLDER = 'application/vnd.google-apps.folder'
@@ -22,11 +23,13 @@ def items():
 class Drive:
     """Intercept a single listing on demand. Release slow replies only after checking the UI."""
 
+    endpoint = 'files'
+
     def __init__(self, case):
         self.case = case
         self.status_calls = 0
         self.mode = 'empty'
-        self.pending = None
+        self.pending = Held()
         self.events = []
 
     def __call__(self, action, route, request):
@@ -59,28 +62,13 @@ class Drive:
         elif mode == 'error':
             route.fulfill(status=404, json={'error': ERROR})
         elif mode == 'loading':
-            assert self.pending is None
-            self.pending = (route, body)
+            return self.pending.hold(route, json={**body, 'files': self.result(body)})
         else:
             route.fulfill(json=body)
         return True
 
     def result(self, body):
         return items()
-
-    def release(self):
-        route, body = self.pending
-        self.pending = None
-        route.fulfill(json={**body, 'files': self.result(body)})
-
-
-def tab_to(page, selector, key="Tab"):
-    for _ in range(50):
-        page.keyboard.press(key)
-        if page.evaluate('selector => document.activeElement.matches(selector)', selector):
-            expect(page.locator(':focus')).to_be_visible()
-            return
-    raise AssertionError(f'Tab did not reach {selector}')
 
 
 def keyboard(page):
@@ -96,11 +84,6 @@ def keyboard(page):
     expect(page.locator('#explorador')).to_be_hidden()
 
 
-def visible_text(locator, text):
-    expect(locator).to_be_visible()
-    expect(locator).to_contain_text(text)
-
-
 def check_listing(scenario, drive, status, refresh, empty, names, loading, offline):
     page = scenario.page
     visible_text(empty, 'Esta pasta está vazia.')
@@ -108,10 +91,7 @@ def check_listing(scenario, drive, status, refresh, empty, names, loading, offli
     expect(refresh).to_be_enabled()
     drive.mode = drive.case
     if drive.case == 'offline':
-        scenario.context.set_offline(True)
-        assert page.evaluate('!navigator.onLine')
-        with page.expect_event('requestfailed', predicate=lambda req: req.failure == 'net::ERR_INTERNET_DISCONNECTED'):
-            refresh.click()
+        offline_listing(scenario, drive.endpoint, refresh.click)
         visible_text(status, offline)
     elif drive.case == 'error':
         refresh.click()
@@ -124,12 +104,11 @@ def check_listing(scenario, drive, status, refresh, empty, names, loading, offli
     elif drive.case == 'loading':
         refresh.click()
         visible_text(status, loading)
-        assert drive.pending
-        drive.release()
+        drive.pending.release()
         for selector, name in zip(names, NAMES):
             expect(page.locator(selector).get_by_text(name, exact=True)).to_be_visible()
         expect(status).not_to_contain_text(loading)
-        assert page.evaluate('document.scrollingElement.scrollWidth <= document.scrollingElement.clientWidth')
+        no_horizontal_overflow(page)
     assert drive.case in drive.events
 
 
@@ -159,24 +138,43 @@ def workspace(scenario, drive):
 class MobileDrive(Drive):
     """Model the initial session, Illusts discovery and the selected folder."""
 
+    endpoint = 'mobile-drive'
+    shared = False
+
     def __call__(self, action, route, request):
-        if action != 'mobile-drive' or request.method != 'GET':
+        if action != self.endpoint:
             return False
         self.status_calls += 1
-        if self.case == 'disconnected':
-            return False
-        params = dict(parse_qsl(urlsplit(request.url).query))
+        params = dict(parse_qsl(urlsplit(request.url).query, keep_blank_values=True))
+        targets = {k: params[k] for k in ('folder', 'view', 'search') if k in params}
+        if request.method != 'GET' or len(targets) != 1:
+            return 'unhandled'
+        if self.case in ('setup', 'disconnected'):
+            if targets != {'folder': 'root'}:
+                return 'unhandled'
+            if self.case == 'disconnected' and self.status_calls == 2:
+                return self.pending.hold(route, json=dict(configured=True, connected=False))
+            route.fulfill(json=dict(configured=False, connected=False))
+            return True
+        if self.shared:
+            if targets != {'view': 'shared'}:
+                return 'unhandled'
+            self.events.append('shared')
+        elif 'view' in targets or ('search' in targets and targets['search'] != 'Illusts'):
+            return 'unhandled'
         folder = params.get('folder', 'root')
         body = dict(configured=True, connected=True, account='cloud-account', name='Test Drive',
                     folder=dict(id=folder, name={'library': 'Illusts', 'collection': 'Shaft'}.get(folder, folder)), files=[], next='')
-        if params.get('search') == 'Illusts':
+        if self.shared:
+            body['folder'] = None
+        elif params.get('search') == 'Illusts':
             body.update(folder=None, files=[dict(id='library', name='Illusts', mimeType=FOLDER, parent='root')])
         elif folder == 'library':
             body['files'] = [dict(id='collection', name='Shaft', mimeType=FOLDER, parent=folder)]
         elif folder in ('root', 'collection'):
             return self.listing(route, body)
         else:
-            return False
+            return 'unhandled'
         route.fulfill(json=body)
         return True
 
@@ -190,21 +188,36 @@ class MobileDrive(Drive):
 def explorer(scenario, drive):
     page = scenario.page
     collection = '/iris/acervo' in urlsplit(page.url).path
-    if drive.case == 'disconnected':
+    if drive.case in ('setup', 'disconnected'):
+        retry = page.locator('#gd-retry')
+        setup = page.locator('#gd-setup')
+        visible_text(setup, 'O acesso completo ao Drive precisa ser configurado neste workspace.')
+        visible_text(retry, 'Verificar conexão novamente')
+        expect(page.locator('#gd-connect')).to_be_hidden()
+        if drive.case == 'setup':
+            return
+        retry.click()
+        expect(retry).to_be_disabled()
+        expect(setup).to_be_visible()
+        drive.pending.release()
+        expect(setup).to_have_text('')
         visible_text(page.locator('#gd-connect'), 'Autorizar acesso ao Drive completo')
         expect(page.locator('#gd-app')).to_be_hidden()
         expect(page.locator('#gd-retry')).to_be_hidden()
         expect(page.locator('#gd-retry')).to_be_enabled()
-        assert drive.status_calls > 0
+        assert drive.status_calls == 2
         return
     expect(page.locator('#gd-app')).to_be_visible()
     if drive.case == 'keyboard':
         tab_to(page, 'nav a[href="/rhea/arquivos"]')
         target = '[data-collection="Shaft"]' if collection else '[data-view="shared"]'
         tab_to(page, '#gd-rail ' + target)
+        drive.shared = not collection
         page.keyboard.press('Enter')
         visible_text(page.locator('#gd-trail'), 'Shaft' if collection else 'Compartilhados comigo')
         visible_text(page.locator('#gd-files'), 'Esta pasta está vazia.')
+        if not collection:
+            assert 'shared' in drive.events, 'Expected view=shared'
         return
     if collection:
         page.locator('#gd-folders .gd-open').filter(has_text='Shaft').click()
@@ -230,5 +243,5 @@ if __name__ == '__main__':
     with sync_playwright() as playwright, Harness(playwright) as harness:
         run(harness, WORKSPACE, workspace, ('disconnected', 'loading', 'error', 'offline', 'renewal', 'keyboard'))
         run(harness, ('/rhea/gdrive', '/rhea/iris/acervo'), explorer,
-            ('disconnected', 'loading', 'error', 'offline', 'keyboard'), MobileDrive)
+            ('setup', 'disconnected', 'loading', 'error', 'offline', 'keyboard'), MobileDrive)
     print('ui-states-smoke passed at 390 and 1200 px')
