@@ -24,7 +24,7 @@ Stage 1 adds tests and test infrastructure for the current interface. It changes
 
 `E` existing assertion (smoke named), `G` gap (planned file named), `—` not applicable (reason in the notes). "Existing" means a smoke exercises the case today; it does not mean the case is covered at both widths.
 
-Planned files: `routes` = `tests/ui-routes-smoke.py` (R01), `states` = `tests/ui-states-smoke.py` (R02–R03), `flows` = `tests/ui-flows-smoke.py` (R04–R05), `identity` = `tests/ui-identity-smoke.py` (R06), `shots` = `tests/ui-screenshots.py` (R07).
+Planned files: `routes` = `tests/ui-routes-smoke.py` (R01), `states` = `tests/ui-states-smoke.py` (R02–R03), `mega` = `tests/ui-mega-smoke.py`, `acervo` = `tests/ui-acervo-smoke.py`, `catalog` = `tests/ui-catalog-smoke.py` (R03), `flows` = `tests/ui-flows-smoke.py` (R04–R05), `identity` = `tests/ui-identity-smoke.py` (R06), `shots` = `tests/ui-screenshots.py` (R07).
 
 | Output | Direct entry and CSP | Empty | Loading | Error | Offline | Long names | Keyboard | 390 / 1200 | Missing capability | Account change |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -33,10 +33,10 @@ Planned files: `routes` = `tests/ui-routes-smoke.py` (R01), `states` = `tests/ui
 | `/rhea/arquivos` and fragments | E routes | E states | E states | E states | E states | E states | E smoke (states) | E routes, states. G shots | G identity | G identity |
 | `/rhea/gdrive` | E routes | E states | E states | E states | E states | E states | E smoke (states) | E routes, states. G shots | G identity | G identity |
 | `/rhea/iris/acervo` | E routes | E states | E states | E states | E states | E states | E smoke (states) | E routes, states. G shots | G identity | G identity |
-| `/rhea/mega` | G routes | G states | G states | E invalid link (`rhea-mobile-smoke.py`) | G states | G states | G states | E 390 (`rhea-mobile-smoke.py`); G 1200 | — (b) | — (b) |
-| `/rhea/cloud` | G routes (redirect keeps query and hash) | — (c) | — (c) | — (c) | — (c) | — (c) | — (c) | G routes | — (c) | — (c) |
-| `/rhea/acervo` | G routes | G states | G states | G states (denied) | G states | G states | G states | E isolated (`convergence/testing/collection-browser.py`) | G identity | G identity |
-| `/rhea/image-catalog` | G routes | G states | G states (model) | G states | G states | G states | G states | G routes, shots | G identity | G identity |
+| `/rhea/mega` | E routes | E mega | E mega | E mega | E mega | E mega | E smoke (mega) | E routes, mega. G shots | — (b) | — (b) |
+| `/rhea/cloud` | E routes, acervo | — (c) | — (c) | — (c) | — (c) | — (c) | — (c) | E routes, acervo | — (c) | — (c) |
+| `/rhea/acervo` | E routes | E acervo | E acervo | E acervo | E acervo | E acervo | E smoke (acervo) | E routes, acervo. G shots | G identity | G identity |
+| `/rhea/image-catalog` | E routes | E catalog | E catalog (listing) | E catalog | E catalog | E partial (catalog), G breadcrumb | E smoke (catalog) | E routes, catalog. G shots | G identity | G identity |
 | `/rhea/library` | G routes | E (`rhea-library-flow-smoke.py`) | G states | E (`rhea-telegram-flow-smoke.py`) | G states | G states | G states | G routes, shots | G identity | G identity |
 | `/rhea/iris` | G routes | G states | G states | G states | G states | G states | G states | E (`iris-shaft-actions-smoke.py`) | G identity | G identity |
 
@@ -47,6 +47,13 @@ Notes: (a) the site root is a static page outside RHEA; only the route test appl
 For the four updated rows, E routes refers to `tests/ui-routes-smoke.py` and E states to `tests/ui-states-smoke.py`. R03 extends the original 44 contexts to 48. Both Explorer pages start with an unconfigured session, then hold a disconnected reply on retry and check the transition. The shared view requires its actual query. Keyboard checks are smoke coverage only. Empty includes both the disconnected prompt and a connected folder with no items. A controlled refresh holds the listing until its loading message is visible, then renders a file and folder with 200-character unbroken names and checks the page width. Error includes a 404 and a successful manual retry. Offline requires Chromium to report a disconnected network and the page to show its connection message. Each scenario checks harness diagnostics.
 
 The two workspace outputs also cover one 503 renewal and automatic retry, navigation order, the upload picker and Enter to switch views. The full Drive and Iris collection exercise keyboard selection of a shared view or Shaft through the explorer navigation. The collection opens Shaft below Illusts before exercising listings. Screenshots and identity behavior remain separate gaps.
+
+### S1-R03 coverage at both widths
+
+- MEGA uses encrypted synthetic nodes. The smoke checks initial chunk deferral, folder and file links, search, keyboard navigation, retry, empty and long names, and key containment through disconnect. Offline uses a disconnected abort at the mocked API boundary.
+- Cloud preserves the query and fragment on redirect. Acervo checks English published content, pagination, disclosure by keyboard, held search, access errors and the organized fallback. Only GET is allowed. Filter history is E partial. Category and origin persist. The API receives the search text, but the application removes `collection-q` from history, so persistence is G.
+- The catalog renders generated PNGs, review selection and folder navigation. Listing names fit. A 200-character folder name in the current breadcrumb overflows at both widths (G). The test reports its dimensions. Keyboard coverage exercises folder activation.
+- The catalog checks incomplete model inputs and visible failure on a mocked model 404 after reference selection with `traitsSearch`. Real MediaPipe and ONNX inference and the traits action requiring analyzed output are G by scope. No model is downloaded.
 
 ## Cross-cutting behaviour
 
@@ -78,4 +85,4 @@ Dormant Cloud controls stay disconnected; no test reconnects them.
 - Python Playwright only; no new npm dependency.
 - The four mirrored smokes (`rhea-letter-rebuild`, `rhea-library-flow`, `rhea-mobile`, `rhea-telegram-flow`) are not edited. New files under `tests/support/` are outside the mirror manifest.
 - Synthetic data only. No real hostnames, IDs or accounts.
-- A check that would need an application change is recorded as a finding and the round stops.
+- For R03, record application or missing-field gaps and continue. Stop on harness limitations.
