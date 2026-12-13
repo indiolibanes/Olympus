@@ -241,6 +241,7 @@ def pagination(h, viewport):
         visible_text(p.locator('#iris-following-tags'), 'synthetic')
         key = STORAGE + '-iris-following-v1'
         saved = p.evaluate('key => localStorage.getItem(key)', key)
+        assert saved, 'The follow action stored nothing under ' + key
         row, = json.loads(saved)
         assert row['tag'] == 'synthetic' and row['url'] == URL and row['after'] == 40
         p.reload()
