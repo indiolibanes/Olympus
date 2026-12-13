@@ -87,7 +87,7 @@ class Library:
         return True
 
 
-def load_library(s, navigate):
+def load_library(s, navigate, landing='/rhea/library/'):
     page, harness = s.page, s.harness
     # As in ui-routes, restore may supersede the first check. Require a successful replacement.
     url = harness.base + API + '/telegram-mtproto?op=rebuildcheckstatus'
@@ -95,7 +95,7 @@ def load_library(s, navigate):
     s.expected_failures.append(abort)
     with page.expect_event('requestfinished', predicate=lambda r: r.url == url and r.response().ok):
         response = navigate()
-    assert response.status == 200 and page.url == harness.base + '/rhea/library/'
+    assert response.status == 200 and page.url == harness.base + landing, page.url
     if abort in s.expected_failures:
         s.expected_failures.remove(abort)
 
@@ -193,6 +193,32 @@ def catalog(harness, viewport):
         visible_text(cards, title)
         expect(cards).not_to_contain_text('Boreal')
         assert api.calls.count(('inventory', None)) == 2
+
+
+def letter_entry(harness, viewport):
+    # Characterization of current behaviour, not the intended one. preview.mjs reads a letter from the
+    # fragment (/rhea/library#K), but the initial empty snapshot clears it before any series exists, so the
+    # catalog opens unfiltered. Recorded as finding L1 in docs/migration/audit/S1-R04.md. A change here must be
+    # deliberate and update this test.
+    api = Library()
+    api.messages = [{'id': n, 'caption': f'Series: {name} | E01', 'copyPolicy': 'unknown'}
+                    for n, name in enumerate(['Kite', 'Boreal'], 101)]
+    with harness.scenario('Library deep entry #K', viewport, api=api) as s:
+        page = s.page
+        page.set_default_timeout(6000)
+        load_library(s, lambda: page.goto(harness.base + '/rhea/library#K'), '/rhea/library/#K')
+        visible_text(page.locator('#mtproto-status'), 'Conta de teste conectada')
+        page.locator('#mtproto-inventory').click()
+        expect(page.locator('#series-count')).to_have_text('2')
+        page.locator('#library-flow-tools').click()
+        cards = page.locator('#catalog-items')
+        visible_text(cards, 'Kite')
+        visible_text(cards, 'Boreal')
+        expect(page.locator('#catalogo [data-letter="K"]')).to_have_attribute('aria-pressed', 'false')
+        assert page.url.endswith('#K')
+        no_horizontal_overflow(page)
+        s.assert_clean()
+        print(viewport, 'deep entry #K (current behaviour: unfiltered)')
 
 
 def topics(harness, viewport):
@@ -498,6 +524,7 @@ if __name__ == '__main__':
         for viewport in VIEWPORTS:
             reader(harness, viewport)
             catalog(harness, viewport)
+            letter_entry(harness, viewport)
             topics(harness, viewport)
             approval(harness, viewport, 'stage_done')
             approval(harness, viewport, 'unavailable')
