@@ -58,7 +58,11 @@ def normalize(key):
     if key.startswith((STORAGE + '-', STORAGE + ':', STORAGE + '.')):
         key = '<storage>' + key[len(STORAGE):]
     key = key.replace('gallery.invalid/posts', '<gallery>')
-    key = re.sub(r'synthetic-(?:actor-a|account-a|grant)(?=:|$)', '<id>', key)
+    # Distinct placeholders keep the order and role of each identifier visible, so a key that swaps
+    # the actor and the account (or drops one of them) no longer normalizes to the same text.
+    for value, placeholder in (('synthetic-actor-a', '<actor>'), ('synthetic-account-a', '<account>'),
+                               ('synthetic-grant', '<grant>')):
+        key = re.sub(re.escape(value) + r'(?=:|$)', placeholder, key)
     return re.sub(r'(?<=:)\d{13}(?=:|$)', '<time>', key)
 
 
