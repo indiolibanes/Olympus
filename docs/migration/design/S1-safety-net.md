@@ -37,7 +37,7 @@ Planned files: `routes` = `tests/ui-routes-smoke.py` (R01), `states` = `tests/ui
 | `/rhea/cloud` | E routes, acervo | — (c) | — (c) | — (c) | — (c) | — (c) | — (c) | E routes, acervo | — (c) | — (c) |
 | `/rhea/acervo` | E routes | E acervo | E acervo | E acervo | E acervo | E acervo | E smoke (acervo) | E routes, acervo. G shots | G identity | G identity |
 | `/rhea/image-catalog` | E routes | E catalog | E catalog (listing) | E catalog | E catalog | E partial (catalog), G breadcrumb | E smoke (catalog) | E routes, catalog. G shots | G identity | G identity |
-| `/rhea/library` | G routes | E (`rhea-library-flow-smoke.py`) | G states | E (`rhea-telegram-flow-smoke.py`) | G states | G states | G states | G routes, shots | G identity | G identity |
+| `/rhea/library` | E routes, flows | E flows | E flows | E flows | E flows (status) | E flows (catalog) | E smoke, G focus return | E flows, G shots | G identity | G identity |
 | `/rhea/iris` | G routes | G states | G states | G states | G states | G states | G states | E (`iris-shaft-actions-smoke.py`) | G identity | G identity |
 
 Notes: (a) the site root is a static page outside RHEA; only the route test applies. (b) MEGA uses a shared link without RHEA sign-in or capability. (c) `/rhea/cloud` only redirects; the destination is covered by `/rhea/acervo`.
@@ -55,13 +55,19 @@ The two workspace outputs also cover one 503 renewal and automatic retry, naviga
 - The catalog renders generated PNGs, review selection and folder navigation. Listing names fit. A 200-character folder name in the current breadcrumb overflows at both widths (G). The test reports its dimensions. Keyboard coverage exercises folder activation.
 - The catalog checks incomplete model inputs and visible failure on a mocked model 404 after reference selection with `traitsSearch`. Real MediaPipe and ONNX inference and the traits action requiring analyzed output are G by scope. No model is downloaded.
 
+### S1-R04 coverage at both widths
+
+- `tests/ui-flows-smoke.py` uses the built Library page at 390×844 and 1200×900. Reader cases hold the initial response, distinguish missing configuration, disconnection and denied access, then exercise manual recovery from 503 and offline status. Enrollment uses synthetic inputs and checks field clearing. No live sessions.
+- Catalog cases hold a history read, render an empty snapshot, refresh, search and filter two series including a 117-character title. Keyboard smoke covers history, step navigation and confirmation. Escape clears the staging dialog but focus returns to the body (G). Only the dark, reduced-motion posture is covered here.
+- Separate flows exercise Requests, the staging dialog, topic mirror, waiting job cancellation and letter reconstruction. The latter checks a single approval, 429, reload, remaining wait and both completion counters. Staging and topic mirror check individual receipt IDs. These are client assertions with local responses. Actual remote writes, account changes, missing host capabilities and screenshot parity remain unverified.
+
 ## Cross-cutting behaviour
 
 | Behaviour | Existing | Planned |
 | --- | --- | --- |
 | Upload queue, reload recovery | `rhea-mobile-smoke.py` | flows (both widths) |
 | MCP roles, activity, operations | `rhea-mobile-smoke.py` | states, identity |
-| Library approval, wait, cancellation, receipts | `rhea-letter-rebuild-smoke.py`, `rhea-telegram-flow-smoke.py` | flows |
+| Library approval, wait, cancellation, receipts | `rhea-letter-rebuild-smoke.py`, `rhea-telegram-flow-smoke.py`, `ui-flows-smoke.py` | E flows at both widths |
 | Íris pagination and ZIP resume | `iris-pagination-smoke.py` | flows |
 | Corrections and lessons survive reload | — | flows |
 | Storage names, versions, keys | — | `tests/ui-storage-inventory.py` and `tests/support/golden/storage.json` (R06) |
