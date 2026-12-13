@@ -16,7 +16,7 @@ The [independent audit](audit/S0.md) reproduced R01 (Node 22.23.5) on Node 24.24
 | MCP | `node --test apps/mcp/tests/rhea-mcp.test.mjs` from repository root — one passed |
 | Browser | All seven `tests/*.py` smokes passed locally with Playwright and headless Chromium 158.0.8127.0, including ZIP resume after 150 of 160 entries |
 
-**R03 repeatability warning.** On the same main commit, a full adapter run passed 259 of 260. The final status check in `telegram-mtproto/rebuild-dual.test.mjs` (test starting at line 401) returned `busy` instead of `mirror_done`. A focused run reproduced it. The test waits for the send count before reading status. Whether completion is already committed at that instant remains unresolved. Preserve this evidence and investigate separately without weakening the check. Full runs yielded 259, 260, 258 and 259 passes out of 260. Additional failures involved restart offsets and a missing queue issue. See [R03](log/S0-R03.md) and the [Opus planning brief](OPUS-S0-AUDIT.md).
+**Adapter repeatability.** Full adapter runs on `b7fa8c5` passed 259, 260, 258 and 259 of 260. The Opus review (see [S0-R04](log/S0-R04.md)) showed that the `rebuild-dual.test.mjs:401` failure is a test race: the status request arrives while the hosting copy still holds the lane after its last send, and the adapter correctly answers `busy`. The `inventory-crash.test.mjs:95,124,195` failures remain unexplained; the leading hypothesis is that crash failpoints count root commits and contention adds transient commits. Both are handled in a separate `fix/mtproto-test-determinism` branch, without retries or weaker assertions, and its status is part of the S1 exit gate.
 
 The inventory covers 49 DOM-related MJS modules, 18 Astro files and one existing React root. No innerHTML, insertAdjacentHTML or outerHTML matches were found in the two source trees or either public script. Private parity, visual comparison, live Cloudflare Access, Google OAuth, remote D1, Telegram and device QA remain unverified. The separate collection demo was inspected only.
 
@@ -41,7 +41,7 @@ The inventory covers 49 DOM-related MJS modules, 18 Astro files and one existing
 
 **Out:** Pages Functions, `mcp-gateway`, `telegram-mtproto`, `telegram-worker`, `convergence`, `apps/mcp`, the Android app, the host-owned files of finding 2, shared contracts of finding 3, new features, redesign, new languages. TypeScript on the server is a possible later programme.
 
-**Must not change:** URLs and routes; the `host.mjs` contract and API paths under the host prefix; request headers; browser storage names, keys and schema versions; CSS class names and the look (Floresta, Terra, Marfim, serious mode, reduced motion, contrast); CSP and headers; lazy chunks; accessibility behaviour; the mirror manifest's meaning (only its file list may grow); the existing owner checks (they move only in the multi-account programme).
+**Must not change:** URLs and routes; the `host.mjs` contract and API paths under the host prefix; request headers; browser storage names, keys and schema versions; CSS class names and the look (Floresta, Terra, Marfim, serious mode, reduced motion, contrast); CSP and headers; lazy chunks; accessibility behaviour; the mirror manifest's meaning (only its file list may grow); the existing owner checks (they move only in the multi-account programme); the 18 `src/rhea` paths copied by `telegram-mtproto/deploy/Dockerfile` and `Dockerfile.railway`, whose transitive imports must stay within that list; the four mirrored smokes listed in `ui-mirror.json` (new tests go in new files and `tests/support/`).
 
 **Stack:** `react` 19.3.1, `react-dom` 19.3.1, `typescript` 5.9.3 (`tsc --noEmit`), Astro 7.3.1 as shell and bundler. No router, state, form or UI library without owner approval.
 
@@ -155,15 +155,15 @@ For each stage: read the full diff, run tests, typecheck and build, compare scre
 
 ## 8. Owner decisions
 
-All five decisions remain pending. The recommendations below carry no authorization to merge, deploy, mirror or invite users.
+Approved by the owner on 13 December 2026. They authorize no merge, deployment, Private update or invitation by themselves; each of those still needs the owner's explicit approval.
 
-| Decision | Recommendation | Reason and alternative |
+| Decision | Approved | Consequence |
 | --- | --- | --- |
-| D1 — Private mirror | Review each merged stage for mirrored changes. Rehearse locally in S2 and verify hashes, exclusions, dependencies and rollback before any separately authorized Private update. | Small updates expose drift early. Deferring to S10 concentrates compatibility risk. |
-| D2 — Feature freeze | Keep the freeze local to the active module until merge. List S2 extraction files explicitly. Continue unrelated Iris work on main and reconcile it before S9. | Limits conflicts while preserving unrelated work. A full freeze would delay unrelated improvements. |
-| D3 — Executor access | Confirm the designated executor can publish on the stage branch with the S1-R01 intent commit. Keep main and merges under owner control. | R02 proves only reviewer access. If publishing fails, arrange an authorized publisher before implementation. |
-| D4 — Shell | Retain Astro and bundled createRoot mounts modeled on ShaftActions. | Preserves routing and the tested CSP pattern. Evaluate islands only after separate CSP and loading checks. |
-| D5 — Shared hosting | Preserve the owner's goal of isolated accounts and self-hosting. Plan a separate program after S2 with a dedicated host outside Private, per-account data and credentials, separate Drive and Telegram links and privileged features disabled for members by default. | Avoid coupling identity changes to rendering. Before invitations, audit account switches, two tabs, stale replies, offline recovery and server-side isolation. Keep current access restricted until approved. |
+| D1 — Private mirror | Review the mirror after each merged stage. Rehearse locally in S2 (hashes, exclusions, dependencies, rollback). Update Private only with separate owner approval. | Drift surfaces stage by stage instead of at S10. |
+| D2 — Feature freeze | Freeze only the modules of the active stage until its merge. S2 lists its extraction files explicitly. Íris work continues on `main` and is reconciled before S9. | Refresh affected screenshot baselines when `main` advances. |
+| D3 — Executor access | Astra has push access. The S1-R01 intent push confirms it; if it fails, stop. Main and merges stay under owner control. | Another agent's access proves nothing about Astra's. |
+| D4 — Shell | Astro stays as shell and bundler; React roots are mounted with `createRoot` from bundled page scripts, as `ShaftActions` does. | `client:*` islands only after separate CSP and loading checks. |
+| D5 — Shared hosting | Direction: other people use the owner's infrastructure with no access to his data; self-hosting stays possible. A separate programme with its own step 0 starts after S2 merges, on a dedicated host outside Private, with per-account data and credentials, separate Drive and Telegram links and privileged features off for members by default. | Until then S1 records current exposure (local ZIPs and lessons after logout, the empty-account activity bucket, `rhea-mcp-request`, absent status fields) without fixing it. No one is invited before that programme's first audit. |
 
 ## 9. Prompt for the executor (first round and every handoff)
 
