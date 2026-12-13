@@ -46,11 +46,11 @@ export const readZipJob = () => transaction(false, (job, _jobs, _entries, result
 
 export function startZipJob(job) {
   return transaction(true, (current, jobs, entries) => {
-    if (current && !current.done) throw new Error('Retome ou descarte o ZIP guardado antes de começar outro.');
+    if (current && (!current.done || current.drivePending)) throw new Error('Retome ou descarte o lote guardado antes de começar outro.');
     entries.clear();
     const { next, ...plan } = job;
     jobs.put(plan, 'plan');
-    jobs.put({ id: job.id, next, total: job.indices.length, ...(job.driveOnly && { driveOnly: true }) }, 'state');
+    jobs.put({ id: job.id, next, total: job.indices.length, ...(job.driveOnly && { driveOnly: true }), ...(job.fromFollowing && { fromFollowing: true, drivePending: true }) }, 'state');
   });
 }
 
@@ -84,6 +84,16 @@ export function saveZipStep(job, next, entry, changes = {}) {
     const updated = { ...current, ...changes, next };
     jobs.put(updated, 'state');
     result({ ...job, ...updated });
+  });
+}
+
+export function completeFollowingUpload(job) {
+  return transaction(true, (current, jobs, _entries, result) => {
+    if (current?.id !== job.id || !current.done || !current.fromFollowing) {
+      throw new Error('O lote guardado mudou em outra aba.');
+    }
+    jobs.put({ ...current, drivePending: false }, 'state');
+    result({ ...job, drivePending: false });
   });
 }
 

@@ -118,7 +118,7 @@ async function transfer(account, folder, entry, name, state, checkpoint, signal)
   throw new Error('O Drive não confirmou o arquivo.');
 }
 
-export async function saveIrisArchive(job, files, { signal, progress, client = driveClient() }) {
+export async function saveIrisArchive(job, files, { signal, progress, onConfirmed, client = driveClient() }) {
   const session = await client.session(signal);
   if (!session.connected || !session.account) throw new Error('Conecte o Meu Drive para guardar as ilustrações.');
   const { account } = session;
@@ -155,6 +155,7 @@ export async function saveIrisArchive(job, files, { signal, progress, client = d
       const key = String(entry.index);
       const state = await transfers.get(key);
       if (state?.file) {
+        onConfirmed?.(entry);
         await recordActivity('iris', account, action, { key: state.file.id, at: state.at,
           name: state.file.name, to: state.path, result: 'confirmed' });
         summary.prior++;
@@ -183,6 +184,7 @@ export async function saveIrisArchive(job, files, { signal, progress, client = d
       }
       const at = Date.now();
       await transfers.save(key, { file, at, path });
+      onConfirmed?.(entry);
       await recordActivity('iris', account, action, { key: file.id, at, name, to: path, result: 'confirmed' });
       summary.confirmed++;
     }
