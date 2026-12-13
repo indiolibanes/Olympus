@@ -2,14 +2,14 @@
 
 Stage: 1 — `chore/ui-safety-net`
 
-Status: in progress (S1-R05 mutation checks passed)
+Status: in progress (S1-R05 complete)
 
-Last good commit: `f6086fd938e78b832500964b75c8239c464b3e8d` (verified parent of the documentation-only close; resolve the close with `git log -1 --format=%H -- docs/migration/log/S1-R04.md`).
+Last good commit: `0554fcae75724940a087c78e3ce4915b84ba2ed6` (verified parent of the documentation-only close, see log/S1-R05.md).
 
-Done: S1-R01 to S1-R04 and the S1-R04 audit (`audit/S1-R04.md`).
+Done: S1-R01 through S1-R05, including the S1-R04 audit. Íris states, pagination, ZIP recovery, corrections, hints and stored follows at both widths. Desktop upload queue, retry and recovery. Five mutations detected.
 
-Next action: S1-R05 final verification and close in docs/migration/log/S1-R05.md.
+Next action: S1-R06 (identity and storage). Start from design/S1-safety-net.md and the observed storage inventory in log/S1-R05.md.
 
-Broken or unverified: product findings L1 (`/rhea/library#K` is cleared on load) and L2 (focus lost after Escape on the staging preview) await an owner decision; catalog breadcrumb overflow and Acervo free-text history from S1-R03 remain open. `fix/mtproto-test-determinism` does not exist yet. Screenshots, identity, storage, CI, Private, live services and Android hardware unverified.
+Broken or unverified: I1 (raw offline fetch error), provider-only follow redisplay outside synthetic coverage. Product findings L1 (`/rhea/library#K` is cleared on load) and L2 (focus lost after Escape on the staging preview) await an owner decision; catalog breadcrumb overflow and Acervo free-text history from S1-R03 remain open. `fix/mtproto-test-determinism` does not exist yet. Screenshots, identity, full storage inventory, CI, Private, live services and Android hardware unverified.
 
-Tests: Node 24.24.0 — web 620 pass, 1 skipped; build, Iris typecheck, adapter 260/260, MCP 1 and all six ui smokes pass; `ui-flows-smoke.py` 3 of 3 with 28 contexts.
+Tests: Node 24.24.0. Web 620 passed, one skipped. Build, Iris typecheck, adapter 260/260, MCP 1 and all eight UI smokes passed. Both new suites passed three consecutive runs. See log/S1-R05.md.
