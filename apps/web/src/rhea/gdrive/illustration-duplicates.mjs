@@ -57,6 +57,10 @@ async function findLibrary(client, scan) {
   return libraries[0];
 }
 
+export function findIllustrationLibrary(client, signal) {
+  return findLibrary(client, { signal, pages: 0 });
+}
+
 async function listImages(client, roots, scan, onStep) {
   const queue = [...roots];
   const folders = new Map();
@@ -196,10 +200,10 @@ export async function trashIllustrationDuplicates(client, rootId, rows, { signal
           throw new Error('O Drive não confirmou a preservação da cópia e de suas origens.');
         }
         retained = outcome.keeper;
-        onResult({ file: outcome.file });
+        await onResult({ file: outcome.file });
       } catch (error) {
         signal.throwIfAborted();
-        onResult({ file: copy, error });
+        await onResult({ file: copy, error });
         if ([0, 401, 429, 502, 503].includes(error.status)) return;
       }
     }

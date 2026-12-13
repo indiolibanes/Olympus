@@ -217,7 +217,7 @@ with sync_playwright() as playwright:
     grid = page.locator("#iris-grid")
     expect(page.locator(".iris-filters input:checked")).to_have_count(1)
     expect(page.locator("#iris-include-deleted")).to_be_checked()
-    expect(page.locator("#iris-learning")).to_be_hidden()
+    expect(page.locator("#iris-learning")).to_have_count(0)
     assert page.locator(".operations-toggle").evaluate("(button) => getComputedStyle(button).position") != "fixed"
     page.locator("#iris-hide-adult").check()
 
@@ -228,6 +228,7 @@ with sync_playwright() as playwright:
         expect(page.locator("#iris-status")).to_contain_text("2 imagens filtradas")
 
     search("scroll")
+    expect(grid.get_by_role("textbox", name="Nome no ZIP para illustration-1.png", exact=True)).to_be_visible()
     grid.locator("input[type=checkbox]").first.check()
     page.locator("#iris-next").scroll_into_view_if_needed()
     expect(grid.locator("li")).to_have_count(40)
@@ -393,13 +394,21 @@ with sync_playwright() as playwright:
     page.locator("#iris-save-drive").click()
     expect(page.locator("#iris-pack-status")).to_contain_text("2 ilustrações confirmadas no Drive", timeout=15_000)
     expect(page.locator("[data-activity=iris] [data-activity-status]")).to_contain_text("Última atividade")
-    page.locator("[data-activity=iris] > details > summary").click()
+    activity = page.locator("[data-activity=iris]")
     history = page.locator("[data-activity-list]")
     expect(history).to_contain_text("Ilustrações no Meu Drive")
     expect(history).to_contain_text("Download do ZIP solicitado")
-    history.get_by_text("Ilustrações no Meu Drive", exact=False).click()
+    activity.get_by_role("searchbox", name="Buscar no histórico").fill("ていね")
+    expect(history.get_by_role("button", name="Download do ZIP solicitado")).to_have_count(0)
+    history.get_by_role("button", name="Ilustrações no Meu Drive").click()
     expect(history).to_contain_text("Illusts/Danbooru/ていね")
+    activity.get_by_role("button", name="Data e hora").click()
+    expect(activity.locator("th[aria-sort]")).to_have_attribute("aria-sort", "ascending")
+    activity.get_by_role("button", name="Resumo diário").click()
     expect(page.locator("[data-activity-table] tbody tr").last).to_contain_text("2")
+    expect(activity.locator("[data-activity-total]")).to_have_text("2")
+    activity.get_by_role("combobox", name="Período").select_option("month")
+    expect(activity.locator("[data-activity-total]")).to_have_text("2")
     with page.expect_download() as report:
         page.locator("[data-activity-export]").click()
     csv = report.value.path().read_text(encoding="utf-8-sig")
@@ -412,22 +421,6 @@ with sync_playwright() as playwright:
     page.reload()
     expect(page.locator("[data-activity-table] tbody tr").last).to_contain_text("2")
 
-    # Show actual stored corrections, including the previous name.
-    page.evaluate("""() => new Promise((resolve, reject) => {
-      const opening = indexedDB.open('rhea-iris-learning', 1);
-      opening.onerror = () => reject(opening.error);
-      opening.onsuccess = () => {
-        const db = opening.result;
-        const write = db.transaction('lessons', 'readwrite');
-        write.oncomplete = () => { db.close(); resolve(); };
-        write.onerror = () => reject(write.error);
-        write.objectStore('lessons').put({id: 'fixture', name: 'Galbrena', key: 'galbrena',
-          source: 'corrected', from: [{name: 'Ethyria', key: 'ethyria'}], at: Date.now()});
-      };
-    })""")
-    page.reload()
-    expect(page.locator("#iris-learning")).to_be_visible()
-    expect(page.locator("#iris-learning-list em")).to_have_text(["Ethyria", "Galbrena"])
     for width in [320, 1280]:
         page.set_viewport_size({"width": width, "height": 840})
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth")

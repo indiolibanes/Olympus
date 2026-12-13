@@ -11,8 +11,7 @@ import { mountFollowing } from './following.mjs';
 import { mergeContent } from './content.mjs';
 import { galleryTitle, imageNameStem, needsImageName } from './naming.mjs';
 import { maxHints, parseHints } from './shaft-match.mjs';
-import { canonical, expandedHint, irisApi, knownNames, otherNamesFor, pause, recognition, resolveHints, teach } from './engine.mjs';
-import { forgetLesson, forgetLessons, lessons } from './learning.mjs';
+import { canonical, expandedHint, irisApi, knownNames, otherNamesFor, pause, recognition, resolveHints } from './engine.mjs';
 import { sourceStem } from './learning-core.mjs';
 import { forgetModel, loadModel, saveModel } from './model-store.mjs';
 import { shaftHints, shaftSuggestions } from './shaft-index.mjs';
@@ -65,10 +64,6 @@ const analyze = find('analyze');
 const analyzeStatus = find('analyze-status');
 const modelStatus = find('model-status');
 const modelForget = find('model-forget');
-const learningPanel = find('learning');
-const learningState = find('learning-status');
-const learningList = find('learning-list');
-const learningClear = find('learning-clear');
 const nameFields = new Map();
 const previews = new Map();
 const candidates = new Map();
@@ -149,7 +144,7 @@ function updateControls() {
   saveDrive.hidden = savedZip?.platform !== 'danbooru' || ![...archives.values()].some(archive => archive.jobId === savedZip?.id);
   saveDrive.disabled = busy || !rights.checked || !savedZip?.done;
   for (const [token, row] of nameFields) {
-    row.input.disabled = row.teach.disabled = row.undo.disabled = busy;
+    row.input.disabled = busy;
     row.apply.disabled = busy || !candidates.has(token);
   }
   for (const control of controls.values()) control.disabled = busy;
@@ -408,81 +403,34 @@ async function scan(url, before, selection = null) {
   }
 }
 
-// Every image has a name field. The owner can correct what the artist wrote ("baal") or what the Íris guessed
-// ("Ethyria"); teaching it saves the image with that name, and the Íris recognises the next ones from it.
-// Names from the artist or the owner's own lessons are not guesses of the Íris; a Shaft or learned match is.
-const fromSource = suggestion => /^metadados|^aprendido com você/.test(suggestion.kind);
 const ownName = (item, row) => galleryTitle(item) || (row.descriptive ? sourceStem(item.name) : '');
 
-function previousName(item, row) {
-  const guess = candidates.get(item.token);
-  if (guess && !fromSource(guess)) return { previous: guess.name, previousKind: 'guess' };
-  const source = ownName(item, row);
-  return source ? { previous: source, previousKind: 'source' } : { previous: '', previousKind: '' };
-}
-
-async function teachRow(item, row, name, confirmed = false) {
-  const { previous, previousKind } = previousName(item, row);
-  row.teach.hidden = true;
-  row.note.dataset.state = 'none';
-  row.note.textContent = 'Aprendendo…';
-  try {
-    const { blob } = await fetchImage(item, maxFileBytes, new AbortController().signal);
-    const { lesson, visual } = await teach(blob, name, { previous, previousKind, confirmed });
-    row.lessonId = lesson.id;
-    row.accepted = { name: lesson.name, kind: 'aprendido com você' };
-    row.edited = false;
-    row.input.value = lesson.name;
-    showSuggestion(item.token, row.accepted);
-    row.note.textContent = lesson.name + ' · aprendido com você' + (previousKind === 'source' && previous
-      ? ' (a fonte diz "' + previous + '")' : previousKind === 'guess' && previous ? ' (não é "' + previous + '")' : '') +
-      (visual ? '' : '. Sem o modelo visual, só esta mesma imagem será reconhecida.');
-    row.apply.hidden = true;
-    row.undo.hidden = false;
-    resetBatch();
-    analyzeStatus.textContent = 'Aprendido. Toque em “Analisar imagens selecionadas” para aplicar às outras imagens.';
-    void showLearning();
-  } catch (error) {
-    row.note.dataset.state = 'none';
-    row.note.textContent = 'Não foi possível aprender: ' + error.message;
-    row.teach.hidden = false;
-  }
-}
-
 function addNameReview(card, item) {
-  const row = { accepted: null, edited: false, lessonId: '', descriptive: !needsImageName(item.name) };
+  const row = { accepted: null, edited: false, descriptive: !needsImageName(item.name) };
   const field = document.createElement('label');
   field.className = 'iris-name-review';
   const input = document.createElement('input');
   input.type = 'text';
   input.maxLength = 100;
   input.placeholder = ownName(item, row) || 'Nome original';
-  input.setAttribute('aria-label', 'Nome da personagem em ' + item.name);
+  input.setAttribute('aria-label', 'Nome no ZIP para ' + item.name);
   const note = document.createElement('p');
   note.className = 'meta';
-  const action = (label, hidden = true) => {
-    const control = document.createElement('button');
-    control.type = 'button';
-    control.className = 'editorial-action';
-    control.textContent = label;
-    control.hidden = hidden;
-    return control;
-  };
-  const apply = action('Usar sugestão');
-  const teachButton = action('Ensinar à Íris');
-  const undo = action('Desfazer');
+  const apply = document.createElement('button');
+  apply.type = 'button';
+  apply.className = 'editorial-action';
+  apply.textContent = 'Usar sugestão';
+  apply.hidden = true;
   const caption = document.createElement('span');
-  caption.textContent = row.descriptive ? 'Nome da personagem (corrija se o nome estiver errado)' : 'Nome no ZIP';
+  caption.textContent = 'Nome do arquivo no ZIP';
   field.append(caption, input);
-  card.append(field, note, apply, teachButton, undo);
-  Object.assign(row, { input, note, apply, teach: teachButton, undo });
+  card.append(field, note, apply);
+  Object.assign(row, { input, note, apply });
   nameFields.set(item.token, row);
 
   input.addEventListener('input', () => {
     row.accepted = null;
     row.edited = true;
-    row.undo.hidden = true;
-    row.teach.hidden = imageNameStem(input.value).length < 2;
     resetBatch();
   });
   apply.addEventListener('click', () => {
@@ -492,30 +440,13 @@ function addNameReview(card, item) {
     row.edited = false;
     input.value = suggestion.name;
     resetBatch();
-    // Accepting a suggestion that came from the images (not the artist's title) confirms it: one more reference.
-    if (!fromSource(suggestion)) void teachRow(item, row, suggestion.name, true);
-  });
-  teachButton.addEventListener('click', () => {
-    const name = imageNameStem(input.value);
-    if (name) void teachRow(item, row, name);
-  });
-  undo.addEventListener('click', async () => {
-    await forgetLesson(row.lessonId).catch(() => {});
-    row.lessonId = '';
-    row.accepted = null;
-    input.value = '';
-    undo.hidden = true;
-    candidates.delete(item.token);
-    note.dataset.state = 'none';
-    note.textContent = 'Correção desfeita: a Íris esqueceu o que você ensinou nesta imagem.';
-    void showLearning();
   });
 
   const title = galleryTitle(item);
   if (title && !row.descriptive) showSuggestion(item.token, { name: title, kind: 'metadados da fonte' });
   else if (title || row.descriptive) {
     note.dataset.state = 'none';
-    note.textContent = 'Nome na fonte: ' + ownName(item, row) + '.';
+    note.textContent = title ? 'Título na fonte: ' + title + '.' : 'Arquivo original: ' + item.name + '.';
   }
   // What the owner taught about this name: the artist's "baal" is their Raiden Shogun.
   const source = ownName(item, row);
@@ -728,35 +659,6 @@ hintsSuggest.addEventListener('keydown', event => {
 showHints();
 
 const when = time => new Date(time).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-
-// What the Íris has learned from the owner, and a way to start over.
-async function showLearning() {
-  const saved = (await lessons()).filter(lesson => lesson.name && lesson.key)
-    .sort((a, b) => b.at - a.at);
-  const recent = new Map();
-  for (const lesson of saved) {
-    if (!recent.has(lesson.key)) recent.set(lesson.key, lesson);
-    if (recent.size === 6) break;
-  }
-  learningPanel.hidden = saved.length === 0;
-  learningState.textContent = count(saved.length, 'imagem ensinada', 'imagens ensinadas') +
-    ' neste navegador. Veja os nomes mais recentes.';
-  const italic = name => {
-    const em = document.createElement('em');
-    em.textContent = name;
-    return em;
-  };
-  learningList.replaceChildren(...[...recent.values()].map(lesson => {
-    const row = document.createElement('li');
-    const previous = lesson.from?.find(entry => entry.name && entry.key !== lesson.key)?.name ?? lesson.rejected?.[0];
-    const label = document.createElement('span');
-    label.textContent = lesson.source === 'corrected' ? 'Corrigido' : 'Confirmado';
-    row.append(label);
-    if (previous) row.append(italic(previous), ' → ');
-    row.append(italic(lesson.name));
-    return row;
-  }));
-}
 
 // One session per operation, created only when an image actually needs recognition.
 function taggerSession(signal) {
@@ -1533,10 +1435,3 @@ window.addEventListener('pagehide', () => {
 });
 updateControls();
 loadModel().then(files => { storedModel = files ?? null; }).catch(() => {}).finally(showModel);
-learningClear.addEventListener('click', async () => {
-  if (!window.confirm('Esquecer tudo o que a Íris aprendeu com você? A pasta Shaft não é alterada.')) return;
-  await forgetLessons().catch(() => {});
-  for (const row of nameFields.values()) { row.lessonId = ''; row.undo.hidden = true; }
-  await showLearning();
-});
-void showLearning();

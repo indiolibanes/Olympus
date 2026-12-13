@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
-const page = read('src/pages/rhea/gdrive/[...entry].astro');
+const page = read('src/rhea/gdrive/Explorer.astro');
 const css = read('src/rhea/gdrive/styles.css');
 const scripts = Object.fromEntries(readdirSync(new URL('../src/rhea/gdrive/', import.meta.url)).filter(name => name.endsWith('.mjs'))
   .map(name => [name, read('src/rhea/gdrive/' + name)]));
@@ -22,7 +22,8 @@ test('folders are listed before files, and both are labelled sections', () => {
 });
 
 test('the connect link works without scripts and returns to this page', () => {
-  assert.match(page, /id="gd-connect" href=\{apiPath\('mobile-drive-connect'\) \+ '\?from=gdrive'\}/);
+  assert.match(page, /id="gd-connect" href=\{apiPath\('mobile-drive-connect'\) \+ '\?from=' \+ origin\}/);
+  assert.match(page, /const origin = collection \? 'iris' : 'gdrive'/);
   assert.doesNotMatch(page.match(/<a[^>]*id="gd-connect"[^>]*>/)[0], /target=|\shidden/);
 });
 
@@ -54,6 +55,7 @@ test('every page of the RHEA links to the Drive browser, and it is never cached'
   const headers = read('public/_headers');
   assert.match(headers, /\/rhea\/gdrive\n {2}Cache-Control: no-store/);
   assert.match(headers, /\/rhea\/gdrive\/\n {2}Cache-Control: no-store/);
+  assert.match(headers, /\/rhea\/iris\/acervo\/?\n {2}Cache-Control: no-store/);
 });
 
 test('recognition sends images nowhere: the only network targets are the RHEA API and the pinned model', () => {

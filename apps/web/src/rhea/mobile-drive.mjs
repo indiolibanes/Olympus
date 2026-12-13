@@ -97,7 +97,7 @@ export function mobileDrive(token, fetcher = fetch) {
     return { files: response.files ?? [], next: response.nextPageToken ?? '' };
   }
 
-  async function children({ folder = rootId, page = '', search = '', view = '', order = 'name', direction = '', kind = '', since = '' } = {}) {
+  async function children({ folder = rootId, page = '', search = '', view = '', order = 'name', direction = '', kind = '', since = '', within = '' } = {}) {
     // since: an RFC 3339 time; lists every item modified after it, anywhere in the Drive (incremental indexing).
     const after = typeof since === 'string' && since.length <= 40 && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(since) ? since : '';
     if (since && !after) throw new DriveError(400, 'Data do Drive inválida.');
@@ -117,7 +117,14 @@ export function mobileDrive(token, fetcher = fetch) {
     let location = null;
     let q;
     if (after) q = 'modifiedTime > ' + quote(after);
-    else if (term) q = 'name contains ' + quote(term);
+    else if (term) {
+      q = 'name contains ' + quote(term);
+      if (within) {
+        const parent = await file(id(within));
+        if (parent.trashed || parent.mimeType !== folderType) throw new DriveError(404, 'Pasta do Drive indisponível.');
+        q = quote(id(parent.id)) + ' in parents and ' + q;
+      }
+    }
     else if (view === 'shared') q = 'sharedWithMe = true';
     else if (view === 'starred') q = 'starred = true';
     else if (view === 'recent') q = "viewedByMeTime > '2000-01-01T00:00:00'";
