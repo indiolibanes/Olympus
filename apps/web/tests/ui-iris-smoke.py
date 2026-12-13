@@ -226,11 +226,15 @@ def pagination(h, viewport):
         grid = p.locator('#iris-grid')
         first = grid.locator('input[type=checkbox]').first
         first.check()
+        selection = p.locator('#iris-selection')
+        expect(selection).to_have_text('1 selecionado')
         p.locator('#iris-next').scroll_into_view_if_needed()
         expect(grid.locator('li')).to_have_count(40)
         expect(grid.locator('.iris-file')).to_have_text([f'Sample-{i}.png' for i in range(1, 41)])
         expect(first).to_be_checked()
         expect(grid.locator('input:checked')).to_have_count(1)
+        # The checkbox alone can stay checked while the panel forgets it; the count reads the panel state.
+        expect(selection).to_have_text('1 selecionado')
         expect(p.locator('#iris-next')).to_be_hidden()
         assert api.scans == [None, 20]
         p.locator('#iris-follow').click()
