@@ -29,16 +29,16 @@ Planned files: `routes` = `tests/ui-routes-smoke.py` (R01), `states` = `tests/ui
 | Output | Direct entry and CSP | Empty | Loading | Error | Offline | Long names | Keyboard | 390 / 1200 | Missing capability | Account change |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `/` | G routes | — (a) | — (a) | — (a) | — (a) | — (a) | — (a) | G routes | — (a) | — (a) |
-| `/rhea` | E routes | E states | E states | E states | E states | E states | E smoke (states) | E routes, states. G shots | G identity | G identity |
-| `/rhea/arquivos` and fragments | E routes | E states | E states | E states | E states | E states | E smoke (states) | E routes, states. G shots | G identity | G identity |
-| `/rhea/gdrive` | E routes | E states | E states | E states | E states | E states | E smoke (states) | E routes, states. G shots | G identity | G identity |
-| `/rhea/iris/acervo` | E routes | E states | E states | E states | E states | E states | E smoke (states) | E routes, states. G shots | G identity | G identity |
+| `/rhea` | E routes | E states | E states | E states | E states | E states | E smoke (states) | E routes, states. G shots | E identity (no account or session) | E identity (owner switch, late PUT, OAuth tabs) |
+| `/rhea/arquivos` and fragments | E routes | E states | E states | E states | E states | E states | E smoke (states) | E routes, states. G shots | G direct missing-account entry | G direct switch on alias |
+| `/rhea/gdrive` | E routes | E states | E states | E states | E states | E states | E smoke (states) | E routes, states. G shots | E identity (disconnected) | E identity (new listings on navigation) |
+| `/rhea/iris/acervo` | E routes | E states | E states | E states | E states | E states | E smoke (states) | E routes, states. G shots | E identity (disconnected) | E identity (Shaft on navigation) |
 | `/rhea/mega` | E routes | E mega | E mega | E mega | E mega | E mega | E smoke (mega) | E routes, mega. G shots | — (b) | — (b) |
 | `/rhea/cloud` | E routes, acervo | — (c) | — (c) | — (c) | — (c) | — (c) | — (c) | E routes, acervo | — (c) | — (c) |
-| `/rhea/acervo` | E routes | E acervo | E acervo | E acervo | E acervo | E acervo | E smoke (acervo) | E routes, acervo. G shots | G identity | G identity |
-| `/rhea/image-catalog` | E routes | E catalog | E catalog (listing) | E catalog | E catalog | E partial (catalog), G breadcrumb | E smoke (catalog) | E routes, catalog. G shots | G identity | G identity |
-| `/rhea/library` | E routes, flows; `#K` entry characterized as unfiltered (finding L1) | E flows | E flows | E flows | E flows (status) | E flows (catalog) | E smoke, G focus return | E flows, G shots | G identity | G identity |
-| `/rhea/iris` | E routes, iris | E iris | E iris | E iris | E iris (I1) | E iris | E smoke (iris) | E iris, G shots | G identity | G identity |
+| `/rhea/acervo` | E routes | E acervo | E acervo | E acervo | E acervo | E acervo | E smoke (acervo) | E routes, acervo. G shots | E partial acervo (denial) | G published actor switch |
+| `/rhea/image-catalog` | E routes | E catalog | E catalog (listing) | E catalog | E catalog | E partial (catalog), G breadcrumb | E smoke (catalog) | E routes, catalog. G shots | E partial catalog (403) | G catalog session switch |
+| `/rhea/library` | E routes, flows; `#K` entry characterized as unfiltered (finding L1) | E flows | E flows | E flows | E flows (status) | E flows (catalog) | E smoke, G focus return | E flows, G shots | G reader capability | G backend reader switch |
+| `/rhea/iris` | E routes, iris | E iris | E iris | E iris | E iris (I1) | E iris | E smoke (iris) | E iris, G shots | G provider capability | E partial identity (shared local data after workspace switch) |
 
 Notes: (a) the site root is a static page outside RHEA; only the route test applies. (b) MEGA uses a shared link without RHEA sign-in or capability. (c) `/rhea/cloud` only redirects; the destination is covered by `/rhea/acervo`.
 
@@ -46,7 +46,7 @@ Notes: (a) the site root is a static page outside RHEA; only the route test appl
 
 For the four updated rows, E routes refers to `tests/ui-routes-smoke.py` and E states to `tests/ui-states-smoke.py`. R03 extends the original 44 contexts to 48. Both Explorer pages start with an unconfigured session, then hold a disconnected reply on retry and check the transition. The shared view requires its actual query. Keyboard checks are smoke coverage only. Empty includes both the disconnected prompt and a connected folder with no items. A controlled refresh holds the listing until its loading message is visible, then renders a file and folder with 200-character unbroken names and checks the page width. Error includes a 404 and a successful manual retry. Offline requires Chromium to report a disconnected network and the page to show its connection message. Each scenario checks harness diagnostics.
 
-The two workspace outputs also cover one 503 renewal and automatic retry, navigation order, the upload picker and Enter to switch views. The full Drive and Iris collection exercise keyboard selection of a shared view or Shaft through the explorer navigation. The collection opens Shaft below Illusts before exercising listings. Screenshots and identity behavior remain separate gaps.
+The two workspace outputs also cover one 503 renewal and automatic retry, navigation order, the upload picker and Enter to switch views. The full Drive and Iris collection exercise keyboard selection of a shared view or Shaft through the explorer navigation. The collection opens Shaft below Illusts before exercising listings. See R06 for identity coverage. Screenshots remain open.
 
 ### S1-R03 coverage at both widths
 
@@ -68,17 +68,23 @@ The two workspace outputs also cover one 503 renewal and automatic retry, naviga
 - A 20 + 20 page search preserves the checked item. A three-file ZIP resumes after interruption of the second original. Assertions cover the saved job, manual correction, original request sequence, archive bytes, CRC, history and completed reopen. A catalog correction becomes an Íris suggestion after reload with the model unavailable. Gallery hints and the names cache survive.
 - Desktop uploads use separate batch and recovery contexts. The batch checks partial progress and manual retry. Recovery checks a disconnected queue, interrupted confirmation, status probe and one data transfer across reloads. The existing mobile smoke covers a disconnected queue and login recovery. Its coverage differs from the desktop scenarios.
 
+### S1-R06 identity and storage
+
+`tests/ui-identity-smoke.py` runs at 390 and 1200 px. The two identity columns describe observable session states. The status contract provides no general capability list. A disconnected Drive session, a denied collection and an unavailable catalog exercise distinct paths. The workspace test uses the explorer fragment. Direct entry through the arquivos alias remains a separate gap. Full Drive and Íris Acervo use mobile-drive on navigation. Library has one configured reader. Neither published actor selection nor provider privileges can be inferred from a workspace status response.
+
+The D5 characterization deliberately reuses one browser tab. A completed queue row survives Drive logout for the same queue owner. B sees a different listing and no A rows, including after a late chunk response. A saved ZIP, learned name, hint and ZIP activity remain visible after switching. A filtered synthetic follow and pending MCP request remain stored. This describes browser continuity only. See [S1-R06](../log/S1-R06.md) for reproduction, scope and storage gaps.
+
 ## Cross-cutting behaviour
 
 | Behaviour | Existing | Planned |
 | --- | --- | --- |
 | Upload queue, reload recovery | `rhea-mobile-smoke.py`, `ui-upload-smoke.py` | E 390 (mirrored mobile smoke: queue and reload) and E 1200 (progress, retry and the lost final reply). The lost final reply is proven at 1200 only. |
-| MCP roles, activity, operations | `rhea-mobile-smoke.py` | states, identity |
+| MCP roles, activity, operations | `rhea-mobile-smoke.py`, `ui-identity-smoke.py` | E partial identity for retained MCP request and ZIP activity. G for switching MCP roles and operations between actors. |
 | Library approval, wait, cancellation, receipts | `rhea-letter-rebuild-smoke.py`, `rhea-telegram-flow-smoke.py`, `ui-flows-smoke.py` | E flows at both widths |
 | Íris pagination and ZIP resume | `iris-pagination-smoke.py`, `ui-iris-smoke.py` | E iris at both widths. Selection is checked through the panel count (`#iris-selection`), not only the checkbox (S1-R05 audit). |
 | Corrections, lessons and hints survive reload | `ui-iris-smoke.py` | E iris at both widths |
 | Íris following list | `iris-pagination-smoke.py`, `ui-iris-smoke.py` | E partial in iris. Tag and cursor persist, but the provider allowlist filters synthetic origins when rebuilding the visible list. Positive redisplay is G in the new smoke. |
-| Storage names, versions, keys | — | `tests/ui-storage-inventory.py` and `tests/support/golden/storage.json` (R06) |
+| Storage names, versions, keys | `tests/ui-storage-inventory.py`, `tests/support/golden/storage.json` | E for all eight databases, versions, stores, key paths, auto-increment flags and index definitions across 11 fresh contexts. E partial for Web Storage (provider choice, preview corrections and import cache remain G). |
 | Chunk sizes and first-use requests | — | `scripts/ui-chunks.mjs` (R07) |
 | Console errors, CSP violations, unexpected requests | — | every new test, through the harness |
 
