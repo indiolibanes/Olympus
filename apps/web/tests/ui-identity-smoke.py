@@ -1,0 +1,284 @@
+"""Characterize identity transitions, including shared browser state reserved for D5."""
+from contextlib import contextmanager
+from pathlib import Path
+from runpy import run_path
+from types import SimpleNamespace
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+from support.rhea_harness import API, HEADER, STORAGE, VIEWPORTS, Harness
+from support.ui_helpers import Held, visible_text
+
+
+def smoke(name):
+    return SimpleNamespace(**run_path(str(Path(__file__).with_name('ui-' + name + '-smoke.py'))))
+
+
+iris = smoke('iris')
+upload = smoke('upload')
+states = smoke('states')
+A, B = 'synthetic-account-a', 'synthetic-account-b'
+TOKEN = 'A' * 43
+FILES = '/files?sort=modifiedTime&direction=desc&sizeSort=false&q=&kind='
+
+
+def status(account):
+    return dict(drive=True, persistentDrive=True, account=account, accountId=account,
+                queueOwner='synthetic-actor-b' if account == B else 'synthetic-actor-a',
+                persistentSession=bool(account), sessionState='connected' if account else 'absent')
+
+
+class Workspace:
+    def __init__(self, account=A):
+        self.reply = status(account)
+        self.writes = []
+        self.pending = Held()
+
+    @property
+    def connected(self):
+        return bool(self.reply.get('accountId'))
+
+    def __call__(self, action, route, request):
+        account = self.reply.get('accountId')
+        header = request.headers.get(HEADER + '-account')
+        if request.method == 'GET':
+            if action == 'status':
+                route.fulfill(json=self.reply)
+            elif action == 'files' and account and header == account and request.url.endswith(FILES):
+                file = dict(id='item-' + account, name=account + '.txt', mimeType='text/plain', size=5, version='1')
+                route.fulfill(json=dict(files=[file], folderId=upload.ROOT['id'], breadcrumbs=[upload.ROOT], page=''))
+            elif action in ('operations', 'mcp-grants'):
+                return False
+            else:
+                return 'unhandled'
+            return True
+        self.writes.append((request.method, action, header))
+        if header != A or account != A or urlsplit(request.url).query:
+            return 'unhandled'
+        if request.method == 'PUT' and action == 'chunk' and request.headers.get(HEADER + '-upload') == 'ticket':
+            assert request.post_data_buffer == b'abc' and request.headers['content-range'] == 'bytes 0-2/3'
+            return self.pending.hold(route, json=dict(file=dict(id='synthetic-file', name='A.txt',
+                                                               size=3, mimeType='text/plain')))
+        if request.method != 'POST':
+            return 'unhandled'
+        if action == 'bootstrap' and request.post_data_json == {}:
+            route.fulfill(json=dict(folderId=upload.ROOT['id']))
+        elif action == 'reserve' and request.post_data_json == dict(name='A.txt', size=3, mimeType='text/plain', parent=None):
+            route.fulfill(json=dict(reservation='reserved'))
+        elif action == 'start' and request.headers.get(HEADER + '-reservation') == 'reserved':
+            route.fulfill(json=dict(ticket='ticket', chunkSize=262144))
+        else:
+            return 'unhandled'
+        return True
+
+    def check(self):
+        assert self.writes == [('POST', 'bootstrap', A), ('POST', 'reserve', A),
+                               ('POST', 'start', A), ('PUT', 'chunk', A)], self.writes
+
+
+def listing(p, account):
+    files = p.locator('#explorer-files')
+    if account:
+        visible_text(p.locator('#drive-status'), 'Conta conectada automaticamente · ' + account)
+        visible_text(files, account + '.txt')
+        expect(files).not_to_contain_text(B if account == A else A)
+    else:
+        visible_text(p.locator('#drive-status'), 'Conecte sua conta Google')
+        expect(files).not_to_contain_text(A)
+
+
+def switch(s, account):
+    s.api.reply = status(account)
+    p = s.page
+    if not p.locator('#drive-options').evaluate('el => el.open'):
+        p.locator('#drive-options summary').click()
+    p.locator('#drive-refresh').click()
+    listing(p, account)
+
+
+def select(p):
+    p.locator('#file-input').set_input_files(dict(name='A.txt', mimeType='text/plain', buffer=b'abc'))
+
+
+def begin(s):
+    p = upload.workspace(s)
+    listing(p, A)
+    with p.expect_request(lambda r: r.url.endswith('/chunk')):
+        select(p)
+    visible_text(p.locator('.rhea-upload-row'), 'CONFIRMANDO')
+    return p
+
+
+def finish(s):
+    with s.page.expect_response(s.harness.base + API + FILES):
+        s.api.pending.release()
+    s.api.check()
+
+
+def missing(h, v):
+    for case in ('missing', 'null', 'absent'):
+        api = Workspace(None)
+        if case != 'absent':
+            del api.reply['sessionState']
+        if case == 'missing':
+            del api.reply['accountId']
+        with h.scenario('no account ' + case, v, api=api) as s:
+            p = upload.workspace(s)
+            listing(p, None)
+            select(p)
+            visible_text(p.locator('.rhea-upload-row'), 'REQUER LOGIN')
+            assert not api.writes and not [r for r in s.requests if r['method'] in ('POST', 'PUT')]
+            s.assert_clean()
+
+
+def late(h, v):
+    with h.scenario('A finishes after switch to B', v, api=Workspace()) as s:
+        p = begin(s)
+        switch(s, B)
+        rows = p.locator('.rhea-upload-row')
+        expect(rows).to_have_count(0)
+        finish(s)
+        listing(p, B)
+        expect(rows).to_have_count(0)
+        switch(s, A)
+        visible_text(rows, 'SINCRONIZADO')
+        s.api.check()
+        s.assert_clean()
+
+
+class SameTab:
+    """Reuse the actual R05 journeys without clearing storage between them."""
+    def __init__(self, s):
+        self.s, self.base = s, s.harness.base
+
+    @contextmanager
+    def scenario(self, name, viewport, api, mocks=None):
+        s = self.s
+        assert s.viewport == viewport
+        old = s.api, s.mocks
+        s.api, s.mocks = api, mocks or {}
+        try:
+            yield s
+        finally:
+            s.api, s.mocks = old
+
+
+def pending_mcp(s):
+    p = s.page
+    p.goto(s.harness.base + '/rhea/?mcp_request=' + TOKEN + '#assistente')
+    visible_text(p.locator('#mcp-notice'), 'HTTP 503')
+    assert TOKEN not in p.url and p.evaluate("sessionStorage.getItem('rhea-mcp-request')") == TOKEN
+
+
+def shared_browser_exposure(h, v):
+    api = Workspace()
+    with h.scenario('D5 shared browser characterization', v, api=api) as s:
+        p = begin(s)
+        finish(s)
+        rows = p.locator('.rhea-upload-row')
+        visible_text(rows, 'SINCRONIZADO')
+        for flow in (iris.pagination, iris.lesson, iris.resume_zip):
+            flow(SameTab(s), v)
+        pending_mcp(s)
+        upload.workspace(s)
+        listing(p, A)
+        visible_text(rows, 'A.txt')
+        switch(s, None)
+        visible_text(rows, 'A.txt')
+        switch(s, B)
+        expect(rows).to_have_count(0)
+        assert p.evaluate("sessionStorage.getItem('rhea-mcp-request')") == TOKEN
+        with SameTab(s).scenario('B reads browser history', v, iris.Flows('lesson')):
+            iris.open_iris(s)
+            expect(p.locator('#iris-resume-zip')).to_have_text('Abrir ZIP guardado')
+            iris.search(p, 1)
+            expect(p.locator('#iris-hints')).to_have_value('Synthetic')
+            visible_text(p.locator('#iris-grid'), 'Celeste · aprendido com você')
+            visible_text(p.locator('[data-activity-list]'), 'Download do ZIP solicitado')
+            saved = p.evaluate('k => JSON.parse(localStorage.getItem(k))', STORAGE + '-iris-following-v1')
+            assert saved[0]['tag'] == 'synthetic'
+            p.locator('#iris-following-title').click()
+            expect(p.locator('#iris-following-tags li')).to_have_count(0)
+        upload.workspace(s)
+        listing(p, B)
+        expect(rows).to_have_count(0)
+        switch(s, A)
+        visible_text(rows, 'A.txt')
+        visible_text(rows, 'SINCRONIZADO')
+        api.check()
+        s.assert_clean()
+
+
+class Explorer(states.MobileDrive):
+    def __init__(self):
+        super().__init__('listing')
+        self.reply = status(A)
+
+    def listing(self, route, body):
+        body['files'] = [dict(id='synthetic-image', name=self.reply['account'] + '.jpg',
+                              mimeType='image/jpeg', image=True, size=5, parent=body['folder']['id'])]
+        route.fulfill(json=body)
+        return True
+
+    def __call__(self, action, route, request):
+        if action == 'operations' and request.method == 'GET':
+            return False
+        if action != 'mobile-drive' or request.method != 'GET':
+            return 'unhandled'
+        account = self.reply['account']
+        if not account:
+            route.fulfill(json=dict(configured=True, connected=False))
+            return True
+        class Session:
+            def fulfill(self, json):
+                route.fulfill(json=dict(json, account=account, name=account))
+        return super().__call__(action, Session(), request)
+
+
+def drive(s, path, account):
+    s.api.reply = status(account)
+    p = s.page
+    p.goto(s.harness.base + path)
+    if account:
+        expect(p.locator('#gd-account')).to_contain_text(account)
+        if 'acervo' in path:
+            p.locator('#gd-folders .gd-open').filter(has_text='Shaft').click(timeout=5000)
+        visible_text(p.locator('#gd-files'), account + '.jpg')
+        expect(p.locator('#gd-files')).not_to_contain_text(B if account == A else A)
+    else:
+        expect(p.locator('#gd-connect')).to_be_visible()
+        expect(p.locator('#gd-app')).to_be_hidden()
+        expect(p.locator('#gd-files')).to_be_empty()
+
+
+def tabs(h, v):
+    with h.scenario('workspace OAuth return', v, api=Workspace(None)) as s:
+        p = upload.workspace(s)
+        p.evaluate("""name => { window.listener = new BroadcastChannel(name)
+            listener.onmessage = e => window.received = e.data }""", STORAGE + '-oauth')
+        first = s.context.new_page()
+        first.on('console', s._console)
+        first.on('response', s._response)
+        first.on('pageerror', lambda e: s.page_errors.append(str(e)))
+        s.api.reply = status(A)
+        with p.expect_request(h.base + API + '/status'):
+            first.goto(h.base + '/rhea/?drive=connected#explorador')
+        listing(p, A)
+        assert p.evaluate('window.received') == dict(type='oauth-return', code='connected')
+        s.assert_clean()
+
+
+if __name__ == '__main__':
+    with sync_playwright() as pw, Harness(pw) as harness:
+        for width in VIEWPORTS:
+            missing(harness, width)
+            late(harness, width)
+            shared_browser_exposure(harness, width)
+            tabs(harness, width)
+            for path in ('/rhea/gdrive/', '/rhea/iris/acervo/'):
+                with harness.scenario(path, width, api=Explorer()) as scenario:
+                    for identity in (A, B, None):
+                        drive(scenario, path, identity)
+                    scenario.assert_clean()
+            print(width, 'identity passed')
