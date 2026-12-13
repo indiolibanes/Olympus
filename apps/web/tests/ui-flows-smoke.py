@@ -51,13 +51,15 @@ class Library:
                 'source': 'Origin', 'destination': 'Target',
                 'posts': [{'id': i, 'caption': f'Sample {i}'} for i in (11, 12, 13)],
             }}
-        elif request.method == 'POST' and op == 'stagecopy' and self.copy_result and data == {'approval': 'B' * 43, 'confirm': True}:
+        elif request.method == 'POST' and op == 'stagecopy' and self.copy_result:
+            assert data == {'approval': 'B' * 43, 'confirm': True}, 'Expected second preview approval'
             body = {'state': self.copy_result}
             if self.copy_result == 'stage_done':
                 body['copies'] = [{'sourceId': i, 'destinationId': i + 40} for i in (11, 12, 13)]
         elif request.method == 'GET' and op == 'rebuildqueue' and self.activity:
             body = {'state': 'rebuild_queue', 'activity': self.activity}
-        elif request.method == 'POST' and op == 'rebuildcancel' and self.activity and data == {'job': 'a' * 64, 'confirm': True}:
+        elif request.method == 'POST' and op == 'rebuildcancel' and self.activity:
+            assert data == {'job': 'a' * 64, 'confirm': True}, 'Wrong cancellation target'
             self.activity['phase'] = 'cancelling'
             self.activity.pop('retryAt', None)
             body = {'state': 'rebuild_cancel_requested'}
@@ -76,7 +78,8 @@ class Library:
             }}
         else:
             return 'unhandled'
-        status = {'rebuild_cancel_requested': 202, 'unavailable': 503, 'not_allowed': 403, 'access_required': 401}.get(body['state'], 200)
+        codes = {'rebuild_cancel_requested': 202, 'unavailable': 503, 'not_allowed': 403, 'access_required': 401}
+        status = codes.get(body['state'], 200)
         if op == self.hold:
             self.hold = None
             return self.held.hold(route, status=status, json=body)
@@ -84,20 +87,25 @@ class Library:
         return True
 
 
+def load_library(s, navigate):
+    page, harness = s.page, s.harness
+    # As in ui-routes, restore may supersede the first check. Require a successful replacement.
+    url = harness.base + API + '/telegram-mtproto?op=rebuildcheckstatus'
+    abort = (re.escape(url), 'net::ERR_ABORTED')
+    s.expected_failures.append(abort)
+    with page.expect_event('requestfinished', predicate=lambda r: r.url == url and r.response().ok):
+        response = navigate()
+    assert response.status == 200 and page.url == harness.base + '/rhea/library/'
+    if abort in s.expected_failures:
+        s.expected_failures.remove(abort)
+
+
 @contextmanager
 def library(harness, viewport, name, api):
     with harness.scenario('Library ' + name, viewport, api=api) as s:
         page = s.page
         page.set_default_timeout(6000)
-        # As in ui-routes, restore may supersede the first check. Require a successful replacement.
-        url = harness.base + API + '/telegram-mtproto?op=rebuildcheckstatus'
-        abort = (re.escape(url), 'net::ERR_ABORTED')
-        s.expected_failures.append(abort)
-        with page.expect_event('requestfinished', predicate=lambda r: r.url == url and r.response().ok):
-            response = page.goto(harness.base + '/rhea/library')
-        assert response.status == 200 and page.url == harness.base + '/rhea/library/'
-        if abort in s.expected_failures:
-            s.expected_failures.remove(abort)
+        load_library(s, lambda: page.goto(harness.base + '/rhea/library'))
         expect(page.locator('html')).to_have_attribute('lang', 'pt-BR')
         expect(page.get_by_role('heading', level=1, name='Telegram')).to_be_visible()
         expect(page.locator('#library-flow [data-flow-go="1"]')).to_have_attribute('aria-current', 'step')
@@ -135,8 +143,8 @@ def reader(harness, viewport):
         expect(retry).to_be_visible()
         api.status = 'offline'
         offline_listing(s, 'telegram-mtproto', retry.click)
-        assert (harness.base + API + '/telegram-mtproto?op=status',
-                             'net::ERR_INTERNET_DISCONNECTED') in s.failed
+        url = harness.base + API + '/telegram-mtproto?op=status'
+        assert (url, 'net::ERR_INTERNET_DISCONNECTED') in s.failed
         visible_text(status, 'O leitor de teste está indisponível.')
         s.context.set_offline(False)
         api.status = 'connected'
@@ -232,7 +240,8 @@ def approval(harness, viewport, result):
                 expect(dialog.locator('li')).to_have_count(0)
         api.hold = 'stagecopy'
         tab_to(page, '#mtproto-stage-confirm')
-        page.keyboard.press('Enter')
+        with page.expect_request(harness.base + API + '/telegram-mtproto?op=stagecopy'):
+            page.keyboard.press('Enter')
         expect(dialog).to_be_hidden()
         expect(preview).to_be_disabled()
         assert api.writes == [('stagecopy', {'approval': 'B' * 43, 'confirm': True})], api.writes
@@ -280,6 +289,117 @@ def queue(harness, viewport):
         assert api.writes == [('rebuildcancel', {'job': 'a' * 64, 'confirm': True})], api.writes
 
 
+class Rebuild(Library):
+    """Two episodes and one inserted cover. No write is accepted before the UI is ready."""
+
+    order = (2147483647, 501, 601)
+
+    def __init__(self):
+        super().__init__()
+        self.topics = [{'id': 1, 'title': 'Requests'}, {'id': 30, 'title': 'Letter K'},
+                       {'id': 31, 'title': 'Letter K [NEW]'}]
+        self.plan = None
+        self.authorizing = False
+        self.approvals = 0
+        self.polls = 0
+
+    def __call__(self, action, route, request):
+        query = urlsplit(request.url).query
+        data = request.post_data_json if request.post_data else None
+        status = 200
+        if action == 'telegram-reference' and request.method == 'GET' and not query:
+            route.fulfill(body='# Animes\n## Kite\n[Fixture] Kite - 01 [1080p]\n', content_type='text/plain')
+            return True
+        if action == 'anime-metadata' and not query:
+            if request.method == 'GET':
+                body = {'malConfigured': True}
+            elif request.method == 'POST' and data == {'title': 'Kite', 'provider': 'mal'}:
+                body = {'state': 'candidates', 'candidates': [
+                    {'id': 9001, 'provider': 'mal', 'titles': ['Kite'], 'format': 'TV', 'year': 2020,
+                     'episodes': 12, 'studios': ['Studio'], 'genres': ['Drama']}]}
+            elif request.method == 'POST' and data == {'malId': 9001}:
+                body = {'state': 'candidates', 'candidates': [{'id': 9001, 'provider': 'mal', 'relations': []}]}
+            else:
+                return 'unhandled'
+        elif action != 'telegram-mtproto' or request.method != 'POST':
+            return super().__call__(action, route, request)
+        elif query == 'op=forumtopics' and data == {'cursor': None, 'scope': 'backup'}:
+            body = {'state': 'forum_topics', 'forum': {'channelId': '11111', 'next': None, 'scope': 'backup',
+                    'topics': [{'id': 80, 'title': 'Letra "K"'}]}}
+        elif query == 'op=forumpage' and data == {'topicId': 30, 'cursor': None}:
+            body = {'state': 'forum_page', 'forum': {'channelId': '22222', 'next': None, 'topicId': 30,
+                    'posts': [{'id': 601, 'kind': 'document', 'filename': '[Fixture] Kite - 02 [1080p].mkv',
+                               'sizeBytes': 2000}]}}
+        elif query == 'op=rebuildcheck' and not self.plan:
+            plan = data['selection']
+            assert data == {'selection': plan}
+            assert plan == {'currentTopicId': 30, 'replacementTopicId': 31, 'sourceTopicId': 1,
+                            'backupTopicId': 80, 'letter': 'K', 'beforeId': None, 'ids': [501],
+                            'order': [501, 601], 'blockIds': [501, 601], 'publications': plan['publications']}
+            cover, = plan['publications']
+            assert cover == {'id': 501, 'kind': 'insert', 'text': cover['text'], 'bold': 4}
+            assert cover['text'].startswith('Kite [2,93 KiB]')
+            self.plan = plan
+            body = {'state': 'mirror_preview', 'mirror': {
+                'approval': 'C' * 43, 'expiresAt': int(CLOCK.timestamp() * 1000) + 300000,
+                'source': 'Origin', 'destination': 'Backup', 'localDestination': 'Letter K [NEW]',
+                'total': 3, 'posts': [{'id': i, 'label': 'Sample', 'kind': 'text' if n == 0 else 'document'}
+                                      for n, i in enumerate(self.order)]}}
+        elif query == 'op=rebuildapprove':
+            self.approvals += 1
+            assert self.authorizing and self.approvals == 1 and self.plan
+            assert data == {**self.plan, 'approval': 'C' * 43, 'confirm': True}, 'Rebuild approval mismatch'
+            body = {'state': 'mirror_progress', 'queued': True,
+                    'mirror': {'total': 3, 'copies': [], 'localCopies': []}}
+        elif query == 'op=rebuildstatus':
+            assert self.approvals == 1 and data == self.plan
+            self.polls += 1
+            if self.polls == 1:
+                status, body = 429, {'state': 'rate_limited', 'retryAfter': 30}
+            else:
+                def receipts(start):
+                    return [{'sourceId': i, 'destinationId': start + n} for n, i in enumerate(self.order)]
+                body = {'state': 'mirror_done', 'mirror': {
+                    'total': 3, 'copies': receipts(800), 'localCopies': receipts(400)}}
+        else:
+            return super().__call__(action, route, request)
+        route.fulfill(status=status, json=body)
+        return True
+
+
+def rebuild(harness, viewport):
+    api = Rebuild()
+    with library(harness, viewport, 'letter approval, reload and receipts', api) as s:
+        page = s.page
+        page.get_by_role('button', name='Continuar para os tópicos').click()
+        page.locator('#forum-organize').click()
+        expect(page.locator('#enrich-letter-title')).to_be_focused()
+        page.get_by_role('button', name='Organizar letra K').click()
+        expect(page.locator('#enrich-rebuild-title')).to_be_focused()
+        authorize = page.get_by_role('button', name='Autorizar escrita', exact=True)
+        expect(authorize).to_be_enabled(timeout=12000)
+        visible_text(page.locator('#enrich-op-state'), 'Pronta para autorizar')
+        assert api.plan and not api.approvals
+        api.authorizing = True
+        authorize.click()
+        expect(authorize).to_be_disabled()
+        visible_text(page.locator('#enrich-progress-local-text'), '0 de 3 verificadas')
+        page.clock.run_for(2500)
+        wait = page.locator('#enrich-publish-wait')
+        expect(wait).to_be_visible()
+        assert api.approvals == api.polls == 1
+        api.authorizing = False
+        load_library(s, page.reload)
+        expect(wait).to_be_visible()
+        page.clock.run_for(5000)
+        assert api.polls == 1
+        page.clock.run_for(30000)
+        visible_text(page.locator('#enrich-publish-status'), 'Cópia concluída')
+        for side in ('local', 'backup'):
+            visible_text(page.locator(f'#enrich-progress-{side}-text'), '3 de 3 verificadas · concluído')
+        assert api.approvals == 1 and api.polls == 2
+
+
 if __name__ == '__main__':
     with sync_playwright() as pw, Harness(pw) as harness:
         for viewport in VIEWPORTS:
@@ -289,3 +409,4 @@ if __name__ == '__main__':
             approval(harness, viewport, 'stage_done')
             approval(harness, viewport, 'unavailable')
             queue(harness, viewport)
+            rebuild(harness, viewport)
