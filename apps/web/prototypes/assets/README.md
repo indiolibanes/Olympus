@@ -1,36 +1,39 @@
-# Asset catalog prototype
+# Automatic Assets prototype
 
-A React and TypeScript prototype kept outside the shipping Astro routes and the
-active migration stage. It reuses RHEA's file queue and existing endpoints.
-The preview supplies an in-memory Drive substitute and makes no Drive requests.
+A general-purpose React and TypeScript prototype outside the shipping Astro
+routes and active migration stage. Every accepted event writes directly to
+the single `Assets` folder inside the RHEA-managed Drive workspace. Files keep
+their original names and bytes. Different events with the same name may
+coexist. The receipt records the source, category, size and Drive file ID.
+
+An authorized producer must deliver metadata and a lazy content reader. For
+ChatGPT, use a Library file explicitly marked as model-generated. For Claude,
+match a downloadable file against the outputs of the authorized execution.
+Never infer origin from the filename, extension or contents. The React
+component's subscription is the entry point for a future host integration.
+The bundled preview emits synthetic events on button presses. There are no
+connected production subscriptions or background workers in this branch.
+
+The sink uses the existing scoped Drive endpoints, retains resumable session
+checkpoints and serializes deliveries by account and source ID. A replay after
+completion returns the receipt without checking or restoring the Drive file.
+You can delete a delivered file manually. Receipts in the browser-backed
+implementation survive reloads on that browser. Before unattended operation
+across devices, the host needs a durable account-scoped receipt store and a
+source that can retry delivery with the original bytes.
 
 From `apps/web`:
 
 ```sh
 npm ci
-./node_modules/.bin/tsc -p prototypes/assets/tsconfig.json
 node --test prototypes/assets/catalog.test.mjs
+./node_modules/.bin/tsc -p prototypes/assets/tsconfig.json
 ./node_modules/.bin/astro dev --root prototypes/assets
 ```
 
-Pick local files, review their categories and add context before confirming.
-The destination layout is the app-managed Drive workspace, `Acervo de assets`,
-project, dated batch, and category. The original binaries are uploaded intact.
-A JSON index records the planned paths, sizes, source timestamps and notes.
-The upload queue shows the actual outcome separately. The catalog does not
-unpack archives, inspect prompt contents, delete items, or overwrite collisions.
-Filename hints are editable and never establish that two files are duplicates.
-
-For future host integration, `mountCatalog` accepts an injected fetcher. The
-real transport uses RHEA's scoped Drive API and checks the signed-in queue
-owner and linked account. There is no production entry point in this branch.
-The full Drive link used by Hyperion is a separate authorization path and has
-not been exercised by this prototype. Do not mount the component in a shipping
-route until the target host and destination have been checked.
-
-The current RHEA transport accepts files up to 512 MiB. It retains at most
-48 MiB per file and 128 MiB total in the browser for tab reload recovery.
-Larger files need the tab to remain open. Recovering larger uploads after a
-reload, comparing content hashes across batches, importing Library exports
-without manual selection, and searching all completed batches are follow-up
-work.
+The Google Drive transfer keeps the existing 512 MiB per file limit. Future
+integration work includes the deployed Hyperion connection, adapter
+credentials and delivery sources. The available Library connector exposes a
+generated-file filter, but the RHEA host cannot call it directly. Claude's
+file endpoint covers outputs from integrated executions, not all Claude chat
+artifacts. The synthetic preview makes no external requests.
