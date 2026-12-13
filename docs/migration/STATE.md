@@ -2,13 +2,13 @@
 
 Stage: 1 — `chore/ui-safety-net`
 
-Status: in progress (S1-R03 unit 2 complete)
+Status: in progress (S1-R03 unit 3 complete)
 
 Start checkpoint: `4cbf27c` (R02 closing commit).
 
-Done: S1-R01 and R02, then S1-R03 through unit 2. See log/S1-R03.md for evidence.
+Done: S1-R01 and R02, then S1-R03 through unit 3. See log/S1-R03.md for evidence.
 
-Next action: S1-R03 unit 3, Cloud and Acervo.
+Next action: S1-R03 unit 4, image catalog.
 
 Broken or unverified: intermittent adapter failures remain separate from the UI work. CI, screenshot parity, Private, real integrations and Android hardware remain unverified.
 

@@ -1,0 +1,172 @@
+"""Published Acervo and organized fallback, with a loopback-only collection demo."""
+
+import os
+import socket
+import subprocess
+from contextlib import contextmanager
+from urllib.parse import parse_qs, urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+from support.rhea_harness import API, WEB, Harness, VIEWPORTS
+from support.ui_helpers import Held, no_horizontal_overflow, offline_listing, visible_text
+
+CONTRACT = 'rhea-collection-v1'
+STATUS = '[data-catalog-status]'
+UNAVAILABLE = 'Search is temporarily unavailable.'
+LONG = 'Z' * 200
+
+
+@contextmanager
+def demo():
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        port = sock.getsockname()[1]
+    process = subprocess.Popen(['node', 'convergence/testing/collection-demo.mjs'], cwd=WEB,
+                               env={**os.environ, 'RHEA_DEMO_PORT': str(port)}, stdout=subprocess.PIPE, text=True)
+    try:
+        base = f'http://127.0.0.1:{port}'
+        assert base in process.stdout.readline()
+        yield base
+    finally:
+        process.terminate()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+        process.stdout.close()
+
+
+class Collection:
+    def __init__(self, base, mode):
+        self.base, self.mode = base, mode
+        self.queries = []
+        self.held = Held()
+        self.fallback = False
+
+    def __call__(self, action, route, request):
+        if request.method != 'GET':
+            return 'unhandled'
+        query = urlsplit(request.url).query
+        if action == 'telegram-cloud':
+            if self.mode not in LEGACY or parse_qs(query) != {'op': ['catalog'], 'role': ['organized']}:
+                return 'unhandled'
+            self.fallback = True
+            topic = dict(id=7, title='Synthetic collection', role='organized', link='https://example.invalid/topic/7')
+            result = dict(state=self.mode)
+            if self.mode == 'cloud_catalog':
+                result.update(checkedAt=1700000000, sources=[dict(key='archive', status='ready', topics=[topic])])
+            route.fulfill(json=result)
+            return True
+        if action != 'published-collection':
+            return False
+        self.queries.append(parse_qs(query))
+        if self.mode in LEGACY:
+            route.fulfill(status=404, json=dict(contract=CONTRACT, state='unsupported'))
+        elif self.mode in ('catalog', 'empty', 'volume'):
+            response = route.fetch(url=self.base + API + '/published-collection?' + query,
+                                   headers={'Cookie': 'rhea-demo=' + self.mode}, max_redirects=0)
+            assert response.ok and response.json()['synthetic']
+            route.fulfill(response=response)
+        elif self.mode == 'offline':
+            route.continue_()
+        elif self.mode == 'held':
+            item = dict(key='synthetic', workKey='work', title=LONG, category='movie', origin='primary',
+                        filename='sample.mp4', identity='confirmed')
+            self.held.hold(route, json=dict(contract=CONTRACT, state='ok', items=[item],
+                                           synthetic=True, sources=[], next=None))
+        else:
+            state = {401: 'access_unavailable', 403: 'access_unavailable', 503: 'unavailable',
+                     200: 'not_indexed'}[self.mode]
+            route.fulfill(status=self.mode, json=dict(contract=CONTRACT, state=state, items=[], sources=[], next=None))
+        return True
+
+
+LEGACY = {'unconfigured': 'A nuvem do Telegram ainda não foi configurada',
+          'disconnected': 'O Telegram não está conectado', 'cloud_catalog': 'Escolha um tópico'}
+MESSAGES = {401: 'Collection access is unavailable.', 403: 'Collection access is unavailable.',
+            503: UNAVAILABLE, 200: 'No authorized source has been indexed yet.', 'empty': 'No results for these filters.'}
+
+
+def published(s, api):
+    p = s.page
+    status = p.locator(STATUS)
+    section = p.locator('[data-published-collection]')
+    expect(section).to_have_attribute('lang', 'en')
+    expect(p.locator('header[lang="en"] [data-cloud-label]')).to_contain_text('Cloud')
+    visible_text(section.locator('h2'), 'Organized collection')
+    if api.mode in MESSAGES:
+        visible_text(status, MESSAGES[api.mode])
+        expect(p.locator('[data-catalog-results] li')).to_have_count(0)
+        restart = section.locator('[data-catalog-restart]')
+        if api.mode == 503:
+            expect(restart).to_be_visible()
+        else:
+            expect(restart).to_be_hidden()
+        return
+    more = section.get_by_role('button', name='Load more')
+    if api.mode == 'volume':
+        visible_text(status, '24 authorized occurrences loaded')
+        more.click()
+        visible_text(status, '48 authorized occurrences loaded')
+        assert api.queries[-1]['cursor']
+        return
+    first = section.get_by_role('button', name='Amber Observatory', exact=True)
+    expect(first).to_be_visible()
+    first.press('Enter')
+    expect(first).to_be_focused()
+    expect(first).to_have_attribute('aria-expanded', 'true')
+    expect(section.get_by_role('button', name='Season 2', exact=True)).to_be_visible()
+    search = section.get_by_role('searchbox', name='Search titles')
+    search.fill('Amber')
+    section.locator('[name=category]').select_option('series')
+    section.locator('[name=origin]').select_option('primary')
+    search.press('Enter')
+    expect(section.get_by_role('button', name='Blue Tide')).to_have_count(0)
+    expect(first).to_be_visible()
+    filters = {'category': ['series'], 'origin': ['primary']}
+    assert api.queries[-1] == dict(filters, q=['Amber']), api.queries
+    # The current application intentionally omits free text from browser history.
+    assert parse_qs(urlsplit(p.url).query) == {'collection-' + k: v for k, v in filters.items()}, p.url
+    api.mode = 'held'
+    with p.expect_request('**/published-collection?*'):
+        search.press('Enter')
+    visible_text(status, 'Searching the authorized collection')
+    api.held.release()
+    expect(section.get_by_role('button', name=LONG)).to_be_visible()
+    no_horizontal_overflow(p)
+    api.mode = 'offline'
+    offline_listing(s, 'published-collection', lambda: search.press('Enter'))
+    visible_text(status, UNAVAILABLE)
+    expect(section.get_by_role('button', name='Restart search')).to_be_visible()
+
+
+def run(harness, base, viewport, mode):
+    api = Collection(base, mode)
+    with harness.scenario(f'Acervo {mode}', viewport, api=api) as s:
+        p = s.page
+        if mode == 'unconfigured':
+            p.goto(harness.base + '/rhea/cloud?q=synthetic#y')
+            p.wait_for_url(harness.base + '/rhea/acervo/?q=synthetic#y')
+        else:
+            p.goto(harness.base + '/rhea/acervo/')
+        if mode in LEGACY:
+            visible_text(p.locator('#tc-catalog-status'), LEGACY[mode])
+            if mode == 'cloud_catalog':
+                visible_text(p.locator('#tc-catalog-folder'), 'Synthetic collection')
+            expect(p.locator('[data-published-collection]')).to_be_hidden()
+        else:
+            published(s, api)
+        assert api.queries and api.fallback == (mode in LEGACY)
+        assert all(r['method'] == 'GET' for r in s.requests if r['url'].startswith(API + '/'))
+        s.assert_clean()
+
+
+if __name__ == '__main__':
+    with demo() as base, sync_playwright() as pw, Harness(pw) as harness:
+        for viewport in VIEWPORTS:
+            for mode in ('catalog', 'volume', *MESSAGES, *LEGACY):
+                print(viewport, mode, flush=True)
+                run(harness, base, viewport, mode)
+    print('Acervo passed')
