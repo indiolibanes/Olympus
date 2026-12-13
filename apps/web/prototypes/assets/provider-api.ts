@@ -9,7 +9,7 @@ type OpenAiRun = { status: string; output: {
   content?: { type: string; annotations?: OpenAiCitation[] }[];
 }[] };
 export type OpenAiFiles = {
-  metadata(containerId: string, fileId: string): Promise<{ id: string; container_id: string; source: string; bytes: number }>;
+  metadata(containerId: string, fileId: string): Promise<{ id: string; container_id: string; source: string; bytes: number; path?: string }>;
   read(containerId: string, fileId: string, name: string, bytes: number): Promise<File>;
 };
 
