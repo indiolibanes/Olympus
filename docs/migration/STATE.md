@@ -1,15 +1,15 @@
 # Migration state
 
-Stage: 0 — `docs/react-migration-plan`
+Stage: 1 — `chore/ui-safety-net`
 
-Status: ready for owner merge (D1–D5 approved on 13 December 2026, unmerged)
+Status: in progress
 
-Last good commit: the head of this branch. Main base `b7fa8c5`.
+Last good commit: `0cc7d58` (main, step 0 merged in PR #220)
 
-Done: R03 integrated the [independent audit](audit/S0.md) into [PLAN](PLAN.md). R04 recorded the Opus review, the owner's decisions D1–D5 (PLAN section 8) and the amendments for the Dockerfile paths, mirrored smokes and adapter repeatability. The Opus brief moved to [log/S0-R04-brief.md](log/S0-R04-brief.md).
+Done: round S1-R01 opened (intent logged).
 
-Next action: the owner merges this branch into `main`. Then S1-R01 starts from a fresh `main` on `chore/ui-safety-net`, beginning with the intent push that confirms executor access (D3).
+Next action: write `docs/migration/design/S1-safety-net.md` (unit 1 of S1-R01).
 
-Broken or unverified: adapter tests are intermittent (see PLAN section 1); the fix belongs to `fix/mtproto-test-determinism`, not to S1. Native HTMLRewriter skipped. Private, visual parity, live integrations, Android hardware and Astra's push access remain unverified.
+Broken or unverified: adapter tests are intermittent (PLAN section 1; separate `fix/mtproto-test-determinism`). Astra's push access unverified (this round is run by Claude). Private, visual parity, live integrations and Android hardware unverified.
 
-Tests: Node 24.24.0, web 620 passed and one skipped, build and Iris typecheck passed, MCP one passed. MTProto full runs passed 259, 260, 258 and 259 of 260. R02 passed seven Chromium smokes on main.
+Tests: baseline on `0cc7d58`, Node 24.24.0 — web 620 pass, 1 skipped; build and Iris typecheck pass; adapter 260/260 in this run; MCP 1 pass.
