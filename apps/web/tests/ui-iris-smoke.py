@@ -1,9 +1,14 @@
 """Synthetic built-page Íris checks. Run from apps/web after npm run build."""
+import json
+import re
+import struct
+import zlib
+from zipfile import ZipFile
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
-from support.rhea_harness import API, Harness, VIEWPORTS
+from support.rhea_harness import API, Harness, MEDIAPIPE_MODEL, STORAGE, VIEWPORTS
 from support.ui_helpers import Held, no_horizontal_overflow, offline_listing, tab_to, visible_text
 
 URL = 'https://gallery.invalid/posts?tags=synthetic'
@@ -56,6 +61,8 @@ def open_iris(s):
     assert response.status == 200
     expect(p.locator('#iris-url')).to_be_enabled()
     expect(p.locator('#iris-shaft-title')).to_be_visible()
+    records(p, '', ['model'], 'model')
+    records(p, '-shaft', ['entries', 'meta'], 'meta')
     return p
 
 
@@ -113,7 +120,231 @@ def states(h, viewport):
             print(viewport, case)
 
 
+def swatch(index):
+    def chunk(kind, data):
+        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+
+    header = struct.pack('>IIBBBBB', 8, 8, 8, 2, 0, 0, 0)
+    pixels = (bytes([0]) + bytes([index * 50, 80, 20]) * 8) * 8
+    return (bytes.fromhex('89504e470d0a1a0a') + chunk(b'IHDR', header)
+            + chunk(b'IDAT', zlib.compress(pixels)) + chunk(b'IEND', b''))
+
+
+def records(p, suffix, stores, store):
+    """Inspect only existing databases. Opening a missing name must not create a passing fixture."""
+    return p.evaluate("""async ([name, stores, store]) => {
+        const info = (await indexedDB.databases()).find(db => db.name === name);
+        if (info?.version !== 1) throw Error('Missing or wrong version: ' + name);
+        const db = await new Promise((resolve, reject) => {
+            const r = indexedDB.open(name);
+            r.onsuccess = () => resolve(r.result);
+            r.onerror = () => reject(r.error);
+        });
+        try {
+            if (JSON.stringify([...db.objectStoreNames]) !== JSON.stringify(stores))
+                throw Error('Unexpected stores: ' + [...db.objectStoreNames]);
+            const table = db.transaction(store).objectStore(store);
+            const get = r => new Promise((resolve, reject) => {
+                r.onsuccess = () => resolve(r.result);
+                r.onerror = () => reject(r.error);
+            });
+            const [keys, values] = await Promise.all([get(table.getAllKeys()), get(table.getAll())]);
+            return Object.fromEntries(keys.map((key, i) => [key, values[i]]));
+        } finally { db.close(); }
+    }""", [STORAGE + '-iris' + suffix, stores, store])
+
+
+class Flows(Iris):
+    def __init__(self, case):
+        super().__init__(case)
+        self.files = []
+        self.checks = 0
+        self.lookups = []
+
+    def __call__(self, action, route, request):
+        query = urlsplit(request.url).query
+        if self.case == 'lesson' and request.method == 'GET':
+            if (action, query) == ('image-catalog-files', ''):
+                image = dict(id='sample', name='Aurora.png', mimeType='image/png', width=8, height=8,
+                             size=len(swatch(1)), preview=True, image=True)
+                route.fulfill(json=dict(files=[image], breadcrumbs=[dict(id='root', name='Root')], page=''))
+                return True
+            if (action, query) == ('image-catalog-image', 'id=sample'):
+                route.fulfill(body=swatch(1), content_type='image/png')
+                return True
+        if action != 'iris':
+            return super().__call__(action, route, request)
+        if query or request.method != 'POST' or request.headers.get('content-type') != 'application/json':
+            return 'unhandled'
+        d = request.post_data_json
+        if self.case == 'zip':
+            if d == dict(mode='archive-check', token='file-1'):
+                self.checks += 1
+                route.fulfill(json={'ready': True})
+                return True
+            for i in (1, 2, 3):
+                if d == dict(mode='file', token=f'file-{i}', resume=True):
+                    self.files.append(i)
+                    if self.files == [1, 2]:
+                        return self.held.hold(route, body=swatch(i), content_type='image/png')
+                    route.fulfill(body=swatch(i), content_type='image/png')
+                    return True
+        if self.case == 'lesson' and d == dict(mode='names', term='Synthetic'):
+            self.lookups.append(d['term'])
+            route.fulfill(json={'matches': []})
+            return True
+        cursor = d.get('before')
+        if d != dict(mode='scan', url=URL, before=cursor, hideAdult=False, hideAi=False, includeDeleted=True):
+            return 'unhandled'
+        self.scans.append(cursor)
+        body = dict(platform='danbooru', label='Synthetic', next=None)
+        if self.case == 'pages' and cursor in (None, 20):
+            start = 1 if cursor is None else 21
+            body.update(items=[item(i) for i in range(start, start + 20)], next=20 if start == 1 else None,
+                        follow=dict(tag='synthetic', url=URL, latestId=40))
+        elif self.case == 'zip' and cursor is None:
+            body['items'] = [item(i) for i in (1, 2, 3)]
+        elif self.case == 'lesson' and cursor is None:
+            body['items'] = [item(1, 'Aurora.png')]
+        else:
+            return 'unhandled'
+        route.fulfill(json=body)
+        return True
+
+
+def search(p, count):
+    p.locator('#iris-url').fill(URL)
+    p.locator('#iris-scan').click()
+    expect(p.locator('#iris-grid > li')).to_have_count(count)
+
+
+def pagination(h, viewport):
+    api = Flows('pages')
+    with h.scenario('pagination and synthetic follow persistence', viewport, api=api) as s:
+        p = open_iris(s)
+        search(p, 20)
+        grid = p.locator('#iris-grid')
+        first = grid.locator('input[type=checkbox]').first
+        first.check()
+        p.locator('#iris-next').scroll_into_view_if_needed()
+        expect(grid.locator('li')).to_have_count(40)
+        expect(grid.locator('.iris-file')).to_have_text([f'Sample-{i}.png' for i in range(1, 41)])
+        expect(first).to_be_checked()
+        expect(grid.locator('input:checked')).to_have_count(1)
+        expect(p.locator('#iris-next')).to_be_hidden()
+        assert api.scans == [None, 20]
+        p.locator('#iris-follow').click()
+        visible_text(p.locator('#iris-following-tags'), 'synthetic')
+        key = STORAGE + '-iris-following-v1'
+        saved = p.evaluate('key => localStorage.getItem(key)', key)
+        row, = json.loads(saved)
+        assert row['tag'] == 'synthetic' and row['url'] == URL and row['after'] == 40
+        p.reload()
+        expect(p.locator('#iris-url')).to_be_enabled()
+        assert p.evaluate('key => localStorage.getItem(key)', key) == saved
+        # following.mjs deliberately filters non-provider origins on read, including .invalid.
+        p.locator('#iris-following-title').click()
+        expect(p.locator('#iris-following-tags li')).to_have_count(0)
+        expect(p.locator('#iris-following-update')).to_be_disabled()
+        s.assert_clean()
+        print(viewport, 'pagination and stored follow')
+
+
+def lesson(h, viewport):
+    api = Flows('lesson')
+    model = MEDIAPIPE_MODEL + 'image_embedder/mobilenet_v3_small/float32/1/mobilenet_v3_small.tflite'
+
+    def unavailable(route):
+        assert route.request.url == model and route.request.method == 'GET'
+        route.fulfill(status=404, headers={'Access-Control-Allow-Origin': '*'}, body='')
+
+    with h.scenario('catalog correction reused in Iris', viewport, api=api, mocks={model: unavailable}) as s:
+        p = s.page
+        p.set_default_timeout(6000)
+        p.goto(h.base + '/rhea/image-catalog/')
+        p.get_by_role('textbox', name='Nome da personagem em Aurora.png').fill('Celeste')
+        p.get_by_role('button', name='Ensinar à Íris').click()
+        visible_text(p.locator('#image-catalog-analysis-status'), 'Aprendido: Celeste.')
+        saved = records(p, '-learning', ['lessons'], 'lessons')
+        correction, = saved.values()
+        assert correction['name'] == 'Celeste' and correction['source'] == 'corrected'
+        assert [alias['name'] for alias in correction['from']] == ['Aurora']
+        open_iris(s)
+        search(p, 1)
+        hints = p.locator('#iris-hints')
+        hints.fill('Synthetic')
+        key = STORAGE + '-iris-hints:gallery.invalid/posts'
+        aliases = STORAGE + '-iris-other-names'
+        p.wait_for_function("""([key, aliases]) => localStorage.getItem(key) === 'Synthetic'
+            && JSON.parse(localStorage.getItem(aliases) || '{}').synthetic?.matches.length === 0""",
+                            arg=[key, aliases])
+        p.reload()
+        expect(hints).to_have_value('')
+        search(p, 1)
+        expect(hints).to_have_value('Synthetic')
+        visible_text(p.locator('#iris-grid'), 'Celeste · aprendido com você')
+        assert records(p, '-learning', ['lessons'], 'lessons') == saved
+        assert api.lookups == ['Synthetic'] and api.scans == [None, None]
+        assert p.evaluate('key => localStorage.getItem(key)', STORAGE + '-iris-hints') == ''
+        s.assert_clean()
+        print(viewport, 'lesson and hints')
+
+
+def resume_zip(h, viewport):
+    api = Flows('zip')
+    with h.scenario('resume ZIP after interruption', viewport, api=api) as s:
+        p = open_iris(s)
+        search(p, 3)
+        p.locator('#iris-select').click()
+        p.locator('#iris-prefer-pixiv').uncheck()
+        p.locator('#iris-grid input[type=text]').last.fill('Corrected')
+        p.locator('#iris-rights').check()
+        with p.expect_request(lambda r: r.url == h.base + API + '/iris'
+                              and r.post_data_json.get('token') == 'file-2'):
+            p.locator('#iris-pack').click()
+        visible_text(p.locator('#iris-resume-status'), '1 de 3 arquivos verificados')
+        stores = ['entries', 'job']
+        job = records(p, '-zip', stores, 'job')
+        assert job['state']['next'] == 1 and job['plan']['id'] == job['state']['id']
+        assert list(records(p, '-zip', stores, 'entries')) == ['0']
+        assert api.files == [1, 2]
+        # Interrupt exactly the second original, then reload before the fetch retry.
+        s.expected_failures.append((re.escape(h.base + API + '/iris'), 'net::ERR_ABORTED'))
+        with p.expect_event('requestfailed', predicate=lambda r: r == api.held.route.request):
+            api.held.route.abort('aborted')
+        p.reload()
+        visible_text(p.locator('#iris-resume-status'), '1 de 3 arquivos verificados')
+        assert records(p, '-zip', stores, 'job') == job
+        resume = p.locator('#iris-resume-zip')
+        resume.click()
+        visible_text(p.locator('#iris-pack-status'), 'ZIP pronto com 3 arquivos')
+        assert api.files == [1, 2, 2, 3] and api.checks == 1, (api.files, api.checks)
+        done = records(p, '-zip', stores, 'job')['state']
+        assert done['done'] and done['next'] == 3 and done['id'] == job['state']['id']
+        with p.expect_download() as download:
+            p.locator('#iris-download').click()
+        with ZipFile(download.value.path()) as archive:
+            manifest = json.loads(archive.read('origens.json'))['arquivos']
+            assert len(manifest) == 3 and len(archive.namelist()) == 4 and archive.testzip() is None
+            for i, entry in enumerate(manifest, 1):
+                assert archive.read(entry['arquivo']) == swatch(i)
+            assert manifest[-1]['identificacao']['nome'] == 'Corrected'
+        history = records(p, '-downloads', ['images'], 'images')
+        assert set(history) == {f'history-{i}' for i in (1, 2, 3)}
+        assert all(row['favoritedAt'] for row in history.values())
+        p.reload()
+        expect(resume).to_have_text('Abrir ZIP guardado')
+        resume.click()
+        visible_text(p.locator('#iris-pack-status'), 'ZIP pronto com 3 arquivos')
+        assert api.files == [1, 2, 2, 3] and api.checks == 2
+        s.assert_clean()
+        print(viewport, 'ZIP resume and reopen')
+
+
 if __name__ == '__main__':
     with sync_playwright() as pw, Harness(pw) as harness:
         for viewport in VIEWPORTS:
             states(harness, viewport)
+            pagination(harness, viewport)
+            lesson(harness, viewport)
+            resume_zip(harness, viewport)
