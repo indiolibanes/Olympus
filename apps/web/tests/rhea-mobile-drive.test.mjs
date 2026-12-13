@@ -18,6 +18,7 @@ test('native Drive browses the actual root, named searches and shared drives', a
     assert.equal(options.headers.Authorization, 'Bearer fixture-token');
     const path = new URL(url);
     if (path.pathname.endsWith('/files/root')) return Response.json(root);
+    if (path.pathname.endsWith('/files/' + source.id)) return Response.json(source);
     if (path.pathname.endsWith('/drives')) return Response.json({ drives: [{ id: 'shared-drive', name: 'Equipe' }] });
     queries.push(path.searchParams.get('q'));
     return Response.json({ files: [source], nextPageToken: 'cursor-2' });
@@ -28,8 +29,10 @@ test('native Drive browses the actual root, named searches and shared drives', a
   assert.equal(home.next, 'cursor-2');
   await drive.children({ search: "L'auteur" });
   await drive.children({ view: 'shared' });
+  await drive.children({ search: 'Capa', within: source.id });
   assert.deepEqual(queries, ["trashed = false and 'real-root' in parents",
-    "trashed = false and name contains 'L\\'auteur'", 'trashed = false and sharedWithMe = true']);
+    "trashed = false and name contains 'L\\'auteur'", 'trashed = false and sharedWithMe = true',
+    "trashed = false and '" + source.id + "' in parents and name contains 'Capa'"]);
   assert.equal((await drive.children({ view: 'drives' })).files[0].mimeType, folderType);
 });
 

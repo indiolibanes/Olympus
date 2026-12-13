@@ -41,6 +41,7 @@ def check(page, base):
     errors = []
     connected = True
     hold_connection = False
+    fixture_trashed = False
     page.on("request", lambda request: writes.append(request.url)
             if "/api/" in request.url and request.method != "GET" else None)
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -63,8 +64,14 @@ def check(page, base):
             files = [folder("shaft", "Shaft")]
         elif search == "Illusts":
             files = [folder("illusts", "Illusts")]
+        elif search == "copia":
+            assert params.get("within") == ["booru"]
+            files = [image("externa", "outside")]
+            if not fixture_trashed:
+                files.insert(0, image("copia", "booru"))
         elif parent == "illusts":
-            files = [folder("shaft", "Shaft", parent), folder("booru", "Danbooru", parent)]
+            files = [folder("shaft", "Shaft", parent), folder("booru", "Danbooru", parent),
+                     folder("other", "Pasta de trabalho", parent)]
         elif parent == "shaft" and any("search=Illusts" in url for url in events):
             files = [image("original", parent)]
         elif parent == "booru":
@@ -73,7 +80,16 @@ def check(page, base):
             files = []
         route.fulfill(json={"files": files})
 
+    def trash_fixture(route):
+        nonlocal fixture_trashed
+        request = route.request
+        assert request.method == "POST"
+        assert request.post_data_json == {"fileId": "copia", "version": "1", "trashed": True, "account": "fixture"}
+        fixture_trashed = True
+        route.fulfill(json={**image("copia", "booru"), "trashed": True, "version": "2"})
+
     page.route("**/api/rhea/mobile-drive?*", mock_drive)
+    page.route("**/api/rhea/mobile-drive-trash", trash_fixture)
     page.goto(base + "/rhea/iris/")
     controls = page.get_by_role("region", name="Pasta Shaft")
     expect(controls.get_by_role("status")).to_contain_text("Nenhuma ilustração nova.")
@@ -93,18 +109,45 @@ def check(page, base):
     review = page.get_by_role("dialog", name="Duplicatas em Illusts")
     expect(review).to_be_visible()
     expect(review).to_contain_text("Cópia exata")
-    assert len([url for url in events if "search=Illusts" in url]) == 1
+    assert "/rhea/iris/acervo" in page.url
+    assert len([url for url in events if "search=Illusts" in url]) == 2
     review.get_by_role("button", name="Cancelar").click()
     expect(review).to_be_hidden()
     page.reload()
     expect(page.locator("#gd-app")).to_be_visible()
-    assert len([url for url in events if "search=Illusts" in url]) == 1
+    expect(page.get_by_role("heading", name="Acervo de ilustrações")).to_be_visible()
+    assert len([url for url in events if "search=Illusts" in url]) == 3
+    expect(page.get_by_role("button", name="Abrir Pasta de trabalho")).to_have_count(0)
+    rail = page.get_by_role("navigation", name="Coleções de ilustrações")
+    rail.get_by_role("button", name="Danbooru").click()
+    expect(page.get_by_role("button", name="copia.jpg", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Grade", exact=True).click()
+    expect(page.locator("#gd-files")).to_have_attribute("data-layout", "grid")
+    page.get_by_role("searchbox", name="Buscar na pasta atual").fill("copia")
+    page.get_by_role("button", name="Buscar", exact=True).click()
+    expect(page.get_by_role("button", name="copia.jpg", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="externa.jpg", exact=True)).to_have_count(0)
+    assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    page.get_by_role("checkbox", name="Selecionar copia.jpg").check()
+    page.get_by_role("button", name="Enviar à lixeira", exact=True).click()
+    confirmation = page.get_by_role("dialog", name="Enviar “copia.jpg” à lixeira?")
+    confirmation.get_by_role("button", name="Cancelar").click()
+    assert writes == []
+    page.get_by_role("button", name="Enviar à lixeira", exact=True).click()
+    confirmation.get_by_role("button", name="Enviar à lixeira", exact=True).click()
+    history = page.get_by_role("region", name="Histórico do acervo")
+    history.get_by_role("button", name="Envio à lixeira").click()
+    expect(history).to_contain_text("Illusts/Danbooru → Lixeira")
+    page.goto(base + "/rhea/gdrive/")
+    expect(page.get_by_role("link", name="Gerenciar ilustrações na Íris")).to_be_visible()
+    expect(page.get_by_text("Verificação e organização")).to_have_count(0)
 
     connected = False
     page.goto(base + "/rhea/gdrive/?acao=duplicatas#gd-illustration-duplicates")
     expect(page.get_by_role("heading", name="Conectar o Meu Drive")).to_be_visible()
-    assert len([url for url in events if "search=Illusts" in url]) == 1
-    assert writes == [], writes
+    assert len([url for url in events if "search=Illusts" in url]) == 3
+    expect(page.get_by_role("link", name="Autorizar acesso ao Drive completo")).to_have_attribute("href", "/api/rhea/mobile-drive-connect?from=iris")
+    assert writes == [base + "/api/rhea/mobile-drive-trash"], writes
     assert errors == [], errors
 
 
@@ -113,10 +156,10 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietServer, directory=dist))
     base = f"http://127.0.0.1:{server.server_port}"
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=environ.get("CHROMIUM_EXECUTABLE"))
-        for width in (390, 1200):
+        for width in (320, 390, 1200):
             page = browser.new_page(viewport={"width": width, "height": 900})
             check(page, base)
             page.close()
         browser.close()
     server.shutdown()
-    print("Iris Shaft controls passed at 390 and 1200 px.")
+    print("Iris Shaft controls passed at 320, 390 and 1200 px.")

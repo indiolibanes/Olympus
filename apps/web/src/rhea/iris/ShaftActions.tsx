@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { shaftStatus, updateShaft, type ShaftProgress, type ShaftStatus } from './shaft-index.mjs';
 
 const recentCheck = 15 * 60_000;
-const duplicateUrl = '/rhea/gdrive?acao=duplicatas#gd-illustration-duplicates';
+const duplicateUrl = '/rhea/iris/acervo?acao=duplicatas#gd-illustration-duplicates';
 const numbers = new Intl.NumberFormat('pt-BR');
 const dates = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
@@ -93,9 +93,9 @@ function ShaftActions() {
   return (
     <section className="iris-shaft iris-shaft-tools iris-support" aria-labelledby="iris-shaft-title" data-state={phase}>
       <h2 id="iris-shaft-title">Pasta Shaft</h2>
-      <p className="iris-support-subtitle">Compare as coleções do Meu Drive</p>
+      <p className="iris-support-subtitle">Compare as coleções do acervo</p>
       <p className="meta muted" id="iris-shaft-scope">
-        O índice de <strong>Shaft</strong> ajuda a Íris a reconhecer personagens. Na RHEA, compare as pastas
+        O índice de <strong>Shaft</strong> ajuda a Íris a reconhecer personagens. No acervo, compare as pastas
         <strong> Shaft, Danbooru e Portfolio</strong> de Illusts para revisar duplicatas.
       </p>
       <div className="iris-actions iris-shaft-actions">

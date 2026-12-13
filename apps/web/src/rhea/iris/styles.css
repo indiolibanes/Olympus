@@ -406,17 +406,7 @@
 .iris-shaft-progress progress::-webkit-progress-value { background: #f6cb73; border-radius: 999px; }
 .iris-shaft-progress progress::-moz-progress-bar { background: #f6cb73; border-radius: 999px; }
 .iris-shaft-progress span { font-size: .875rem; font-variant-numeric: tabular-nums; }
-#iris-learning-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: .5rem;
-  padding: 0;
-  margin-block: .8rem;
-  list-style: none;
-}
-#iris-learning-list li { border-inline-start: 2px solid var(--color-accent); padding: .2rem .65rem; overflow-wrap: anywhere; }
-#iris-learning-list span { display: block; color: var(--color-text-muted); font-size: .875rem; }
-
+.iris-view-links { display: flex; flex-wrap: wrap; gap: .55rem; margin-block-start: .65rem; align-items: center; }
 @media (max-width: 480px) {
   :is(.iris-follow-actions, .iris-shaft-actions) > * { inline-size: 100%; }
 }

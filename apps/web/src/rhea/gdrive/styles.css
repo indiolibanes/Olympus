@@ -1,6 +1,16 @@
 /* Meu Drive: a dedicated browser in the three colours of the Drive logo. Tokens live in views.css (data-rhea-page='gdrive'). */
-.gd-main { padding-block: clamp(1.5rem, 5vw, 4rem); display: grid; gap: 1.25rem; align-content: start; }
+.gd-main { grid-template-columns: minmax(0, 1fr); padding-block: clamp(1.5rem, 5vw, 4rem); display: grid; gap: 1.25rem; align-content: start; }
 .gd-hero { display: grid; gap: .35rem; }
+.gd-back { inline-size: fit-content; min-block-size: 2.75rem; align-content: center; font-weight: 700; }
+html[data-drive-explorer='illustrations'] {
+  --gd-blue: #dfc6ff;
+  --gd-green: #c0eee1;
+  --gd-yellow: #f6cb73;
+  --gd-blue-ink: #ebd8ff;
+}
+html[data-drive-explorer='illustrations'][data-tone='marfim'] { --gd-blue-ink: #592b86; }
+html[data-drive-explorer='illustrations'] .gd-primary:hover:not(:disabled) { background: #efdeff; }
+html[data-drive-explorer='illustrations'] .gd-btn.gd-green:hover:not(:disabled) { background: #d3f7ec; }
 .gd-hero h1 { font-size: clamp(2.6rem, 8vw, 4.8rem); }
 .gd-bar-colors { display: flex; gap: .3rem; margin-block-start: .5rem; }
 .gd-bar-colors i { display: block; block-size: .3rem; inline-size: 3.2rem; border-radius: 1rem; }
@@ -16,7 +26,7 @@
   border: 1px solid var(--color-outline-variant); border-radius: 1.25rem;
   background: linear-gradient(130deg, var(--rhea-glow), transparent 72%), var(--color-surface);
 }
-.gd-card[hidden], .gd-app[hidden] { display: none; }
+.gd-card[hidden], .gd-app[hidden], .gd-rail > button[hidden] { display: none; }
 
 /* Buttons: blue primary, green to create, yellow to organize. Dark ink keeps 4.5:1 on all three. */
 .gd-btn, .gd-primary, .gd-quiet, .gd-icon-btn, .gd-select, .gd-chips button, .gd-seg button {
@@ -62,9 +72,9 @@
 .gd-dot[data-color='green'] { background: var(--gd-green); }
 .gd-dot[data-color='yellow'] { background: var(--gd-yellow); }
 .gd-account { margin: .5rem .75rem 0; overflow-wrap: anywhere; }
-.gd-stage { display: grid; gap: .85rem; min-inline-size: 0; align-content: start; }
+.gd-stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: .85rem; min-inline-size: 0; align-content: start; }
 
-.gd-toolbar { display: grid; gap: .6rem; padding: .7rem; border: 1px solid var(--color-outline-variant); border-radius: 1.1rem; background: var(--color-surface); }
+.gd-toolbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; padding: .7rem; border: 1px solid var(--color-outline-variant); border-radius: 1.1rem; background: var(--color-surface); }
 .gd-searchform { display: flex; gap: .5rem; }
 .gd-searchform input[type='search'] { flex: 1 1 auto; min-inline-size: 0; min-block-size: 2.5rem; padding-inline: .9rem; border-radius: .8rem; }
 .gd-tools { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
@@ -192,13 +202,16 @@
 /* Recognition. */
 .gd-recog { border: 1px solid var(--color-outline-variant); border-radius: 1.1rem; background: var(--color-surface); }
 .gd-recog summary { display: flex; align-items: center; gap: .6rem; padding: .8rem 1rem; cursor: pointer; font-weight: 700; min-block-size: 2.75rem; }
+.gd-recog-options > summary { padding: .15rem 0; color: var(--color-text-primary); font-size: .9rem; }
 .gd-recog summary small { color: var(--color-text-muted); font-weight: 400; margin-inline-start: .25rem; }
-.gd-recog-body { display: grid; gap: .8rem; padding: 0 1rem 1rem; }
-.gd-recog-grid { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+.gd-recog-options:not([open]) > .gd-recog-grid { display: none; }
+.gd-recog-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; padding: 0 1rem 1rem; }
+.gd-recog-grid { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
 .gd-field { display: grid; gap: .4rem; align-content: start; border: 1px solid var(--color-outline-variant); border-radius: .9rem; padding: .75rem; min-inline-size: 0; }
 .gd-field legend { padding-inline: .35rem; font-weight: 700; }
 .gd-field label { font-size: .9rem; }
-.gd-field input { max-inline-size: 100%; min-block-size: 2.3rem; }
+.gd-field input { min-inline-size: 0; max-inline-size: 100%; min-block-size: 2.3rem; }
+.gd-field input[type="file"] { inline-size: 100%; }
 .gd-candidates { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
 .gd-candidates button { inline-size: 100%; text-align: start; padding: .4rem .6rem; border-radius: .7rem; border: 1px solid var(--color-outline-variant); background: var(--color-surface-container); color: var(--color-text-primary); font: inherit; cursor: pointer; }
 .gd-candidates button[aria-pressed='true'] { border-color: var(--gd-green); box-shadow: inset 0 0 0 1px var(--gd-green); }
@@ -227,7 +240,7 @@
 .gd-toast[data-tone='yellow'] { border-inline-start-color: var(--gd-yellow); }
 .gd-toast button { margin-inline-start: auto; border: 0; background: transparent; color: var(--gd-blue-ink); font: inherit; font-weight: 700; cursor: pointer; padding: .25rem .5rem; }
 
-html[data-rhea-page='gdrive'] :is(a, button, summary, input, select):focus-visible { outline: 3px solid var(--gd-yellow); outline-offset: 2px; }
+html[data-drive-explorer] :is(a, button, summary, input, select):focus-visible { outline: 3px solid var(--gd-yellow); outline-offset: 2px; }
 
 @media (min-width: 90rem) {
   .gd-app[data-detail='open'] { grid-template-columns: 14rem minmax(0, 1fr) minmax(17rem, 21rem); }

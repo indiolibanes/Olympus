@@ -1,0 +1,9 @@
+---
+import Explorer from '../../../../rhea/gdrive/Explorer.astro';
+import { rheaPages } from '../../../../rhea/host-site';
+
+export function getStaticPaths() {
+  return rheaPages ? [{ params: { entry: undefined } }] : [];
+}
+---
+<Explorer collection />

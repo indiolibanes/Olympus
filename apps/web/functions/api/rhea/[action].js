@@ -131,8 +131,8 @@ function mobileOAuthResult(success, clear = true) {
 }
 
 // Where the browser returns after Google: the old Files page, or the dedicated Drive browser.
-const webReturns = { true: '/rhea/arquivos', gdrive: '/rhea/gdrive' };
-const webTarget = (web, reason) => (webReturns[web] ?? webReturns.true) + '?cloud-drive=' + reason + '#explorador';
+const webReturns = { true: '/rhea/arquivos', gdrive: '/rhea/gdrive', iris: '/rhea/iris/acervo' };
+const webTarget = (web, reason) => (Object.hasOwn(webReturns, web) ? webReturns[web] : webReturns.true) + '?cloud-drive=' + reason + '#explorador';
 
 async function connect(env, sub, callbackUrl, full = null, web = false) {
   const state = encode(crypto.getRandomValues(new Uint8Array(32)));
@@ -406,7 +406,7 @@ export async function onRequest({ request, env, data, params }) {
       if (!full) return json({ configured: false, error: 'O acesso completo ao Drive precisa ser habilitado no servidor.' }, 503);
       if (action === 'mobile-drive-connect') {
         const from = url.searchParams.get('from');
-        return connect(env, sub, url.origin + '/api/rhea/mobile-drive-callback', full, from === 'gdrive' ? 'gdrive' : from === 'web');
+        return connect(env, sub, url.origin + '/api/rhea/mobile-drive-callback', full, ['gdrive', 'iris'].includes(from) ? from : from === 'web');
       }
       if (action === 'mobile-drive-callback') return callback(env, request, url, sub, full);
       if (action === 'mobile-drive-disconnect') {
@@ -473,6 +473,7 @@ export async function onRequest({ request, env, data, params }) {
       const listing = url.searchParams.has('list') ? await service.children({
         folder: url.searchParams.get('folder') ?? 'root', page: url.searchParams.get('page') ?? '',
         search: url.searchParams.get('search') ?? '', view: url.searchParams.get('view') ?? '',
+        within: url.searchParams.get('within') ?? '',
         order: url.searchParams.get('order') ?? 'name', direction: url.searchParams.get('direction') ?? '',
         kind: url.searchParams.get('kind') ?? '', since: url.searchParams.get('since') ?? '',
       }) : {};

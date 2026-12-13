@@ -32,3 +32,8 @@
   Cache-Control: no-store
 /rhea/iris/
   Cache-Control: no-store
+
+/rhea/iris/acervo
+  Cache-Control: no-store
+/rhea/iris/acervo/
+  Cache-Control: no-store
