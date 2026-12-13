@@ -2,13 +2,13 @@
 
 Stage: 1 — `chore/ui-safety-net`
 
-Status: in progress (S1-R05 complete and audited)
+Status: S1-R06 in progress (baseline green)
 
-Last good commit: `5e018b663564ad915be974e142770d7d082742a3` (verified parent of the documentation-only audit close; resolve the close with `git log -1 --format=%H -- docs/migration/log/S1-R05.md`).
+Last good commit: `5afbd5269e4a17261a22deb1e1ee3d9a54f47953` (R05 audit close).
 
 Done: S1-R01 through S1-R05, including the S1-R04 audit. Íris states, pagination, ZIP recovery, corrections, hints and stored follows at both widths. Desktop upload queue, retry and recovery. Five mutations detected; the S1-R05 audit added six more and fixed one survivor (`audit/S1-R05.md`).
 
-Next action: S1-R06 (identity and storage). Start from design/S1-safety-net.md and the observed storage inventory in log/S1-R05.md.
+Next action: S1-R06 (identity and storage), unit 1. See log/S1-R06.md.
 
 Broken or unverified: I1 (raw offline fetch error, product), B3 (no case pages after preparing a ZIP), provider-only follow redisplay outside synthetic coverage. Product findings L1 (`/rhea/library#K` is cleared on load) and L2 (focus lost after Escape on the staging preview) await an owner decision; catalog breadcrumb overflow and Acervo free-text history from S1-R03 remain open. `fix/mtproto-test-determinism` does not exist yet. Screenshots, identity, full storage inventory, CI, Private, live services and Android hardware unverified.
 
