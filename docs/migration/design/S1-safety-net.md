@@ -29,7 +29,7 @@ Planned files: `routes` = `tests/ui-routes-smoke.py` (R01), `states` = `tests/ui
 | Output | Direct entry and CSP | Empty | Loading | Error | Offline | Long names | Keyboard | 390 / 1200 | Missing capability | Account change |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `/` | G routes | — (a) | — (a) | — (a) | — (a) | — (a) | — (a) | G routes | — (a) | — (a) |
-| `/rhea` | E routes | E states | E states | E states | E states | E states | E smoke (states) | E routes, states. G shots | E identity (no account or session) | E identity (owner switch, late PUT, OAuth tabs) |
+| `/rhea` | E routes | E states | E states | E states | E states | E states | E smoke (states) | E routes, states. G shots | E identity (no account or session) | E identity (owner switch on the open page through the Drive refresh, late PUT, OAuth tabs) |
 | `/rhea/arquivos` and fragments | E routes | E states | E states | E states | E states | E states | E smoke (states) | E routes, states. G shots | G direct missing-account entry | G direct switch on alias |
 | `/rhea/gdrive` | E routes | E states | E states | E states | E states | E states | E smoke (states) | E routes, states. G shots | E identity (disconnected) | E identity (new listings on navigation) |
 | `/rhea/iris/acervo` | E routes | E states | E states | E states | E states | E states | E smoke (states) | E routes, states. G shots | E identity (disconnected) | E identity (Shaft on navigation) |
@@ -84,7 +84,7 @@ The D5 characterization deliberately reuses one browser tab. A completed queue r
 | Íris pagination and ZIP resume | `iris-pagination-smoke.py`, `ui-iris-smoke.py` | E iris at both widths. Selection is checked through the panel count (`#iris-selection`), not only the checkbox (S1-R05 audit). |
 | Corrections, lessons and hints survive reload | `ui-iris-smoke.py` | E iris at both widths |
 | Íris following list | `iris-pagination-smoke.py`, `ui-iris-smoke.py` | E partial in iris. Tag and cursor persist, but the provider allowlist filters synthetic origins when rebuilding the visible list. Positive redisplay is G in the new smoke. |
-| Storage names, versions, keys | `tests/ui-storage-inventory.py`, `tests/support/golden/storage.json` | E for all eight databases, versions, stores, key paths, auto-increment flags and index definitions across 11 fresh contexts. E partial for Web Storage (provider choice, preview corrections and import cache remain G). |
+| Storage names, versions, keys | `tests/ui-storage-inventory.py`, `tests/support/golden/storage.json` | E for key structure with distinct `<actor>`, `<account>` and `<grant>` placeholders (S1-R06 audit). E for all eight databases, versions, stores, key paths, auto-increment flags and index definitions across 11 fresh contexts. E partial for Web Storage (provider choice, preview corrections and import cache remain G). |
 | Chunk sizes and first-use requests | — | `scripts/ui-chunks.mjs` (R07) |
 | Console errors, CSP violations, unexpected requests | — | every new test, through the harness |
 
