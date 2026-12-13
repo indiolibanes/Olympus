@@ -2,9 +2,9 @@
 
 Stage: 1 — `chore/ui-safety-net`
 
-Status: in progress (S1-R06 complete and audited)
+Status: S1-R07 in progress (baseline green)
 
-Last good commit: `22f3a7dbeb2ae935f89458e4b8fbbd081d8369fa` (verified parent of the documentation-only audit close; resolve the close with `git log -1 --format=%H -- docs/migration/log/S1-R06.md`).
+Last good commit: b96f0024669cb457c51484d941c52c5f63491a78 (R06 audit close).
 
 Done: S1-R01 through S1-R06, including R04 and R05 audits. Identity transitions at both widths, 11 fresh storage contexts covering eight IndexedDB schemas, and seven rebuilt mutations detected. See log/S1-R06.md.
 
