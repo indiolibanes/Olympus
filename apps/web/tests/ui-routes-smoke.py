@@ -1,0 +1,190 @@
+"""Stage 1 route test: every build output loads cleanly at 390 and 1200 px.
+
+For each of the 11 HTML outputs (the 10 RHEA routes and the site root) this checks the HTTP status,
+the Content Security Policy, the console, page errors, CSP violations and network containment. It also
+covers fragment entry on the workspace and the Cloud redirect.
+
+The policy of each output is compared with tests/support/golden/csp.json, ignoring the hash values
+themselves (they change with every build). Inline scripts and styles must be covered by a hash.
+
+Run from apps/web after `npm run build`:
+  python3 tests/ui-routes-smoke.py
+  RHEA_UPDATE_GOLDEN=1 python3 tests/ui-routes-smoke.py   # rewrite the CSP golden from this build
+
+Environment: RHEA_BROWSER_PATH, RHEA_HARNESS_LOG (see tests/support/rhea_harness.py).
+"""
+
+import base64
+import hashlib
+import html
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / 'support'))
+from playwright.sync_api import sync_playwright, expect  # noqa: E402
+from rhea_harness import DIST, Harness  # noqa: E402
+
+GOLDEN = Path(__file__).resolve().parent / 'support' / 'golden' / 'csp.json'
+OUTPUTS = ['/', '/rhea', '/rhea/arquivos', '/rhea/gdrive', '/rhea/mega', '/rhea/cloud', '/rhea/acervo',
+           '/rhea/image-catalog', '/rhea/library', '/rhea/iris', '/rhea/iris/acervo']
+# Where each output must end up after load (the Python server and Pages both add the trailing slash).
+LANDS_ON = {output: (output.rstrip('/') + '/') if output != '/' else '/' for output in OUTPUTS}
+LANDS_ON['/rhea/cloud'] = '/rhea/acervo/'
+SETTLE_MS = 1200
+HASH = re.compile(r"^'sha256-[A-Za-z0-9+/]{43}='$")
+
+
+# Policy -------------------------------------------------------------------------------------------
+def html_for(output):
+    return (DIST / output.strip('/') / 'index.html').read_text()
+
+
+def policy_of(document):
+    match = re.search(r'<meta http-equiv="content-security-policy" content="([^"]*)"', document)
+    if not match:
+        return None
+    directives = {}
+    for part in html.unescape(match.group(1)).split(';'):
+        if part.strip():
+            name, *sources = part.split()
+            directives[name] = sources
+    return directives
+
+
+def without_hashes(directives):
+    return {name: sorted(source for source in sources if not HASH.match(source)) for name, sources in directives.items()}
+
+
+def check_policy(output, golden):
+    document = html_for(output)
+    directives = policy_of(document)
+    if output == '/':
+        assert directives is None, 'the site root carries no CSP meta; its framing rule lives in _headers'
+        return None
+    assert directives, f'{output}: no CSP meta'
+    for name in ('script-src', 'style-src'):
+        for source in directives.get(name, []):
+            assert source in ("'self'", "'wasm-unsafe-eval'") or HASH.match(source), f'{output}: {name} allows {source}'
+        assert "'unsafe-inline'" not in directives.get(name, []) and "'unsafe-eval'" not in directives.get(name, [])
+    # Inline code must be covered by a hash of its exact text.
+    inline_scripts = re.findall(r'<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>', document, re.S)
+    inline_styles = re.findall(r'<style[^>]*>(.*?)</style>', document, re.S)
+    for body in inline_scripts:
+        digest = "'sha256-" + base64.b64encode(hashlib.sha256(body.encode()).digest()).decode() + "'"
+        assert digest in directives['script-src'], f'{output}: inline script not covered by script-src'
+    for body in inline_styles:
+        digest = "'sha256-" + base64.b64encode(hashlib.sha256(body.encode()).digest()).decode() + "'"
+        assert digest in directives['style-src'], f'{output}: inline style not covered by style-src'
+    current = without_hashes(directives)
+    if golden is not None:
+        assert current == golden.get(output), (f'{output}: policy changed\nexpected {json.dumps(golden.get(output))}\n'
+                                               f'found    {json.dumps(current)}')
+    return current
+
+
+def check_headers():
+    rules = (DIST / '_headers').read_text()
+    block = rules.split('/*', 1)[1].split('\n\n', 1)[0]
+    assert "Content-Security-Policy: frame-ancestors 'none'" in block, '_headers lost frame-ancestors for /*'
+    assert 'X-Frame-Options: DENY' in block and 'Referrer-Policy: no-referrer' in block
+
+
+# Browser ------------------------------------------------------------------------------------------
+def visit(harness, output, viewport):
+    with harness.scenario(f'route {output}', viewport=viewport) as scenario:
+        page = scenario.page
+        response = page.goto(harness.base + output, wait_until='load')
+        assert response and response.status == 200, f'{output}: status {response and response.status}'
+        page.wait_for_url(harness.base + LANDS_ON[output])
+        page.wait_for_timeout(SETTLE_MS)
+        assert page.evaluate('document.documentElement.lang') == 'pt-BR' or output == '/', f'{output}: lang'
+        assert page.title(), f'{output}: empty title'
+        scenario.assert_clean()
+
+
+def fragments(harness, viewport):
+    # Workspace views are chosen by the fragment; the Android alpha opens these exact links.
+    cases = [
+        ('/rhea#assistente', 'assistente'),
+        ('/rhea#armazenamento', 'explorador'),
+        ('/rhea#enviar', 'explorador'),
+        ('/rhea/arquivos#assistente', 'assistente'),
+    ]
+    for link, view in cases:
+        with harness.scenario(f'fragment {link}', viewport=viewport) as scenario:
+            page = scenario.page
+            page.goto(harness.base + link, wait_until='load')
+            expect(page.locator('#' + view)).to_be_visible()
+            other = 'explorador' if view == 'assistente' else 'assistente'
+            expect(page.locator('#' + other)).to_be_hidden()
+            if link.endswith('#enviar'):
+                expect(page.locator('details#enviar')).to_have_attribute('open', '')
+            page.wait_for_timeout(SETTLE_MS)
+            scenario.assert_clean()
+    # Old links to the Telegram tab land on the Library page.
+    with harness.scenario('fragment /rhea#telegram', viewport=viewport) as scenario:
+        scenario.page.goto(harness.base + '/rhea#telegram', wait_until='load')
+        scenario.page.wait_for_url(re.compile(re.escape(harness.base) + r'/rhea/library/?$'))
+        scenario.page.wait_for_timeout(SETTLE_MS)
+        scenario.assert_clean()
+
+
+def cloud_redirect(harness, viewport):
+    with harness.scenario('cloud redirect keeps query and hash', viewport=viewport) as scenario:
+        page = scenario.page
+        page.goto(harness.base + '/rhea/cloud?q=synthetic#y', wait_until='load')
+        page.wait_for_url('**/rhea/acervo/**')
+        page.wait_for_timeout(SETTLE_MS)
+        assert page.url.replace(harness.base, '').startswith('/rhea/acervo/?'), page.url
+        assert 'q=synthetic' in page.url and page.url.endswith('#y'), page.url
+        scenario.assert_clean()
+
+
+def harness_self_check(harness):
+    # The net must catch what it is meant to catch: an inline script, an external image and a console error.
+    with harness.scenario('harness self-check', viewport='desktop') as scenario:
+        page = scenario.page
+        page.goto(harness.base + '/rhea/gdrive', wait_until='load')
+        page.evaluate("""() => {
+          const script = document.createElement('script');
+          script.textContent = 'window.__forbidden = true';
+          document.body.append(script);
+          const image = document.createElement('img');
+          image.src = 'https://blocked.example/pixel.png';
+          document.body.append(image);
+          console.error('synthetic console error');
+        }""")
+        page.wait_for_timeout(500)
+        found = scenario.problems()
+        assert page.evaluate('window.__forbidden') is None, 'an inline script ran'
+        assert any(item['directive'] == 'script-src-elem' for item in found.get('csp', [])), found
+        assert any('synthetic console error' in text for text in found.get('console', [])), found
+        # The image is refused by img-src before it reaches the network; either catch is enough.
+        assert any(item['directive'] == 'img-src' for item in found.get('csp', [])) or found.get('unexpected_request'), found
+
+
+def main():
+    update = os.environ.get('RHEA_UPDATE_GOLDEN') == '1'
+    golden = None if update else json.loads(GOLDEN.read_text())
+    policies = {output: check_policy(output, golden) for output in OUTPUTS}
+    check_headers()
+    if update:
+        GOLDEN.parent.mkdir(parents=True, exist_ok=True)
+        GOLDEN.write_text(json.dumps({key: value for key, value in policies.items() if value is not None},
+                                     indent=2, sort_keys=True) + '\n')
+        print(f'wrote {GOLDEN}')
+    with sync_playwright() as playwright, Harness(playwright) as harness:
+        harness_self_check(harness)
+        for viewport in ('mobile', 'desktop'):
+            for output in OUTPUTS:
+                visit(harness, output, viewport)
+            fragments(harness, viewport)
+            cloud_redirect(harness, viewport)
+    print(f'ui-routes-smoke: {len(OUTPUTS)} outputs, fragments and the Cloud redirect passed at 390 and 1200 px')
+
+
+if __name__ == '__main__':
+    main()

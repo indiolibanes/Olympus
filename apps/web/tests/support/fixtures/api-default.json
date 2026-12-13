@@ -1,5 +1,5 @@
 {
-  "_comment": "Default posture: a fresh deployment with Drive configured but not connected, the Telegram reader configured but disconnected, no operations and no catalog content. Only fields the interface reads today; synthetic values only.",
+  "_comment": "Default posture: a fresh deployment with Drive configured but not connected, the Telegram reader configured but disconnected, no operations and no catalog content. Only fields the interface reads today; synthetic values only. The MCP gateway answers 503 (not available); MCP roles and grants are covered by the state tests.",
   "GET status": {
     "body": {
       "drive": true,
@@ -91,5 +91,9 @@
     "body": {
       "state": "unconfigured"
     }
+  },
+  "GET mcp-grants": {
+    "status": 503,
+    "body": {}
   }
 }

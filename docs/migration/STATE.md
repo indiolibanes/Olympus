@@ -2,14 +2,14 @@
 
 Stage: 1 — `chore/ui-safety-net`
 
-Status: in progress
+Status: in progress (round S1-R01 complete)
 
-Last good commit: `0cc7d58` (main, step 0 merged in PR #220)
+Last good commit: the head of `chore/ui-safety-net` after S1-R01 unit 3.
 
-Done: S1-R01 units 0 (intent), 1 (design note) and 2 (harness and default fixtures).
+Done: S1-R01 — intent, design note (`design/S1-safety-net.md`), shared harness and default fixtures (`apps/web/tests/support/`), route test with CSP golden (`apps/web/tests/ui-routes-smoke.py`).
 
-Next action: add `apps/web/tests/ui-routes-smoke.py` (unit 3 of S1-R01).
+Next action: S1-R02 — add `apps/web/tests/ui-states-smoke.py` for empty, loading, error, offline, long-name and keyboard states of `/rhea`, `/rhea/arquivos`, `/rhea/gdrive` and `/rhea/iris/acervo`, using the harness.
 
-Broken or unverified: adapter tests are intermittent (PLAN section 1; separate `fix/mtproto-test-determinism`). Astra's push access unverified (this round is run by Claude). Private, visual parity, live integrations and Android hardware unverified.
+Broken or unverified: no CI job yet (R08). Adapter tests intermittent (separate `fix/mtproto-test-determinism`). Astra's push access unverified (S1-R01 ran under Claude). Private, visual parity, live integrations and Android hardware unverified.
 
-Tests: baseline on `0cc7d58`, Node 24.24.0 — web 620 pass, 1 skipped; build and Iris typecheck pass; adapter 260/260 in this run; MCP 1 pass.
+Tests: Node 24.24.0 — web 620 pass, 1 skipped; build and Iris typecheck pass; adapter 260/260 at the baseline run; MCP 1 pass; `python3 tests/ui-routes-smoke.py` passes (3 of 3 runs, about 52 s each).
