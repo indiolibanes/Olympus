@@ -17,3 +17,10 @@ export function validName(name: string) {
   return Boolean(name.trim() && name.length <= 160 && !/[\/\\\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(name) &&
     name !== '.' && name !== '..');
 }
+
+export function projectFolder(project?: string | null) {
+  const name = project?.trim().normalize('NFC');
+  if (!name) return 'Sem projeto';
+  if (!validName(name)) throw new Error('O nome do projeto não pode ser usado como pasta.');
+  return name;
+}

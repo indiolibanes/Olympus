@@ -32,26 +32,28 @@ export async function openAssetSink(fetcher: typeof fetch, preview: boolean, upd
       method: 'POST', headers: { 'Content-Type': 'application/json', ...proof }, body: JSON.stringify(body),
     });
   }
-  async function resolveFolder() {
-    const { folderId: parent } = await post<{ folderId: string }>('bootstrap', {});
+  async function childFolder(parent: string, name: string) {
     const exact: DriveFile[] = [];
     let page = '';
     do {
-      const query = new URLSearchParams({ id: parent, q: 'Assets', page });
+      const query = new URLSearchParams({ id: parent, q: name, page });
       const listing = await verifiedRequest<{ files: DriveFile[]; page: string }>('files?' + query);
-      exact.push(...listing.files.filter(file => file.name === 'Assets'));
+      exact.push(...listing.files.filter(file => file.name === name));
       page = listing.page;
     } while (page);
     if (exact.length > 1 || (exact[0] && exact[0].mimeType !== directory))
-      throw new Error('Há um destino ambíguo para Assets no Drive.');
+      throw new Error('Há um destino ambíguo no Drive · ' + name);
     if (exact[0]) return exact[0].id;
-    const { file } = await post<{ file: DriveFile }>('folder', { parent, name: 'Assets', uploadId: crypto.randomUUID() });
+    const { file } = await post<{ file: DriveFile }>('folder', { parent, name, uploadId: crypto.randomUUID() });
     return file.id;
   }
 
   const transport: ArchiveTransport = {
-    async reserve(file) {
-      const parent = await withWorkspaceBootstrapLock(navigator.locks, session.owner, session.account, resolveFolder);
+    async reserve(file, project) {
+      const parent = await withWorkspaceBootstrapLock(navigator.locks, session.owner, session.account, async () => {
+        const { folderId } = await post<{ folderId: string }>('bootstrap', {});
+        return childFolder(await childFolder(folderId, 'Assets'), project);
+      });
       return (await post<{ reservation: string }>('reserve', { parent, name: file.name, size: file.size, mimeType: file.type })).reservation;
     },
     start: reservation => post('start', { keepBoth: true }, { [headerName('Reservation')]: reservation }),

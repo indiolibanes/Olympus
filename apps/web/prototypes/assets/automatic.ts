@@ -1,7 +1,8 @@
-import { category, maxBytes, validName } from './catalog.ts';
+import { category, maxBytes, projectFolder, validName } from './catalog.ts';
 
 type Provider = 'gpt' | 'claude';
-type Artifact = { provider: Provider; id: string; name: string; size: number };
+export type Artifact = { provider: Provider; id: string; name: string; size: number };
+export type Receiver = (asset: Artifact | null, read: () => Promise<File>, project?: string | null) => Promise<Receipt | null>;
 
 // The caller supplies metadata obtained from its authorized provider adapter.
 // A filename, user attachment, or arbitrary URL is never a generation signal.
@@ -27,6 +28,7 @@ export interface Receipt {
   owner: string;
   name: string;
   provider: Provider;
+  project?: string;
   category: ReturnType<typeof category>;
   size: number;
   state: 'pending' | 'sent';
@@ -40,7 +42,7 @@ export interface Journal {
   put(receipt: Receipt): Promise<unknown>;
 }
 export interface ArchiveTransport {
-  reserve(file: File): Promise<string>;
+  reserve(file: File, project: string): Promise<string>;
   start(reservation: string): Promise<{ file?: Remote; ticket?: string; chunkSize?: number }>;
   chunk(ticket: string, range: string, body?: Blob): Promise<Transfer>;
 }
@@ -52,7 +54,7 @@ export function automaticArchive(
   transport: ArchiveTransport,
   update: (receipt: Receipt) => void = () => {},
 ) {
-  return async (asset: Artifact | null, read: () => Promise<File>) => {
+  const receive: Receiver = async (asset, read, project) => {
     if (!asset) return null;
     if (!asset.id || asset.id.length > 300 || !validName(asset.name) ||
         !Number.isSafeInteger(asset.size) || asset.size < 1 || asset.size > maxBytes)
@@ -64,15 +66,18 @@ export function automaticArchive(
       if (previous && (previous.name !== asset.name || previous.size !== asset.size))
         throw new Error('Os dados do arquivo mudaram durante o envio.');
       const receipt: Receipt = previous ?? {
-        id, owner, provider: asset.provider, name: asset.name, category: category(asset.name),
+        id, owner, provider: asset.provider, name: asset.name, category: category(asset.name), project: projectFolder(project),
         size: asset.size, state: 'pending',
       };
+      // Keep the original destination when reattempting a pending job. Older
+      // reservations already point to their destination and remain valid.
+      receipt.project ??= projectFolder(project);
       const save = async () => { await journal.put({ ...receipt }); update({ ...receipt }); };
       const finish = async (file: Remote) => {
         if (!file.id || file.size !== asset.size) throw new Error('O Drive retornou um arquivo divergente.');
         const done: Receipt = {
           id, owner, name: receipt.name, size: receipt.size, provider: receipt.provider,
-          category: receipt.category, state: 'sent', remoteId: file.id,
+          category: receipt.category, project: receipt.project, state: 'sent', remoteId: file.id,
         };
         await journal.put(done);
         update(done);
@@ -93,7 +98,9 @@ export function automaticArchive(
       if (file.name !== receipt.name || file.size !== receipt.size)
         throw new Error('O arquivo recebido diverge dos metadados da origem.');
       if (!receipt.reservation) {
-        receipt.reservation = await transport.reserve(file);
+        // Record the destination even if the first reservation attempt fails.
+        await save();
+        receipt.reservation = await transport.reserve(file, receipt.project);
         await save();
       }
       if (!receipt.ticket) {
@@ -119,4 +126,5 @@ export function automaticArchive(
       throw new Error('O Drive ainda não confirmou o envio.');
     });
   };
+  return receive;
 }

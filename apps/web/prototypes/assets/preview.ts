@@ -22,6 +22,10 @@ export function previewDrive(): typeof fetch {
       return reply({ file });
     }
     if (action === 'reserve') {
+      const project = entries.get(body.parent);
+      const archive = project && entries.get(project.parent);
+      if (!project || archive?.name !== 'Assets' || archive.parent !== 'workspace')
+        return Response.json({ error: 'Destino de teste fora de Assets / projeto.' }, { status: 400 });
       const id = crypto.randomUUID();
       pending.set(id, { ...body, id, offset: 0 });
       return reply({ reservation: id });

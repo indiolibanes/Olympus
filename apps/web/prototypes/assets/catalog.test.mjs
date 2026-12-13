@@ -72,3 +72,61 @@ test('a replay after an ambiguous final response recovers the existing receipt',
   assert.equal(done.remoteId, 'already-written');
   assert.deepEqual(f.calls, ['reserve', 'start', 'bytes 0-1/2', 'bytes */2']);
 });
+
+test('a pending artifact keeps its original project and missing context uses the fallback', async () => {
+  const f = fixtures();
+  const reserve = f.transport.reserve;
+  const projects = [];
+  f.transport.reserve = async (input, project) => {
+    projects.push(project);
+    if (projects.length === 1) throw Error('Connection dropped');
+    return reserve(input);
+  };
+  const archive = automaticArchive('actor', f.journal, f.serialize, f.transport);
+  await assert.rejects(archive(generated, read, 'Example A'), /dropped/);
+  assert.equal((await archive(generated, read, 'Example B')).project, 'Example A');
+  const another = fromGpt({ ...raw, library_file_id: 'another' });
+  assert.equal((await archive(another, read)).project, 'Sem projeto');
+  await assert.rejects(archive(fromGpt({ ...raw, library_file_id: 'invalid' }), read, '../elsewhere'), /projeto/);
+  assert.deepEqual(projects, ['Example A', 'Example A', 'Sem projeto']);
+});
+
+test('provider clients only read generated output IDs and deliver original bytes in project context', async () => {
+  const { receiveOpenAi, receiveClaude } = await import('./provider-api.ts');
+  const { openAiOutputFiles, claudeOutputFiles } = await import('./provider-server.ts');
+  const calls = [];
+  const fakeFetch = async (value, init) => {
+    const url = new URL(value);
+    calls.push(url.href);
+    assert.equal(init.redirect, 'error');
+    if (url.hostname === 'api.openai.com') {
+      assert.equal(init.headers.Authorization, 'Bearer example-openai');
+      const id = url.pathname.split('/').at(-1);
+      if (id === 'content') return new Response(Uint8Array.of(1, 2));
+      return Response.json({ id, container_id: 'container-one', source: id === 'attachment' ? 'user' : 'assistant', bytes: 2 });
+    }
+    assert.equal(url.hostname, 'api.anthropic.com');
+    assert.equal(init.headers['x-api-key'], 'example-claude');
+    if (url.pathname.endsWith('/content')) return new Response(Uint8Array.of(1, 2));
+    return Response.json({ id: 'claude-file', filename: raw.name, size_bytes: 2, downloadable: true });
+  };
+  const deliveries = [];
+  const receive = async (artifact, read, project) => {
+    deliveries.push([artifact.provider, project, (await read()).name]);
+    return null;
+  };
+  const cite = id => ({ type: 'container_file_citation', file_id: id, container_id: 'container-one', filename: raw.name });
+  const gpt = openAiOutputFiles('example-openai', fakeFetch);
+  const claude = claudeOutputFiles('example-claude', fakeFetch);
+  await receiveOpenAi({ status: 'completed', output: [{ type: 'message', role: 'assistant', content: [
+    { type: 'output_text', annotations: [cite('actual'), cite('attachment'), cite('actual')] },
+  ] }] }, gpt, receive, 'Example A');
+  await receiveClaude({ role: 'assistant', content: [
+    { type: 'text', content: { type: 'bash_code_execution_result', return_code: 0, content: [{ type: 'bash_code_execution_output', file_id: 'ignored' }] } },
+    { type: 'bash_code_execution_tool_result', content: { type: 'bash_code_execution_result', return_code: 0, content: [{ type: 'bash_code_execution_output', file_id: 'claude-file' }] } },
+  ] }, claude, receive, 'Example B');
+  assert.deepEqual(deliveries, [['gpt', 'Example A', raw.name], ['claude', 'Example B', raw.name]]);
+  assert.ok(!calls.some(call => /attachment\/content|ignored/.test(call)));
+  await assert.rejects(async () => gpt.metadata('..', 'actual'), /identifier/);
+  await assert.rejects(gpt.read('container-one', 'actual', raw.name, 1), /more bytes/);
+});
