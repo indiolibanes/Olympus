@@ -1,0 +1,22 @@
+:root { color-scheme: light; background: #f4f4ee; color: #18271f; font: 100%/1.5 system-ui, sans-serif; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 52rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1 { font: 600 clamp(2rem, 6vw, 3.6rem)/1.08 Georgia, serif; margin: 0 0 .65rem; }
+h2 { font-size: 1.15rem; }
+.eyebrow { font-weight: 700; letter-spacing: .18em; }
+.preview, .review { background: #e7ece1; padding: .7rem 1rem; border-radius: .5rem; }
+form { display: grid; gap: 1rem; margin-top: 1.8rem; }
+fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; display: grid; gap: .8rem; }
+label { display: grid; font-weight: 600; gap: .2rem; min-width: 0; }
+input, textarea, select, button { font: inherit; color: inherit; min-height: 44px; border: 1px solid #728077; padding: .45rem .65rem; border-radius: .4rem; background: #fffefa; min-width: 0; }
+input[type=file] { display: block; max-width: 100%; }
+button { cursor: pointer; width: max-content; max-width: 100%; }
+button:disabled { cursor: default; opacity: .55; }
+.primary { background: #204c39; border-color: #204c39; color: white; }
+.asset { margin: .65rem 0; padding: .8rem; border: 1px solid #a4aca1; border-radius: .55rem; }
+.asset legend, .jobs li { overflow-wrap: anywhere; }
+.jobs { padding: 0; list-style: none; }
+.jobs li { display: grid; gap: .35rem; padding: .65rem 0; border-top: 1px solid #a4aca1; }
+a { color: #204c39; }
+@media (min-width: 44rem) { .asset { grid-template-columns: 1fr 2fr auto; align-items: end; } }
