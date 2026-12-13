@@ -50,7 +50,7 @@ export function startZipJob(job) {
     entries.clear();
     const { next, ...plan } = job;
     jobs.put(plan, 'plan');
-    jobs.put({ id: job.id, next, total: job.indices.length }, 'state');
+    jobs.put({ id: job.id, next, total: job.indices.length, ...(job.driveOnly && { driveOnly: true }) }, 'state');
   });
 }
 

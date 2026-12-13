@@ -111,6 +111,9 @@ def mock_iris(route):
         route.fulfill(status=403, json={"error": "Desafio no servidor de mídia", "code": "danbooru_media_challenge"})
         return
     assert data["mode"] == "scan"
+    if data["url"] == pixiv_page:
+        route.fulfill(json={"platform": "pixiv", "label": "Pixiv · fixture", "items": [pixiv_fixture], "next": None})
+        return
     query = data["url"].split("tags=")[-1]
     if query == "lyc0ris_radiat4":
         entries = []
@@ -119,6 +122,7 @@ def mock_iris(route):
             entry = items(index, index + 1)[0]
             entry.update({"token": f"teine-{index}", "name": f"danbooru-{index}.png",
                           "title": "Shorekeeper", "platform": "danbooru", "source": src})
+            entry.update({"artists": [{"name": "fixture_artist"}], "credit": "fixture_artist"})
             entries.append(entry)
         route.fulfill(json={"platform": "danbooru", "label": "Danbooru · lyc0ris_radiat4", "items": entries, "next": None})
         return
@@ -166,10 +170,12 @@ def mock_iris(route):
 
 folders = {
     "root": [{"id": "illusts-folder", "name": "Illusts"}],
-    "illusts-folder": [{"id": "danbooru-folder", "name": "Danbooru"}],
+    "illusts-folder": [{"id": "danbooru-folder", "name": "Danbooru"}, {"id": "pixiv-folder", "name": "Pixiv"}],
     "danbooru-folder": [],
+    "pixiv-folder": [{"id": "pixiv-artist-folder", "name": "Artista renomeado (120812414)"}],
 }
 drive_uploads = {}
+drive_mappings = []
 
 
 def mock_drive(route):
@@ -189,10 +195,22 @@ def mock_drive(route):
         folders[child["id"]] = []
         folders["danbooru-folder"].append(child)
         route.fulfill(json=child)
+    elif action == "mobile-drive-iris-targets":
+        route.fulfill(json={"artists": drive_mappings})
+    elif action == "mobile-drive-iris-target":
+        folder_id = request.post_data_json["id"]
+        if folder_id == "mapped-artist-folder":
+            name, path = "Destino renomeado", "Shaft/Artistas/Destino renomeado"
+        else:
+            parent, folder = next((parent, folder) for parent, items in folders.items()
+                                  for folder in items if folder["id"] == folder_id)
+            name = folder["name"]
+            path = "Illusts/" + {"pixiv-folder": "Pixiv", "danbooru-folder": "Danbooru"}[parent] + "/" + name
+        route.fulfill(json={"id": folder_id, "name": name, "path": path})
     elif action == "mobile-drive-iris-reserve":
         body = request.post_data_json
         assert request.headers["x-rhea-account"] == "drive-account"
-        assert body["parent"].startswith("artist-folder-")
+        assert body["parent"].startswith("artist-folder-") or body["parent"] in ["pixiv-artist-folder", "mapped-artist-folder"]
         assert body["mimeType"] == "image/png"
         token = f"asset-{len(drive_uploads)}"
         drive_uploads[token] = body
@@ -398,10 +416,11 @@ with sync_playwright() as playwright:
     history = page.locator("[data-activity-list]")
     expect(history).to_contain_text("Ilustrações no Meu Drive")
     expect(history).to_contain_text("Download do ZIP solicitado")
-    activity.get_by_role("searchbox", name="Buscar no histórico").fill("ていね")
+    activity.get_by_role("searchbox", name="Buscar no histórico").fill("Artista renomeado")
     expect(history.get_by_role("button", name="Download do ZIP solicitado")).to_have_count(0)
     history.get_by_role("button", name="Ilustrações no Meu Drive").click()
-    expect(history).to_contain_text("Illusts/Danbooru/ていね")
+    expect(history).to_contain_text("Illusts/Danbooru/fixture_artist")
+    expect(history).to_contain_text("Illusts/Pixiv/Artista renomeado (120812414)")
     activity.get_by_role("button", name="Data e hora").click()
     expect(activity.locator("th[aria-sort]")).to_have_attribute("aria-sort", "ascending")
     activity.get_by_role("button", name="Resumo diário").click()
@@ -420,6 +439,34 @@ with sync_playwright() as playwright:
     assert pixiv_page in next(item for item in drive_uploads.values() if item["name"].startswith("153057446"))["origins"]
     page.reload()
     expect(page.locator("[data-activity-table] tbody tr").last).to_contain_text("2")
+
+    drive_mappings.append({"tag": "fixture_artist", "pixiv": "120812414", "folder": "mapped-artist-folder"})
+    page.locator("#iris-url").fill(pixiv_page)
+    page.locator("#iris-scan").click()
+    expect(grid.locator("li")).to_have_count(1)
+    grid.locator("input[type=checkbox]").first.check()
+    page.locator("#iris-rights").check()
+    page.get_by_role("button", name="Salvar na pasta do artista").click()
+    expect(page.locator("#iris-pack-status")).to_contain_text("1 ilustração confirmada no Drive")
+    expect(page.locator("#iris-download")).to_be_hidden()
+    assert len(drive_uploads) == 3
+    assert list(drive_uploads.values())[-1]["parent"] == "mapped-artist-folder"
+    page.reload()
+    page.get_by_role("button", name="Retomar envio ao Drive").click()
+    expect(page.locator("#iris-pack-status")).to_contain_text("1 já confirmada neste lote")
+    assert len(drive_uploads) == 3
+
+    page.locator("#iris-url").fill("https://danbooru.donmai.us/posts?tags=lyc0ris_radiat4")
+    page.locator("#iris-scan").click()
+    expect(grid.locator("li")).to_have_count(3)
+    grid.locator("input[type=checkbox]").first.check()
+    page.locator("#iris-prefer-pixiv").uncheck()
+    page.locator("#iris-rights").check()
+    page.get_by_role("button", name="Salvar na pasta do artista").click()
+    expect(page.locator("#iris-pack-status")).to_contain_text("1 ilustração confirmada no Drive")
+    expect(page.locator("#iris-download")).to_be_hidden()
+    assert len(drive_uploads) == 4
+    assert list(drive_uploads.values())[-1]["parent"] == "mapped-artist-folder"
 
     for width in [320, 1280]:
         page.set_viewport_size({"width": width, "height": 840})

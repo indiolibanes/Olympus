@@ -161,6 +161,7 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
               </label>
               <div class="iris-actions iris-footer">
                 <button type="button" class="iris-primary" id="iris-pack" disabled>Preparar ZIP</button>
+                <div class="iris-actions" id="iris-drive-action"></div>
                 <button type="button" class="editorial-action" id="iris-pack-cancel" hidden>Cancelar ZIP</button>
               </div>
               <progress id="iris-progress" aria-label="Preparação do ZIP" hidden></progress>
@@ -168,7 +169,6 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
               <div class="iris-actions">
                 <a class="iris-primary iris-download" id="iris-download" hidden>Baixar ZIP</a>
                 <a class="iris-primary iris-download" id="iris-download-missing" hidden>Baixar ZIP dos faltantes</a>
-                <button class="editorial-action" type="button" id="iris-save-drive" hidden>Salvar no Meu Drive</button>
                 <a class="editorial-action" id="iris-download-details" href="#iris-batch" hidden>Ver resultado por arquivo</a>
               </div>
             </div>

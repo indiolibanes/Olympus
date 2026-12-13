@@ -410,3 +410,5 @@
 @media (max-width: 480px) {
   :is(.iris-follow-actions, .iris-shaft-actions) > * { inline-size: 100%; }
 }
+
+#iris-drive-action { display: contents; }

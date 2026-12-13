@@ -37,6 +37,28 @@ artwork catalogue of explicit artist IDs and artwork links from Danbooru.
 Account Following and Bookmarks themselves require a separate import path.
 Privately followed artists can be mapped by their public profile IDs.
 
+## Direct export from Iris
+
+Select illustrations from Danbooru or Pixiv, confirm download permission, then
+choose **Salvar na pasta do artista**. The browser prepares the originals and
+uploads them to the connected Drive with per-file receipts. The ZIP action
+remains available separately. A confirmed Pixiv original uses the Pixiv artist
+identity, while an explicit mapping can associate it with the same destination
+as its Danbooru tag.
+
+For shared destinations with the Hyperion archive pilot, provision the same
+`SHAFT_ARTISTS`, `SHAFT_ROOT` and owner `IRIS_SUB` on the web deployment as in
+the pilot environment. Update both environments when changing a mapping to a
+different Drive ID. Renames and moves within the configured Shaft root retain
+the folder ID and are picked up from current Drive metadata. An out-of-scope
+or ambiguous configured destination stops that file.
+
+Without an explicit mapping, the browser uses `Illusts/Danbooru/<tag>` or
+`Illusts/Pixiv/<artist> (<id>)`. Create the provider collections beforehand.
+Existing Pixiv folders are matched by the ID suffix, so a display-name edit
+does not create a second folder. The browser creates an artist folder only
+when the attribution and provider collection are unambiguous.
+
 ## Reconciliation and recovery
 
 The job reads a paginated, recursive inventory under Shaft, including Illusts.
