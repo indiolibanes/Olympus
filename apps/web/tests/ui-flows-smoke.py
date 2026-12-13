@@ -393,6 +393,9 @@ class Rebuild(Library):
         self.approvals = 0
         self.polls = 0
 
+    def receipts(self, start):
+        return [{'sourceId': i, 'destinationId': start + n} for n, i in enumerate(self.order)]
+
     def __call__(self, action, route, request):
         query = urlsplit(request.url).query
         data = request.post_data_json if request.post_data else None
@@ -439,18 +442,17 @@ class Rebuild(Library):
             self.approvals += 1
             assert self.authorizing and self.approvals == 1 and self.plan
             assert data == {**self.plan, 'approval': 'C' * 43, 'confirm': True}, 'Rebuild approval mismatch'
+            # Different local and backup counts: a panel that reads one receipt list for both sides fails.
             body = {'state': 'mirror_progress', 'queued': True,
-                    'mirror': {'total': 3, 'copies': [], 'localCopies': []}}
+                    'mirror': {'total': 3, 'copies': self.receipts(800)[:1], 'localCopies': self.receipts(400)[:2]}}
         elif query == 'op=rebuildstatus':
             assert self.approvals == 1 and data == self.plan
             self.polls += 1
             if self.polls == 1:
                 status, body = 429, {'state': 'rate_limited', 'retryAfter': 30}
             else:
-                def receipts(start):
-                    return [{'sourceId': i, 'destinationId': start + n} for n, i in enumerate(self.order)]
                 body = {'state': 'mirror_done', 'mirror': {
-                    'total': 3, 'copies': receipts(800), 'localCopies': receipts(400)}}
+                    'total': 3, 'copies': self.receipts(800), 'localCopies': self.receipts(400)}}
         else:
             return super().__call__(action, route, request)
         route.fulfill(status=status, json=body)
@@ -473,7 +475,8 @@ def rebuild(harness, viewport):
         api.authorizing = True
         authorize.click()
         expect(authorize).to_be_disabled()
-        visible_text(page.locator('#enrich-progress-local-text'), '0 de 3 verificadas')
+        visible_text(page.locator('#enrich-progress-local-text'), '2 de 3 verificadas')
+        visible_text(page.locator('#enrich-progress-backup-text'), '1 de 3 verificadas')
         page.clock.run_for(2500)
         wait = page.locator('#enrich-publish-wait')
         expect(wait).to_be_visible()
