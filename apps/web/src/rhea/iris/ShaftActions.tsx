@@ -95,8 +95,8 @@ function ShaftActions() {
       <h2 id="iris-shaft-title">Pasta Shaft</h2>
       <p className="iris-support-subtitle">Compare as coleções do acervo</p>
       <p className="meta muted" id="iris-shaft-scope">
-        O índice de <strong>Shaft</strong> ajuda a Íris a reconhecer personagens. No acervo, compare as pastas
-        <strong> Shaft, Danbooru e Portfolio</strong> de Illusts para revisar duplicatas.
+        O índice de <strong>Illusts/Shaft/Illusts</strong> ajuda a Íris a reconhecer personagens.
+        No acervo, compare as coleções de Illusts para revisar duplicatas.
       </p>
       <div className="iris-actions iris-shaft-actions">
         <button type="button" className={running ? "iris-primary iris-shaft-pause" : "iris-primary"} aria-describedby="iris-shaft-scope"

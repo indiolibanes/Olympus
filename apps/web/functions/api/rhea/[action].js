@@ -245,7 +245,7 @@ async function reserveUpload(env, request, sub, session, service) {
   if (service.iris && !/^image\/(?:jpeg|png|gif|webp|avif)$/.test(file.mimeType)) {
     throw new RheaError(415, 'A Íris só envia arquivos de imagem.');
   }
-  const parent = (await service.authorize(input.parent ?? null, true)).file.id;
+  const parent = (await service.authorize(input.parent ?? null, true, file.mimeType)).file.id;
   const id = await service.reserveId();
   const origins = service.iris && Array.isArray(input.origins) ? input.origins.slice(0, 4)
     .filter(value => typeof value === 'string' && value.length <= 240 && /^https:\/\/[^\s]+$/.test(value))
@@ -271,7 +271,7 @@ async function verifiedUpload(service, upload) {
 async function startUpload(env, request, sub, session, service) {
   const draft = await uploadProof(env, request, sub, session, 'reserve', 'X-Rhea-Reservation');
   const { keepBoth } = await bodyJson(request) ?? {};
-  await service.authorize(draft.parent, true);
+  await service.authorize(draft.parent, true, draft.mimeType);
   const finished = await verifiedUpload(service, draft);
   if (finished) return json({ file: finished });
   const conflicts = (await service.matches(draft.parent, draft.name)).filter(file => file.id !== draft.id);
@@ -303,7 +303,7 @@ async function startUpload(env, request, sub, session, service) {
 
 async function writeChunk(env, request, sub, session, service) {
   const upload = await uploadProof(env, request, sub, session, 'upload', 'X-Rhea-Upload');
-  await service.authorize(upload.parent, true);
+  await service.authorize(upload.parent, true, upload.mimeType);
   const range = request.headers.get('Content-Range') ?? '';
   const probe = range === 'bytes */' + upload.size;
   const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(range);

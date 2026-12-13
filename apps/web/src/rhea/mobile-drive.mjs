@@ -1,8 +1,7 @@
 import { DriveError, driveRequest, folderType, publicFile, requireName, validId } from './drive-files.mjs';
 import { serveRaster } from './image-catalog-drive.mjs';
 import { readBytes } from './iris/limits.mjs';
-import { irisDriveCollections } from './iris/drive-targets.mjs';
-import { appendSourceLinks, descriptionSources, filenameSource, illustrationCollection, illustrationRootName,
+import { appendSourceLinks, descriptionSources, filenameSource, illustrationBranch, illustrationDestination, illustrationRootName,
   manifestSources, normalizedFolderName } from './illustration-sources.mjs';
 
 const api = 'https://www.googleapis.com/drive/v3';
@@ -53,6 +52,7 @@ function thumbnailUrl(value) {
 const quote = value => "'" + value.replaceAll('\\', '\\\\').replaceAll("'", "\\'") + "'";
 const collectionName = /^.+ \([1-9][0-9]{0,19}\)$/u;
 const image = /^image\/[a-z0-9.+-]+$/i;
+const illustrationMedia = /^(?:image|video)\/[a-z0-9.+-]+$/i;
 const rootId = 'root';
 
 function id(value, root = false) {
@@ -150,56 +150,78 @@ export function mobileDrive(token, fetcher = fetch) {
         throw new DriveError(400, 'Arquivo ou revisão da prévia inválidos.');
       }
       requireName(row.name);
+      if (row.destinationParent !== undefined) id(row.destinationParent);
       if (!collectionName.test(requireName(row.destination))) throw new DriveError(400, 'Nome da pasta de artista inválido.');
     }
     const parent = await file(folder);
     if (parent.id !== folder || parent.trashed || parent.mimeType !== folderType) {
       throw new DriveError(404, 'A pasta selecionada não está disponível.');
     }
+    const sourceBranch = (await illustrationFolderPath(file, parent))?.branch;
+    const collection = sourceBranch?.split('/')[0] ?? 'Shaft';
+    const roots = new Map();
+    async function targetRoot(value, mime) {
+      if (!roots.has(value)) {
+        const root = value === parent.id ? parent : await file(value);
+        const location = await illustrationFolderPath(file, root);
+        roots.set(value, { root, location });
+      }
+      const { root, location } = roots.get(value);
+      const branch = illustrationDestination(collection, mime);
+      if (root.id !== value || root.trashed || root.mimeType !== folderType || !location ||
+          location.branch !== branch || location.trail.length !== branch.split('/').length + 1) {
+        throw new DriveError(409, 'Gere uma nova prévia com o destino ' + illustrationRootName + '/' + branch + '.');
+      }
+      return root;
+    }
     const destinations = new Map();
-    const destinationFor = async name => {
-      if (destinations.has(name)) return destinations.get(name);
-      const matches = await list(quote(parent.id) + ' in parents and name = ' + quote(name));
+    const destinationFor = async (root, name) => {
+      const key = JSON.stringify([root.id, name]);
+      if (destinations.has(key)) return destinations.get(key);
+      const matches = await list(quote(root.id) + ' in parents and name = ' + quote(name));
       if (matches.next || matches.files.length > 1 || (matches.files.length && matches.files[0].mimeType !== folderType)) {
         throw new DriveError(409, 'Destino de artista ambíguo ou ocupado.');
       }
       let destination = matches.files[0];
       if (!destination) {
-        if (!parent.capabilities?.canAddChildren) throw new DriveError(403, 'A pasta selecionada não permite criar destinos.');
+        if (!root.capabilities?.canAddChildren) throw new DriveError(403, 'A pasta selecionada não permite criar destinos.');
         destination = await read('/files', { fields, supportsAllDrives: 'true' }, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, mimeType: folderType, parents: [parent.id] }),
+          body: JSON.stringify({ name, mimeType: folderType, parents: [root.id] }),
         });
       }
-      if (destination.trashed || !destination.parents?.includes(parent.id) || destination.name !== name) {
+      if (destination.trashed || !destination.parents?.includes(root.id) || destination.name !== name) {
         throw new DriveError(409, 'O destino mudou desde a prévia.');
       }
-      destinations.set(name, destination);
+      destinations.set(key, destination);
       return destination;
     };
     const changes = [];
     for (const row of items) {
       try {
         const original = await file(row.id);
-        if (original.id !== row.id || original.trashed || original.name !== row.name || !image.test(original.mimeType)) {
+        if (original.id !== row.id || original.trashed || original.name !== row.name || !illustrationMedia.test(original.mimeType)) {
           throw new DriveError(409, 'O arquivo mudou desde a prévia.');
         }
         const inSource = original.parents?.length === 1 && original.parents[0] === parent.id;
         if (inSource && (original.version !== row.version || !original.capabilities?.canMoveItemWithinDrive)) {
           throw new DriveError(409, 'A versão ou permissão do arquivo mudou desde a prévia.');
         }
+        const root = await targetRoot(row.destinationParent ?? parent.id, original.mimeType);
         if (!inSource) {
           if (original.parents?.length !== 1) throw new DriveError(409, 'O arquivo saiu da pasta selecionada.');
           const location = await file(original.parents[0]);
           if (location.trashed || location.mimeType !== folderType ||
-              location.name !== row.destination || !location.parents?.includes(parent.id)) {
+              location.name !== row.destination || !location.parents?.includes(root.id)) {
             throw new DriveError(409, 'O arquivo saiu da pasta selecionada.');
           }
           changes.push({ id: row.id, state: 'already_moved', destinationId: location.id });
           continue;
         }
-        const destination = await destinationFor(row.destination);
-        if (!destination.capabilities?.canAddChildren) throw new DriveError(403, 'O destino não permite mover arquivos.');
+        const destination = await destinationFor(root, row.destination);
+        if (!destination.capabilities?.canAddChildren || (original.driveId ?? '') !== (destination.driveId ?? '')) {
+          throw new DriveError(403, 'O destino não permite mover arquivos deste Drive.');
+        }
         const collision = await list(quote(id(destination.id)) + ' in parents and name = ' + quote(row.name));
         if (collision.files.length || collision.next) throw new DriveError(409, 'Já existe um arquivo com esse nome no destino.');
         const moved = await read('/files/' + row.id, {
@@ -298,8 +320,9 @@ export function mobileDrive(token, fetcher = fetch) {
       const parent = await file(node.parents[0]);
       if (parent.trashed || parent.mimeType !== folderType || seen.has(parent.id)) break;
       if (parent.id === rootId) {
-        const collection = node === imageFile ? null : illustrationCollection(node.name);
-        if (collection && normalizedFolderName(parent.name) === normalizedFolderName(illustrationRootName)) {
+        const ancestry = [parent.name, ...trail.slice().reverse().map(entry => entry.folder.name)];
+        const collection = illustrationBranch(ancestry)?.split('/')[0];
+        if (collection) {
           const links = descriptionSources(imageFile.description);
           const inferred = filenameSource(imageFile.name, collection, trail[0].folder.name);
           if (inferred) links.push(inferred);
@@ -471,44 +494,52 @@ export function mobileDrive(token, fetcher = fetch) {
   };
 }
 
-// Verify the current ancestry whenever a transfer uses a directory, including on resume.
+const singleParent = file => file.parents?.length === 1 ? file.parents[0] : null;
+
+async function illustrationFolderPath(readFolder, target) {
+  const trail = [target];
+  const seen = new Set([target.id]);
+  let parentId = singleParent(target);
+  while (parentId && !seen.has(parentId) && seen.size <= 12) {
+    seen.add(parentId);
+    const parent = await readFolder(parentId);
+    if (parent.id !== parentId || parent.trashed || parent.mimeType !== folderType) break;
+    trail.unshift(parent);
+    if (normalizedFolderName(parent.name) === normalizedFolderName(illustrationRootName)) {
+      const branch = illustrationBranch(trail.map(node => node.name));
+      if (branch) return { branch, trail, path: trail.map(node => node.name).join('/') };
+    }
+    parentId = singleParent(parent);
+  }
+  return null;
+}
+
+// Check the live artist folder and its canonical collection each time a transfer uses it.
 export function irisUploadDrive(service, mappings = { root: null, artists: [] }) {
   const configuredFolders = new Set(mappings.artists.map(row => row.folder));
-  const singleParent = file => file.parents?.length === 1 ? file.parents[0] : null;
   const folder = async id => (await service.authorize(id, true)).file;
   const outside = () => new DriveError(403, 'O destino da Íris está fora do acervo autorizado.');
-  async function path(id) {
+  async function path(id, mime) {
     if (!validId(id)) throw outside();
     const target = await folder(id);
     if (target.capabilities?.canAddChildren !== true || !singleParent(target)) {
       throw new DriveError(403, 'O destino da Íris precisa ser uma pasta de artista editável.');
     }
-    if (configuredFolders.has(id)) {
-      const names = [target.name];
-      const seen = new Set([id]);
-      let parentId = singleParent(target);
-      while (parentId && !seen.has(parentId) && seen.size <= 12) {
-        seen.add(parentId);
-        const parent = await folder(parentId);
-        names.unshift(parent.name);
-        if (parent.id === mappings.root) return { file: target, path: names.join('/') };
-        parentId = singleParent(parent);
-      }
-      throw outside();
-    }
-    const parent = await folder(singleParent(target));
-    if (!irisDriveCollections.includes(illustrationCollection(parent.name)) || !singleParent(parent)) throw outside();
-    const root = await folder(singleParent(parent));
-    if (normalizedFolderName(root.name) !== normalizedFolderName(illustrationRootName)) throw outside();
-    return { file: target, path: [root.name, parent.name, target.name].join('/') };
+    const location = await illustrationFolderPath(folder, target);
+    if (!location || location.branch === 'Portfolio') throw outside();
+    const depth = location.branch === 'Danbooru' ? 2 : 3;
+    const mappedWithinShaft = depth === 3 && configuredFolders.has(id) && location.trail[1].id === mappings.root;
+    if (location.trail.length <= depth || (location.trail.length !== depth + 1 && !mappedWithinShaft) ||
+        (mime && depth === 3 && location.branch !== illustrationDestination('Shaft', mime))) throw outside();
+    return { file: target, path: location.path, branch: location.branch };
   }
   return {
     ...service,
     iris: true,
     async artistTarget(id) {
       const target = await path(id);
-      return { id: target.file.id, name: target.file.name, path: target.path };
+      return { id: target.file.id, name: target.file.name, path: target.path, branch: target.branch };
     },
-    authorize: (value, directory = false) => directory ? path(value) : service.authorize(value),
+    authorize: (value, directory = false, mime) => directory ? path(value, mime) : service.authorize(value),
   };
 }

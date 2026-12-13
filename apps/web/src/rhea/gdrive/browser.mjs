@@ -7,7 +7,8 @@ import { filenameSource, illustrationCollection } from '../illustration-sources.
 import { DriveApiError, driveClient } from './api.mjs';
 import { createRecognizer, pixivFacts, ratingLabels } from './recognize.mjs';
 import { applyPlan, planArtists, stateLabels } from './organize.mjs';
-import { findIllustrationLibrary, scanIllustrationDuplicates, trashIllustrationDuplicates } from './illustration-duplicates.mjs';
+import { findIllustrationLibrary } from './illustration-library.mjs';
+import { scanIllustrationDuplicates, trashIllustrationDuplicates } from './illustration-duplicates.mjs';
 
 const byId = id => document.getElementById(id);
 const folderType = 'application/vnd.google-apps.folder';
@@ -43,12 +44,16 @@ const storageKey = key => 'rhea-' + (collectionMode ? 'iris-acervo' : 'gdrive') 
 
 function collectionFiles(files, parent) {
   if (!state.collection) return files;
-  const { root, children } = state.collection;
+  const { root, children, branches } = state.collection;
   if (parent === root.id) {
     const entries = new Set([...children.values()].map(folder => folder.id));
     return files.filter(file => file.parent === parent && entries.has(file.id));
   }
-  return files.filter(file => file.parent === parent && (isFolder(file) || file.image));
+  if (parent === children.get('Shaft')?.id) {
+    const sections = new Set([...branches.values()].filter(folder => folder.source === 'Shaft').map(folder => folder.id));
+    return files.filter(file => file.parent === parent && sections.has(file.id));
+  }
+  return files.filter(file => file.parent === parent && (isFolder(file) || file.image || file.mimeType?.startsWith('video/')));
 }
 
 function remember(key, value) { try { localStorage.setItem(storageKey(key), value); } catch { /* optional */ } }
@@ -967,18 +972,18 @@ async function organizeByArtist() {
   const counts = {};
   for (const row of plan.rows) counts[row.state] = (counts[row.state] ?? 0) + 1;
   const body = element('div');
-  body.append(element('p', 'meta', Object.entries(counts).map(([key, value]) => value + ' · ' + stateLabels[key]).join('  |  ') || 'Nenhuma imagem com ID do Pixiv nesta pasta.'));
+  body.append(element('p', 'meta', Object.entries(counts).map(([key, value]) => value + ' · ' + stateLabels[key]).join('  |  ') || 'Nenhuma mídia com ID do Pixiv nesta pasta.'));
   if (plan.paused) body.append(element('p', 'meta', plan.paused + ' As autorias já confirmadas ficam guardadas.'));
   const ready = plan.rows.filter(row => row.state === 'ready' && row.destination);
   const list = element('ol', 'gd-plan');
-  for (const row of ready.slice(0, 40)) list.append(element('li', '', row.file.name + ' → ' + row.destination));
+  for (const row of ready.slice(0, 40)) list.append(element('li', '', row.file.name + ' → ' + row.destinationPath));
   if (ready.length > 40) list.append(element('li', '', '… e mais ' + (ready.length - 40) + '.'));
   body.append(list);
-  recogStatus(ready.length ? ready.length + ' imagens prontas para mover.' : 'Nada para mover agora.');
+  recogStatus(ready.length ? ready.length + ' mídias prontas para mover.' : 'Nada para mover agora.');
   if (!ready.length) { await ask({ title: 'Organizar por artista', body, confirm: 'Entendi' }); return; }
   const ok = await ask({
-    title: 'Mover ' + ready.length + ' imagens para pastas de artistas?', body, confirm: 'Mover ' + ready.length, danger: true,
-    note: 'Cada imagem fica na pasta “Nome (ID)” do artista, dentro de “' + origin.label + '”, com o nome original. Não há desfazer automático.',
+    title: 'Mover ' + ready.length + ' mídias para pastas de artistas?', body, confirm: 'Mover ' + ready.length, danger: true,
+    note: 'Cada mídia vai para a pasta do artista indicada na prévia, com o nome original. Não há desfazer automático.',
   });
   if (!ok) return;
   const run = task = new AbortController();
@@ -989,7 +994,7 @@ async function organizeByArtist() {
     const outcome = await applyPlan(client, origin.id, plan.rows, { signal: run.signal, onStep: recogStatus,
       onChange: (row, receipt) => recordActivity('drive', account, action, {
         key: row.file.id, at: Date.now(), name: row.file.name, from: origin.name, fromId: origin.id,
-        to: origin.name + '/' + row.destination, toId: receipt.destinationId,
+        to: row.destinationPath, toId: receipt.destinationId,
         result: receipt.state === 'moved' ? 'confirmed' : receipt.state === 'already_moved' ? 'skipped' : 'failed',
         note: receipt.reason,
       }).catch(() => { logFailed = true; }),

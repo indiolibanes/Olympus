@@ -1,6 +1,5 @@
 import { pixivId } from '../pixiv.mjs';
 
-export const irisDriveCollections = ['Danbooru', 'Pixiv'];
 const driveId = /^[\w-]{5,200}$/;
 const tagName = /^[^\s,;]{1,180}$/u;
 
@@ -17,8 +16,9 @@ export function irisDriveMappings(env, actor) {
 }
 
 export function mappedArtistFolder(artists, { tags, pixiv }) {
-  const folders = new Set(artists.filter(row => (row.tag && tags.includes(row.tag)) ||
-    (row.pixiv && row.pixiv === pixiv)).map(row => row.folder));
+  const forPixiv = pixiv ? artists.filter(row => row.pixiv === pixiv) : [];
+  const matches = forPixiv.length ? forPixiv : artists.filter(row => row.tag && tags.includes(row.tag));
+  const folders = new Set(matches.map(row => row.folder));
   if (folders.size > 1) throw new Error('Há mais de um destino do Hyperion para este artista. Revise os vínculos.');
   return [...folders][0] ?? null;
 }

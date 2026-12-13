@@ -1,10 +1,26 @@
-import { artworkId, artworkLink, artistId } from './pixiv.mjs';
+import { pixivMediaId, artworkLink, artistId } from './pixiv.mjs';
 
 export const illustrationRootName = 'Illusts';
-export const illustrationCollections = ['Portfolio', 'Pixiv', 'Shaft', 'Danbooru'];
+export const illustrationCollections = ['Portfolio', 'Shaft', 'Danbooru'];
+export const shaftIllustrations = 'Shaft/Illusts';
+export const shaftAnimations = 'Shaft/Ugoira';
+export const illustrationBranches = ['Portfolio', 'Danbooru', shaftIllustrations, shaftAnimations];
 export const normalizedFolderName = name => name.trim().toLowerCase();
 export const illustrationCollection = name => illustrationCollections.find(collection =>
   normalizedFolderName(collection) === normalizedFolderName(name));
+
+export const illustrationPath = branch => [illustrationRootName, branch].join('/');
+export const isIllustrationAnimation = mime => mime === 'image/gif' || /^video\//i.test(mime ?? '');
+export const illustrationDestination = (collection, mime) => collection === 'Shaft'
+  ? (isIllustrationAnimation(mime) ? shaftAnimations : shaftIllustrations) : collection;
+
+export function illustrationBranch(names) {
+  if (names.length < 2 || normalizedFolderName(names[0]) !== normalizedFolderName(illustrationRootName)) return null;
+  const collection = illustrationCollection(names[1]);
+  if (collection !== 'Shaft') return collection ?? null;
+  return illustrationBranches.find(branch => branch.startsWith('Shaft/') &&
+    normalizedFolderName(branch.split('/')[1]) === normalizedFolderName(names[2] ?? '')) ?? null;
+}
 
 function sourceUrl(value) {
   if (typeof value !== 'string' || value.length > 2048) return null;
@@ -37,7 +53,7 @@ export function manifestSources(manifest, path) {
 
 export function filenameSource(name, collection, parentName) {
   if (collection === 'Pixiv' || (collection === 'Shaft' && (artistId(parentName) || /_p[0-9]+\.[^.]+$/i.test(name)))) {
-    return artworkLink(artworkId(name));
+    return artworkLink(pixivMediaId(name));
   }
   const post = collection === 'Danbooru' && /(?:^|[ _-])danbooru-([1-9][0-9]{0,19})\.[a-z0-9]+$/i.exec(name);
   return post ? 'https://danbooru.donmai.us/posts/' + post[1] : null;
