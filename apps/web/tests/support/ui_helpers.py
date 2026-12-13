@@ -51,3 +51,27 @@ def tab_to(page, selector, key="Tab"):
 def visible_text(locator, text):
     expect(locator).to_be_visible()
     expect(locator).to_contain_text(text)
+
+
+def prepare_capture(page, selector):
+    """Stabilize the rendered state without changing the application or its CSP."""
+    from datetime import timedelta
+    from .rhea_harness import CLOCK
+
+    page.evaluate("""async () => {
+        const sheet = new CSSStyleSheet()
+        sheet.replaceSync('*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important;caret-color:transparent!important}')
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+        await document.fonts.ready
+    }""")
+    region = page.locator(selector).first
+    expect(region).to_be_visible()
+    region.evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
+    page.mouse.move(0, 0)
+    page.clock.pause_at(CLOCK + timedelta(seconds=30))
+    page.evaluate("""async () => {
+        await document.fonts.ready
+        await Promise.all([...document.images].filter(i => i.currentSrc && i.loading !== 'lazy')
+            .map(i => i.decode().catch(() => {})))
+    }""")
+    expect(region).to_be_in_viewport()

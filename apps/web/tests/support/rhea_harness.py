@@ -6,6 +6,7 @@ Content Security Policy violations and requests. Each scenario runs in a fresh b
 context, so no storage survives from one scenario to the next.
 
 Environment:
+  RHEA_DIST          explicit build directory (default apps/web/dist).
   RHEA_BROWSER_PATH  optional Chromium executable (same variable as the existing smokes).
   RHEA_HARNESS_LOG   optional path; when set, every scenario appends its request log as JSON lines.
 """
@@ -24,7 +25,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 WEB = Path(__file__).resolve().parents[2]
-DIST = WEB / 'dist'
+DIST = Path(os.environ.get('RHEA_DIST') or WEB / 'dist').resolve()
 FIXTURES = Path(__file__).resolve().parent / 'fixtures'
 
 _host = (WEB / 'src' / 'rhea' / 'host.mjs').read_text()
@@ -74,13 +75,13 @@ def fixture(name: str):
 class Harness:
     """Owns the static server and the browser. Use as a context manager."""
 
-    def __init__(self, playwright, dist: Path = DIST):
+    def __init__(self, playwright, dist: Path = DIST, *, launch_args=None):
         if not (dist / 'rhea' / 'index.html').exists():
             raise SystemExit(f'{dist} has no build output: run `npm run build` in apps/web first.')
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(_QuietHandler, directory=str(dist)))
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.base = f'http://127.0.0.1:{self.server.server_port}'
-        self.browser = playwright.chromium.launch(executable_path=os.environ.get('RHEA_BROWSER_PATH') or None)
+        self.browser = playwright.chromium.launch(args=launch_args, executable_path=os.environ.get('RHEA_BROWSER_PATH') or None)
 
     def __enter__(self):
         return self
