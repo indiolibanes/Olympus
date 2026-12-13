@@ -1,4 +1,6 @@
 """Observe only databases the application has already created, per fresh browser context."""
+import difflib
+import os
 import json
 import re
 import sys
@@ -161,7 +163,31 @@ def inventory(h):
     return dict(flows=flows, owners=OWNERS)
 
 
+GOLDEN = Path(__file__).with_name('support') / 'golden' / 'storage.json'
+
+
+def render(value):
+    return json.dumps(value, indent=2, sort_keys=True, ensure_ascii=False) + '\n'
+
+
+def compare(expected, actual):
+    for section in ('flows', 'owners'):
+        for key in sorted(expected[section].keys() | actual[section].keys()):
+            before = render(expected[section].get(key))
+            after = render(actual[section].get(key))
+            if before != after:
+                label = section + '/' + key
+                sys.stderr.writelines(difflib.unified_diff(before.splitlines(True), after.splitlines(True),
+                                                          'golden/' + label, 'observed/' + label))
+    assert expected == actual, 'Storage inventory changed'
+
+
 if __name__ == '__main__':
     with sync_playwright() as pw, Harness(pw) as harness, redirect_stdout(sys.stderr):
         actual = inventory(harness)
-    print(json.dumps(actual, indent=2, sort_keys=True))
+    if os.environ.get('RHEA_UPDATE_GOLDEN') == '1':
+        GOLDEN.write_text(render(actual), encoding='utf-8')
+        print('Updated', GOLDEN)
+    else:
+        compare(json.loads(GOLDEN.read_text(encoding='utf-8')), actual)
+        print(len(actual['flows']), 'storage flows matched')
