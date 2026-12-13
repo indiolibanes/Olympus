@@ -6,7 +6,7 @@ import { maxBundleBytes, maxFileBytes, maxZipItems, readBytes } from './limits.m
 import { archiveFolders, safeName, zipEntryName } from './archive.mjs';
 import { preferredMedia } from './pixiv-media.mjs';
 import { blobCrc, storedZip } from './zip-blob.mjs';
-import { discardZipJob, loadZipJob, readZipJob, saveZipStep, startZipJob, withZipLock } from './zip-checkpoint.mjs';
+import { completeFollowingUpload, discardZipJob, loadZipJob, readZipJob, saveZipStep, startZipJob, withZipLock } from './zip-checkpoint.mjs';
 import { mergeHistory, readHistory, recordHistory } from './history.mjs';
 import { mountFollowing } from './following.mjs';
 import { mergeContent } from './content.mjs';
@@ -25,6 +25,7 @@ const hideAi = find('hide-ai');
 const includeDeleted = find('include-deleted');
 const scanButton = find('scan');
 const grid = find('grid');
+const gallery = find('gallery');
 const status = find('status');
 const progress = find('progress');
 const cancel = find('cancel');
@@ -43,6 +44,7 @@ const pixivCurationList = find('pixiv-curation-list');
 const openedPixiv = new Set();
 const pack = find('pack');
 const packStatus = find('pack-status');
+const followingExportStatus = find('following-export-status');
 const packCancel = find('pack-cancel');
 const download = find('download');
 const downloadMissing = find('download-missing');
@@ -94,6 +96,12 @@ const following = mountFollowing({
   storage: host.storage, api: irisApi, pause, readHistory,
   getFilters: () => ({ hideAdult: hideAdult.checked, hideAi: hideAi.checked }),
   isBusy: () => Boolean(active),
+  exportBatch: {
+    state: () => ({ running: phase === 'following-drive', resumable: Boolean(savedZip?.fromFollowing && savedZip.drivePending) }),
+    start: exportFollowing,
+    resume: () => prepareZip([], { resumeId: savedZip?.id }),
+    cancel: () => { if (phase === 'following-drive') active?.abort(); },
+  },
   open(url) {
     if (active) return;
     field.value = url;
@@ -118,6 +126,7 @@ function resetBatch() {
   clearArchive(download);
   clearArchive(downloadMissing);
   packStatus.textContent = '';
+  delete packStatus.dataset.state;
   renderBatch();
 }
 
@@ -139,6 +148,7 @@ function updateSelection() {
   renderDriveAction({
     available: driveSource(collection?.platform) || Boolean(readyForDrive()),
     disabled: Boolean(active) || !rights.checked || (!count && !readyForDrive()),
+    saving: phase === 'drive',
     onSave: () => void saveSelectedToDrive(),
   });
   analyze.disabled = Boolean(active) || !eligible().some(item => selected.has(item.token) && analyzable(item));
@@ -150,7 +160,7 @@ function updateControls() {
   model.disabled = tags.disabled = hintsField.disabled = modelForget.disabled = busy;
   cancel.hidden = !busy || phase !== 'scan';
   pageCancel.hidden = cancel.hidden || !collection?.next;
-  packCancel.hidden = !busy || phase === 'scan';
+  packCancel.hidden = !busy || phase === 'scan' || phase === 'following-drive';
   packCancel.textContent = { analyze: 'Cancelar análise', file: 'Cancelar download', drive: 'Pausar envio ao Drive' }[phase] ?? 'Pausar ZIP';
   for (const [token, row] of nameFields) {
     row.input.disabled = busy;
@@ -332,6 +342,7 @@ function showCollection(value, append = false) {
   }
   const heading = find('source');
   heading.textContent = collection.label;
+  find('gallery-title').textContent = 'Mídias encontradas (' + collection.items.length + ')';
   following.setSource(collection.follow ?? null);
   next.hidden = !collection.next;
   const omissions = renderOmissions();
@@ -356,7 +367,10 @@ async function readScanPage(url, before, signal) {
 }
 
 async function scan(url, before, selection = null) {
-  if (!before) resetBatch();
+  if (!before) {
+    gallery.open = false;
+    resetBatch();
+  }
   const controller = new AbortController();
   active = controller;
   phase = 'scan';
@@ -1033,33 +1047,43 @@ async function downloadIndividual(row) {
 function showSavedZip(job, message = '') {
   savedZip = job;
   resumePanel.hidden = !job && !message;
-  resumeZip.hidden = discardZip.hidden = !job;
-  resumeZip.textContent = job?.driveOnly ? 'Retomar envio ao Drive' : job?.done ? 'Abrir ZIP guardado' : 'Retomar ZIP';
+  discardZip.hidden = !job;
+  discardZip.textContent = job?.driveOnly ? 'Descartar lote guardado' : 'Descartar ZIP guardado';
+  resumeZip.hidden = !job || (job.fromFollowing && !job.drivePending);
+  resumeZip.textContent = job?.fromFollowing ? 'Retomar envio das novidades' : job?.driveOnly ? 'Retomar envio ao Drive' : job?.done ? 'Abrir ZIP guardado' : 'Retomar ZIP';
   resumeStatus.textContent = message || (job
     ? (job.done && !job.driveOnly ? 'ZIP guardado neste navegador. ' : 'Lote guardado neste navegador. ') +
       job.next + ' de ' + (job.total ?? job.indices.length) + ' arquivos verificados.'
     : '');
+  following.syncControls();
 }
 
-function makeZipJob(rows, missingOnly, driveOnly) {
+function makeZipJob(rows, { missingOnly, driveOnly, fromFollowing, unavailable = 0 }) {
   return {
     id: crypto.randomUUID(), createdAt: Date.now(), next: 0, missingOnly, driveOnly,
-    url: sourceUrl, label: collection.label, platform: collection.platform,
+    url: fromFollowing ? rows[0].item.page : sourceUrl,
+    label: fromFollowing ? 'Novas ilustrações' : collection.label,
+    platform: fromFollowing ? 'danbooru' : collection.platform,
+    ...(fromFollowing && { fromFollowing: true, drivePending: true, unavailable }),
     filters: { adult: hideAdult.checked, ai: hideAi.checked, deleted: includeDeleted.checked },
-    hints: hintsField.value, canFavorite: collection.canFavoriteAtSource, preferPixiv: preferPixiv.checked,
-    favorite: favoriteSource.checked && collection.canFavoriteAtSource,
-    rows: batch.map(row => {
+    hints: fromFollowing ? '' : hintsField.value, canFavorite: !fromFollowing && collection.canFavoriteAtSource,
+    preferPixiv: preferPixiv.checked, favorite: !fromFollowing && favoriteSource.checked && collection.canFavoriteAtSource,
+    rows: (fromFollowing ? rows : batch).map(row => {
       const naming = nameFields.get(row.item.token);
       return { item: row.item, started: row.started, entry: row.entry, reason: row.reason, pixiv: row.pixiv,
         pixivReason: row.pixivReason,
         name: naming && { text: naming.input.value, edited: naming.edited, accepted: naming.accepted } };
     }),
-    indices: rows.map(row => batch.indexOf(row)),
+    indices: rows.map((row, index) => fromFollowing ? index : batch.indexOf(row)),
   };
 }
 
-async function restoreZipJob(job, signal) {
+async function checkArchive(job, signal) {
   await api({ mode: 'archive-check', token: job.rows[job.indices[0]].item.token }, signal);
+}
+
+async function restoreZipJob(job, signal) {
+  await checkArchive(job, signal);
   const items = job.rows.map(row => row.item);
   resetBatch();
   sourceUrl = field.value = job.url;
@@ -1172,37 +1196,98 @@ async function finishZip(job, rows, entries, signal) {
   return { files, skipped };
 }
 
-async function prepareZip(rows, missingOnly = false, resumeId = null, driveOnly = false) {
-  if (active || (!resumeId && (!rights.checked || !rows.length))) return;
-  if (!resumeId && savedZip && !savedZip.done) {
-    showSavedZip(savedZip, 'Retome ou descarte o lote guardado antes de começar outro.');
-    resumeZip.focus();
+function reportUpload(message, state, fromFollowing = false) {
+  const target = fromFollowing ? followingExportStatus : packStatus;
+  target.dataset.state = state;
+  target.textContent = message;
+}
+
+async function loadNews(items, signal) {
+  const rows = [];
+  let issue = '';
+  for (const [index, item] of items.entries()) {
+    reportUpload('Conferindo novidade ' + (index + 1) + ' de ' + items.length + '…', 'working', true);
+    try {
+      const page = await readScanPage(item.page, null, signal);
+      const candidate = page.items.find(found => found.postId === item.postId && found.historyKey === item.historyKey);
+      if (candidate?.token) rows.push({ item: candidate });
+      else issue ||= 'O original saiu da seleção ou não está disponível nesta conta.';
+    } catch (error) {
+      signal.throwIfAborted();
+      issue ||= error.message;
+      if ([401, 403, 429, 503].includes(error.status)) break;
+    }
+  }
+  return { rows, unavailable: items.length - rows.length, issue };
+}
+
+async function exportFollowing(items) {
+  let confirmed = 0;
+  let unavailable = 0;
+  for (let index = 0; index < items.length; index += maxZipItems) {
+    const outcome = await prepareZip([], { news: items.slice(index, index + maxZipItems) });
+    if (!outcome || outcome.summary.failed || outcome.summary.pending) return;
+    confirmed += outcome.summary.confirmed + outcome.summary.prior;
+    unavailable += outcome.skipped;
+  }
+  if (items.length > maxZipItems) {
+    reportUpload(count(confirmed, 'ilustração confirmada no Drive', 'ilustrações confirmadas no Drive') + '.'
+      + (unavailable ? ' ' + count(unavailable, 'original indisponível', 'originais indisponíveis') + '.' : ''),
+      unavailable ? 'partial' : 'success', true);
+  }
+}
+
+async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnly = false, news = null } = {}) {
+  const fromFollowing = Boolean(news || (resumeId && savedZip?.fromFollowing));
+  const uploading = Boolean(fromFollowing || driveOnly || (resumeId && savedZip?.driveOnly));
+  driveOnly ||= fromFollowing;
+  if (active || (!resumeId && !news && (!rights.checked || !rows.length))) return;
+  if (!resumeId && savedZip && (!savedZip.done || savedZip.drivePending)) {
+    const message = 'Retome ou descarte o lote guardado antes de começar outro.';
+    showSavedZip(savedZip, message);
+    if (uploading) reportUpload(message, 'error', fromFollowing);
+    if (!fromFollowing) resumeZip.focus();
     return;
   }
-  if (!resumeId && !missingOnly && rows !== batch) {
+  if (!resumeId && !fromFollowing && !missingOnly && rows !== batch) {
     resetBatch();
     batch = rows;
   }
   const controller = new AbortController();
   const { signal } = controller;
   active = controller;
-  const uploading = driveOnly || (resumeId && savedZip?.driveOnly);
-  phase = uploading ? 'drive' : 'pack';
+  phase = fromFollowing ? 'following-drive' : uploading ? 'drive' : 'pack';
   progress.setAttribute('aria-label', uploading ? 'Preparação do envio ao Drive' : 'Preparação do ZIP');
-  progress.hidden = false;
+  progress.hidden = fromFollowing;
   progress.value = 0;
   progress.max = Math.max(1, rows.length);
-  packStatus.textContent = uploading ? 'Preparando o envio ao Drive…' : 'Abrindo a preparação do ZIP…';
+  if (uploading) reportUpload('Preparando o envio ao Drive…', 'working', fromFollowing);
+  else {
+    delete packStatus.dataset.state;
+    packStatus.textContent = 'Abrindo a preparação do ZIP…';
+  }
   updateControls();
   try {
-    await withZipLock(async () => {
+    return await withZipLock(async () => {
       let job;
       if (resumeId) {
         ({ job } = await loadZipJob(resumeId));
-        await restoreZipJob(job, signal);
-        rows = job.indices.map(index => batch[index]);
+        if (fromFollowing) {
+          await checkArchive(job, signal);
+          rows = job.indices.map(index => job.rows[index]);
+        } else {
+          await restoreZipJob(job, signal);
+          rows = job.indices.map(index => batch[index]);
+        }
       } else {
-        job = makeZipJob(rows, missingOnly, driveOnly);
+        let unavailable;
+        if (news) {
+          const found = await loadNews(news, signal);
+          rows = found.rows;
+          unavailable = found.unavailable;
+          if (!rows.length) throw new Error(found.issue || 'Nenhuma novidade pôde ser preparada.');
+        }
+        job = makeZipJob(rows, { missingOnly, driveOnly, fromFollowing, unavailable });
         await startZipJob(job);
       }
       showSavedZip(job);
@@ -1221,13 +1306,15 @@ async function prepareZip(rows, missingOnly = false, resumeId = null, driveOnly 
         for (let index = job.next; index < rows.length && !job.blocked; index++) {
           const { item } = rows[index];
           signal.throwIfAborted();
-          packStatus.textContent = 'Preparando arquivo ' + (index + 1) + ' de ' + rows.length + '…';
+          const preparing = 'Preparando arquivo ' + (index + 1) + ' de ' + rows.length + '…';
+          if (uploading) reportUpload(preparing, 'working', fromFollowing);
+          else packStatus.textContent = preparing;
           let entry;
           let blocked;
           try {
             const remaining = maxBundleBytes - size;
             if (!remaining || item.size > remaining) throw new RangeError();
-            if (!history.get(item.historyKey)?.favoritedAt) await saveHistory([item.historyKey], { favoritedAt: Date.now() });
+            if (!fromFollowing && !history.get(item.historyKey)?.favoritedAt) await saveHistory([item.historyKey], { favoritedAt: Date.now() });
             signal.throwIfAborted();
             if (sourceFavorites && !item.sourceDeleted && !history.get(item.historyKey)?.sourceAt) {
               try {
@@ -1287,12 +1374,21 @@ async function prepareZip(rows, missingOnly = false, resumeId = null, driveOnly 
         if (!job.driveOnly) packStatus.textContent = 'Finalizando o ZIP…';
         // Reload only the durable Blob handles. Keeping the original fetch Blobs would retain the batch in memory.
         const { entries } = await loadZipJob(job.id, true);
-        const { files, skipped } = await finishZip(job, rows, entries, signal);
+        const result = fromFollowing ? groupArchiveFiles(entries) : await finishZip(job, rows, entries, signal);
         if (!job.done) job = await saveZipStep(job, job.next, null, { done: true });
         showSavedZip(job);
-        if (job.driveOnly && files.length) {
-          directDriveId = job.id;
-          await sendArchive(job, files, signal, skipped.length);
+        if (job.driveOnly) {
+          const skipped = fromFollowing ? rows.length - entries.filter(entry => entry.blob).length + job.unavailable
+            : result.skipped.length;
+          if (result.files.length) {
+            if (!fromFollowing) directDriveId = job.id;
+            const summary = await sendArchive(job, result.files, signal, skipped);
+            if (fromFollowing && !summary.failed && !summary.pending) showSavedZip(await completeFollowingUpload(job));
+            return { summary, skipped };
+          } else {
+            reportUpload('Nenhum arquivo foi enviado. ' + (entries[0]?.failure?.motivo ?? 'Os originais estão indisponíveis.'), 'error', fromFollowing);
+            if (fromFollowing) showSavedZip(await completeFollowingUpload(job));
+          }
         }
       } finally {
         await tagger.release();
@@ -1304,14 +1400,15 @@ async function prepareZip(rows, missingOnly = false, resumeId = null, driveOnly 
       ? 'O navegador ficou sem espaço para guardar o próximo arquivo.'
       : error.message || 'O navegador não conseguiu guardar a preparação.';
     showSavedZip(saved, message + (saved && !saved.done ? ' O progresso anterior foi preservado.' : ''));
-    packStatus.textContent = resumeStatus.textContent;
+    if (uploading) reportUpload(resumeStatus.textContent, signal.aborted ? 'paused' : 'error', fromFollowing);
+    else packStatus.textContent = resumeStatus.textContent;
   } finally {
     active = null;
     phase = '';
     progress.hidden = true;
     renderBatch();
     updateControls();
-    if (signal.aborted && savedZip) resumeZip.focus();
+    if (signal.aborted && savedZip && !fromFollowing) resumeZip.focus();
   }
 }
 
@@ -1399,32 +1496,51 @@ pack.addEventListener('click', () => {
   if (!active) void prepareZip(eligible().filter(item => selected.has(item.token)).map(item => ({ item })));
 });
 retryAll.addEventListener('click', () => void prepareZip(batch));
-retryMissing.addEventListener('click', () => void prepareZip(missingRows(), true));
+retryMissing.addEventListener('click', () => void prepareZip(missingRows(), { missingOnly: true }));
 resumeZip.addEventListener('click', () => {
-  if (savedZip) void prepareZip([], false, savedZip.id);
+  if (!savedZip) return;
+  if (savedZip.fromFollowing) {
+    find('following').open = true;
+    find('following-export').focus();
+  }
+  void prepareZip([], { resumeId: savedZip.id });
 });
 async function sendArchive(job, files, signal, skipped = 0) {
-  packStatus.textContent = 'Localizando as pastas dos artistas no Meu Drive…';
-  const summary = await saveIrisArchive(job, files, { signal, progress: (index, total, path) => {
-    progress.setAttribute('aria-label', 'Envio de ilustrações ao Drive');
-    progress.hidden = false;
-    progress.max = total;
-    progress.value = index - 1;
-    packStatus.textContent = 'Enviando ' + index + ' de ' + total + ' · ' + path;
-  } });
-  packStatus.textContent = count(summary.confirmed, 'ilustração confirmada no Drive', 'ilustrações confirmadas no Drive') + '.'
+  const fromFollowing = job.fromFollowing === true;
+  reportUpload('Localizando as pastas dos artistas no Meu Drive…', 'working', fromFollowing);
+  const confirmedKeys = new Set();
+  let summary;
+  try {
+    summary = await saveIrisArchive(job, files, { signal, progress: (index, total, path) => {
+      progress.setAttribute('aria-label', 'Envio de ilustrações ao Drive');
+      progress.hidden = fromFollowing;
+      progress.max = total;
+      progress.value = index - 1;
+      reportUpload('Enviando ' + index + ' de ' + total + ' · ' + path, 'working', fromFollowing);
+    }, onConfirmed: entry => {
+      for (const index of entry.indices) confirmedKeys.add(job.rows[job.indices[index]].item.historyKey);
+    } });
+  } finally {
+    if (confirmedKeys.size) {
+      await saveHistory([...confirmedKeys], { downloadAt: Date.now() });
+      await following.syncHistory();
+    }
+  }
+  const message = count(summary.confirmed, 'ilustração confirmada no Drive', 'ilustrações confirmadas no Drive') + '.'
     + (summary.prior ? ' ' + count(summary.prior, 'já confirmada neste lote', 'já confirmadas neste lote') + '.' : '')
-    + (summary.failed ? ' ' + count(summary.failed, 'falha', 'falhas') + '. ' +
-      (summary.issue || 'Confira o histórico.') : '')
+    + (summary.failed ? ' ' + count(summary.failed, 'falha', 'falhas') + '. ' + (summary.issue || 'Confira o histórico.') : '')
     + (summary.pending ? ' ' + count(summary.pending, 'arquivo pendente', 'arquivos pendentes') + '.' : '')
     + (skipped ? ' ' + count(skipped, 'original indisponível', 'originais indisponíveis') + '.' : '');
+  const state = summary.failed || summary.pending || skipped ? (summary.confirmed || summary.prior ? 'partial' : 'error') : 'success';
+  reportUpload(message, state, fromFollowing);
+  return summary;
 }
 
 async function saveSelectedToDrive() {
   if (active || !rights.checked) return;
   if (!readyForDrive()) {
     if (driveSource(collection?.platform)) {
-      await prepareZip(eligible().filter(item => selected.has(item.token)).map(item => ({ item })), false, null, true);
+      await prepareZip(eligible().filter(item => selected.has(item.token)).map(item => ({ item })), { driveOnly: true });
     }
     return;
   }
@@ -1432,14 +1548,16 @@ async function saveSelectedToDrive() {
   const { signal } = controller;
   active = controller;
   phase = 'drive';
+  reportUpload('Preparando o envio ao Drive…', 'working');
   updateControls();
   try {
     const { job, entries } = await loadZipJob(savedZip.id, true);
-    await api({ mode: 'archive-check', token: job.rows[job.indices[0]].item.token }, signal);
+    await checkArchive(job, signal);
     const { files } = groupArchiveFiles(entries);
     await sendArchive(job, files, signal);
   } catch (error) {
-    packStatus.textContent = signal.aborted ? 'Envio pausado. Os arquivos confirmados continuam no histórico.' : error.message;
+    reportUpload(signal.aborted ? 'Envio pausado. Os arquivos confirmados continuam no histórico.' : error.message,
+      signal.aborted ? 'paused' : 'error');
   } finally {
     active = null;
     phase = '';

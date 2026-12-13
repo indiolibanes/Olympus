@@ -119,12 +119,15 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
               <summary id="iris-omissions-count"></summary>
               <ul id="iris-omissions-list"></ul>
             </details>
-            <ul class="iris-grid" id="iris-grid" aria-label="Mídias encontradas"></ul>
-            <div class="iris-actions">
-              <button type="button" class="editorial-action" id="iris-next" hidden>Carregar mais resultados</button>
-              <button type="button" class="editorial-action" id="iris-page-cancel" hidden>Cancelar busca</button>
-            </div>
-            <p class="meta muted" id="iris-limits">No Danbooru, role para carregar mais ou use Selecionar tudo para buscar e marcar várias páginas. Cada ZIP aceita até 500 imagens e 2 GiB, com até 60 MB por imagem.</p>
+            <details id="iris-gallery" class="iris-names">
+              <summary id="iris-gallery-title">Mídias encontradas</summary>
+              <ul class="iris-grid" id="iris-grid" aria-label="Mídias encontradas"></ul>
+              <div class="iris-actions">
+                <button type="button" class="editorial-action" id="iris-next" hidden>Carregar mais resultados</button>
+                <button type="button" class="editorial-action" id="iris-page-cancel" hidden>Cancelar busca</button>
+              </div>
+              <p class="meta muted" id="iris-limits">No Danbooru, role para carregar mais ou use Selecionar tudo para buscar e marcar várias páginas. Cada ZIP aceita até 500 imagens e 2 GiB, com até 60 MB por imagem.</p>
+            </details>
             <details class="iris-names" open>
               <summary>Nomes automáticos</summary>
               <p class="meta">Ao preparar o ZIP, cada imagem sem nome recebe o título que o autor deu a ela. Sem título, a Íris procura a mesma arte no IQDB e no SauceNAO (via Danbooru) e depois compara a imagem com a sua pasta Shaft. O nome que você digitar em uma imagem sempre vale mais.</p>
@@ -165,7 +168,7 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
                 <button type="button" class="editorial-action" id="iris-pack-cancel" hidden>Cancelar ZIP</button>
               </div>
               <progress id="iris-progress" aria-label="Preparação do ZIP" hidden></progress>
-              <p id="iris-pack-status" class="meta" role="status"></p>
+              <p id="iris-pack-status" class="meta iris-transfer-status" role="status" aria-atomic="true"></p>
               <div class="iris-actions">
                 <a class="iris-primary iris-download" id="iris-download" hidden>Baixar ZIP</a>
                 <a class="iris-primary iris-download" id="iris-download-missing" hidden>Baixar ZIP dos faltantes</a>
@@ -194,12 +197,24 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
           <p class="meta muted">Acompanhe até 20 tags do Danbooru. A Íris verifica as novidades enquanto esta página está aberta.</p>
           <div class="iris-actions iris-follow-actions">
             <button type="button" id="iris-following-update" class="iris-primary" disabled>Atualizar novidades</button>
-            <button type="button" id="iris-following-seen" class="editorial-action" disabled>Marcar as exibidas como vistas</button>
+            <button type="button" id="iris-following-cancel" class="editorial-action" hidden>Pausar envio</button>
           </div>
           <p id="iris-following-status" class="meta" role="status"></p>
+          <label id="iris-following-rights-label" class="iris-check" hidden>
+            <input type="checkbox" id="iris-following-rights"> Tenho permissão para salvar estas ilustrações.
+          </label>
+          <button type="button" id="iris-following-export" class="editorial-action" hidden>Baixar todas no Drive</button>
+          <p id="iris-following-export-status" class="meta iris-transfer-status" role="status" aria-atomic="true"></p>
           <p id="iris-following-empty" class="meta">Para começar, abra uma busca do Danbooru e selecione <strong>Acompanhar esta tag</strong>.</p>
-          <ul id="iris-following-tags" aria-label="Tags acompanhadas"></ul>
-          <ul id="iris-following-grid" class="iris-grid" aria-label="Ilustrações novas"></ul>
+          <details id="iris-following-photos" class="iris-names" hidden>
+            <summary id="iris-following-photos-title">Miniaturas das novidades</summary>
+            <ul id="iris-following-grid" class="iris-grid" aria-label="Ilustrações novas"></ul>
+            <button type="button" id="iris-following-seen" class="editorial-action" disabled>Marcar as exibidas como vistas</button>
+          </details>
+          <details id="iris-following-manage" class="iris-names" hidden>
+            <summary>Tags acompanhadas</summary>
+            <ul id="iris-following-tags" aria-label="Tags acompanhadas"></ul>
+          </details>
         </details>
         <div id="iris-shaft-actions"></div>
         <ActivityLog scope="iris" />
