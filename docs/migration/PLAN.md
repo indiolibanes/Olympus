@@ -2,7 +2,7 @@
 
 Plan written in step 0 (audit) on 13 December 2026. Base: `main` at `b7fa8c5` (merge of PR #219).
 Executor: Astra. Auditor and fixer: Claude. Independent reviewer: a second agent (Gemini or another account).
-Modelled on the Praxis migration (`indiolibanes/Praxis`, `docs/migration/`), including what it learned in stages 1–6.
+The method follows the one already proven in another repository of the owner; this plan is self-contained and RHEA depends on no other project.
 
 ## 1. Baseline (measured on `b7fa8c5`, Node 22.23.5)
 
@@ -35,7 +35,7 @@ Modelled on the Praxis migration (`indiolibanes/Praxis`, `docs/migration/`), inc
 
 **Out:** Pages Functions, `mcp-gateway`, `telegram-mtproto`, `telegram-worker`, `convergence`, `apps/mcp`, the Android app, the host-owned files of finding 2, shared contracts of finding 3, new features, redesign, new languages. TypeScript on the server is a possible later programme.
 
-**Must not change:** URLs and routes; the `host.mjs` contract and API paths under the host prefix; request headers; browser storage names, keys and schema versions; CSS class names and the look (Floresta, Terra, Marfim, serious mode, reduced motion, contrast); CSP and headers; lazy chunks; accessibility behaviour; the mirror manifest's meaning (only its file list may grow).
+**Must not change:** URLs and routes; the `host.mjs` contract and API paths under the host prefix; request headers; browser storage names, keys and schema versions; CSS class names and the look (Floresta, Terra, Marfim, serious mode, reduced motion, contrast); CSP and headers; lazy chunks; accessibility behaviour; the mirror manifest's meaning (only its file list may grow); the existing owner checks (they move only in the multi-account programme).
 
 **Stack:** `react` 19.3.1, `react-dom` 19.3.1, `typescript` 5.9.3 (`tsc --noEmit`), Astro 7.3.1 as shell and bundler. No router, state, form or UI library without owner approval.
 
@@ -46,7 +46,7 @@ One branch and one pull request per stage. The next stage starts only after audi
 | Stage | Branch | Content | Exit criteria |
 | --- | --- | --- | --- |
 | 1 | `chore/ui-safety-net` | Local preview with a stub host API and synthetic data for every page; Playwright tests for every view, including the eight areas without coverage; screenshots at 390 and 1200 px; CSP and console check; bundle and chunk inventory; inventory of storage keys and IndexedDB schemas | Tests green on the current UI and running in CI |
-| 2 | `feat/react-foundation` | `tsconfig` for the whole interface; `tsc` in CI; a `mount()` helper generalised from `ShaftActions`; a `LegacyMount` for not-yet-migrated views; types for shared contracts; extraction of pure logic out of DOM modules; mirror verifier and `MIRROR.md` updated for `.tsx` | No visible change; all tests green; Private mirror rehearsed (D1) |
+| 2 | `feat/react-foundation` | `tsconfig` for the whole interface; `tsc` in CI; a `mount()` helper generalised from `ShaftActions`; a `LegacyMount` for not-yet-migrated views; types for shared contracts; a typed session and capabilities context read from the host status; a single browser storage helper (same keys as today); extraction of pure logic out of DOM modules; mirror verifier and `MIRROR.md` updated for `.tsx` | No visible change; all tests green; Private mirror rehearsed (D1) |
 | 3 | `feat/react-shell` | Workspace shell: header, tabs, lamps and face, appearance settings, upload abyss, operations center, activity log, MCP panel and assistant connection | Screenshots match the baseline; reduced motion and serious mode intact |
 | 4 | `feat/react-drive` | Drive browser and explorer, Meu Drive, upload queue and panel, file icons, OAuth tab sync | Upload IDs, retries and name conflicts behave as before |
 | 5 | `feat/react-mega-cloud` | MEGA and Telegram Cloud browsers | MEGA key never leaves the browser; view-only and write modes unchanged |
@@ -58,11 +58,11 @@ One branch and one pull request per stage. The next stage starts only after audi
 
 Íris is last because it is still changing on `main` (decision D2).
 
-## 5. Lessons carried over from Praxis
+## 5. Method
 
-- **Safety net before rewrite** (Praxis stage 1). Nothing is migrated until every view has a browser test and a screenshot baseline.
-- **Design note before code** (Praxis `design/S3`–`S6`). Each stage from 3 on starts with `docs/migration/design/S<n>-<area>.md`: the DOM contract, events, storage keys, API calls and error states of every view in the stage.
-- **State inventory** (Praxis `S6-visual.md`, 86 states). List the visual states of the stage (empty, loading, error, offline, long names, 390 px) and capture each one.
+- **Safety net before rewrite.** Nothing is migrated until every view has a browser test and a screenshot baseline.
+- **Design note before code.** Each stage from 3 on starts with `docs/migration/design/S<n>-<area>.md`: the DOM contract, events, storage keys, API calls and error states of every view in the stage.
+- **State inventory.** List the visual states of the stage (empty, loading, error, offline, long names, 390 px) and capture each one.
 - **Two-tree comparison.** Build `main` and the branch side by side with the same fixtures, clock, fonts, locale and time zone; compare screenshots and route dumps. Record every difference and its reason.
 - **Mutation checks on guards.** For each approval gate, revision guard or containment check touched by a stage, remove it in a disposable worktree and confirm a test fails.
 - **Independent review before merge.** The auditor fixes; a second reviewer who did not write the code verifies; the owner merges.
@@ -127,7 +127,7 @@ Pending. Recommendations in brackets.
 - **D2. Feature freeze.** [Freeze a module only while its stage runs. Íris improvements continue on `main` until stage 9 starts and must be merged before it.] Alternative: freeze everything now, as in Praxis.
 - **D3. Executor access.** The executing accounts have push access to this repository. Confirm it in round 1 of stage 1.
 - **D4. Shell.** [Astro stays as shell and bundler; React roots mounted from page scripts, as `ShaftActions` does.]
-- **D5. Order.** [Astra finishes the Praxis migration stage in progress before stage 1 of RHEA starts; one migration per executor at a time.]
+- **D5. Multi-account programme.** [Plan it as a separate programme with its own step 0 after stage 2 merges: account model, per-account Drive and Telegram credentials, data isolation tests, invitations. Stages 3–10 continue in parallel only where they do not touch authorization.] Alternative: start it after stage 10.
 - **D6. Shared hosting.** Direction set by the owner on 13 December 2026: other people use the owner's infrastructure with no access to his data; self-hosting stays possible. [Plan it as its own programme after stage 2, starting with a dedicated RHEA host outside the Private and an account model on the Praxis pattern: every record scoped to one account, each person connecting their own Drive and Telegram, owner-only modules off for members. No one is invited before that programme's first audit.]
 
 ## 9. Prompt for the executor (first round and every handoff)

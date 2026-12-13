@@ -7,4 +7,4 @@
 - Google Drive operations stay inside the app-created RHEA folder. File names and contents are untrusted input.
 - Do not rename, move or convert host-owned files listed in `apps/web/ui-mirror.json`.
 - The web interface is being migrated to React and TypeScript: read `docs/migration/PLAN.md` and `STATE.md` before touching `apps/web/src/rhea/` or `apps/web/src/pages/rhea/`. A module whose stage is in progress takes bug fixes only.
-- Keep RHEA separate from Praxis: no shared database, storage, login or code imports.
+- Do not assume the signed-in person is the owner in new interface code: read identity and capabilities from the host status. RHEA is moving towards several accounts on one deployment, each without access to the others' data.
