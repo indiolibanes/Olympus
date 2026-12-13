@@ -186,7 +186,9 @@ def mock_iris(route):
 
 folders = {
     "root": [{"id": "illusts-folder", "name": "Illusts"}],
-    "illusts-folder": [{"id": "danbooru-folder", "name": "Danbooru"}, {"id": "pixiv-folder", "name": "Pixiv"}],
+    "illusts-folder": [{"id": "danbooru-folder", "name": "Danbooru"}, {"id": "shaft-folder", "name": "Shaft"},
+                       {"id": "legacy-pixiv", "name": "Pixiv"}],
+    "shaft-folder": [{"id": "pixiv-folder", "name": "Illusts"}, {"id": "ugoira-folder", "name": "Ugoira"}],
     "danbooru-folder": [],
     "pixiv-folder": [{"id": "pixiv-artist-folder", "name": "Artista renomeado (120812414)"}],
 }
@@ -201,7 +203,7 @@ def mock_drive(route):
     if action == "mobile-drive":
         query = parse_qs(url.query)
         parent = query.get("folder", ["root"])[0]
-        files = [{**folder, "mimeType": "application/vnd.google-apps.folder"} for folder in folders.get(parent, [])]
+        files = [{**folder, "parent": parent, "mimeType": "application/vnd.google-apps.folder"} for folder in folders.get(parent, [])]
         route.fulfill(json={"connected": drive_connected, "account": "drive-account", "files": files, "next": ""})
     elif action == "mobile-drive-folder":
         body = request.post_data_json
@@ -216,13 +218,13 @@ def mock_drive(route):
     elif action == "mobile-drive-iris-target":
         folder_id = request.post_data_json["id"]
         if folder_id == "mapped-artist-folder":
-            name, path = "Destino renomeado", "Shaft/Artistas/Destino renomeado"
+            name, branch = "Destino renomeado", "Shaft/Illusts"
         else:
             parent, folder = next((parent, folder) for parent, items in folders.items()
                                   for folder in items if folder["id"] == folder_id)
             name = folder["name"]
-            path = "Illusts/" + {"pixiv-folder": "Pixiv", "danbooru-folder": "Danbooru"}[parent] + "/" + name
-        route.fulfill(json={"id": folder_id, "name": name, "path": path})
+            branch = {"pixiv-folder": "Shaft/Illusts", "danbooru-folder": "Danbooru"}[parent]
+        route.fulfill(json={"id": folder_id, "name": name, "branch": branch, "path": "Illusts/" + branch + "/" + name})
     elif action == "mobile-drive-iris-reserve":
         body = request.post_data_json
         assert request.headers["x-rhea-account"] == "drive-account"
@@ -452,7 +454,7 @@ with sync_playwright() as playwright:
     expect(history.get_by_role("button", name="Download do ZIP solicitado")).to_have_count(0)
     history.get_by_role("button", name="Ilustrações no Meu Drive").click()
     expect(history).to_contain_text("Illusts/Danbooru/fixture_artist")
-    expect(history).to_contain_text("Illusts/Pixiv/Artista renomeado (120812414)")
+    expect(history).to_contain_text("Illusts/Shaft/Illusts/Artista renomeado (120812414)")
     activity.get_by_role("button", name="Data e hora").click()
     expect(activity.locator("th[aria-sort]")).to_have_attribute("aria-sort", "ascending")
     activity.get_by_role("button", name="Resumo diário").click()
@@ -501,7 +503,8 @@ with sync_playwright() as playwright:
     expect(page.locator("#iris-pack-status")).to_contain_text("1 ilustração confirmada no Drive")
     expect(page.locator("#iris-download")).to_be_hidden()
     assert len(drive_uploads) == 4
-    assert list(drive_uploads.values())[-1]["parent"] == "mapped-artist-folder"
+    assert list(drive_uploads.values())[-1]["parent"] == next(folder["id"] for folder in folders["danbooru-folder"]
+                                                               if folder["name"] == "fixture_artist")
 
     feed_export_ready = True
     if not page.locator("#iris-following").evaluate("(node) => node.open"):
@@ -548,14 +551,23 @@ with sync_playwright() as playwright:
         if params.get("folder") == ["shaft-fixture"]:
             route.fallback()
             return
-        files = [{"id": "shaft-fixture", "name": "Shaft"}] if params.get("search") == ["Shaft"] else []
+        parent = params.get("folder", [""])[0]
+        if params.get("search") == ["Illusts"]:
+            files = [{"id": "base-fixture", "name": "Illusts"}]
+        elif parent == "base-fixture":
+            files = [{"id": "shaft-parent", "name": "Shaft", "parent": parent}]
+        elif parent == "shaft-parent":
+            files = [{"id": "shaft-fixture", "name": "Illusts", "parent": parent}]
+        else:
+            files = []
+        files = [{**folder, "mimeType": "application/vnd.google-apps.folder"} for folder in files]
         route.fulfill(json={"connected": True, "account": "fixture", "files": files, "next": ""})
 
     shaft_page.route("**/api/rhea/mobile-drive?**", mock_shaft)
     shaft_page.goto(base + "/rhea/iris/")
     shaft_status = shaft_page.locator("#iris-shaft-status")
     pause_shaft = shaft_page.get_by_role("button", name="Pausar leitura")
-    expect(shaft_status).to_contain_text("Procurando novidades em Shaft")
+    expect(shaft_status).to_contain_text("Procurando novidades em Illusts")
     expect(shaft_page.get_by_role("progressbar", name="Leitura da Shaft")).to_be_visible()
     expect(pause_shaft).to_have_css("background-color", "rgb(246, 203, 115)")
     pause_shaft.click()

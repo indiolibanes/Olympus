@@ -90,9 +90,11 @@ test('the recursive Drive inventory finds manual files in Illusts and rejects ot
   const image = Buffer.from('image fixture');
   const md5 = createHash('md5').update(image).digest('hex');
   const folder = (id, name, parents = []) => ({ id, name, parents, mimeType: 'application/vnd.google-apps.folder' });
-  const root = folder('root', 'Shaft');
-  const target = folder('target', 'Example', ['root']);
+  const outer = folder('outer', 'Illusts');
+  const root = folder('root', 'Shaft', ['outer']);
+  const ugoira = folder('ugoira', 'Ugoira', ['root']);
   const illusts = folder('old', 'Illusts', ['root']);
+  const target = folder('target', 'Example', ['old']);
   const file = { id: 'manual', name: 'old-image', parents: ['old'], mimeType: 'image/jpeg',
     sha256Checksum: digest(image), md5Checksum: md5, size: String(image.length) };
   const requested = [];
@@ -100,10 +102,14 @@ test('the recursive Drive inventory finds manual files in Illusts and rejects ot
     if (url.includes('oauth2')) return Response.json({ access_token: 'fixture', expires_in: 3600 });
     assert.ok(!options.method, 'manual matches cannot write to Drive');
     const query = new URL(url).searchParams.get('q');
-    if (!query) return Response.json(root);
+    if (!query) {
+      const id = new URL(url).pathname.split('/').at(-1);
+      return Response.json({ outer, root, old: illusts, ugoira, target }[id]);
+    }
     requested.push(query);
-    if (query.includes("'root'")) return Response.json({ files: [target, illusts] });
-    if (query.includes("'old'")) return Response.json({ files: [file] });
+    if (query.includes("'outer'")) return Response.json({ files: [root] });
+    if (query.includes("'root'")) return Response.json({ files: [illusts, ugoira] });
+    if (query.includes("'old'")) return Response.json({ files: [target, file] });
     return Response.json({ files: [] });
   });
   const drive = hyperion({ SHAFT_ROOT: 'root' }, new Map());
@@ -112,8 +118,46 @@ test('the recursive Drive inventory finds manual files in Illusts and rejects ot
   assert.equal(await drive.find('target', { md5, size: image.length + 1 }), null);
   assert.deepEqual(await drive.archive('target', { name: 'different-name.jpg' },
     new Response(image, { headers: { 'Content-Type': 'image/jpeg' } })), expected);
-  await assert.rejects(drive.find('outside', {}), /Invalid destination/);
-  assert.equal(requested.length, 3);
+  assert.equal(await drive.find('old-layout-artist', {}), null);
+  assert.equal(requested.length, 5);
+});
+
+test('the daily archive separates verified Pixiv originals and motion from Danbooru without writing outside Illusts', async t => {
+  const folder = (id, name, parent) => ({ id, name, parents: parent ? [parent] : [],
+    mimeType: 'application/vnd.google-apps.folder' });
+  const entries = new Map([
+    folder('outer', 'Illusts'), folder('shaft', 'Shaft', 'outer'), folder('still', 'Illusts', 'shaft'),
+    folder('motion', 'Ugoira', 'shaft'), folder('danbooru', 'Danbooru', 'outer'), folder('old', 'Pixiv', 'outer'),
+    folder('still-artist', 'Renamed (42)', 'still'), folder('motion-artist', 'Renamed (42)', 'motion'),
+    folder('booru-artist', 'example_tag', 'danbooru'), folder('old-artist', 'Example (42)', 'old'),
+  ].map(entry => [entry.id, entry]));
+  const uploads = [];
+  let generated = 0;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const path = new URL(url);
+    if (path.hostname === 'oauth2.googleapis.com') return Response.json({ access_token: 'fixture', expires_in: 3600 });
+    if (path.pathname.endsWith('/generateIds')) return Response.json({ ids: ['reserved-' + ++generated] });
+    if (path.searchParams.has('uploadType')) {
+      const [, metadata, bytes] = options.body.toString().split('\r\n\r\n');
+      const file = JSON.parse(metadata.split('\r\n')[0]);
+      uploads.push(file.parents[0]);
+      entries.set(file.id, { ...file, sha256Checksum: digest(Buffer.from(bytes.split('\r\n')[0])) });
+      return Response.json({ id: file.id });
+    }
+    const query = path.searchParams.get('q');
+    if (query) return Response.json({ files: [...entries.values()].filter(entry => query.includes("'" + entry.parents[0] + "'")) });
+    const file = entries.get(path.pathname.split('/').at(-1));
+    return file ? Response.json(file) : new Response(null, { status: 404 });
+  });
+  const drive = hyperion({ SHAFT_ROOT: 'shaft' }, new Map());
+  const artist = { id: '42', name: 'Example' };
+  const send = (platform, mime) => drive.archive('old-artist', {
+    platform, name: 'work', artistTag: 'example_tag', artists: [artist],
+  }, new Response(platform + mime, { headers: { 'Content-Type': mime } }));
+  await send('danbooru', 'image/png');
+  await send('pixiv', 'image/png');
+  await send('pixiv', 'image/gif');
+  assert.deepEqual(uploads, ['booru-artist', 'still-artist', 'motion-artist']);
 });
 
 test('saved searches require the designated label and a verified artist tag', async t => {

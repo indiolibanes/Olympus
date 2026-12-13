@@ -27,8 +27,8 @@ function patternedImage(shift = 0) {
 
 test('walks the three collections and checks exact and re-encoded copies without writing', async () => {
   const lists = {
-    shaft: [[legacy], [image('shaft-exact', shaft.id, { md5, starred: true })]],
-    'old-illusts': [[folder('pixiv', 'Artist (123)', legacy.id)]],
+    shaft: [[legacy], [image('loose-at-shaft-root', shaft.id, { md5 })]],
+    'old-illusts': [[folder('pixiv', 'Artist (123)', legacy.id), image('shaft-exact', legacy.id, { md5, starred: true })]],
     pixiv: [[image('shaft-visual', 'pixiv'), image('other-composition', 'pixiv')]],
     danbooru: [[image('danbooru-exact', danbooru.id, { md5, preview: false }),
       image('danbooru-visual', danbooru.id, { width: 2000, height: 2000, size: 70_000 })]],
@@ -61,7 +61,8 @@ test('ignores the inner Shaft/Illusts folder as a root and compares available co
   const list = async ({ search, folder }) => {
     if (search) return { files: [root, legacy] };
     if (folder === root.id) return { files: [shaft, portfolio] };
-    if (folder === shaft.id) return { files: [image('copy', shaft.id, { md5 })] };
+    if (folder === shaft.id) return { files: [legacy] };
+    if (folder === legacy.id) return { files: [image('copy', legacy.id, { md5 })] };
     if (folder === portfolio.id) return { files: [image('direct', portfolio.id, { md5 })] };
     return { files: [] };
   };

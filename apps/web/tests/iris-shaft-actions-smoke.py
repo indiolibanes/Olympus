@@ -42,6 +42,8 @@ def check(page, base):
     connected = True
     hold_connection = False
     fixture_trashed = False
+    organize_fixture = False
+    moved = False
     page.on("request", lambda request: writes.append(request.url)
             if "/api/" in request.url and request.method != "GET" else None)
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -60,9 +62,7 @@ def check(page, base):
             route.fulfill(json={"connected": connected, "configured": True, "account": "fixture",
                                 "files": [], "folder": folder("root", "Meu Drive")})
             return
-        if search == "Shaft":
-            files = [folder("shaft", "Shaft")]
-        elif search == "Illusts":
+        if search == "Illusts":
             files = [folder("illusts", "Illusts")]
         elif search == "copia":
             assert params.get("within") == ["booru"]
@@ -72,13 +72,19 @@ def check(page, base):
         elif parent == "illusts":
             files = [folder("shaft", "Shaft", parent), folder("booru", "Danbooru", parent),
                      folder("other", "Pasta de trabalho", parent)]
-        elif parent == "shaft" and any("search=Illusts" in url for url in events):
-            files = [image("original", parent)]
+        elif parent == "shaft":
+            files = [folder("stills", "Illusts", parent), folder("motion", "Ugoira", parent)]
+        elif parent == "stills" and not params.get("kind"):
+            if organize_fixture and not moved:
+                files = [{**image("still-work", parent), "name": "Arte 31_p0.png", "mimeType": "image/png"},
+                         {**image("motion-work", parent), "name": "Arte 32_ugoira0.mp4", "image": False, "mimeType": "video/mp4"}]
+            else:
+                files = [image("original", parent)] if len([url for url in events if "search=Illusts" in url]) >= 4 else []
         elif parent == "booru":
             files = [image("copia", parent)]
         else:
             files = []
-        route.fulfill(json={"files": files})
+        route.fulfill(json={"files": files, "account": "fixture"})
 
     def trash_fixture(route):
         nonlocal fixture_trashed
@@ -88,8 +94,21 @@ def check(page, base):
         fixture_trashed = True
         route.fulfill(json={**image("copia", "booru"), "trashed": True, "version": "2"})
 
+    def organize(route):
+        nonlocal moved
+        body = route.request.post_data_json
+        assert body["folder"] == "stills"
+        actual = {item["id"]: (item["destinationParent"], item["destination"]) for item in body["items"]}
+        assert actual == {"still-work": ("stills", "Artista (42)"), "motion-work": ("motion", "Artista (42)")}
+        moved = True
+        route.fulfill(json={"changes": [{"id": key, "destinationId": destination + "-artist", "state": "moved"}
+                                        for key, (destination, _) in actual.items()]})
+
     page.route("**/api/rhea/mobile-drive?*", mock_drive)
     page.route("**/api/rhea/mobile-drive-trash", trash_fixture)
+    page.route("**/api/rhea/mobile-drive-pixiv?*", lambda route: route.fulfill(json={
+        "authors": [{"work": "31", "artist": "42", "name": "Artista"}, {"work": "32", "artist": "42", "name": "Artista"}]}))
+    page.route("**/api/rhea/mobile-drive-organize", organize)
     page.goto(base + "/rhea/iris/")
     controls = page.get_by_role("region", name="Pasta Shaft")
     expect(controls.get_by_role("status")).to_contain_text("Nenhuma ilustração nova.")
@@ -110,13 +129,13 @@ def check(page, base):
     expect(review).to_be_visible()
     expect(review).to_contain_text("Cópia exata")
     assert "/rhea/iris/acervo" in page.url
-    assert len([url for url in events if "search=Illusts" in url]) == 2
+    assert len([url for url in events if "search=Illusts" in url]) == 4
     review.get_by_role("button", name="Cancelar").click()
     expect(review).to_be_hidden()
     page.reload()
     expect(page.locator("#gd-app")).to_be_visible()
     expect(page.get_by_role("heading", name="Acervo de ilustrações")).to_be_visible()
-    assert len([url for url in events if "search=Illusts" in url]) == 3
+    assert len([url for url in events if "search=Illusts" in url]) == 5
     expect(page.get_by_role("button", name="Abrir Pasta de trabalho")).to_have_count(0)
     rail = page.get_by_role("navigation", name="Coleções de ilustrações")
     rail.get_by_role("button", name="Danbooru").click()
@@ -138,6 +157,20 @@ def check(page, base):
     history = page.get_by_role("region", name="Histórico do acervo")
     history.get_by_role("button", name="Envio à lixeira").click()
     expect(history).to_contain_text("Illusts/Danbooru → Lixeira")
+    if page.viewport_size["width"] == 390:
+        organize_fixture = True
+        rail.get_by_role("button", name="Shaft").click()
+        page.get_by_role("button", name="Abrir Illusts", exact=True).click()
+        if not page.locator("#gd-recog").evaluate("(node) => node.open"):
+            page.locator("#gd-recog > summary").click()
+        page.locator("#gd-artists").click()
+        plan = page.get_by_role("dialog", name="Mover 2 mídias para pastas de artistas?")
+        expect(plan).to_contain_text("Arte 31_p0.png → Illusts/Shaft/Illusts/Artista (42)")
+        expect(plan).to_contain_text("Arte 32_ugoira0.mp4 → Illusts/Shaft/Ugoira/Artista (42)")
+        assert not moved
+        plan.get_by_role("button", name="Mover 2").click()
+        expect(page.locator("#gd-recog-status")).to_contain_text("2")
+        assert moved
     page.goto(base + "/rhea/gdrive/")
     expect(page.get_by_role("link", name="Gerenciar ilustrações na Íris")).to_be_visible()
     expect(page.get_by_text("Verificação e organização")).to_have_count(0)
@@ -145,9 +178,12 @@ def check(page, base):
     connected = False
     page.goto(base + "/rhea/gdrive/?acao=duplicatas#gd-illustration-duplicates")
     expect(page.get_by_role("heading", name="Conectar o Meu Drive")).to_be_visible()
-    assert len([url for url in events if "search=Illusts" in url]) == 3
+    assert len([url for url in events if "search=Illusts" in url]) == (6 if moved else 5)
     expect(page.get_by_role("link", name="Autorizar acesso ao Drive completo")).to_have_attribute("href", "/api/rhea/mobile-drive-connect?from=iris")
-    assert writes == [base + "/api/rhea/mobile-drive-trash"], writes
+    expected_writes = [base + "/api/rhea/mobile-drive-trash"]
+    if moved:
+        expected_writes.append(base + "/api/rhea/mobile-drive-organize")
+    assert writes == expected_writes, writes
     assert errors == [], errors
 
 

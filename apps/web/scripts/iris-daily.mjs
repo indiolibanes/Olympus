@@ -50,7 +50,7 @@ function processor(artist, state, api, drive, now, phase) {
     const previous = state.get(keyOf(item));
     const existing = await drive.find(folder, item, previous);
     if (existing) return record(item, existing, previous);
-    const receipt = fallback ?? await drive.archive(folder, item, await api({ mode: 'file', token: item.token }));
+    const receipt = fallback ?? await drive.archive(folder, { ...item, artistTag: tag }, await api({ mode: 'file', token: item.token }));
     return record(item, receipt, previous);
   }
   async function linkedOriginal(post) {
@@ -208,13 +208,12 @@ async function run(env) {
   };
   try {
     if (env.SHAFT_SAVED_SEARCH_LABEL) {
-      if (!validId(env.SHAFT_ARTIST_PARENT)) throw new Error('Missing artist folder parent');
       const tags = await savedArtistTags(env);
       const configured = new Set(artists.map(a => a.tag));
       for (const tag of tags) {
         if (configured.has(tag)) continue;
         try {
-          const folder = await drive.folderFor(env.SHAFT_ARTIST_PARENT, tag);
+          const folder = await drive.folderFor(tag);
           artists.push({ tag, folder, backfill: true });
         } catch {
           process.exitCode = 1;
