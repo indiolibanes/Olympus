@@ -75,7 +75,7 @@ def check(page, base):
 
     page.route("**/api/rhea/mobile-drive?*", mock_drive)
     page.goto(base + "/rhea/iris/")
-    controls = page.get_by_role("region", name="Acervo Shaft")
+    controls = page.get_by_role("region", name="Pasta Shaft")
     expect(controls.get_by_role("status")).to_contain_text("Nenhuma ilustração nova.")
     checks = len(events)
     controls.get_by_role("button", name="Atualizar acervo").click()

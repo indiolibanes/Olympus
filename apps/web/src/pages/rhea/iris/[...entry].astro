@@ -1,5 +1,6 @@
 ---
 import OperationsCenter from "../../../rhea/operations/OperationsCenter.astro";
+import ActivityLog from "../../../rhea/activity/ActivityLog.astro";
 import '../../../styles/fonts.css';
 import '../../../rhea/tokens.css';
 import '../../../rhea/styles.css';
@@ -61,9 +62,8 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
         <header class="iris-hero">
           <h1 class="rhea-branded-heading"><BrandIcon provider="iris" />Íris</h1>
           <p>Baixe ilustrações em um ZIP organizado por artista, com reconhecimento de personagens.</p>
-          <ol class="iris-steps" aria-label="Etapas"><li>Localizar</li><li>Escolher</li><li>ZIP</li></ol>
+          <OperationsCenter inline />
         </header>
-        <div id="iris-shaft-actions"></div>
         <section class="iris-panel prism-surface" aria-label="Gerenciador de mídias">
           <form id="iris-form" autocomplete="off">
             <label for="iris-url">URL da galeria, perfil ou publicação</label>
@@ -74,12 +74,23 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
               <button type="button" id="iris-cancel" class="editorial-action" hidden>Cancelar</button>
             </div>
             <p class="meta muted" id="iris-hint">A Íris procura imagens e GIFs em páginas públicas e nas publicações vinculadas.</p>
-            <fieldset>
+            <fieldset class="iris-filters" aria-describedby="iris-filter-help">
               <legend>Filtros de conteúdo</legend>
-              <label class="iris-check"><input type="checkbox" id="iris-hide-adult" checked> Ocultar conteúdo +18 e sensível</label>
-              <label class="iris-check"><input type="checkbox" id="iris-hide-ai"> Ocultar imagens marcadas como geradas ou assistidas por IA</label>
-              <label class="iris-check"><input type="checkbox" id="iris-include-deleted"> Incluir publicações excluídas com original disponível no Danbooru</label>
-              <p class="meta muted">As etiquetas vêm da fonte. O ZIP organiza as imagens marcadas nas pastas R18 e AI e guarda as publicações excluídas que puderem ser baixadas em Para revisar.</p>
+              <div class="iris-filter-grid">
+                <label class="iris-check iris-filter" for="iris-hide-adult">
+                  <input type="checkbox" id="iris-hide-adult" aria-describedby="iris-filter-adult-help">
+                  <span><strong>Ocultar +18 e sensível</strong><small id="iris-filter-adult-help">Esconde conteúdo classificado pela fonte.</small></span>
+                </label>
+                <label class="iris-check iris-filter" for="iris-hide-ai">
+                  <input type="checkbox" id="iris-hide-ai" aria-describedby="iris-filter-ai-help">
+                  <span><strong>Ocultar publicações marcadas com IA</strong><small id="iris-filter-ai-help">Usa as etiquetas de geração ou assistência por IA da fonte.</small></span>
+                </label>
+                <label class="iris-check iris-filter" for="iris-include-deleted">
+                  <input type="checkbox" id="iris-include-deleted" aria-describedby="iris-filter-deleted-help" checked>
+                  <span><strong>Incluir publicações excluídas</strong><small id="iris-filter-deleted-help">Recupera o original quando o Danbooru ainda o disponibiliza.</small></span>
+                </label>
+              </div>
+              <p class="meta muted" id="iris-filter-help">No ZIP, procure por <strong>R18</strong>, <strong>AI</strong> e <strong>Para revisar</strong>.</p>
             </fieldset>
           </form>
           <p id="iris-status" class="meta" role="status"></p>
@@ -89,23 +100,6 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
               <button type="button" id="iris-resume-zip" class="editorial-action">Retomar ZIP</button>
               <button type="button" id="iris-discard-zip" class="editorial-action">Descartar ZIP guardado</button>
             </div>
-          </section>
-          <details id="iris-following" class="iris-names">
-            <summary id="iris-following-title">Novas ilustrações</summary>
-            <p class="meta">Acompanhe até 20 tags do Danbooru. A Íris verifica as novidades enquanto a página está aberta e oculta as publicações já baixadas neste navegador.</p>
-            <div class="iris-actions">
-              <button type="button" id="iris-following-update" class="editorial-action" disabled>Atualizar novidades</button>
-              <button type="button" id="iris-following-seen" class="editorial-action" hidden>Marcar as exibidas como vistas</button>
-            </div>
-            <p id="iris-following-status" class="meta" role="status"></p>
-            <ul id="iris-following-tags" aria-label="Tags acompanhadas"></ul>
-            <ul id="iris-following-grid" class="iris-grid" aria-label="Ilustrações novas"></ul>
-          </details>
-          <section class="iris-shaft" aria-labelledby="iris-learning-title">
-            <h3 id="iris-learning-title">O que a Íris aprendeu com você</h3>
-            <p class="meta">Em cada imagem você pode corrigir o nome (o artista chamou de “baal” e é a Raiden Shogun; a Íris sugeriu “Ethyria” e é a Galbrena). Ao tocar em Ensinar à Íris, a imagem fica guardada com o seu nome e passa a valer mais que a Shaft e as fontes online. Cada correção melhora a próxima análise, aqui e no catálogo do Drive. Fica neste aparelho.</p>
-            <p id="iris-learning-status" class="meta" role="status"></p>
-            <button type="button" class="editorial-action" id="iris-learning-clear" hidden>Esquecer o que a Íris aprendeu</button>
           </section>
           <section id="iris-results" aria-labelledby="iris-source" hidden>
             <h2 id="iris-source" tabindex="-1"></h2>
@@ -170,6 +164,7 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
               <div class="iris-actions">
                 <a class="iris-primary iris-download" id="iris-download" hidden>Baixar ZIP</a>
                 <a class="iris-primary iris-download" id="iris-download-missing" hidden>Baixar ZIP dos faltantes</a>
+                <button class="editorial-action" type="button" id="iris-save-drive" hidden>Salvar no Meu Drive</button>
                 <a class="editorial-action" id="iris-download-details" href="#iris-batch" hidden>Ver resultado por arquivo</a>
               </div>
             </div>
@@ -190,9 +185,29 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
           </section>
           <noscript><p>Ative o JavaScript para usar a Íris.</p></noscript>
         </section>
+        <details id="iris-following" class="iris-names">
+          <summary id="iris-following-title">Novas ilustrações</summary>
+          <p class="meta muted">Acompanhe até 20 tags do Danbooru. A Íris verifica as novidades enquanto esta página está aberta.</p>
+          <div class="iris-actions iris-follow-actions">
+            <button type="button" id="iris-following-update" class="iris-primary" disabled>Atualizar novidades</button>
+            <button type="button" id="iris-following-seen" class="editorial-action" disabled>Marcar as exibidas como vistas</button>
+          </div>
+          <p id="iris-following-status" class="meta" role="status"></p>
+          <p id="iris-following-empty" class="meta">Para começar, abra uma busca do Danbooru e selecione <strong>Acompanhar esta tag</strong>.</p>
+          <ul id="iris-following-tags" aria-label="Tags acompanhadas"></ul>
+          <ul id="iris-following-grid" class="iris-grid" aria-label="Ilustrações novas"></ul>
+        </details>
+        <div id="iris-shaft-actions"></div>
+        <section id="iris-learning" class="iris-shaft iris-support" aria-labelledby="iris-learning-title" hidden>
+          <h2 id="iris-learning-title">Aprendizado da Íris</h2>
+          <p class="iris-support-subtitle">Nomes que você ensinou</p>
+          <p id="iris-learning-status" class="meta muted" role="status"></p>
+          <ul id="iris-learning-list" aria-label="Nomes ensinados recentemente"></ul>
+          <button type="button" class="editorial-action" id="iris-learning-clear">Esquecer o que a Íris aprendeu</button>
+        </section>
+        <ActivityLog scope="iris" />
       </main>
     </div>
   </div>
-  <OperationsCenter />
 </body>
 </html>

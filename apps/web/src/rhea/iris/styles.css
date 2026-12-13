@@ -87,38 +87,6 @@
 .iris-grid .iris-check { margin: 0; }
 .iris-file { font-variant-numeric: tabular-nums; font-size: .95rem; line-height: 1.35; }
 .iris-grid img { max-block-size: 11rem; }
-.iris-steps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .4rem;
-  list-style: none;
-  padding: 0;
-  margin: .9rem 0 0;
-  counter-reset: step;
-}
-.iris-steps li {
-  counter-increment: step;
-  display: inline-flex;
-  align-items: center;
-  gap: .4rem;
-  padding: .2rem .65rem .2rem .25rem;
-  border: 1px solid var(--color-outline-variant);
-  border-radius: 999px;
-  font-size: .85rem;
-  color: var(--color-text-muted);
-}
-.iris-steps li::before {
-  content: counter(step);
-  display: inline-grid;
-  place-items: center;
-  inline-size: 1.35rem;
-  block-size: 1.35rem;
-  border-radius: 50%;
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-  font-weight: 700;
-  font-size: .75rem;
-}
 .iris-names, .iris-names details {
   margin-block: .7rem;
   padding: .55rem .8rem;
@@ -193,9 +161,6 @@
   border-radius: var(--radius-control);
   background: var(--color-surface-container);
 }
-.iris-shaft h3 { margin: 0 0 .3rem; font-size: 1rem; }
-.iris-shaft + .iris-shaft { margin-block-start: .5rem; }
-.iris-shaft progress { inline-size: 100%; accent-color: var(--color-accent); }
 
 /* Liquid glass, Íris edition: an iridescent rim like the iris of an eye, a specular top edge, slow caustic light
    inside, and a ring that turns while the Shaft is being read. Solid surfaces where blur or transparency is unwanted. */
@@ -214,7 +179,7 @@
   position: absolute;
   z-index: -1;
   inset-block-start: -2rem;
-  inset-inline-end: -1rem;
+  inset-inline-end: 0;
   inline-size: min(26rem, 70vw);
   aspect-ratio: 1;
   border-radius: 50%;
@@ -222,7 +187,7 @@
     radial-gradient(circle, transparent 0 26%, color-mix(in srgb, var(--color-bg) 70%, transparent) 27% 31%, transparent 32%),
     var(--iris-spectrum);
   filter: blur(42px) saturate(1.2);
-  opacity: .38;
+  opacity: .24;
   animation: iris-turn 40s linear infinite;
   pointer-events: none;
 }
@@ -266,21 +231,18 @@
 .iris-grid li:hover { transform: translateY(-2px); }
 .iris-grid img { box-shadow: inset 0 0 0 1px color-mix(in srgb, white 12%, transparent); }
 .iris-shaft { border: 1px solid transparent; }
-.iris-shaft[data-state='running']::after { opacity: 1; animation: iris-turn 3s linear infinite; }
-.iris-shaft[data-state='paused']::after { opacity: .9; }
 .iris-dock { background: var(--iris-glass-strong); border-radius: var(--radius-control) var(--radius-control) 0 0; }
 .iris-primary {
   background: linear-gradient(180deg, color-mix(in srgb, white 22%, var(--color-accent)), var(--color-accent));
   box-shadow: inset 0 1px 0 color-mix(in srgb, white 45%, transparent), 0 6px 18px -10px var(--color-accent);
 }
-.iris-steps li { background: var(--iris-glass); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 
 @media (prefers-reduced-motion: reduce) {
   .iris-main::before, .iris-grid li::after, .iris-shaft::after { animation: none !important; }
   .iris-grid li { transition: none; }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .iris-panel, .iris-grid li, .iris-names, .iris-shaft, .iris-dock, .iris-steps li {
+  .iris-panel, .iris-grid li, .iris-names, .iris-shaft, .iris-dock {
     background: var(--color-surface); -webkit-backdrop-filter: none; backdrop-filter: none;
   }
   .iris-main::before { display: none; }
@@ -295,28 +257,166 @@
 .iris-batch li { margin-block: .65rem; overflow-wrap: anywhere; }
 .iris-batch li p { margin-block: .2rem; }
 
-.iris-shaft-tools {
-  padding: clamp(.9rem, 2vw, 1.15rem);
-  margin: 0 0 1rem;
-}
+.iris-main [hidden] { display: none; }
+#iris-following :is(p, ul):empty { margin: 0; }
+#iris-status:empty { margin-block: 0; }
+.iris-hero p { max-inline-size: 52ch; }
+#iris-form > label { display: block; font-weight: 700; }
+#iris-hint { margin: .5rem 0 1rem; }
 
-.iris-shaft-tools h2 {
-  font-size: 1.15rem;
-  margin: 0 0 .4rem;
+.iris-filters {
+  min-inline-size: 0;
+  margin: 0;
+  padding: .65rem .8rem .75rem;
+  border: var(--rule);
+  border-radius: var(--radius-control);
 }
+.iris-filters legend { padding-inline: .35rem; font-weight: 700; }
+.iris-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .55rem;
+}
+.iris-filters .iris-filter {
+  min-inline-size: 0;
+  margin: 0;
+  padding: .65rem;
+  align-items: flex-start;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-action);
+  background: var(--color-surface-container);
+  cursor: pointer;
+}
+.iris-filter:has(input:checked) {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 13%, var(--color-surface));
+}
+.iris-filter:focus-within { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.iris-filter input { min-block-size: 0; min-height: 0; margin-block-start: .17em; }
+.iris-filter strong, .iris-filter small { display: block; }
+.iris-filter strong { font-size: .95rem; }
+.iris-filter small { margin-block-start: .18rem; color: var(--color-text-muted); font-size: .875rem; }
+.iris-filters p { margin: .65rem 0 0; }
 
-.iris-shaft-tools p {
-  margin: .5rem 0;
+#iris-following, .iris-support {
+  margin: 1rem 0 0;
+  padding: clamp(.85rem, 2.4vw, 1.35rem);
+  border: var(--rule);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-container);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+#iris-following:not([open]) { padding-block: .45rem; }
+#iris-following summary {
+  gap: .75rem;
+  justify-content: space-between;
+  min-block-size: 2.75rem;
+  font-size: 1.13rem;
+}
+#iris-following summary::after {
+  content: '';
+  flex: none;
+  inline-size: .55rem;
+  block-size: .55rem;
+  margin-inline-end: .25rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+#iris-following[open] summary::after { transform: rotate(225deg); }
+#iris-following :is(p, ul) { margin-block: .65rem 0; }
+.iris-follow-actions, .iris-shaft-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-block: .9rem .55rem; }
+:is(.iris-follow-actions, .iris-shaft-actions) > * { justify-content: center; text-align: center; }
+#iris-following-tags {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: .75rem;
+  padding: 0;
+  list-style: none;
+}
+#iris-following-tags > li {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: .7rem;
+  min-inline-size: 0;
+  padding: .75rem;
+  border: var(--rule);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+}
+.iris-follow-identity {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  line-height: 1.3;
   overflow-wrap: anywhere;
 }
-
-.iris-shaft-actions {
-  margin: .85rem 0 .55rem;
+.iris-follow-initials {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 2.5rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-accent) 20%, var(--color-surface));
+  font-weight: 700;
+  font-size: .85rem;
 }
+.iris-follow-card-actions { display: grid; gap: .4rem; }
+.iris-follow-card-actions button { justify-content: flex-start; text-align: start; }
+.iris-follow-card-actions button:first-child {
+  padding-inline: .65rem;
+  border: var(--rule);
+  color: var(--color-text-primary);
+  background: var(--color-surface-container);
+}
+.iris-follow-card-actions button:first-child:is(:hover, :focus-visible) { border-color: var(--color-accent); }
+
+.iris-support::after { display: none; }
+.iris-support h2 { margin: 0; font: 700 clamp(1.6rem, 4vw, 2.15rem)/1.15 var(--font-heading); }
+.iris-support p { max-inline-size: 58ch; margin: .45rem 0; }
+.iris-support .iris-support-subtitle {
+  margin-block: .55rem .3rem;
+  color: var(--color-text-heading);
+  font: 700 clamp(1.08rem, 2.8vw, 1.28rem)/1.35 var(--font-ui);
+  text-wrap: balance;
+}
+.iris-shaft-pause { color: #2d1c06; background: #f6cb73; }
+.iris-shaft-pause:enabled:hover { color: #2d1c06; background: #ffe0a1; }
+.iris-shaft-progress {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .35rem .65rem;
+  max-inline-size: 44rem;
+  margin-block: .65rem .4rem;
+}
+.iris-shaft-progress progress {
+  flex: 1 1 12rem;
+  max-inline-size: 100%;
+  height: .65rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  accent-color: #f6cb73;
+  color-scheme: dark;
+}
+.iris-shaft-progress progress::-webkit-progress-bar { background: #332737; border-radius: 999px; }
+.iris-shaft-progress progress::-webkit-progress-value { background: #f6cb73; border-radius: 999px; }
+.iris-shaft-progress progress::-moz-progress-bar { background: #f6cb73; border-radius: 999px; }
+.iris-shaft-progress span { font-size: .875rem; font-variant-numeric: tabular-nums; }
+#iris-learning-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .5rem;
+  padding: 0;
+  margin-block: .8rem;
+  list-style: none;
+}
+#iris-learning-list li { border-inline-start: 2px solid var(--color-accent); padding: .2rem .65rem; overflow-wrap: anywhere; }
+#iris-learning-list span { display: block; color: var(--color-text-muted); font-size: .875rem; }
 
 @media (max-width: 480px) {
-  .iris-shaft-actions > * {
-    width: 100%;
-    text-align: center;
-  }
+  :is(.iris-follow-actions, .iris-shaft-actions) > * { inline-size: 100%; }
 }

@@ -35,9 +35,3 @@ export async function saveLesson(lesson) {
 
 export const forgetLesson = id => { cached = null; return transact('readwrite', store => store.delete(id)); };
 export const forgetLessons = () => { cached = null; return transact('readwrite', store => store.clear()); };
-
-export async function learningStatus() {
-  const all = await lessons();
-  return { total: all.length, corrected: all.filter(lesson => lesson.source === 'corrected').length,
-    names: new Set(all.map(lesson => lesson.key)).size };
-}

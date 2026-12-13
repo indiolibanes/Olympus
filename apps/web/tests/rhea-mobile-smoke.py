@@ -501,7 +501,7 @@ with sync_playwright() as playwright:
 
     cloud_endpoint = re.compile(re.escape(API) + r'/mobile-drive\?')
     page.route(cloud_endpoint, drive_not_configured)
-    page.locator('#cloud-browser summary').click()
+    page.locator('#cloud-browser > summary').click()
     expect(page.locator('#cloud-status')).to_contain_text('precisa ser configurado')
     expect(page.locator('#cloud-connect')).to_be_hidden()
     page.unroute(cloud_endpoint, drive_not_configured)
@@ -523,6 +523,11 @@ with sync_playwright() as playwright:
     page.locator('#cloud-dialog-confirm').click()
     expect(page.locator('#cloud-items')).to_contain_text('Synthetic image.jpg')
     expect(page.locator('#cloud-selection')).to_be_hidden()
+    activity = page.locator('[data-activity=drive]')
+    activity.locator(':scope > details > summary').click()
+    activity.get_by_text('Movimentação no Meu Drive', exact=False).click()
+    expect(activity).to_contain_text('Synthetic image.jpg')
+    expect(activity).to_contain_text('→ Artist')
     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
     drive_requests_before_library = requests.copy()
     tab_style = '(link) => [getComputedStyle(link).color, getComputedStyle(link).backgroundColor, getComputedStyle(link).borderBottomColor]'

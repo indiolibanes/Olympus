@@ -1,7 +1,7 @@
 import { intentLifetime } from '../../../src/rhea/mcp/admission.mjs';
 import { storage } from '../../../src/rhea/mcp/storage.mjs';
 import { driveLinks, fullDriveScope } from '../../../src/rhea/mcp/drive-link.mjs';
-import { mobileDrive } from '../../../src/rhea/mobile-drive.mjs';
+import { irisUploadDrive, mobileDrive } from '../../../src/rhea/mobile-drive.mjs';
 import { lookupAuthors } from '../../../src/rhea/pixiv-lookup.mjs';
 import { PixivPause } from '../../../src/rhea/pixiv.mjs';
 import { mobileDriveConfiguration } from '../../../src/rhea/mcp/full-drive-config.mjs';
@@ -238,9 +238,15 @@ function uploadProof(env, request, sub, session, purpose, header) {
 async function reserveUpload(env, request, sub, session, service) {
   const input = await bodyJson(request) ?? {};
   const file = uploadMetadata(input);
+  if (service.iris && !/^image\/(?:jpeg|png|gif|webp|avif)$/.test(file.mimeType)) {
+    throw new RheaError(415, 'A Íris só envia arquivos de imagem.');
+  }
   const parent = (await service.authorize(input.parent ?? null, true)).file.id;
   const id = await service.reserveId();
-  const draft = { ...file, id, parent, sub, account: session.account, exp: now() + 7 * 86_400 };
+  const origins = service.iris && Array.isArray(input.origins) ? input.origins.slice(0, 4)
+    .filter(value => typeof value === 'string' && value.length <= 240 && /^https:\/\/[^\s]+$/.test(value))
+    .filter((value, index, list) => list.indexOf(value) === index).join('\n').slice(0, 480) : '';
+  const draft = { ...file, id, parent, sub, account: session.account, ...(origins ? { origins } : {}), exp: now() + 7 * 86_400 };
   return json({ reservation: await seal(env.RHEA_COOKIE_KEY, 'reserve', draft) });
 }
 
@@ -255,7 +261,7 @@ async function verifiedUpload(service, upload) {
       Number(found.size) !== upload.size || found.appProperties?.rheaUpload !== upload.id) {
     throw new RheaError(409, 'O identificador reservado pertence a um arquivo divergente.', 'verification_conflict');
   }
-  return publicFile(found);
+  return { ...publicFile(found), ...(service.iris ? { parent: upload.parent } : {}) };
 }
 
 async function startUpload(env, request, sub, session, service) {
@@ -269,6 +275,7 @@ async function startUpload(env, request, sub, session, service) {
     conflicts.some(file => Number(file.size) === draft.size) ? 'Já existe um item com o mesmo nome e tamanho.' : 'Já existe um item com este nome.',
     'name_conflict');
   const options = postJson({ id: draft.id, name: draft.name, mimeType: draft.mimeType, parents: [draft.parent],
+    ...(service.iris && draft.origins ? { description: draft.origins } : {}),
     appProperties: { rheaWorkspace: 'asset', rheaUpload: draft.id } });
   options.headers['X-Upload-Content-Type'] = draft.mimeType;
   options.headers['X-Upload-Content-Length'] = String(draft.size);
@@ -380,6 +387,7 @@ const methods = { 'mobile-drive': 'GET', 'mobile-drive-connect': 'GET', 'mobile-
   'mobile-drive-rename': 'POST', 'mobile-drive-move': 'POST', 'mobile-drive-organize': 'POST', 'mobile-drive-disconnect': 'POST', 'mobile-drive-download': 'GET',
   'mobile-drive-trash': 'POST', 'mobile-drive-folder': 'POST', 'mobile-drive-copy': 'POST', 'mobile-drive-star': 'POST',
   'mobile-drive-info': 'GET', 'mobile-drive-image': 'GET', 'mobile-drive-pixiv': 'GET', 'mobile-drive-characters': 'GET', 'mobile-drive-reference': 'GET',
+  'mobile-drive-iris-reserve': 'POST', 'mobile-drive-iris-start': 'POST', 'mobile-drive-iris-chunk': 'PUT',
   'mobile-drive-reserve': 'POST', 'mobile-drive-start': 'POST', 'mobile-drive-chunk': 'PUT', status: 'GET', connect: 'GET', callback: 'GET', disconnect: 'POST',
   'image-catalog-files': 'GET', 'image-catalog-image': 'GET', 'image-catalog-document': 'GET',
   'image-catalog-rename': 'POST', 'image-catalog-characters': 'GET', 'image-catalog-reference': 'GET',
@@ -410,6 +418,14 @@ export async function onRequest({ request, env, data, params }) {
         : json({ error: 'Reconecte sua conta Google.' }, 401);
       const service = mobileDrive(session.token);
       const subject = 'full-drive:' + sub + ':' + session.linkId;
+      if (action.startsWith('mobile-drive-iris-')) {
+        if (request.headers.get('Origin') !== url.origin) throw new RheaError(403, 'Abra a Íris na RHEA.');
+        if (request.headers.get('X-Rhea-Account') !== session.account) throw new RheaError(409, 'A conta mudou desde a seleção.');
+        const iris = irisUploadDrive(service);
+        const transfer = { 'mobile-drive-iris-reserve': reserveUpload, 'mobile-drive-iris-start': startUpload,
+          'mobile-drive-iris-chunk': writeChunk }[action];
+        return await transfer(env, request, subject + ':iris', session, iris);
+      }
       if (action === 'mobile-drive-download') {
         if (request.headers.get('X-Rhea-Account') !== session.account) throw new RheaError(409, 'A conta mudou desde a seleção.');
         return await download(url, service);

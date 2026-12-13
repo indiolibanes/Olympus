@@ -57,8 +57,9 @@ function ShaftActions() {
       setMessage(resultText + (result.pixivPaused ? ' O Pixiv pediu uma pausa. A leitura continua na próxima atualização.' : ''));
     } catch (error) {
       if (controller.signal.aborted) {
-        setStatus(await shaftStatus());
-        setMessage('Leitura pausada. O progresso foi guardado neste aparelho.');
+        const paused = await shaftStatus();
+        setStatus(paused);
+        setMessage(paused.resume ? 'O progresso foi guardado neste aparelho.' : 'Leitura pausada.');
       } else {
         setMessage(error instanceof Error ? error.message : 'Não foi possível atualizar o acervo.');
         setNeedsDrive(error instanceof Error && 'code' in error && error.code === 'connect');
@@ -87,23 +88,29 @@ function ShaftActions() {
 
   const label = running ? 'Pausar leitura' : status?.resume ? 'Retomar atualização' : 'Atualizar acervo';
   const phase = running ? 'running' : status?.resume ? 'paused' : 'ready';
+  const indexed = progress?.phase === 'index' ? progress : null;
+  const resume = !running && status?.resume ? status.resume : 0;
   return (
-    <section className="iris-shaft iris-shaft-tools" aria-labelledby="iris-shaft-title" data-state={phase}>
-      <h2 id="iris-shaft-title">Acervo Shaft</h2>
+    <section className="iris-shaft iris-shaft-tools iris-support" aria-labelledby="iris-shaft-title" data-state={phase}>
+      <h2 id="iris-shaft-title">Pasta Shaft</h2>
+      <p className="iris-support-subtitle">Compare as coleções do Meu Drive</p>
       <p className="meta muted" id="iris-shaft-scope">
-        Atualize o índice das imagens que já estão no Drive ou compare as coleções de Illusts no Meu Drive.
+        O índice de <strong>Shaft</strong> ajuda a Íris a reconhecer personagens. Na RHEA, compare as pastas
+        <strong> Shaft, Danbooru e Portfolio</strong> de Illusts para revisar duplicatas.
       </p>
       <div className="iris-actions iris-shaft-actions">
-        <button type="button" className="iris-primary" aria-describedby="iris-shaft-scope"
+        <button type="button" className={running ? "iris-primary iris-shaft-pause" : "iris-primary"} aria-describedby="iris-shaft-scope"
           disabled={!status && !running}
           onClick={() => running ? operation.current?.abort() : void refresh()}>
           {label}
         </button>
         <a className="editorial-action" href={duplicateUrl}>Verificar imagens duplicadas</a>
       </div>
-      {running && (
-        <progress aria-label="Leitura da Shaft" max={progress?.phase === 'index' ? progress.total : 1}
-          value={progress?.phase === 'index' ? progress.done : undefined} />
+      {(running || (resume > 0 && indexed)) && (
+        <div className="iris-shaft-progress">
+          <progress aria-label="Leitura da Shaft" max={indexed?.total ?? 1} value={indexed?.done} />
+          {indexed && <span aria-hidden="true">{numbers.format(indexed.done)} / {numbers.format(indexed.total)}</span>}
+        </div>
       )}
       <p className="meta" role="status" aria-live="polite" aria-atomic="true" id="iris-shaft-status">
         {running ? describeProgress(progress) : [message, describeIndex(status)].filter(Boolean).join(' ')}

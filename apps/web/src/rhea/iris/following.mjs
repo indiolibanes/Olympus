@@ -30,7 +30,7 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
   const get = id => document.getElementById('iris-' + id);
   const follow = get('follow'), title = get('following-title'), update = get('following-update');
   const status = get('following-status'), list = get('following-tags'), grid = get('following-grid');
-  const seen = get('following-seen');
+  const seen = get('following-seen'), empty = get('following-empty');
   const key = storage + '-iris-following-v1';
   let current = null, job = null, lastCheck = 0, downloaded = new Set();
   let rows = [];
@@ -92,14 +92,32 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
     const items = visibleItems();
     title.textContent = 'Novas ilustrações' + (items.length ? ' (' + items.length + ')' : '');
     syncControls();
-    seen.hidden = !items.length;
+    seen.disabled = !items.length;
+    empty.hidden = rows.length > 0;
     list.replaceChildren(...rows.map(row => {
       const li = document.createElement('li');
-      const tag = document.createElement('span');
-      tag.textContent = row.tag + ' ';
-      li.append(tag, action('Abrir busca', () => open(row.url), 'Abrir busca de ' + row.tag),
-        action('Deixar de acompanhar', () => writeRows(readRows().filter(saved => saved.url !== row.url)),
-          'Deixar de acompanhar ' + row.tag));
+      const identity = document.createElement('div');
+      identity.className = 'iris-follow-identity';
+      const initials = document.createElement('span');
+      initials.className = 'iris-follow-initials';
+      initials.setAttribute('aria-hidden', 'true');
+      const name = row.tag.replace(/^user:/, '');
+      const words = name.match(/[\p{L}\p{N}]+/gu) ?? [];
+      initials.textContent = (words.length > 1 ? words.slice(0, 2).map(word => [...word][0]).join('')
+        : [...(words[0] ?? name)].slice(0, 2).join('')).toLocaleUpperCase('pt-BR');
+      const tag = document.createElement('strong');
+      tag.textContent = row.tag;
+      identity.append(initials, tag);
+      const controls = document.createElement('div');
+      controls.className = 'iris-follow-card-actions';
+      controls.append(action('Abrir busca', () => open(row.url), 'Abrir busca de ' + row.tag),
+        action('Deixar de acompanhar', () => {
+          if (!writeRows(readRows().filter(saved => saved.url !== row.url))) return;
+          status.textContent = 'Você deixou de acompanhar ' + row.tag + '.';
+          const nextAction = list.querySelector('button:not([disabled])');
+          (nextAction ?? title).focus();
+        }, 'Deixar de acompanhar ' + row.tag));
+      li.append(identity, controls);
       return li;
     }));
     grid.replaceChildren(...items.slice(0, maxCards).map(item => {

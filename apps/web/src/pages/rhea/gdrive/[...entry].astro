@@ -1,5 +1,6 @@
 ---
 import OperationsCenter from "../../../rhea/operations/OperationsCenter.astro";
+import ActivityLog from "../../../rhea/activity/ActivityLog.astro";
 import '../../../styles/fonts.css';
 import '../../../rhea/tokens.css';
 import '../../../rhea/styles.css';
@@ -61,8 +62,10 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
           <h1 class="rhea-branded-heading"><BrandIcon provider="drive" />Meu Drive</h1>
           <p>Navegue, organize e reconheça arquivos do seu Drive: pastas primeiro, arquivos depois.</p>
           <span class="gd-bar-colors" aria-hidden="true"><i></i><i></i><i></i></span>
+          <OperationsCenter inline />
         </header>
 
+        <ActivityLog scope="drive" />
         <section class="gd-card gd-consent" id="gd-consent" aria-labelledby="gd-consent-title">
           <h2 id="gd-consent-title">Conectar o Meu Drive</h2>
           <p id="gd-consent-text">A RHEA pede acesso completo ao Drive para listar, renomear, mover, copiar, favoritar e enviar à lixeira. Nada é apagado de forma definitiva.</p>
@@ -211,6 +214,5 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
     </form>
   </dialog>
   <div class="gd-toasts" id="gd-toasts" role="status" aria-live="polite"></div>
-  <OperationsCenter />
 </body>
 </html>
