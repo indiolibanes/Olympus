@@ -289,6 +289,96 @@ def queue(harness, viewport):
         assert api.writes == [('rebuildcancel', {'job': 'a' * 64, 'confirm': True})], api.writes
 
 
+class Scripted(Library):
+    """Allow each extra POST only after its corresponding user action is armed."""
+
+    def __init__(self, status='connected'):
+        super().__init__(status)
+        self.pending = None
+
+    def allow(self, op, state, data=None, **fields):
+        assert self.pending is None, self.pending
+        self.pending = ('op=' + op, data, {'state': state, **fields})
+
+    def __call__(self, action, route, request):
+        if self.pending and action == 'telegram-mtproto' and request.method == 'POST':
+            query, data, body = self.pending
+            if urlsplit(request.url).query == query:
+                assert request.post_data_json == data
+                self.pending = None
+                route.fulfill(json=body)
+                return True
+        return super().__call__(action, route, request)
+
+
+def enrollment(harness, viewport):
+    api = Scripted('disconnected')
+    with library(harness, viewport, 'synthetic enrollment and disconnect', api) as s:
+        page = s.page
+        start = page.locator('#mtproto-start')
+        code = page.locator('#mtproto-code-input')
+        password = page.locator('#mtproto-password-input')
+        api.allow('start', 'code')
+        start.click()
+        expect(code).to_be_visible()
+        api.allow('cancel', 'disconnected')
+        page.locator('#mtproto-cancel').click()
+        expect(code).to_be_hidden()
+        api.allow('start', 'code')
+        start.click()
+        code.fill('00000')
+        api.allow('code', 'password', {'code': '00000'})
+        code.press('Enter')
+        expect(password).to_be_visible()
+        expect(code).to_have_value('')
+        password.fill('synthetic-only')
+        api.allow('password', 'connected', {'password': 'synthetic-only'})
+        password.press('Enter')
+        visible_text(page.locator('#mtproto-status'), 'Conta de teste conectada')
+        expect(password).to_have_value('')
+        expect(page.locator('#mtproto-inventory')).to_be_visible()
+        api.allow('disconnect', 'disconnected')
+        page.locator('#mtproto-disconnect').click()
+        expect(start).to_be_visible()
+        expect(page.locator('#mtproto-inventory')).to_be_hidden()
+        assert api.pending is None
+
+
+def mirror(harness, viewport):
+    api = Scripted()
+    with library(harness, viewport, 'topic mirror and separate receipts', api) as s:
+        page = s.page
+        page.locator('#library-flow-tools').click()
+        page.locator('#library-sandbox > summary').click()
+        page.locator('#mirror-panel > summary').click()
+        api.allow('mirrorpreview', 'mirror_preview', mirror={
+            'total': 1, 'approval': 'D' * 43, 'expiresAt': int(CLOCK.timestamp() * 1000) + 300000,
+            'source': 'Origin', 'localDestination': 'Local', 'destination': 'Backup',
+            'posts': [{'id': 11, 'kind': 'document', 'label': 'Synthetic'}],
+        })
+        page.locator('#mirror-preview').click()
+        expect(page.locator('#mirror-dialog')).to_be_visible()
+        for key, text in [('source', 'Origin'), ('local', 'Local'), ('destination', 'Backup')]:
+            expect(page.locator('#mirror-' + key)).to_have_text(text)
+        visible_text(page.locator('#mirror-posts'), 'Synthetic')
+        api.allow('mirrorapprove', 'mirror_progress', {'confirm': True, 'approval': 'D' * 43},
+                  mirror={'total': 1, 'localCopies': [], 'copies': []})
+        page.locator('#mirror-approve').click()
+        resume = page.locator('#mirror-continue')
+        expect(resume).to_be_visible()
+        s.assert_clean()
+        api.allow('mirrornext', 'mirror_done', mirror={
+            'total': 1, 'localCopies': [{'sourceId': 11, 'destinationId': 41}],
+            'copies': [{'sourceId': 11, 'destinationId': 31}],
+        })
+        resume.click()
+        visible_text(page.locator('#mirror-status'), 'Cópia de teste concluída.')
+        page.locator('#mirror-receipts summary').click()
+        expect(page.locator('#mirror-local-mapping')).to_have_text('#11 → #41')
+        expect(page.locator('#mirror-mapping')).to_have_text('#11 → #31')
+        assert api.pending is None
+
+
 class Rebuild(Library):
     """Two episodes and one inserted cover. No write is accepted before the UI is ready."""
 
@@ -410,3 +500,5 @@ if __name__ == '__main__':
             approval(harness, viewport, 'unavailable')
             queue(harness, viewport)
             rebuild(harness, viewport)
+            enrollment(harness, viewport)
+            mirror(harness, viewport)

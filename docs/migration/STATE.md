@@ -2,11 +2,11 @@
 
 Stage: 1 — `chore/ui-safety-net`
 
-Status: in progress (S1-R04 letter recovery passed)
+Status: in progress (S1-R04 browser scenarios passed)
 
 Last good commit: `8040041bc5110f91ea07871b6e74816ca53febdd` (verified parent of the documentation-only close, see log/S1-R03.md).
 
-Done: S1-R01 through S1-R03. Corrected Drive and harness coverage, added MEGA, Cloud, Acervo and image catalog smokes, and verified seven mutations in disposable copies.
+Done: S1-R01 through S1-R03 and S1-R04 Library flows. Corrected Drive and harness coverage, added MEGA, Cloud, Acervo and image catalog smokes, and verified seven mutations in disposable copies.
 
 Next action: S1-R04 mutation checks and docs/migration/design/S1-safety-net.md.
 
