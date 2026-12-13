@@ -24,7 +24,7 @@ Stage 1 adds tests and test infrastructure for the current interface. It changes
 
 `E` existing assertion (smoke named), `G` gap (planned file named), `—` not applicable (reason in the notes). "Existing" means a smoke exercises the case today; it does not mean the case is covered at both widths.
 
-Planned files: `routes` = `tests/ui-routes-smoke.py` (R01), `states` = `tests/ui-states-smoke.py` (R02–R03), `mega` = `tests/ui-mega-smoke.py`, `acervo` = `tests/ui-acervo-smoke.py`, `catalog` = `tests/ui-catalog-smoke.py` (R03), `flows` = `tests/ui-flows-smoke.py` (R04–R05), `identity` = `tests/ui-identity-smoke.py` (R06), `shots` = `tests/ui-screenshots.py` (R07).
+Planned files: `routes` = `tests/ui-routes-smoke.py` (R01), `states` = `tests/ui-states-smoke.py` (R02–R03), `mega` = `tests/ui-mega-smoke.py`, `acervo` = `tests/ui-acervo-smoke.py`, `catalog` = `tests/ui-catalog-smoke.py` (R03), `flows` = `tests/ui-flows-smoke.py` (R04), `iris` = `tests/ui-iris-smoke.py` and `upload` = `tests/ui-upload-smoke.py` (R05), `identity` = `tests/ui-identity-smoke.py` (R06), `shots` = `tests/ui-screenshots.py` (R07).
 
 | Output | Direct entry and CSP | Empty | Loading | Error | Offline | Long names | Keyboard | 390 / 1200 | Missing capability | Account change |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -38,7 +38,7 @@ Planned files: `routes` = `tests/ui-routes-smoke.py` (R01), `states` = `tests/ui
 | `/rhea/acervo` | E routes | E acervo | E acervo | E acervo | E acervo | E acervo | E smoke (acervo) | E routes, acervo. G shots | G identity | G identity |
 | `/rhea/image-catalog` | E routes | E catalog | E catalog (listing) | E catalog | E catalog | E partial (catalog), G breadcrumb | E smoke (catalog) | E routes, catalog. G shots | G identity | G identity |
 | `/rhea/library` | E routes, flows; `#K` entry characterized as unfiltered (finding L1) | E flows | E flows | E flows | E flows (status) | E flows (catalog) | E smoke, G focus return | E flows, G shots | G identity | G identity |
-| `/rhea/iris` | E routes | G states | G states | G states | G states | G states | G states | E (`iris-shaft-actions-smoke.py`) | G identity | G identity |
+| `/rhea/iris` | E routes, iris | E iris | E iris | E iris | E iris (I1) | E iris | E smoke (iris) | E iris, G shots | G identity | G identity |
 
 Notes: (a) the site root is a static page outside RHEA; only the route test applies. (b) MEGA uses a shared link without RHEA sign-in or capability. (c) `/rhea/cloud` only redirects; the destination is covered by `/rhea/acervo`.
 
@@ -62,15 +62,22 @@ The two workspace outputs also cover one 503 renewal and automatic retry, naviga
 - Audit corrections (S1-R04 audit): the rebuild progress gives the local and backup sides different receipt counts, so a panel that reads one list for both sides fails. `/rhea/library#K` is pinned to current behaviour: the letter in the fragment is cleared by the initial empty snapshot and the catalog opens unfiltered (finding L1, product). `src/rhea/library/collection-panel.mjs` has no importer and is absent from the build, so its `?letra=` entry is dormant and not covered.
 - Separate flows exercise Requests, the staging dialog, topic mirror, waiting job cancellation and letter reconstruction. The latter checks a single approval, 429, reload, remaining wait and both completion counters. Staging and topic mirror check individual receipt IDs. These are client assertions with local responses. Actual remote writes, account changes, missing host capabilities and screenshot parity remain unverified.
 
+### S1-R05 coverage
+
+- Íris uses eight contexts at each width. Initial and empty states are distinct. A held search tests keyboard activation, focus, selection and name editing. The 200-character filename is shortened on the card and preserved in the title and accessible name. Offline verifies the exact failed request and characterizes the browser message in English (I1).
+- A 20 + 20 page search preserves the checked item. A three-file ZIP resumes after interruption of the second original. Assertions cover the saved job, manual correction, original request sequence, archive bytes, CRC, history and completed reopen. A catalog correction becomes an Íris suggestion after reload with the model unavailable. Gallery hints and the names cache survive.
+- Desktop uploads use separate batch and recovery contexts. The batch checks partial progress and manual retry. Recovery checks a disconnected queue, interrupted confirmation, status probe and one data transfer across reloads. The existing mobile smoke covers a disconnected queue and login recovery. Its coverage differs from the desktop scenarios.
+
 ## Cross-cutting behaviour
 
 | Behaviour | Existing | Planned |
 | --- | --- | --- |
-| Upload queue, reload recovery | `rhea-mobile-smoke.py` | flows (both widths) |
+| Upload queue, reload recovery | `rhea-mobile-smoke.py`, `ui-upload-smoke.py` | E 390 and 1200, lost final reply at 1200 |
 | MCP roles, activity, operations | `rhea-mobile-smoke.py` | states, identity |
 | Library approval, wait, cancellation, receipts | `rhea-letter-rebuild-smoke.py`, `rhea-telegram-flow-smoke.py`, `ui-flows-smoke.py` | E flows at both widths |
-| Íris pagination and ZIP resume | `iris-pagination-smoke.py` | flows |
-| Corrections and lessons survive reload | — | flows |
+| Íris pagination and ZIP resume | `iris-pagination-smoke.py`, `ui-iris-smoke.py` | E iris at both widths |
+| Corrections, lessons and hints survive reload | `ui-iris-smoke.py` | E iris at both widths |
+| Íris following list | `iris-pagination-smoke.py`, `ui-iris-smoke.py` | E partial in iris. Tag and cursor persist, but the provider allowlist filters synthetic origins when rebuilding the visible list. Positive redisplay is G in the new smoke. |
 | Storage names, versions, keys | — | `tests/ui-storage-inventory.py` and `tests/support/golden/storage.json` (R06) |
 | Chunk sizes and first-use requests | — | `scripts/ui-chunks.mjs` (R07) |
 | Console errors, CSP violations, unexpected requests | — | every new test, through the harness |

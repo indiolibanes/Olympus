@@ -2,13 +2,13 @@
 
 Stage: 1 — `chore/ui-safety-net`
 
-Status: in progress (S1-R05 uploads passed)
+Status: in progress (S1-R05 mutation checks passed)
 
 Last good commit: `f6086fd938e78b832500964b75c8239c464b3e8d` (verified parent of the documentation-only close; resolve the close with `git log -1 --format=%H -- docs/migration/log/S1-R04.md`).
 
 Done: S1-R01 to S1-R04 and the S1-R04 audit (`audit/S1-R04.md`).
 
-Next action: S1-R05 unit 4, mutation checks and docs/migration/design/S1-safety-net.md.
+Next action: S1-R05 final verification and close in docs/migration/log/S1-R05.md.
 
 Broken or unverified: product findings L1 (`/rhea/library#K` is cleared on load) and L2 (focus lost after Escape on the staging preview) await an owner decision; catalog breadcrumb overflow and Acervo free-text history from S1-R03 remain open. `fix/mtproto-test-determinism` does not exist yet. Screenshots, identity, storage, CI, Private, live services and Android hardware unverified.
 
