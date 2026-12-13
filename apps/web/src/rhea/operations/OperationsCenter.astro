@@ -1,4 +1,8 @@
-<div class="operations-center" lang="en" data-operations-center>
+---
+interface Props { inline?: boolean }
+const { inline = false } = Astro.props;
+---
+<div class:list={["operations-center", { "operations-inline": inline }]} lang="en" data-operations-center>
   <button type="button" class="operations-toggle" aria-haspopup="dialog" data-open>Operations</button>
   <dialog aria-label="Operations Center">
     <header>
@@ -28,7 +32,21 @@
   button:focus-visible, summary:focus-visible { outline: 3px solid #a2eabb; outline-offset: 3px; }
   button:disabled { opacity: .65; cursor: wait; }
   [hidden] { display: none; }
-  .operations-toggle { position: fixed; inset: auto 1rem max(1rem, env(safe-area-inset-bottom)) auto; z-index: 10; color: #f1fff6; box-shadow: 0 .35rem 1.8rem #0008; }
+  .operations-toggle { color: #f1fff6; }
+  .operations-center:not(.operations-inline) .operations-toggle {
+    position: fixed; inset: auto 1rem max(1rem, env(safe-area-inset-bottom)) auto; z-index: 10;
+    box-shadow: 0 .35rem 1.8rem #0008;
+  }
+  .operations-inline { margin-block: .65rem 0; color-scheme: inherit; }
+  .operations-inline .operations-toggle {
+    background: var(--color-surface-container, #19372c);
+    color: var(--color-text-primary, #f1fff6);
+    border-color: var(--color-outline, #6c947d);
+    font-size: .875rem;
+  }
+  .operations-inline .operations-toggle:hover { background: var(--color-surface, #13271f); }
+  .operations-inline .operations-toggle:focus-visible { outline-color: var(--color-accent, #a2eabb); }
+  .operations-inline dialog { color-scheme: dark; }
   dialog { width: min(42rem, calc(100% - 2rem)); max-height: min(85dvh, 48rem); padding: clamp(1rem, 3vw, 1.75rem); border: 1px solid #6c947d; border-radius: 1rem; background: #13271f; color: #f1fff6; box-sizing: border-box; }
   dialog::backdrop { background: #09130ec9; }
   h2 { font-size: 1.4rem; margin: 0; }
@@ -41,5 +59,4 @@
   ul :global(progress) { display: block; margin: .45rem 0; max-width: 100%; accent-color: #a2eabb; }
   ul :global(.operation-buttons) { display: flex; flex-wrap: wrap; gap: .45rem; }
   ul :global(progress[hidden]) { display: none; }
-  @media (prefers-reduced-motion: reduce) { ul :global(progress) { visibility: hidden; } }
 </style>

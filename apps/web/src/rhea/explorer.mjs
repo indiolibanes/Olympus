@@ -1,3 +1,4 @@
+import { recordActivity } from './activity/journal.mjs';
 import { bootstrapDriveWorkspace, driveAccount, enqueueFiles, json, openOnDrive, setUploadDestination, submitDrive } from './tools.mjs';
 import { apiPath, headerName } from './host.mjs';
 import { fileIcon, fileKind, glyph, kindLabel, shortDate } from './file-icons.mjs';
@@ -65,6 +66,7 @@ export function mountExplorer(openPreview) {
   let trigger;
   let dialogGeneration = 0;
   let pickerId;
+  let pickerTrail;
   let pickerPage;
   let selectedAccount;
   let loadedFolder;
@@ -259,7 +261,8 @@ export function mountExplorer(openPreview) {
       if (current !== dialogGeneration) return;
       pickerId = result.breadcrumbs.at(-1)?.id;
       pickerPage = result.page;
-      dialogNote.textContent = 'Destino · ' + result.breadcrumbs.map(part => part.name).join(' / ');
+      pickerTrail = result.breadcrumbs.map(part => part.name).join('/');
+      dialogNote.textContent = 'Destino · ' + pickerTrail;
       submit.disabled = !pickerId || operation.files.some(file => file.id === pickerId);
       if (!append && result.breadcrumbs.length > 1) {
         dest.append(button('Subir uma pasta', () => void selectDestination(result.breadcrumbs.at(-2).id)));
@@ -278,7 +281,8 @@ export function mountExplorer(openPreview) {
   }
 
   function showAction(action, files, opener) {
-    operation = { action, files, account: driveAccount(), parent: folderChain.at(-1)?.id };
+    operation = { action, files, account: driveAccount(), parent: folderChain.at(-1)?.id,
+      origin: folderChain.map(folder => folder.name).join('/') };
     trigger = opener;
     const needsName = action === 'rename' || action === 'folder';
     dialogTitle.textContent = { folder: 'Criar pasta', rename: 'Renomear', move: 'Mover itens', trash: 'Mover para a lixeira' }[action];
@@ -309,16 +313,24 @@ export function mountExplorer(openPreview) {
     dialogNote.textContent = 'Aguardando a confirmação do Drive…';
     const failures = [];
     let successes = 0;
+    let logError = false;
+    const log = { id: crypto.randomUUID(), at: Date.now(), type: 'workspace-move' };
+    const logMove = (file, error) => current.action === 'move' && recordActivity('drive', current.account, log, {
+      key: file.id, at: Date.now(), name: file.name, folder: isFolder(file), from: current.origin, fromId: current.parent,
+      to: pickerTrail, toId: pickerId, result: error ? 'failed' : 'confirmed', note: error?.message,
+    }).catch(() => { logError = true; });
     const apply = async (action, body) => submitDrive(action, body, { [headerName('Account')]: current.account });
     if (current.action === 'folder') {
       try { await apply('folder', { parent: current.parent, name: nameInput.value }); successes++; }
       catch (error) { failures.push(error.message); }
     } else {
       for (const file of current.files) {
+        let error;
         try {
           await apply(current.action, { id: file.id, name: nameInput.value, parent: pickerId, confirmed: current.action === 'trash' });
           successes++;
-        } catch (error) { failures.push(file.name + ' · ' + error.message); }
+        } catch (failure) { error = failure; failures.push(file.name + ' · ' + failure.message); }
+        await logMove(file, error);
       }
     }
     close.disabled = false;
@@ -330,7 +342,8 @@ export function mountExplorer(openPreview) {
     dialog.close();
     await load();
     setStatus(successes + ' alteração(ões) confirmada(s) pelo Drive.' +
-      (failures.length ? ' ' + failures.length + ' falha(s) · ' + failures.slice(0, 3).join(' / ') : ''));
+      (failures.length ? ' ' + failures.length + ' falha(s) · ' + failures.slice(0, 3).join(' / ') : '') +
+      (logError ? ' Parte do histórico ficou indisponível.' : ''));
   });
   dialog.addEventListener('cancel', event => { if (byId('explorer-close').disabled) event.preventDefault(); });
   dialog.addEventListener('close', () => {

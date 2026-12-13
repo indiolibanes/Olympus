@@ -88,7 +88,7 @@ export const stateLabels = {
 };
 
 // Up to twenty images per request, as the server allows. Returns the server's verdict per image.
-export async function applyPlan(client, folder, rows, { signal, onStep }) {
+export async function applyPlan(client, folder, rows, { signal, onStep, onChange = () => {} }) {
   const ready = rows.filter(row => row.state === 'ready' && row.destination);
   const outcome = { moved: 0, already: 0, skipped: [], retry: false };
   for (let start = 0; start < ready.length && !outcome.retry; start += 20) {
@@ -99,6 +99,8 @@ export async function applyPlan(client, folder, rows, { signal, onStep }) {
       id: row.file.id, version: row.file.version, name: row.file.name, destination: row.destination,
     })));
     for (const change of changes) {
+      const row = batch.find(item => item.file.id === change.id);
+      if (row) await onChange(row, change);
       if (change.state === 'moved') outcome.moved++;
       else if (change.state === 'already_moved') outcome.already++;
       else if (change.state === 'retry') outcome.retry = true;

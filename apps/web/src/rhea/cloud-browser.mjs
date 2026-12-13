@@ -1,3 +1,4 @@
+import { recordActivity } from './activity/journal.mjs';
 import { apiPath } from './host.mjs';
 import { fileIcon, fileKind, glyph, kindLabel, shortDate } from './file-icons.mjs';
 import { formatSize } from './library/sizes.mjs';
@@ -99,18 +100,27 @@ function renderSelection() {
   markSelected();
 }
 
-async function write(action, body) {
+async function write(action, body, movement) {
   if (writing) return;
   const generationAtStart = generation;
   writing = true;
   renderSelection();
+  let failure;
   try {
     await request(action, { body });
     if (action === '-move') selected = undefined;
     if (generationAtStart === generation) await load(current.trail, current.search, current.page);
   } catch (error) {
+    failure = error;
     if (generationAtStart === generation) status.textContent = error.message;
   } finally {
+    if (movement) {
+      const at = Date.now();
+      await recordActivity('drive', body.account, { id: crypto.randomUUID(), at, type: 'move' }, {
+        key: body.fileId, at, name: body.name, fromId: body.folder, toId: body.destination,
+        ...movement, result: failure ? 'failed' : 'confirmed', note: failure?.message,
+      }).catch(() => { status.textContent += ' O navegador não conseguiu guardar o histórico.'; });
+    }
     writing = false;
     renderSelection();
   }
@@ -185,7 +195,9 @@ function renderRow(item, data, activeTrail) {
     if (!directory && item.mimeType !== shortcutType) {
       const pick = iconButton('Selecionar ' + item.name + ' para mover', 'move', () => {
         if (writing) return;
-        selected = selected?.fileId === item.id ? undefined : { ...target, name: item.name };
+        selected = selected?.fileId === item.id ? undefined : {
+          ...target, name: item.name, origin: data.folder.name ?? data.folder.id,
+        };
         renderSelection();
       });
       pick.dataset.pick = '';
@@ -212,6 +224,7 @@ async function load(trail = [root], search = '', page = '') {
     connect.hidden = data.connected || data.configured === false;
     explorer.hidden = disconnect.hidden = !data.connected;
     listing.replaceChildren();
+    document.dispatchEvent(new CustomEvent('rhea:activity-account', { detail: { account: data.connected ? data.account : '' } }));
     if (!data.connected) {
       selected = undefined;
       renderSelection();
@@ -279,7 +292,8 @@ move.addEventListener('click', async () => {
   const confirmed = await ask({ title: 'Mover no Google Drive',
     note: 'Mover “' + source.name + '” para “' + destination.name + '”?', confirm: 'Mover para cá' });
   if (confirmed && selected === source && current?.data.folder?.id === destination.id) {
-    void write('-move', { ...source, destination: destination.id });
+    const { origin, ...input } = source;
+    void write('-move', { ...input, destination: destination.id }, { from: origin, to: destination.name });
   }
 });
 byId('cloud-dialog-cancel').addEventListener('click', () => dialog.close('cancel'));

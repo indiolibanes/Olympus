@@ -1,3 +1,5 @@
+import { saveIrisArchive } from '../activity/iris-drive.mjs';
+import { recordActivity } from '../activity/journal.mjs';
 import { host } from '../host.mjs';
 import { maxBundleBytes, maxFileBytes, maxZipItems, readBytes } from './limits.mjs';
 import { archiveFolders, safeName, zipEntryName } from './archive.mjs';
@@ -10,7 +12,7 @@ import { mergeContent } from './content.mjs';
 import { galleryTitle, imageNameStem, needsImageName } from './naming.mjs';
 import { maxHints, parseHints } from './shaft-match.mjs';
 import { canonical, expandedHint, irisApi, knownNames, otherNamesFor, pause, recognition, resolveHints, teach } from './engine.mjs';
-import { forgetLesson, forgetLessons, learningStatus } from './learning.mjs';
+import { forgetLesson, forgetLessons, lessons } from './learning.mjs';
 import { sourceStem } from './learning-core.mjs';
 import { forgetModel, loadModel, saveModel } from './model-store.mjs';
 import { shaftHints, shaftSuggestions } from './shaft-index.mjs';
@@ -34,6 +36,7 @@ const selectDeleted = find('select-deleted');
 const favoriteSource = find('favorite-source');
 const historyStatus = find('history-status');
 const rights = find('rights');
+const saveDrive = find('save-drive');
 const preferPixiv = find('prefer-pixiv');
 const pixivCuration = find('pixiv-curation');
 const pixivCurationList = find('pixiv-curation-list');
@@ -62,7 +65,9 @@ const analyze = find('analyze');
 const analyzeStatus = find('analyze-status');
 const modelStatus = find('model-status');
 const modelForget = find('model-forget');
+const learningPanel = find('learning');
 const learningState = find('learning-status');
+const learningList = find('learning-list');
 const learningClear = find('learning-clear');
 const nameFields = new Map();
 const previews = new Map();
@@ -140,7 +145,9 @@ function updateControls() {
   cancel.hidden = !busy || phase !== 'scan';
   pageCancel.hidden = cancel.hidden || !collection?.next;
   packCancel.hidden = !busy || phase === 'scan';
-  packCancel.textContent = { analyze: 'Cancelar análise', file: 'Cancelar download' }[phase] ?? 'Pausar ZIP';
+  packCancel.textContent = { analyze: 'Cancelar análise', file: 'Cancelar download', drive: 'Pausar envio ao Drive' }[phase] ?? 'Pausar ZIP';
+  saveDrive.hidden = savedZip?.platform !== 'danbooru' || ![...archives.values()].some(archive => archive.jobId === savedZip?.id);
+  saveDrive.disabled = busy || !rights.checked || !savedZip?.done;
   for (const [token, row] of nameFields) {
     row.input.disabled = row.teach.disabled = row.undo.disabled = busy;
     row.apply.disabled = busy || !candidates.has(token);
@@ -724,12 +731,31 @@ const when = time => new Date(time).toLocaleString('pt-BR', { dateStyle: 'short'
 
 // What the Íris has learned from the owner, and a way to start over.
 async function showLearning() {
-  const { total, corrected, names } = await learningStatus().catch(() => ({ total: 0, corrected: 0, names: 0 }));
-  learningClear.hidden = !total;
-  learningState.textContent = total
-    ? 'A Íris aprendeu ' + count(total, 'imagem', 'imagens') + ' com você (' + count(names, 'nome', 'nomes') + '; ' +
-      count(corrected, 'correção sua', 'correções suas') + '). Essas imagens valem mais que a Shaft nas próximas análises.'
-    : 'A Íris ainda não aprendeu nada com você. Corrija o nome de uma imagem e toque em Ensinar à Íris: ela passa a reconhecer as imagens parecidas.';
+  const saved = (await lessons()).filter(lesson => lesson.name && lesson.key)
+    .sort((a, b) => b.at - a.at);
+  const recent = new Map();
+  for (const lesson of saved) {
+    if (!recent.has(lesson.key)) recent.set(lesson.key, lesson);
+    if (recent.size === 6) break;
+  }
+  learningPanel.hidden = saved.length === 0;
+  learningState.textContent = count(saved.length, 'imagem ensinada', 'imagens ensinadas') +
+    ' neste navegador. Veja os nomes mais recentes.';
+  const italic = name => {
+    const em = document.createElement('em');
+    em.textContent = name;
+    return em;
+  };
+  learningList.replaceChildren(...[...recent.values()].map(lesson => {
+    const row = document.createElement('li');
+    const previous = lesson.from?.find(entry => entry.name && entry.key !== lesson.key)?.name ?? lesson.rejected?.[0];
+    const label = document.createElement('span');
+    label.textContent = lesson.source === 'corrected' ? 'Corrigido' : 'Confirmado';
+    row.append(label);
+    if (previous) row.append(italic(previous), ' → ');
+    row.append(italic(lesson.name));
+    return row;
+  }));
 }
 
 // One session per operation, created only when an image actually needs recognition.
@@ -1205,7 +1231,8 @@ async function finishZip(job, rows, entries, signal) {
     const url = URL.createObjectURL(storedZip([...files, { name: 'origens.json', blob: manifest, crc }], job.createdAt));
     const link = job.missingOnly ? downloadMissing : download;
     clearArchive(link);
-    archives.set(link, { url, rows: files.flatMap(entry => entry.indices.map(index => rows[index])) });
+    archives.set(link, { url, jobId: job.id, label: job.label, fileCount: files.length,
+      rows: files.flatMap(entry => entry.indices.map(index => rows[index])) });
     link.href = url;
     link.download = 'iris-' + safeName(job.label).slice(0, 80) + (job.missingOnly ? '-faltantes' : '') + '.zip';
     link.hidden = false;
@@ -1324,7 +1351,7 @@ async function prepareZip(rows, missingOnly = false, resumeId = null) {
             ...(pixiv ? { obra_pixiv: pixiv.work, arquivo_pixiv: archived.name,
               outras_origens: [archived.page], correspondencia_pixiv: media.proof ?? 'link_pixiv' } : {}),
             ...(media.reason ? { tentativa_pixiv: media.reason } : {}) };
-            entry = { index, name, blob, crc, metadata, pixiv, pixivReason: media.reason,
+            entry = { index, name, blob, mime, crc, metadata, pixiv, pixivReason: media.reason,
               unnamed: !custom && nameFields.has(item.token) && !nameFields.get(item.token).descriptive };
           } catch (error) {
             signal.throwIfAborted();
@@ -1427,7 +1454,12 @@ for (const link of [download, downloadMissing]) {
   link.addEventListener('click', event => {
     const archive = archives.get(link);
     if (!rights.checked || !archive) event.preventDefault();
-    else markDownload(archive.rows);
+    else {
+      markDownload(archive.rows);
+      const at = Date.now();
+      void recordActivity('iris', '', { id: crypto.randomUUID(), type: 'zip', at, label: archive.label },
+        { key: archive.jobId, result: 'requested', at, count: archive.fileCount }).catch(storageUnavailable);
+    }
   });
 }
 downloadDetails.addEventListener('click', () => find('batch-title').focus());
@@ -1451,6 +1483,38 @@ retryAll.addEventListener('click', () => void prepareZip(batch));
 retryMissing.addEventListener('click', () => void prepareZip(missingRows(), true));
 resumeZip.addEventListener('click', () => {
   if (savedZip) void prepareZip([], false, savedZip.id);
+});
+saveDrive.addEventListener('click', async () => {
+  if (active || !rights.checked || !savedZip?.done || savedZip.platform !== 'danbooru') return;
+  const controller = new AbortController();
+  const { signal } = controller;
+  active = controller;
+  phase = 'drive';
+  packStatus.textContent = 'Conferindo o destino Illusts/Danbooru no Meu Drive…';
+  updateControls();
+  try {
+    const { job, entries } = await loadZipJob(savedZip.id, true);
+    await api({ mode: 'archive-check', token: job.rows[job.indices[0]].item.token }, signal);
+    const { files } = groupArchiveFiles(entries);
+    const summary = await saveIrisArchive(job, files, { signal, progress: (index, total, path) => {
+      progress.setAttribute('aria-label', 'Envio de ilustrações ao Drive');
+      progress.hidden = false;
+      progress.max = total;
+      progress.value = index - 1;
+      packStatus.textContent = 'Enviando ' + index + ' de ' + total + ' · ' + path;
+    } });
+    packStatus.textContent = count(summary.confirmed, 'ilustração confirmada no Drive', 'ilustrações confirmadas no Drive') + '.'
+      + (summary.prior ? ' ' + summary.prior + ' já confirmadas neste lote.' : '')
+      + (summary.failed ? ' ' + count(summary.failed, 'falha', 'falhas') + '. Confira o histórico.' : '')
+      + (summary.pending ? ' ' + count(summary.pending, 'arquivo pendente', 'arquivos pendentes') + '.' : '');
+  } catch (error) {
+    packStatus.textContent = signal.aborted ? 'Envio pausado. Os arquivos confirmados continuam no histórico.' : error.message;
+  } finally {
+    active = null;
+    phase = '';
+    progress.hidden = true;
+    updateControls();
+  }
 });
 discardZip.addEventListener('click', async () => {
   if (active || !savedZip || !window.confirm('Descartar o ZIP guardado neste navegador?')) return;

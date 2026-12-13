@@ -1,3 +1,4 @@
+import { recordActivity } from '../activity/journal.mjs';
 import { fileIcon, fileKind, glyph, kindLabel, shortDate } from '../file-icons.mjs';
 import { formatSize } from '../library/sizes.mjs';
 import { needsImageName } from '../iris/naming.mjs';
@@ -487,21 +488,54 @@ async function createFolder() {
   } catch (error) { failure(error); }
 }
 
-async function moveMany(items, destination) {
-  const origin = new Map(items.map(file => [file.id, file.parent ?? state.folder.id]));
+function trailName(id) {
+  const index = state.trail.findIndex(folder => folder.id === id);
+  return index < 0 ? id : state.trail.slice(0, index + 1).map(folder => folder.name).join('/');
+}
+
+async function moveGroup(items, route, type) {
+  const account = client.account;
+  const action = { id: crypto.randomUUID(), at: Date.now(), type };
   const moved = [];
   let problem = null;
+  let logError = false;
   for (const file of items) {
-    if (file.id === destination.id || origin.get(file.id) === destination.id) continue;
-    try { moved.push(await client.move(file, destination.id, origin.get(file.id))); } catch (error) { problem = error; if (error.status === 401) break; }
+    if (!account || client.account !== account) {
+      problem = new Error('A conta Google mudou durante a movimentação.');
+      break;
+    }
+    const { origin, destination } = route(file);
+    if (file.id === destination.id || origin.id === destination.id) continue;
+    let error;
+    try {
+      const verified = await client.move(file, destination.id, origin.id);
+      if (verified?.id !== file.id || verified.parent !== destination.id) throw new Error('O Drive não confirmou o destino.');
+      moved.push(verified);
+    } catch (failure) { problem = error = failure; }
+    await recordActivity('drive', account, action, { key: file.id, at: Date.now(), name: file.name, folder: isFolder(file),
+      from: origin.name, to: destination.name, fromId: origin.id, toId: destination.id,
+      result: error ? 'failed' : 'confirmed', note: error?.message }).catch(() => { logError = true; });
+    if (error?.status === 401 || error?.status === 409 && client.account !== account) break;
   }
+  if (logError) toast('O navegador não conseguiu guardar parte do histórico.', { tone: 'yellow' });
+  return { moved, problem };
+}
+
+async function moveMany(items, destination) {
+  const origins = new Map(items.map(file => {
+    const id = file.parent ?? state.folder.id;
+    return [file.id, { id, name: trailName(id) }];
+  }));
+  const target = { id: destination.id, name: destination.name || destination.id };
+  const { moved, problem } = await moveGroup(items, file => ({ origin: origins.get(file.id), destination: target }), 'move');
   if (moved.length) {
     drop(new Set(moved.map(file => file.id)));
     paint();
     toast(moved.length === 1 ? '“' + moved[0].name + '” movido para ' + destination.name + '.' : moved.length + ' itens movidos para ' + destination.name + '.', {
       tone: 'green', undo: async () => {
-        for (const file of moved) await client.move(file, origin.get(file.id), file.parent);
+        const undo = await moveGroup(moved, file => ({ origin: target, destination: origins.get(file.id) }), 'undo');
         await load();
+        if (undo.problem) throw undo.problem;
       },
     });
   }
@@ -862,7 +896,19 @@ async function organizeByArtist() {
   if (!ok) return;
   const run = task = new AbortController();
   try {
-    const outcome = await applyPlan(client, state.folder.id, plan.rows, { signal: run.signal, onStep: recogStatus });
+    const account = client.account;
+    const origin = { id: state.folder.id, name: trailName(state.folder.id) };
+    const action = { id: crypto.randomUUID(), at: Date.now(), type: 'organize' };
+    let logFailed = false;
+    const outcome = await applyPlan(client, origin.id, plan.rows, { signal: run.signal, onStep: recogStatus,
+      onChange: (row, receipt) => recordActivity('drive', account, action, {
+        key: row.file.id, at: Date.now(), name: row.file.name, from: origin.name, fromId: origin.id,
+        to: origin.name + '/' + row.destination, toId: receipt.destinationId,
+        result: receipt.state === 'moved' ? 'confirmed' : receipt.state === 'already_moved' ? 'skipped' : 'failed',
+        note: receipt.reason,
+      }).catch(() => { logFailed = true; }),
+    });
+    if (logFailed) toast('O navegador não conseguiu guardar parte do histórico.', { tone: 'yellow' });
     recogStatus(outcome.moved + ' movidas' + (outcome.already ? ', ' + outcome.already + ' já estavam no lugar' : '') + (outcome.skipped.length ? ', ' + outcome.skipped.length + ' ficaram' : '') + (outcome.retry ? '. Reconecte e repita para o restante.' : '.'));
     toast(outcome.moved + ' imagens organizadas por artista.', { tone: 'green' });
     await load();
@@ -969,6 +1015,7 @@ async function reviewIllustrationDuplicates() {
 
 // ── connection ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 function showConsent(message, retry = false) {
+  document.dispatchEvent(new CustomEvent('rhea:activity-account', { detail: { account: '' } }));
   byId('gd-app').hidden = true;
   byId('gd-consent').hidden = false;
   byId('gd-setup').textContent = message;
@@ -977,6 +1024,7 @@ function showConsent(message, retry = false) {
 }
 
 function showApp(session) {
+  document.dispatchEvent(new CustomEvent('rhea:activity-account', { detail: { account: session.account } }));
   byId('gd-consent').hidden = true;
   byId('gd-app').hidden = false;
   byId('gd-account').textContent = session.name || 'Conta do Google';

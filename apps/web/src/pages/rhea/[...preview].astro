@@ -1,5 +1,6 @@
 ---
 import OperationsCenter from "../../rhea/operations/OperationsCenter.astro";
+import ActivityLog from "../../rhea/activity/ActivityLog.astro";
 import '../../styles/fonts.css';
 import '../../rhea/tokens.css';
 import '../../rhea/styles.css';
@@ -95,6 +96,7 @@ Astro.csp?.insertDirective("media-src 'self' blob:");
           <div class="intro-copy">
             <h1 id="rhea-title">{host.name}</h1>
             <p>{host.intro}</p>
+            <OperationsCenter inline />
           </div>
           <div class="intro-greeting">
             <button type="button" id="rhea-poke" aria-describedby="rhea-greeting">
@@ -134,6 +136,7 @@ Astro.csp?.insertDirective("media-src 'self' blob:");
               <svg class="fx-glyph fx-summary-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6" /></svg>
             </summary>
             <p id="cloud-status" role="status"></p>
+            <ActivityLog scope="drive" />
             <div id="cloud-consent" class="fx-consent">
               <svg class="fx-glyph fx-consent-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z M9 12l2 2 4-4" /></svg>
               <div>
@@ -354,6 +357,5 @@ Astro.csp?.insertDirective("media-src 'self' blob:");
       <button class="editorial-action" type="button" data-toggle-glass aria-pressed="true">Vidro prismático</button>
     </div>
   </template>
-  <OperationsCenter />
 </body>
 </html>

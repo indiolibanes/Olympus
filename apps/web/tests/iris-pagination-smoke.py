@@ -5,17 +5,29 @@ from pathlib import Path
 from threading import Event, Thread
 from time import time
 from zipfile import ZipFile
+from urllib.parse import parse_qs, urlsplit
 import json
 
 from playwright.sync_api import expect, sync_playwright
 
 
 close_original = Event()
+shaft_listing_started = Event()
+release_shaft_listing = Event()
 
 
 class QuietServer(SimpleHTTPRequestHandler):
     def log_message(self, *_):
         pass
+
+    def do_GET(self):
+        url = urlsplit(self.path)
+        if url.path == "/api/rhea/mobile-drive" and parse_qs(url.query).get("folder") == ["shaft-fixture"]:
+            shaft_listing_started.set()
+            release_shaft_listing.wait(timeout=10)
+            self.close_connection = True
+            return
+        super().do_GET()
 
     def do_POST(self):
         # Only the intercepted request for the original in flight reaches this server.
@@ -152,12 +164,62 @@ def mock_iris(route):
                         "filtered": 2, "items": items(start, end)})
 
 
+folders = {
+    "root": [{"id": "illusts-folder", "name": "Illusts"}],
+    "illusts-folder": [{"id": "danbooru-folder", "name": "Danbooru"}],
+    "danbooru-folder": [],
+}
+drive_uploads = {}
+
+
+def mock_drive(route):
+    request = route.request
+    url = urlsplit(request.url)
+    action = url.path.split("/")[-1]
+    if action == "mobile-drive":
+        query = parse_qs(url.query)
+        parent = query.get("folder", ["root"])[0]
+        files = [{**folder, "mimeType": "application/vnd.google-apps.folder"} for folder in folders.get(parent, [])]
+        route.fulfill(json={"connected": True, "account": "drive-account", "files": files, "next": ""})
+    elif action == "mobile-drive-folder":
+        body = request.post_data_json
+        assert body["parent"] == "danbooru-folder"
+        assert body["account"] == "drive-account"
+        child = {"id": f"artist-folder-{len(folders)}", "name": body["name"]}
+        folders[child["id"]] = []
+        folders["danbooru-folder"].append(child)
+        route.fulfill(json=child)
+    elif action == "mobile-drive-iris-reserve":
+        body = request.post_data_json
+        assert request.headers["x-rhea-account"] == "drive-account"
+        assert body["parent"].startswith("artist-folder-")
+        assert body["mimeType"] == "image/png"
+        token = f"asset-{len(drive_uploads)}"
+        drive_uploads[token] = body
+        route.fulfill(json={"reservation": token})
+    elif action == "mobile-drive-iris-start":
+        token = request.headers["x-rhea-reservation"]
+        route.fulfill(json={"ticket": token, "chunkSize": 262144})
+    else:
+        assert action == "mobile-drive-iris-chunk", action
+        token = request.headers["x-rhea-upload"]
+        item = drive_uploads[token]
+        assert len(request.post_data_buffer) == item["size"]
+        route.fulfill(json={"file": {"id": token, "name": item["name"], "size": item["size"], "parent": item["parent"]}})
+
+
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(executable_path=environ.get("CHROMIUM_EXECUTABLE"))
     page = browser.new_page(viewport={"width": 390, "height": 844})
     page.route("**/api/rhea/iris", mock_iris)
+    page.route("**/api/rhea/mobile-drive*", mock_drive)
     page.goto(base + "/rhea/iris/")
     grid = page.locator("#iris-grid")
+    expect(page.locator(".iris-filters input:checked")).to_have_count(1)
+    expect(page.locator("#iris-include-deleted")).to_be_checked()
+    expect(page.locator("#iris-learning")).to_be_hidden()
+    assert page.locator(".operations-toggle").evaluate("(button) => getComputedStyle(button).position") != "fixed"
+    page.locator("#iris-hide-adult").check()
 
     def search(query):
         page.locator("#iris-url").fill(f"https://danbooru.donmai.us/posts?tags={query}")
@@ -174,6 +236,10 @@ with sync_playwright() as playwright:
     assert calls == [("scroll", None), ("scroll", 20)], calls
     page.locator("#iris-follow").click()
     expect(page.locator("#iris-following-status")).to_contain_text("Agora acompanhando scroll")
+    expect(page.locator(".iris-follow-initials")).to_have_text("SC")
+    expect(page.get_by_role("button", name="Abrir busca de scroll")).to_be_visible()
+    expect(page.get_by_role("button", name="Deixar de acompanhar scroll")).to_be_visible()
+    expect(page.locator("#iris-following-seen")).to_be_disabled()
     page.locator("#iris-following-update").click()
     expect(page.locator("#iris-following-grid li")).to_have_count(1)
     expect(page.locator("#iris-following-grid")).to_contain_text("Illustration 41")
@@ -183,8 +249,10 @@ with sync_playwright() as playwright:
     page.reload()
     page.locator("#iris-following-title").click()
     expect(page.locator("#iris-following-tags")).to_contain_text("scroll")
-    expect(page.locator("#iris-following-status")).to_contain_text("Nenhuma ilustração nova")
+    expect(page.locator("#iris-following-grid")).to_contain_text("Illustration 42")
     assert watch_calls == [40, 42], watch_calls
+    page.locator("#iris-hide-adult").check()
+    expect(page.locator("#iris-following-grid li")).to_have_count(0)
 
     search("bulk")
     page.locator("#iris-select").click()
@@ -251,6 +319,8 @@ with sync_playwright() as playwright:
     expect(page.locator("#iris-batch-status")).to_contain_text("3 downloads solicitados")
     page.locator("#iris-url").fill("https://danbooru.donmai.us/posts?tags=review")
     page.locator("#iris-scan").click()
+    expect(grid.locator("li")).to_have_count(2)
+    page.locator("#iris-include-deleted").uncheck()
     expect(page.locator("#iris-omissions summary")).to_contain_text("1 publicação sem seleção")
     page.locator("#iris-include-deleted").check()
     expect(grid.locator("li")).to_have_count(2)
@@ -319,6 +389,74 @@ with sync_playwright() as playwright:
     page.locator("#iris-resume-zip").click()
     expect(page.locator("#iris-pixiv-curation")).to_contain_text("Coração privado confirmado por você")
     assert len(pixiv_lookup_calls) == 3, pixiv_lookup_calls
+
+    page.locator("#iris-save-drive").click()
+    expect(page.locator("#iris-pack-status")).to_contain_text("2 ilustrações confirmadas no Drive", timeout=15_000)
+    expect(page.locator("[data-activity=iris] [data-activity-status]")).to_contain_text("Última atividade")
+    page.locator("[data-activity=iris] > details > summary").click()
+    history = page.locator("[data-activity-list]")
+    expect(history).to_contain_text("Ilustrações no Meu Drive")
+    expect(history).to_contain_text("Download do ZIP solicitado")
+    history.get_by_text("Ilustrações no Meu Drive", exact=False).click()
+    expect(history).to_contain_text("Illusts/Danbooru/ていね")
+    expect(page.locator("[data-activity-table] tbody tr").last).to_contain_text("2")
+    with page.expect_download() as report:
+        page.locator("[data-activity-export]").click()
+    csv = report.value.path().read_text(encoding="utf-8-sig")
+    assert csv.splitlines()[0] == "Data;Ilustrações confirmadas no Drive"
+    assert csv.splitlines()[-1].endswith(";2"), csv
+    page.locator("#iris-save-drive").click()
+    expect(page.locator("#iris-pack-status")).to_contain_text("2 já confirmadas neste lote")
+    assert len(drive_uploads) == 2, drive_uploads
+    assert pixiv_page in next(item for item in drive_uploads.values() if item["name"].startswith("153057446"))["origins"]
+    page.reload()
+    expect(page.locator("[data-activity-table] tbody tr").last).to_contain_text("2")
+
+    # Show actual stored corrections, including the previous name.
+    page.evaluate("""() => new Promise((resolve, reject) => {
+      const opening = indexedDB.open('rhea-iris-learning', 1);
+      opening.onerror = () => reject(opening.error);
+      opening.onsuccess = () => {
+        const db = opening.result;
+        const write = db.transaction('lessons', 'readwrite');
+        write.oncomplete = () => { db.close(); resolve(); };
+        write.onerror = () => reject(write.error);
+        write.objectStore('lessons').put({id: 'fixture', name: 'Galbrena', key: 'galbrena',
+          source: 'corrected', from: [{name: 'Ethyria', key: 'ethyria'}], at: Date.now()});
+      };
+    })""")
+    page.reload()
+    expect(page.locator("#iris-learning")).to_be_visible()
+    expect(page.locator("#iris-learning-list em")).to_have_text(["Ethyria", "Galbrena"])
+    for width in [320, 1280]:
+        page.set_viewport_size({"width": width, "height": 840})
+        assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+
+    # Hold a synthetic Shaft listing open so the pause control and reading indicator are exercised.
+    shaft_context = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    shaft_page = shaft_context.new_page()
+
+    def mock_shaft(route):
+        params = parse_qs(urlsplit(route.request.url).query)
+        if params.get("folder") == ["shaft-fixture"]:
+            route.fallback()
+            return
+        files = [{"id": "shaft-fixture", "name": "Shaft"}] if params.get("search") == ["Shaft"] else []
+        route.fulfill(json={"connected": True, "account": "fixture", "files": files, "next": ""})
+
+    shaft_page.route("**/api/rhea/mobile-drive?**", mock_shaft)
+    shaft_page.goto(base + "/rhea/iris/")
+    shaft_status = shaft_page.locator("#iris-shaft-status")
+    pause_shaft = shaft_page.get_by_role("button", name="Pausar leitura")
+    expect(shaft_status).to_contain_text("Procurando novidades em Shaft")
+    expect(shaft_page.get_by_role("progressbar", name="Leitura da Shaft")).to_be_visible()
+    expect(pause_shaft).to_have_css("background-color", "rgb(246, 203, 115)")
+    pause_shaft.click()
+    expect(shaft_status).to_contain_text("Leitura pausada")
+    expect(shaft_page.get_by_role("button", name="Atualizar acervo")).to_be_enabled()
+    assert shaft_listing_started.wait(timeout=5)
+    release_shaft_listing.set()
+    shaft_context.close()
 
     # A separate browser session interrupts preparation just after 150 durable checkpoints.
     context = browser.new_context(viewport={"width": 390, "height": 844})
