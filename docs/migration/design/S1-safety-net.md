@@ -72,10 +72,10 @@ The two workspace outputs also cover one 503 renewal and automatic retry, naviga
 
 | Behaviour | Existing | Planned |
 | --- | --- | --- |
-| Upload queue, reload recovery | `rhea-mobile-smoke.py`, `ui-upload-smoke.py` | E 390 and 1200, lost final reply at 1200 |
+| Upload queue, reload recovery | `rhea-mobile-smoke.py`, `ui-upload-smoke.py` | E 390 (mirrored mobile smoke: queue and reload) and E 1200 (progress, retry and the lost final reply). The lost final reply is proven at 1200 only. |
 | MCP roles, activity, operations | `rhea-mobile-smoke.py` | states, identity |
 | Library approval, wait, cancellation, receipts | `rhea-letter-rebuild-smoke.py`, `rhea-telegram-flow-smoke.py`, `ui-flows-smoke.py` | E flows at both widths |
-| Íris pagination and ZIP resume | `iris-pagination-smoke.py`, `ui-iris-smoke.py` | E iris at both widths |
+| Íris pagination and ZIP resume | `iris-pagination-smoke.py`, `ui-iris-smoke.py` | E iris at both widths. Selection is checked through the panel count (`#iris-selection`), not only the checkbox (S1-R05 audit). |
 | Corrections, lessons and hints survive reload | `ui-iris-smoke.py` | E iris at both widths |
 | Íris following list | `iris-pagination-smoke.py`, `ui-iris-smoke.py` | E partial in iris. Tag and cursor persist, but the provider allowlist filters synthetic origins when rebuilding the visible list. Positive redisplay is G in the new smoke. |
 | Storage names, versions, keys | — | `tests/ui-storage-inventory.py` and `tests/support/golden/storage.json` (R06) |
