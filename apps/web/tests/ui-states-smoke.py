@@ -1,5 +1,7 @@
 """Exercise synthetic Drive states in built pages. Run after npm run build."""
 
+from urllib.parse import parse_qsl, urlsplit
+
 from playwright.sync_api import expect, sync_playwright
 
 from support.rhea_harness import Harness, VIEWPORTS
@@ -63,10 +65,13 @@ class Drive:
             route.fulfill(json=body)
         return True
 
+    def result(self, body):
+        return items()
+
     def release(self):
         route, body = self.pending
         self.pending = None
-        route.fulfill(json={**body, 'files': items()})
+        route.fulfill(json={**body, 'files': self.result(body)})
 
 
 def tab_to(page, selector, key="Tab"):
@@ -151,13 +156,70 @@ def workspace(scenario, drive):
                       'Consultando o Google Drive', 'Não foi possível alcançar a API da RHEA')
 
 
-def run(harness, routes, check, cases):
+class MobileDrive(Drive):
+    """Model the initial session, Illusts discovery and the selected folder."""
+
+    def __call__(self, action, route, request):
+        if action != 'mobile-drive' or request.method != 'GET':
+            return False
+        self.status_calls += 1
+        if self.case == 'disconnected':
+            return False
+        params = dict(parse_qsl(urlsplit(request.url).query))
+        folder = params.get('folder', 'root')
+        body = dict(configured=True, connected=True, account='cloud-account', name='Test Drive',
+                    folder=dict(id=folder, name={'library': 'Illusts', 'collection': 'Shaft'}.get(folder, folder)), files=[], next='')
+        if params.get('search') == 'Illusts':
+            body.update(folder=None, files=[dict(id='library', name='Illusts', mimeType=FOLDER, parent='root')])
+        elif folder == 'library':
+            body['files'] = [dict(id='collection', name='Shaft', mimeType=FOLDER, parent=folder)]
+        elif folder in ('root', 'collection'):
+            return self.listing(route, body)
+        else:
+            return False
+        route.fulfill(json=body)
+        return True
+
+    def result(self, body):
+        # Collection listings filter by parent and image eligibility, as in the Shaft smoke.
+        file, folder = items()
+        parent = body['folder']['id']
+        return [dict(file, parent=parent, image=True), dict(folder, parent=parent)]
+
+
+def explorer(scenario, drive):
+    page = scenario.page
+    collection = '/iris/acervo' in urlsplit(page.url).path
+    if drive.case == 'disconnected':
+        visible_text(page.locator('#gd-connect'), 'Autorizar acesso ao Drive completo')
+        expect(page.locator('#gd-app')).to_be_hidden()
+        expect(page.locator('#gd-retry')).to_be_hidden()
+        expect(page.locator('#gd-retry')).to_be_enabled()
+        assert drive.status_calls > 0
+        return
+    expect(page.locator('#gd-app')).to_be_visible()
+    if drive.case == 'keyboard':
+        tab_to(page, 'nav a[href="/rhea/arquivos"]')
+        target = '[data-collection="Shaft"]' if collection else '[data-view="shared"]'
+        tab_to(page, '#gd-rail ' + target)
+        page.keyboard.press('Enter')
+        visible_text(page.locator('#gd-trail'), 'Shaft' if collection else 'Compartilhados comigo')
+        visible_text(page.locator('#gd-files'), 'Esta pasta está vazia.')
+        return
+    if collection:
+        page.locator('#gd-folders .gd-open').filter(has_text='Shaft').click()
+    check_listing(scenario, drive, page.locator('#gd-status'), page.locator('#gd-refresh'),
+                  page.locator('#gd-files'), ['#gd-files', '#gd-folders'],
+                  'Carregando…', 'Não foi possível alcançar a RHEA. Confira a conexão.')
+
+
+def run(harness, routes, check, cases, api=Drive):
     for viewport in VIEWPORTS:
         for path in routes:
             for case in cases:
                 name = f'{path} {case}'
                 print(viewport, name, flush=True)
-                drive = Drive(case)
+                drive = api(case)
                 with harness.scenario(name, viewport, api=drive) as scenario:
                     scenario.page.goto(harness.base + path + '/')
                     check(scenario, drive)
@@ -167,4 +229,6 @@ def run(harness, routes, check, cases):
 if __name__ == '__main__':
     with sync_playwright() as playwright, Harness(playwright) as harness:
         run(harness, WORKSPACE, workspace, ('disconnected', 'loading', 'error', 'offline', 'renewal', 'keyboard'))
+        run(harness, ('/rhea/gdrive', '/rhea/iris/acervo'), explorer,
+            ('disconnected', 'loading', 'error', 'offline', 'keyboard'), MobileDrive)
     print('ui-states-smoke passed at 390 and 1200 px')
