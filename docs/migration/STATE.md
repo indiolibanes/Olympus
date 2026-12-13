@@ -2,14 +2,14 @@
 
 Stage: 1 — `chore/ui-safety-net`
 
-Status: in progress (S1-R04 complete, round audit pending)
+Status: in progress (S1-R04 audited and corrected; stage 1 still open)
 
-Last good commit: `d1dd0dfa7791cd772bf9e4712c4f0368f50f2a26` (verified parent of the documentation-only close, see log/S1-R04.md).
+Last good commit: `f6086fd938e78b832500964b75c8239c464b3e8d` (verified parent of the documentation-only close; resolve the close with `git log -1 --format=%H -- docs/migration/log/S1-R04.md`).
 
-Done: S1-R01 through S1-R04. Built Library reader, enrollment, catalog, topics, copy approval, topic mirroring, waiting, cancellation and letter recovery at both widths. Eleven distinct mutations detected.
+Done: S1-R01 to S1-R04 and the S1-R04 audit (`audit/S1-R04.md`).
 
-Next action: independent Opus audit of S1-R04, starting with docs/migration/log/S1-R04.md and apps/web/tests/ui-flows-smoke.py. After review, reconcile S1-R05 remaining flows with docs/migration/design/S1-safety-net.md.
+Next action: S1-R05 — Íris and remaining flows: `/rhea/iris` states, Íris pagination and ZIP resume at both widths, corrections and lessons surviving reload, upload queue and reload recovery at both widths. Then S1-R06 identity and storage, S1-R07 screenshots and chunks, S1-R08 CI, S1-R09 close.
 
-Broken or unverified: Escape from staging preview returns focus to the body. Long catalog breadcrumbs overflow. Acervo excludes free text from history. Model inference, derived traits, screenshots, identity, CI, Private, live services and Android hardware remain unverified. Adapter intermittency is tracked separately.
+Broken or unverified: product findings L1 (`/rhea/library#K` is cleared on load) and L2 (focus lost after Escape on the staging preview) await an owner decision; catalog breadcrumb overflow and Acervo free-text history from S1-R03 remain open. `fix/mtproto-test-determinism` does not exist yet. Screenshots, identity, storage, CI, Private, live services and Android hardware unverified.
 
-Tests: Node 24.24.0. Web 620 passed, one skipped. Build, Iris typecheck, adapter (260), MCP (1) and all six ui smokes passed. Library passed three consecutive times at both widths. See log/S1-R04.md for commands and limits.
+Tests: Node 24.24.0 — web 620 pass, 1 skipped; build, Iris typecheck, adapter 260/260, MCP 1 and all six ui smokes pass; `ui-flows-smoke.py` 3 of 3 with 28 contexts.
