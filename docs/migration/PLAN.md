@@ -26,7 +26,8 @@ Modelled on the Praxis migration (`indiolibanes/Praxis`, `docs/migration/`), inc
 8. **Browser coverage is partial.** Smokes exist for the mobile explorer and upload queue, Íris Shaft controls, Íris pagination, the Library flow, letter rebuild, the Telegram flow and the mirror panel. Nothing exercises MEGA, Telegram Cloud, the image catalog, Acervo, the MCP panel, the operations center or the activity log in a browser.
 9. **The Android alpha opens the hosted modules.** A visual or behavioural regression on the web reaches the app. It must be listed as unverified at every stage unless the owner checks it on a phone.
 10. **Branch noise.** 166 remote branches, many unmerged (`feat/iris-*`, `feat/foundation-*`, `audit/*`). Do not base work on them. The Foundation IV programme and its checkpoints are separate from this migration.
-11. **Node version drift.** CI and the README use Node 24; the local baseline above ran on 22. The executor records the version in every log.
+11. **Shared hosting is the goal, single owner is the code.** The owner wants other people to use his RHEA infrastructure without any access to his personal data, and anyone to remain free to self-host. Today: the interface is served from the Private host, which also holds the owner's personal vault; the full-Drive session, the image catalog, Danbooru keys and the published collection are bound to one owner subject (`RHEA_FULL_DRIVE_OWNER_SUB`, `RHEA_IMAGE_CATALOG_OWNER_SUB`, `RHEA_PUBLISHED_COLLECTION_OWNER`); the Telegram reader holds one participant session; D1 rows carry an `actor` but there is no account model like Praxis `docs/accounts.md`. Accounts are a separate programme (decision D6), not part of this migration. The migration must not make it harder: no new owner-only assumptions in components, identity read from one typed hook, storage keys stay under the host prefix.
+12. **Node version drift.** CI and the README use Node 24; the local baseline above ran on 22. The executor records the version in every log.
 
 ## 3. Scope
 
@@ -127,6 +128,7 @@ Pending. Recommendations in brackets.
 - **D3. Executor access.** The executing accounts have push access to this repository. Confirm it in round 1 of stage 1.
 - **D4. Shell.** [Astro stays as shell and bundler; React roots mounted from page scripts, as `ShaftActions` does.]
 - **D5. Order.** [Astra finishes the Praxis migration stage in progress before stage 1 of RHEA starts; one migration per executor at a time.]
+- **D6. Shared hosting.** Direction set by the owner on 13 December 2026: other people use the owner's infrastructure with no access to his data; self-hosting stays possible. [Plan it as its own programme after stage 2, starting with a dedicated RHEA host outside the Private and an account model on the Praxis pattern: every record scoped to one account, each person connecting their own Drive and Telegram, owner-only modules off for members. No one is invited before that programme's first audit.]
 
 ## 9. Prompt for the executor (first round and every handoff)
 
