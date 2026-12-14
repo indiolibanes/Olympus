@@ -2,17 +2,21 @@
 
 A probe run is red whether or not the probe was caught, so red alone proves nothing.
 `mutate` copies the build outside the checkout, applies exactly one change and records
-both trees. `judge` reads every step outcome and the saved evidence and writes
+both trees. `judge` reads every step outcome and all saved evidence and writes
 probe-verdict.json with one of three verdicts:
 
-- detected: preconditions passed, exactly the expected checks failed, each for the
-  expected reason, and every other check passed;
-- escaped: preconditions passed and no expected check failed;
-- inconclusive: anything else (a failed precondition, an unexpected failure, a partial
-  detection, a wrong reason or missing evidence).
+- detected: every precondition succeeded, the evidence is valid and complete, exactly
+  the expected checks failed, each for the expected reason, and the other checks passed
+  with evidence of a passing run. Exit 0.
+- escaped: the same preconditions and valid evidence, no check failed and every check
+  shows a passing run. Exit 1.
+- inconclusive: anything else, including missing, unreadable or contradictory evidence,
+  malformed outcomes, an unexpected or partial failure and a wrong reason. A failure of
+  a check that the probe should not affect takes precedence over an escape. Exit 1.
 
-`judge` exits 0 only for detected. The job stays red in every probe run because the
-mutated checks fail; an escaped probe is red because `judge` fails.
+`judge` removes any previous verdict first and always writes a new one when the
+destination is writable; it fails loudly when it is not. Programming errors are recorded
+as inconclusive with exit 2, never as success.
 """
 import argparse
 import hashlib
@@ -20,11 +24,16 @@ import json
 import os
 import re
 import shutil
+import struct
 import sys
+import traceback
+import zlib
 from pathlib import Path
 
 PROBES = ('css', 'chunk', 'title', 'lazy')
 CHECKS = ('chunks', 'lazy', 'screenshots')
+PRECONDITIONS = ('ci', 'test', 'build', 'typecheck', 'suites', 'mutate')
+OUTCOME_VALUES = ('success', 'failure', 'cancelled', 'skipped')
 EMBEDDING = 'image-catalog-embedding'
 LIBRARY = 'rhea/library/index.html'
 IRIS = 'rhea/iris/index.html'
@@ -35,7 +44,27 @@ EXPECTED_FAILURES = {
     'title': {'screenshots'},
     'lazy': {'chunks', 'lazy'},
 }
+# The single file each probe may change in the build.
+CHANGED_FILE = {
+    'css': re.compile(r'_astro/[^/]+\.css'),
+    'chunk': re.compile(rf'_astro/{EMBEDDING}\.[^/]+\.js'),
+    'title': re.compile(re.escape(LIBRARY)),
+    'lazy': re.compile(re.escape(IRIS)),
+}
 TITLE_PREFIX = 'Probe - '
+LIBRARY_ROWS = 'rhea-library--'
+DISCONNECTED = re.compile(r'rhea-library--disconnected--(390|1200)--[a-z]+')
+CHUNK_MISMATCH = re.compile(r'Chunk inventory mismatch: ([^\n]+)')
+CHUNK_PASS = re.compile(r'\d+ assets, \d+ routes, four deferred entries verified')
+EAGER = re.compile(rf'/rhea/iris/ eager /_astro/{EMBEDDING}\.[^\s/]+\.js')
+LAZY_FAIL = re.compile(rf"\('initial /rhea/iris', '{EMBEDDING}', 1, ")
+LAZY_PASS = re.compile(r'\d+ initial visits and \d+ first uses passed in')
+HEX64 = re.compile(r'[0-9a-f]{64}')
+PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
+
+
+class Evidence(Exception):
+    """A problem with the saved evidence; the run is inconclusive."""
 
 
 def tree_digest(root):
@@ -99,107 +128,338 @@ def _digest_of(tree):
     return hashlib.sha256(json.dumps(tree, sort_keys=True).encode()).hexdigest()
 
 
-def _read(path):
-    path = Path(path)
-    return path.read_text(errors='replace') if path.is_file() else None
+# --- PNG, standard library only -------------------------------------------------------
+
+def paeth(a, b, c):
+    p = a + b - c
+    pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+    if pa <= pb and pa <= pc:
+        return a
+    return b if pb <= pc else c
 
 
-def _json(path):
-    text = _read(path)
-    return None if text is None else json.loads(text)
-
-
-def _chunk_mismatches(log):
-    match = re.search(r'Chunk inventory mismatch: ([^\n]+)', log or '')
-    return sorted(item.strip() for item in match.group(1).split(', ')) if match else None
-
-
-def _reasons(probe, record, results, reference):
-    """Return a list of problems with the evidence for the expected failures."""
-    problems = []
-    chunks_log = _read(results / 'chunks.log')
-    lazy_log = _read(results / 'lazy.log')
-    status = _json(results / 'screenshots/status.json')
-    changed_file = record['changed'][0]
-    expected = EXPECTED_FAILURES[probe]
-    if 'chunks' in expected:
-        if chunks_log is None:
-            problems.append('chunks.log is missing')
-        elif probe == 'lazy':
-            if not re.search(rf'/rhea/iris/ eager /_astro/{EMBEDDING}\.[^\s]+\.js', chunks_log):
-                problems.append('chunks did not report the eager embedding import on /rhea/iris')
-        elif _chunk_mismatches(chunks_log) != ['assets: /' + changed_file]:
-            problems.append(f'chunk mismatch {_chunk_mismatches(chunks_log)} is not exactly /{changed_file}')
-    if 'lazy' in expected:
-        if lazy_log is None:
-            problems.append('lazy.log is missing')
-        elif not re.search(rf"\('initial /rhea/iris', '{EMBEDDING}', 1, ", lazy_log):
-            problems.append('lazy did not report one initial embedding request on /rhea/iris')
-    if 'screenshots' in expected:
-        if status is None:
-            problems.append('screenshots/status.json is missing')
-        elif status.get('phase') != 'compare' or status.get('outcome') != 'failed':
-            problems.append(f"screenshots stopped at {status.get('phase')} ({status.get('error')})")
-        else:
-            changed = set(status.get('changed') or ())
-            routes = _json(results / 'screenshots/routes.json')
-            if probe == 'css':
-                want = {k for k in reference if k.startswith('rhea-library--disconnected--')}
-                if changed != want or len(want) != 2:
-                    problems.append(f'css changed {sorted(changed)}, expected {sorted(want)}')
-                for key in sorted(want):
-                    for role in ('expected', 'observed', 'diff'):
-                        if not (results / f'screenshots/diff/{key}.{role}.png').is_file():
-                            problems.append(f'missing {key}.{role}.png')
-            else:
-                want = {k for k in reference if k.startswith('rhea-library--')}
-                if changed != want or not want:
-                    problems.append(f'title changed {sorted(changed)}, expected {sorted(want)}')
-                elif routes is None:
-                    problems.append('screenshots/routes.json is missing')
+def read_png(data):
+    """Decode an 8-bit, non-interlaced RGB or RGBA PNG; return (width, height, channels, pixels)."""
+    if not data.startswith(PNG_SIGNATURE):
+        raise ValueError('not a PNG (bad signature)')
+    offset, header, idat, ended = len(PNG_SIGNATURE), None, bytearray(), False
+    while offset < len(data):
+        if offset + 12 > len(data):
+            raise ValueError('truncated PNG chunk')
+        length, = struct.unpack('>I', data[offset:offset + 4])
+        kind = data[offset + 4:offset + 8]
+        body = data[offset + 8:offset + 8 + length]
+        crc = data[offset + 8 + length:offset + 12 + length]
+        if len(body) != length or len(crc) != 4:
+            raise ValueError('truncated PNG chunk')
+        if struct.unpack('>I', crc)[0] != zlib.crc32(kind + body):
+            raise ValueError(f'PNG CRC mismatch in {kind!r}')
+        offset += 12 + length
+        if kind == b'IHDR':
+            header = struct.unpack('>IIBBBBB', body)
+        elif kind == b'IDAT':
+            idat += body
+        elif kind == b'IEND':
+            ended = True
+            break
+    if header is None or not ended or offset != len(data):
+        raise ValueError('incomplete PNG (missing IHDR or IEND, or trailing data)')
+    width, height, depth, colour, _, _, interlace = header
+    if depth != 8 or colour not in (2, 6) or interlace or not width or not height:
+        raise ValueError(f'unsupported PNG format {header}')
+    channels = 3 if colour == 2 else 4
+    stride = width * channels
+    try:
+        raw = zlib.decompress(bytes(idat))
+    except zlib.error as error:
+        raise ValueError(f'corrupt PNG data: {error}') from None
+    if len(raw) != height * (stride + 1):
+        raise ValueError('PNG data length does not match its size')
+    out, previous = bytearray(), bytearray(stride)
+    for y in range(height):
+        start = y * (stride + 1)
+        kind, row = raw[start], bytearray(raw[start + 1:start + 1 + stride])
+        if kind == 1:
+            for i in range(channels, stride):
+                row[i] = (row[i] + row[i - channels]) & 0xFF
+        elif kind == 2:
+            row = bytearray((a + b) & 0xFF for a, b in zip(row, previous))
+        elif kind == 3:
+            for i in range(stride):
+                left = row[i - channels] if i >= channels else 0
+                row[i] = (row[i] + ((left + previous[i]) >> 1)) & 0xFF
+        elif kind == 4:
+            for i in range(stride):
+                if i >= channels:
+                    a, c = row[i - channels], previous[i - channels]
                 else:
-                    rows = routes['routes']
-                    for key in sorted(want):
-                        if rows.get(key) != dict(reference[key], title=TITLE_PREFIX + reference[key]['title']):
-                            problems.append(f'{key} differs beyond its title')
+                    a = c = 0
+                b = previous[i]
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                row[i] = (row[i] + (a if pa <= pb and pa <= pc else (b if pb <= pc else c))) & 0xFF
+        elif kind != 0:
+            raise ValueError(f'unknown PNG filter {kind}')
+        out += row
+        previous = row
+    return width, height, channels, bytes(out)
+
+
+def _opaque_rgb(width, height, channels, pixels, name):
+    if channels == 3:
+        return pixels
+    if pixels[3::4] != b'\xff' * (width * height):
+        raise Evidence(f'{name} is not fully opaque')
+    rgb = bytearray(width * height * 3)
+    for c in range(3):
+        rgb[c::3] = pixels[c::4]
+    return bytes(rgb)
+
+
+# --- evidence ---------------------------------------------------------------------------
+
+def _load_json(path, label, kind=dict):
+    path = Path(path)
+    if not path.is_file():
+        raise Evidence(f'{label} is missing')
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise Evidence(f'{label} is not valid JSON ({error})') from None
+    if not isinstance(data, kind):
+        raise Evidence(f"{label} must be {'an object' if kind is dict else 'a list'}")
+    return data
+
+
+def _read_log(results, name):
+    path = Path(results) / name
+    if not path.is_file():
+        raise Evidence(f'{name} is missing')
+    try:
+        text = path.read_text()
+    except (OSError, UnicodeDecodeError) as error:
+        raise Evidence(f'{name} is unreadable ({error})') from None
+    if not text.strip():
+        raise Evidence(f'{name} is empty')
+    return text
+
+
+def parse_outcomes(items, probe):
+    """Validate --outcome step=value items; return (outcomes, problems)."""
+    allowed = PRECONDITIONS + CHECKS + (('control',) if probe == 'css' else ())
+    outcomes, problems, seen = {}, [], set()
+    for item in items:
+        if not isinstance(item, str) or item.count('=') != 1:
+            problems.append(f'malformed outcome {item!r}')
+            continue
+        name, value = item.split('=')
+        if name in seen:
+            problems.append(f'duplicate outcome {name!r}')
+            continue
+        seen.add(name)
+        if name not in allowed:
+            problems.append(f'unexpected outcomes: {name!r}')
+            continue
+        if value not in OUTCOME_VALUES:
+            problems.append(f'unknown outcome value {name}={value!r}')
+            continue
+        outcomes[name] = value
+    absent = [name for name in allowed if name not in seen]
+    if absent:
+        problems.append(f'missing outcomes: {absent}')
+    return outcomes, problems
+
+
+def _check_record(record, probe):
+    problems = []
+    if record.get('probe') != probe:
+        problems.append(f"the build record records probe {record.get('probe')} for probe {probe}")
+    changed = record.get('changed')
+    if not (isinstance(changed, list) and len(changed) == 1 and isinstance(changed[0], str)):
+        problems.append('the build record must name exactly one changed file')
+    elif not CHANGED_FILE[probe].fullmatch(changed[0]):
+        problems.append(f'the changed file {changed[0]} does not fit probe {probe}')
+    digests = [record.get('sourceDigest'), record.get('targetDigest')]
+    if not all(isinstance(d, str) and HEX64.fullmatch(d) for d in digests) or digests[0] == digests[1]:
+        problems.append('the build record needs two different SHA-256 tree digests')
+    if not record.get('source') or not record.get('target') or record.get('source') == record.get('target'):
+        problems.append('the build record needs distinct source and target paths')
+    commit, current = record.get('commit'), os.environ.get('GITHUB_SHA')
+    if commit and current and commit != current:
+        problems.append(f'the build record commit {commit} is not the current commit {current}')
     return problems
 
 
-def judge(probe, outcomes, results, reference_path, record_path):
+def _chunks(probe, results, record, should_fail):
+    log = _read_log(results, 'chunks.log')
+    passed = bool(CHUNK_PASS.search(log))
+    if not should_fail:
+        if not passed or 'AssertionError' in log:
+            raise Evidence('chunks.log does not show a passing run')
+        return
+    if passed:
+        raise Evidence('chunks.log contradicts its failure: it also reports a verified inventory')
+    if probe == 'lazy':
+        if not EAGER.search(log):
+            raise Evidence('chunks did not report the eager embedding import on /rhea/iris')
+        return
+    lines = CHUNK_MISMATCH.findall(log)
+    expected = ['assets: /' + record['changed'][0]]
+    if len(lines) != 1 or sorted(item.strip() for item in lines[0].split(', ')) != expected:
+        raise Evidence(f'chunk mismatch {lines} is not exactly {expected}')
+
+
+def _lazy(results, should_fail):
+    log = _read_log(results, 'lazy.log')
+    passed = bool(LAZY_PASS.search(log))
+    if not should_fail:
+        if not passed or 'AssertionError' in log:
+            raise Evidence('lazy.log does not show a passing run')
+        return
+    if passed:
+        raise Evidence('lazy.log contradicts its failure: it also reports a passing run')
+    if len(LAZY_FAIL.findall(log)) != 1:
+        raise Evidence('lazy did not report one initial embedding request on /rhea/iris')
+
+
+def _screenshots(probe, results, reference, should_fail, verdict):
+    shots = Path(results) / 'screenshots'
+    status = _load_json(shots / 'status.json', 'screenshots/status.json')
+    routes_doc = _load_json(shots / 'routes.json', 'screenshots/routes.json')
+    rows = routes_doc.get('routes')
+    if not isinstance(rows, dict) or not all(isinstance(v, dict) for v in rows.values()):
+        raise Evidence('screenshots/routes.json must hold an object of route objects')
+    for field, kind in (('phase', str), ('outcome', str), ('changed', list), ('captured', list)):
+        if not isinstance(status.get(field), kind):
+            raise Evidence(f'screenshots/status.json field {field} must be a {kind.__name__}')
+    missing, extra = sorted(reference.keys() - rows.keys()), sorted(rows.keys() - reference.keys())
+    if missing or extra:
+        raise Evidence(f'screenshots/routes.json has missing rows {missing} and extra rows {extra}')
+    if sorted(status['captured']) != sorted(rows):
+        raise Evidence('status.captured does not list exactly the observed rows')
+    changed = sorted(k for k in reference if rows[k] != reference[k])
+    if sorted(status['changed']) != changed:
+        # Keep going: the recomputed set is checked against the probe below as well.
+        verdict['problems'].append(f"status.changed {sorted(status['changed'])} differs from the recomputed {changed}")
+    if not should_fail:
+        if (status['phase'], status['outcome']) != ('done', 'passed') or changed:
+            raise Evidence(f"screenshots passed but status is {status['phase']}/{status['outcome']} "
+                           f'with changes {changed}')
+        return
+    if (status['phase'], status['outcome']) != ('compare', 'failed') or not str(
+            status.get('error') or '').startswith('SystemExit: Visual/route mismatch'):
+        raise Evidence(f"screenshots stopped at {status['phase']}/{status['outcome']}: {status.get('error')}")
+    if probe == 'title':
+        want = sorted(k for k in reference if k.startswith(LIBRARY_ROWS))
+    else:
+        want = sorted(k for k in reference if DISCONNECTED.fullmatch(k))
+        if sorted(DISCONNECTED.fullmatch(k).group(1) for k in want) != ['1200', '390']:
+            raise Evidence(f'the reference does not hold the two disconnected Library states: {want}')
+    if changed != want:
+        raise Evidence(f'routes differ from the reference in {changed}, expected exactly {want}')
+    if probe == 'title':
+        for key in want:
+            if rows[key] != dict(reference[key], title=TITLE_PREFIX + reference[key]['title']):
+                raise Evidence(f'{key} is not its reference row with the title prefix')
+        return
+    verdict['pixels'] = {}
+    for key in want:
+        ref, obs = reference[key], rows[key]
+        if {k: v for k, v in obs.items() if k != 'sha256'} != {k: v for k, v in ref.items() if k != 'sha256'}:
+            raise Evidence(f'{key} changed beyond its image')
+        if not (isinstance(obs.get('sha256'), str) and obs['sha256'] != ref.get('sha256')):
+            raise Evidence(f'{key} image hash did not change')
+        decoded = {}
+        for role, digest in (('expected', ref['sha256']), ('observed', obs['sha256']), ('diff', None)):
+            path = shots / 'diff' / f'{key}.{role}.png'
+            if not path.is_file():
+                raise Evidence(f'{key}.{role}.png is missing')
+            data = path.read_bytes()
+            try:
+                width, height, channels, pixels = read_png(data)
+            except ValueError as error:
+                raise Evidence(f'{key}.{role}.png: {error}') from None
+            if digest and hashlib.sha256(data).hexdigest() != digest:
+                raise Evidence(f'{key}: the {role} PNG does not match the '
+                               f"{'reference' if role == 'expected' else 'observed route'}")
+            if (width, height) != (ref.get('width'), ref.get('height')):
+                raise Evidence(f'{key}.{role}.png is {width}x{height}, expected {ref.get("width")}x{ref.get("height")}')
+            decoded[role] = (width, height, channels, pixels)
+        a = _opaque_rgb(*decoded['expected'], f'{key}.expected.png')
+        b = _opaque_rgb(*decoded['observed'], f'{key}.observed.png')
+        width, height, channels, diff = decoded['diff']
+        if channels != 4:
+            raise Evidence(f'{key}.diff.png must be RGBA')
+        expected_diff = bytearray(width * height * 4)
+        expected_diff[3::4] = b'\xff' * (width * height)
+        for c in range(3):
+            expected_diff[c::4] = bytes(abs(x - y) for x, y in zip(a[c::3], b[c::3]))
+        if bytes(expected_diff) != diff:
+            raise Evidence(f'{key}.diff.png is not the absolute RGB difference of expected and observed')
+        pixels = sum(1 for i in range(0, len(a), 3) if a[i:i + 3] != b[i:i + 3])
+        if not pixels:
+            raise Evidence(f'{key}: expected and observed pixels are identical')
+        verdict['pixels'][key] = pixels
+
+
+def judge(probe, outcomes, results, reference_path, record_path, problems=()):
     """Classify a probe run. outcomes maps step names to GitHub step outcomes."""
     results = Path(results)
-    verdict = dict(probe=probe, outcomes=outcomes, expectedFailures=sorted(EXPECTED_FAILURES.get(probe, ())),
-                   problems=[], commit=os.environ.get('GITHUB_SHA'))
-    record = _json(record_path) if record_path else None
-    verdict['build'] = record
-    pre = {k: v for k, v in outcomes.items() if k not in CHECKS}
-    failed_pre = sorted(k for k, v in pre.items() if v != 'success')
+    verdict = dict(probe=probe, outcomes=dict(outcomes), problems=list(problems), commit=os.environ.get('GITHUB_SHA'),
+                   expectedFailures=sorted(EXPECTED_FAILURES.get(probe, ())), build=None)
     if probe not in PROBES:
         verdict['problems'].append(f'unknown probe {probe!r}')
+        verdict['verdict'] = 'inconclusive'
+        return verdict
+    failed_pre = sorted(k for k in PRECONDITIONS + (('control',) if probe == 'css' else ())
+                        if k in outcomes and outcomes[k] != 'success')
     if failed_pre:
         verdict['problems'].append(f'preconditions not successful: {failed_pre}')
-    if record is None:
-        verdict['problems'].append('probe-build.json is missing')
-    elif probe in PROBES and (record.get('probe') != probe or len(record.get('changed') or ()) != 1):
-        verdict['problems'].append('the build record does not describe exactly one change for this probe')
-    missing = [c for c in CHECKS if outcomes.get(c) not in ('success', 'failure')]
-    if missing:
-        verdict['problems'].append(f'checks without a result: {missing}')
+    try:
+        record = _load_json(record_path, 'probe-build.json') if record_path else None
+        if record is None:
+            raise Evidence('probe-build.json is missing')
+        verdict['build'] = record
+        verdict['problems'] += _check_record(record, probe)
+    except Evidence as error:
+        verdict['problems'].append(str(error))
+        record = None
+    unfinished = [c for c in CHECKS if outcomes.get(c) not in ('success', 'failure')]
+    if unfinished:
+        verdict['problems'].append(f'checks without a terminal result: {unfinished}')
     if verdict['problems']:
         verdict['verdict'] = 'inconclusive'
         return verdict
     expected = EXPECTED_FAILURES[probe]
     failed = {c for c in CHECKS if outcomes[c] == 'failure'}
     verdict['failedChecks'] = sorted(failed)
-    if not failed & expected:
+    if failed - expected:
+        verdict['problems'].append(f'unexpected failures {sorted(failed - expected)}')
+    elif failed and failed != expected:
+        verdict['problems'].append(f'expected failures missing: {sorted(expected - failed)}')
+    try:
+        reference = _load_json(reference_path, 'the screenshot reference').get('routes')
+        if not isinstance(reference, dict):
+            raise Evidence('the screenshot reference has no routes object')
+    except Evidence as error:
+        verdict['problems'].append(str(error))
+        reference = None
+    for check, run in (('chunks', lambda f: _chunks(probe, results, record, f)),
+                       ('lazy', lambda f: _lazy(results, f)),
+                       ('screenshots', lambda f: _screenshots(probe, results, reference, f, verdict))):
+        if check == 'screenshots' and reference is None:
+            continue
+        try:
+            run(outcomes[check] == 'failure')
+        except Evidence as error:
+            verdict['problems'].append(str(error))
+    if verdict['problems']:
+        verdict['verdict'] = 'inconclusive'
+    elif not failed:
         verdict['verdict'] = 'escaped'
         verdict['problems'].append(f'no expected check failed; expected {sorted(expected)}')
-        return verdict
-    if failed != expected:
-        verdict['problems'].append(f'failed checks {sorted(failed)} differ from expected {sorted(expected)}')
-    reference = json.loads(Path(reference_path).read_text())['routes']
-    verdict['problems'] += _reasons(probe, record, results, reference)
-    verdict['verdict'] = 'inconclusive' if verdict['problems'] else 'detected'
+    else:
+        verdict['verdict'] = 'detected'
     return verdict
 
 
@@ -227,17 +487,30 @@ def main(argv=None):
                 print(f"RHEA_DIST={record['target']}", file=env)
         print(json.dumps(record, sort_keys=True))
         return 0
-    outcomes = dict(item.split('=', 1) for item in args.outcome)
-    verdict = judge(args.probe, outcomes, args.results, args.reference, args.record)
+    target = args.results / 'probe-verdict.json'
     args.results.mkdir(parents=True, exist_ok=True)
-    (args.results / 'probe-verdict.json').write_text(json.dumps(verdict, indent=2, sort_keys=True) + '\n')
+    if target.is_symlink() or target.is_file():
+        target.unlink()
+    code = None
+    try:
+        outcomes, problems = parse_outcomes(args.outcome, args.probe)
+        verdict = judge(args.probe, outcomes, args.results, args.reference, args.record, problems)
+    except Exception as error:  # a programming error: record it, never as success
+        verdict = dict(probe=args.probe, verdict='inconclusive', outcomes=None, build=None,
+                       problems=[f'internal error {type(error).__name__}: {error}'],
+                       traceback=traceback.format_exc())
+        code = 2
+    # Writing may raise; an unwritable destination fails the step loudly.
+    target.write_text(json.dumps(verdict, indent=2, sort_keys=True) + '\n')
     line = f"Probe {args.probe}: {verdict['verdict']}" + (
         '' if not verdict['problems'] else ' — ' + '; '.join(verdict['problems']))
     print(line)
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
             print(line, file=summary)
-    return 0 if verdict['verdict'] == 'detected' else 1
+    if code is None:
+        code = 0 if verdict['verdict'] == 'detected' else 1
+    return code
 
 
 if __name__ == '__main__':
