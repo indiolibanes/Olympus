@@ -2,7 +2,7 @@
 
 Stage: 2 — `feat/react-foundation`
 
-Status: in progress. S2-R01 complete under D6.
+Status: in progress. S2-R01 complete under D6 and audited (audit/S2-R01.md, PASS WITH RESERVATIONS). Audit corrections d8b7561, cbac297 and e704b3a await Astra's independent review.
 
 Last good commit: 8a4e161449d2b968e026a6f5a216dbef02bb3c82 (normal control after four counter-proofs).
 
