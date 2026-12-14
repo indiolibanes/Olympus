@@ -30,7 +30,7 @@ class Iris:
     def __call__(self, action, route, request):
         query = urlsplit(request.url).query
         if request.method == 'GET' and (action, query) in {
-            ('mobile-drive', 'list=&folder=root'), ('operations', ''),
+            ('mobile-drive', 'list=&folder=root'), ('operations', ''), ('iris', 'background=status&after=0'),
         }:
             return False
         if (action != 'iris' or query or request.method != 'POST'
@@ -61,9 +61,23 @@ def open_iris(s):
     assert response.status == 200
     expect(p.locator('#iris-url')).to_be_enabled()
     expect(p.locator('#iris-shaft-title')).to_be_visible()
-    records(p, '', ['model'], 'model')
+    p.wait_for_load_state('networkidle')
+    expect(p.locator('#iris-model, #iris-hints, #iris-analyze, #iris-model-forget')).to_have_count(0)
+    assert STORAGE + '-iris' not in p.evaluate('async () => (await indexedDB.databases()).map(x => x.name)')
     records(p, '-shaft', ['entries', 'meta'], 'meta')
     return p
+
+
+def open_gallery(p, count):
+    gallery = p.locator('#iris-gallery')
+    expect(gallery).to_have_js_property('open', False)
+    expect(p.locator('#iris-grid')).to_be_hidden()
+    summary = gallery.locator('summary#iris-gallery-title')
+    expect(summary).to_have_text(f'Mídias encontradas ({count})')
+    summary.click()
+    expect(gallery).to_have_js_property('open', True)
+    expect(p.locator('#iris-grid')).to_be_visible()
+    expect(p.locator('#iris-grid input[type=text]')).to_have_count(0)
 
 
 def states(h, viewport):
@@ -93,16 +107,14 @@ def states(h, viewport):
                 visible_text(status, '1 mídia encontrada.')
                 expect(p.locator('#iris-source')).to_be_focused()
                 expect(scan).to_be_enabled()
+                open_gallery(p, 1)
                 label = p.locator('#iris-grid .iris-file')
                 expect(label).to_have_text(LONG[:10] + '…' + LONG[-16:])
                 expect(label).to_have_attribute('title', LONG)
-                expect(p.get_by_role('textbox', name='Nome no ZIP para ' + LONG, exact=True)).to_be_visible()
                 tab_to(p, '#iris-select')
                 p.keyboard.press('Space')
                 expect(p.locator('#iris-grid input[type=checkbox]')).to_be_checked()
-                tab_to(p, '#iris-grid input[type=text]')
-                p.keyboard.insert_text('Synthetic')
-                expect(p.locator('#iris-grid input[type=text]')).to_have_value('Synthetic')
+                expect(p.locator('#iris-selection')).to_have_text('1 selecionado')
             elif case != 'initial':
                 field.fill(URL)
                 if case == 'offline':
@@ -159,7 +171,6 @@ class Flows(Iris):
         super().__init__(case)
         self.files = []
         self.checks = 0
-        self.lookups = []
 
     def __call__(self, action, route, request):
         query = urlsplit(request.url).query
@@ -172,7 +183,7 @@ class Flows(Iris):
             if (action, query) == ('image-catalog-image', 'id=sample'):
                 route.fulfill(body=swatch(1), content_type='image/png')
                 return True
-        if action != 'iris':
+        if action != 'iris' or request.method == 'GET':
             return super().__call__(action, route, request)
         if query or request.method != 'POST' or request.headers.get('content-type') != 'application/json':
             return 'unhandled'
@@ -189,10 +200,6 @@ class Flows(Iris):
                         return self.held.hold(route, body=swatch(i), content_type='image/png')
                     route.fulfill(body=swatch(i), content_type='image/png')
                     return True
-        if self.case == 'lesson' and d == dict(mode='names', term='Synthetic'):
-            self.lookups.append(d['term'])
-            route.fulfill(json={'matches': []})
-            return True
         cursor = d.get('before')
         if d != dict(mode='scan', url=URL, before=cursor, hideAdult=False, hideAi=False, includeDeleted=True):
             return 'unhandled'
@@ -216,6 +223,7 @@ def search(p, count):
     p.locator('#iris-url').fill(URL)
     p.locator('#iris-scan').click()
     expect(p.locator('#iris-grid > li')).to_have_count(count)
+    open_gallery(p, count)
 
 
 def pagination(h, viewport):
@@ -238,6 +246,9 @@ def pagination(h, viewport):
         expect(p.locator('#iris-next')).to_be_hidden()
         assert api.scans == [None, 20]
         p.locator('#iris-follow').click()
+        expect(p.locator('#iris-following')).to_have_js_property('open', True)
+        visible_text(p.locator('#iris-following-status'), 'Agora acompanhando synthetic.')
+        p.locator('#iris-following-manage > summary').click()
         visible_text(p.locator('#iris-following-tags'), 'synthetic')
         key = STORAGE + '-iris-following-v1'
         saved = p.evaluate('key => localStorage.getItem(key)', key)
@@ -261,9 +272,9 @@ def lesson(h, viewport):
 
     def unavailable(route):
         assert route.request.url == model and route.request.method == 'GET'
-        route.fulfill(status=404, headers={'Access-Control-Allow-Origin': '*'}, body='')
+        route.fulfill(status=404, headers={'Access-Control-Allow-Origin': '*'}, content_type='text/plain', body='Unavailable')
 
-    with h.scenario('catalog correction reused in Iris', viewport, api=api, mocks={model: unavailable}) as s:
+    with h.scenario('catalog lesson retained across original-name scans', viewport, api=api, mocks={model: unavailable}) as s:
         p = s.page
         p.set_default_timeout(6000)
         p.goto(h.base + '/rhea/image-catalog/')
@@ -276,23 +287,16 @@ def lesson(h, viewport):
         assert [alias['name'] for alias in correction['from']] == ['Aurora']
         open_iris(s)
         search(p, 1)
-        hints = p.locator('#iris-hints')
-        hints.fill('Synthetic')
-        key = STORAGE + '-iris-hints:gallery.invalid/posts'
-        aliases = STORAGE + '-iris-other-names'
-        p.wait_for_function("""([key, aliases]) => localStorage.getItem(key) === 'Synthetic'
-            && JSON.parse(localStorage.getItem(aliases) || '{}').synthetic?.matches.length === 0""",
-                            arg=[key, aliases])
+        visible_text(p.locator('#iris-grid .iris-file'), 'Aurora.png')
         p.reload()
-        expect(hints).to_have_value('')
         search(p, 1)
-        expect(hints).to_have_value('Synthetic')
-        visible_text(p.locator('#iris-grid'), 'Celeste · aprendido com você')
+        visible_text(p.locator('#iris-grid .iris-file'), 'Aurora.png')
         assert records(p, '-learning', ['lessons'], 'lessons') == saved
-        assert api.lookups == ['Synthetic'] and api.scans == [None, None]
-        assert p.evaluate('key => localStorage.getItem(key)', STORAGE + '-iris-hints') == ''
+        assert api.scans == [None, None]
+        assert not p.evaluate("prefix => Object.keys(localStorage).some(k => k.startsWith(prefix))",
+                              STORAGE + '-iris-hints')
         s.assert_clean()
-        print(viewport, 'lesson and hints')
+        print(viewport, 'catalog lesson retained, original name unchanged')
 
 
 def resume_zip(h, viewport):
@@ -302,8 +306,17 @@ def resume_zip(h, viewport):
         search(p, 3)
         p.locator('#iris-select').click()
         p.locator('#iris-prefer-pixiv').uncheck()
-        p.locator('#iris-grid input[type=text]').last.fill('Corrected')
+        save = p.locator('#iris-save-drive')
+        pack = p.locator('#iris-pack')
+        expect(save).to_have_text('Salvar na pasta do artista')
+        expect(save).to_have_attribute('aria-describedby', 'iris-pack-status')
+        expect(p.locator('#iris-pack-status')).to_have_attribute('role', 'status')
+        expect(pack).to_have_text('Preparar ZIP')
+        expect(save).to_be_disabled()
+        expect(pack).to_be_disabled()
         p.locator('#iris-rights').check()
+        expect(save).to_be_enabled()
+        expect(pack).to_be_enabled()
         with p.expect_request(lambda r: r.url == h.base + API + '/iris'
                               and r.post_data_json.get('token') == 'file-2'):
             p.locator('#iris-pack').click()
@@ -333,7 +346,8 @@ def resume_zip(h, viewport):
             assert len(manifest) == 3 and len(archive.namelist()) == 4 and archive.testzip() is None
             for i, entry in enumerate(manifest, 1):
                 assert archive.read(entry['arquivo']) == swatch(i)
-            assert manifest[-1]['identificacao']['nome'] == 'Corrected'
+                assert entry['nome_original'] == entry['arquivo'].split('/')[-1] == f'Sample-{i}.png'
+                assert entry['identificacao'] is None
         history = records(p, '-downloads', ['images'], 'images')
         assert set(history) == {f'history-{i}' for i in (1, 2, 3)}
         assert all(row['favoritedAt'] for row in history.values())
