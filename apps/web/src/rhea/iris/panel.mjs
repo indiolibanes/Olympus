@@ -71,7 +71,8 @@ const historyBadges = new Map();
 const cards = new Map();
 let lastScanAt = 0;
 let autoPage = true;
-const maxPagesPerSelection = 20;
+// Enough Danbooru pages of 20 to reach the 500-image ZIP limit in one click.
+const maxPagesPerSelection = 30;
 const selected = new Set();
 const controls = new Map();
 const eligible = () => collection?.items.filter(item => item.token) ?? [];

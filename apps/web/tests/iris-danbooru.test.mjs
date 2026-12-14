@@ -70,17 +70,17 @@ test('Danbooru serves the source filename and leaves image bytes and embedded me
   } finally { globalThis.fetch = old; }
 });
 
-test('Danbooru accounts for the exact missing post when 44 of 45 originals are selectable', async () => {
+test('Danbooru accounts for the exact missing post when 19 of 20 originals are selectable', async () => {
   const old = globalThis.fetch;
-  const fixture = Array.from({ length: 45 }, (_, index) => makePost(index + 1, 'g'));
-  delete fixture[24].file_url;
+  const fixture = Array.from({ length: 20 }, (_, index) => makePost(index + 1, 'g'));
+  delete fixture[14].file_url;
   globalThis.fetch = async () => Response.json(fixture);
   try {
     const body = await (await scan()).json();
-    assert.equal(body.items.length, 44);
-    assert.ok(body.items.every(item => item.token && item.postId !== 25));
+    assert.equal(body.items.length, 19);
+    assert.ok(body.items.every(item => item.token && item.postId !== 15));
     assert.deepEqual(body.omissions, [{
-      postId: 25, page: 'https://danbooru.donmai.us/posts/25', reason: 'missing_original',
+      postId: 15, page: 'https://danbooru.donmai.us/posts/15', reason: 'missing_original',
     }]);
 
     fixture[0].is_deleted = true;
@@ -89,11 +89,36 @@ test('Danbooru accounts for the exact missing post when 44 of 45 originals are s
     fixture[3].file_url = 'https://other.example/4.jpg';
     fixture[4].rating = 'unknown';
     const restricted = await (await scan()).json();
-    assert.equal(restricted.items.length, 39);
+    assert.equal(restricted.items.length, 14);
     assert.deepEqual(Object.fromEntries(restricted.omissions.map(({ postId, reason }) => [postId, reason])), {
       1: 'deleted_available', 2: 'restricted', 3: 'unsupported_format', 4: 'invalid_original',
-      5: 'unknown_rating', 25: 'missing_original',
+      5: 'unknown_rating', 15: 'missing_original',
     });
+  } finally { globalThis.fetch = old; }
+});
+
+test('Danbooru search is bounded per request and keeps filters, order and every result across pages', async () => {
+  const old = globalThis.fetch;
+  const source = Array.from({ length: 45 }, (_, index) => makePost(100 - index, 'g'));
+  const requests = [];
+  globalThis.fetch = async href => {
+    const { searchParams } = new URL(href);
+    requests.push(searchParams);
+    const before = Number(searchParams.get('page')?.slice(1) ?? Infinity);
+    return Response.json(source.filter(post => post.id < before).slice(0, Number(searchParams.get('limit'))));
+  };
+  try {
+    const seen = [];
+    let before;
+    do {
+      const body = await (await scan({ before }, 'https://danbooru.donmai.us/posts?tags=test_artist+rating%3Ag')).json();
+      assert.ok(body.items.length <= 20);
+      seen.push(...body.items.map(item => item.postId));
+      before = body.next;
+    } while (before);
+    assert.deepEqual(seen, source.map(post => post.id));
+    assert.deepEqual(requests.map(params => params.get('page')), [null, 'b81', 'b61']);
+    assert.ok(requests.every(params => params.get('limit') === '20' && params.get('tags') === 'test_artist rating:g'));
   } finally { globalThis.fetch = old; }
 });
 

@@ -1,5 +1,8 @@
-// Danbooru serves at most 200 posts per page; subsequent pages retain the selection.
+// Items returned per scan by galleries and public pages; subsequent pages retain the selection.
 export const maxItems = 200;
+// Every Danbooru post is filtered and signed in the host request. 200 of them cost several times the CPU
+// that 45 do, and the hosting answered 503; 20 is the source's own default page.
+export const booruPageSize = 20;
 export const maxFileBytes = 60_000_000;
 export const maxBundleBytes = 2 * 1024 ** 3;
 export const maxZipItems = 500;

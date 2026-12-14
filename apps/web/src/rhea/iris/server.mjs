@@ -1,5 +1,5 @@
 import { declaredFilename, sourceFilename } from './archive.mjs';
-import { maxFileBytes, maxItems, readBytes } from './limits.mjs';
+import { booruPageSize, maxFileBytes, maxItems, readBytes } from './limits.mjs';
 import { IrisError, publicNetwork, webUrl } from './public-network.mjs';
 import { discoverPublic, pageEvidence } from './discovery.mjs';
 import { danbooruTitle, identifyOnline, otherNames, tagList } from './identify.mjs';
@@ -165,14 +165,14 @@ async function scanBooru(url, before, signal, filters, account, accountId, after
       throw new IrisError(400, 'Cole um post, perfil de artista, perfil de usuário ou uma busca com uma etiqueta do Danbooru.');
     }
     if (!tagPattern.test(tag)) throw new IrisError(400, 'Use uma etiqueta ou nome de usuário válido do Danbooru.');
-    const params = new URLSearchParams({ tags: tag + (generalOnly ? ' rating:g' : ''), limit: String(maxItems) });
+    const params = new URLSearchParams({ tags: tag + (generalOnly ? ' rating:g' : ''), limit: String(booruPageSize) });
     if (after !== null) params.set('page', 'a' + after);
     else if (validId(before)) params.set('page', 'b' + before);
     posts = await read('/posts.json?' + params);
   }
 
   if (!Array.isArray(posts)) throw new IrisError(502, 'O Danbooru retornou uma lista inválida.');
-  const pagePosts = posts.slice(0, maxItems).filter(post => validId(post?.id) && (after === null || post.id > after));
+  const pagePosts = posts.slice(0, booruPageSize).filter(post => validId(post?.id) && (after === null || post.id > after));
   const latestId = Math.max(after ?? 0, ...pagePosts.map(post => post.id));
   const items = [];
   const omissions = [];
@@ -227,12 +227,12 @@ async function scanBooru(url, before, signal, filters, account, accountId, after
       parentId: validId(post.parent_id) ? post.parent_id : null,
     });
   }
-  const lastId = posts[maxItems - 1]?.id;
+  const lastId = posts[booruPageSize - 1]?.id;
   return {
     label: tag ? 'Danbooru · ' + tag : 'Danbooru · #' + postId,
     platform: 'danbooru',
     follow: !postId ? { tag, url: url.origin + '/posts?' + new URLSearchParams({ tags: tag }), latestId } : null,
-    items, omissions, next: after === null && !postId && posts.length === maxItems && validId(lastId) ? lastId : null,
+    items, omissions, next: after === null && !postId && posts.length === booruPageSize && validId(lastId) ? lastId : null,
   };
 }
 
