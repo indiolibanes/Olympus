@@ -81,7 +81,7 @@ export async function saveIrisArchive(job, files, { signal, progress, onConfirme
       // A sealed reservation must retain the name it was issued for, even across upgrades.
       const name = state?.reservation ? stored : publicationFilename(stored, entry.mime, {
         platform: meta.provedor_download, page: meta.pagina, title: meta.titulo,
-      });
+      }, (job.indices?.[entry.index] ?? entry.index) + 1);
       if (state?.file) {
         onConfirmed?.(entry);
         await recordActivity('iris', account, action, { key: state.file.id, at: state.at,

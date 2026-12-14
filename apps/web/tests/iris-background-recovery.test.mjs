@@ -99,7 +99,7 @@ test('a reply lost after the commit on the last attempt is confirmed by the rese
   assert.equal(job.confirmed, 1);
   assert.equal(job.receipts[0].file.id, 'reserved-1');
   assert.equal(drive.puts, 3);
-  assert.equal(job.receipts[0].file.name, 'Character (Series) [42].jpg');
+  assert.equal(job.receipts[0].file.name, '001-Character (Series) [42].jpg');
 });
 
 test('a pending file keeps its reserved ID and the next batch checks it before writing', async t => {

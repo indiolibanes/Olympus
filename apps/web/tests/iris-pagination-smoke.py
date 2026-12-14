@@ -743,7 +743,7 @@ with sync_playwright() as playwright:
     assert drive_recovery_calls == ["drive-recovery-1"] + ["drive-recovery-2"] * 4 + ["drive-recovery-3"]
     assert len(drive_uploads) == before + 3
     assert [entry["name"] for entry in list(drive_uploads.values())[-3:]] == [
-        f"Illustration {i} [{i}].png" for i in range(1, 4)]
+        f"{i:03d}-Illustration {i} [{i}].png" for i in range(1, 4)]
     recovery_context.close()
     browser.close()
 
