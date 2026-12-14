@@ -78,7 +78,7 @@ class Catalog:
 
 def unavailable(route):
     assert route.request.url == MODEL and route.request.method == 'GET'
-    route.fulfill(status=404, headers={'Access-Control-Allow-Origin': '*'}, body='')
+    route.fulfill(status=404, headers={'Access-Control-Allow-Origin': '*'}, content_type='text/plain', body='Unavailable')
 
 
 def run(h, viewport, recovery):
