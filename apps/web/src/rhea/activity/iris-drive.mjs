@@ -24,7 +24,13 @@ async function uploadResponse(action, account, { body, signal, headers = {}, ran
     signal?.throwIfAborted();
     throw new DriveApiError('O Drive não respondeu à etapa de envio. Retome o lote para conferir o arquivo reservado.', 0);
   }
-  const value = await response.json().catch(() => null);
+  const value = await response.json().catch(error => {
+    signal?.throwIfAborted();
+    if (response.ok && (deadline.aborted || error instanceof TypeError)) {
+      throw new DriveApiError('A resposta do envio foi interrompida.', 0);
+    }
+    return null;
+  });
   signal?.throwIfAborted();
   if (deadline.aborted) throw new DriveApiError('O Drive não confirmou a etapa a tempo. Retome o lote para conferir o arquivo reservado.', 0);
   if (!response.ok || !value) {
@@ -68,6 +74,47 @@ async function transfer(account, folder, entry, name, state, checkpoint, signal)
 const nameConflict = error => error.status === 409 && error.data?.code === 'name_conflict';
 const conflictError = message => new DriveApiError(message, 409, { code: 'name_conflict' });
 const interrupted = error => [0, 502, 503, 504].includes(error.status);
+const retryDelays = [2000, 5000, 10000, 20000, 40000];
+
+async function retryDrive(run, signal, notify, name = '') {
+  for (let attempt = 0; ; attempt++) {
+    signal.throwIfAborted();
+    try {
+      return await run();
+    } catch (error) {
+      signal.throwIfAborted();
+      if (!interrupted(error) || attempt >= retryDelays.length) throw error;
+      const delay = retryDelays[attempt];
+      const reason = error.status ? 'HTTP ' + error.status : 'Conexão interrompida';
+      notify?.(reason + ' · Nova tentativa ' + (attempt + 1) + ' de ' + retryDelays.length
+        + ' em ' + delay / 1000 + ' s. ' + name);
+      await pause(delay, signal);
+      // A suspended tab must not consume retries while waiting for the user or network.
+      if (document.hidden || navigator.onLine === false) {
+        await new Promise((resolve, reject) => {
+          const listeners = new AbortController();
+          const options = { signal: listeners.signal };
+          function check() {
+            if (!signal.aborted && (document.hidden || navigator.onLine === false)) {
+              notify?.(navigator.onLine === false ? 'Aguardando conexão para continuar automaticamente.'
+                : 'O envio continuará quando você voltar à Íris.');
+              return;
+            }
+            listeners.abort();
+            if (signal.aborted) reject(signal.reason);
+            else resolve();
+          }
+          document.addEventListener('visibilitychange', check, options);
+          window.addEventListener('online', check, options);
+          window.addEventListener('pageshow', check, options);
+          signal.addEventListener('abort', check, options);
+          check();
+        });
+      }
+      notify?.('Retomando a conferência no Drive… ' + name);
+    }
+  }
+}
 
 async function conflictOriginal(client, target, account, entry, names, signal) {
   const candidates = new Map();
@@ -146,16 +193,17 @@ async function existingOriginal(client, target, account, entry, source, signal, 
 }
 
 export async function saveIrisArchive(job, files, { signal, progress, onConfirmed, onAccount, onRetry, reconcile = false, client = driveClient() }) {
-  const session = await client.session(signal);
+  const retry = (run, name) => retryDrive(run, signal, onRetry, name);
+  const session = await retry(() => client.session(signal));
   if (!session.connected || !session.account) throw new Error('Conecte o Meu Drive para guardar as ilustrações.');
   const { account } = session;
   document.dispatchEvent(new CustomEvent('rhea:activity-account', { detail: { account } }));
   const execute = async () => {
     await onAccount?.(account);
     const inventory = new Map();
-    const { artists } = await uploadResponse('targets', account, { signal });
+    const { artists } = await retry(() => uploadResponse('targets', account, { signal }));
     const destination = artistDestination(client,
-      id => uploadResponse('target', account, { body: { id }, signal }), signal);
+      id => retry(() => uploadResponse('target', account, { body: { id }, signal })), signal);
     const transfers = irisTransfers(account, job.id);
     const action = { id: job.id, type: 'iris-drive', at: Date.now(), label: job.label, scheduledAt: job.scheduledAt };
     const summary = { confirmed: 0, prior: 0, failed: 0, conflicts: [] };
@@ -199,7 +247,7 @@ export async function saveIrisArchive(job, files, { signal, progress, onConfirme
           }
         }
         if (!file) {
-          for (let attempt = 0; ; attempt++) {
+          await retry(async () => {
             try {
               file = await transfer(account, target, entry, name, state, async value => {
                 state = { ...value, mapped: Boolean(target.mapped) };
@@ -208,20 +256,18 @@ export async function saveIrisArchive(job, files, { signal, progress, onConfirme
               if (!file?.id || file.name !== name || file.size !== entry.blob.size || file.parent !== target.id) {
                 throw new Error('O Drive devolveu um arquivo divergente.');
               }
-              break;
+              return;
             } catch (error) {
               signal.throwIfAborted();
               // The start endpoint checks the reserved ID before reporting this conflict.
               if (nameConflict(error)) {
                 file = await conflictOriginal(client, target, account, entry, hasLegacyName ? [name, legacy] : [name], signal);
-                if (file) break;
+                if (file) return;
                 throw conflictError('O Drive contém um arquivo com este nome e o conteúdo idêntico não foi comprovado.');
               }
-              if (attempt >= 1 || !interrupted(error)) throw error;
-              onRetry?.(name);
-              await pause(2000, signal);
+              throw error;
             }
-          }
+          }, name);
           inventory.get(target.id)?.push(file);
         }
       } catch (error) {

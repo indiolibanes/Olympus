@@ -279,6 +279,9 @@ def mock_drive(route):
             route.fulfill(status=409, json={"error": "Já existe um item com o mesmo nome e tamanho.", "code": "name_conflict"})
         elif drive_transient_start and "[3].png" in name and drive_conflict_starts.count(token) == 1:
             route.fulfill(status=503, body="Temporarily unavailable")
+        elif drive_transient_start and token in drive_conflict_chunks:
+            item = drive_uploads[token]
+            route.fulfill(json={"file": {"id": token, "name": name, "size": item["size"], "parent": item["parent"]}})
         elif name == "illustration-44.png" and token not in failed_feed_start:
             failed_feed_start.add(token)
             route.fulfill(status=409, json={"error": "Falha de envio sintética."})
@@ -290,6 +293,10 @@ def mock_drive(route):
         item = drive_uploads[token]
         if drive_conflict_files:
             drive_conflict_chunks.append(token)
+            if drive_transient_start and "[3].png" in item["name"]:
+                # Drive committed the bytes, but the confirmation never reached the tab.
+                route.fulfill(status=503, body="Lost confirmation")
+                return
         assert len(request.post_data_buffer) == item["size"]
         route.fulfill(json={"file": {"id": token, "name": item["name"], "size": item["size"], "parent": item["parent"]}})
 
@@ -826,13 +833,23 @@ with sync_playwright() as playwright:
         drive_transient_start = True
     recovering.get_by_role("button", name="Retomar envio ao Drive").click()
     if conflict_mode:
+        live = recovering.locator("#iris-resume-live")
+        expect(live).to_contain_text("HTTP 503", timeout=20_000)
+        recovering.evaluate("Object.defineProperty(document, 'hidden', {configurable: true, value: true})")
+        expect(live).to_contain_text("quando você voltar")
+        recovery_context.set_offline(True)
+        recovering.evaluate("delete document.hidden; document.dispatchEvent(new Event('visibilitychange'))")
+        expect(live).to_contain_text("Aguardando conexão")
+        assert not drive_conflict_chunks
+        recovery_context.set_offline(False)
+        expect(live).to_contain_text("tentativa 2 de 5")
         expect(recovering.locator("#iris-pack-status")).to_contain_text("2 ilustrações confirmadas no Drive", timeout=20_000)
         expect(recovering.locator("#iris-resume-status")).to_contain_text("1 conflito de nome para revisar")
         expect(recovering.locator("#iris-resume-live")).to_be_hidden()
         assert [drive_uploads[k]["name"] for k in drive_conflict_chunks] == ["003-Illustration 3 [3].png"]
         first_reservations = len(drive_uploads)
         assert first_reservations == before + 3
-        assert drive_conflict_starts.count(drive_conflict_chunks[0]) == 2
+        assert drive_conflict_starts.count(drive_conflict_chunks[0]) == 3
         recovering.reload()
         expect(recovering.locator("#iris-resume-status")).to_contain_text("1 conflito de nome para revisar")
         recovering.get_by_role("button", name="Verificar lote guardado").click()

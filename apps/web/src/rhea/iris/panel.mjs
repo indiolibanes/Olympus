@@ -1218,7 +1218,7 @@ async function sendArchive(job, files, signal, reconcile = false) {
   try {
     summary = await saveIrisArchive(job, files, { signal, reconcile,
       onAccount: job.driveOnly ? account => pinDriveStage(job, account) : undefined,
-      onRetry: filename => reportUpload('Conferindo a reserva antes de tentar novamente. ' + filename, 'working', fromFollowing),
+      onRetry: message => reportUpload(message, 'working', fromFollowing),
       progress: (index, total, path, saved) => {
         progress.value = saved + (job.driveSaved ?? 0);
         reportUpload('Arquivos salvos no Drive: ' + progress.value + ' · Enviando arquivo ' + index + ' de ' + total +
