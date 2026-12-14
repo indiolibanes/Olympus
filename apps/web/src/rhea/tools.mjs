@@ -1,3 +1,4 @@
+import { workspaceStatus, destinationKey, readDestination, writeDestination } from './foundation/workspace.ts';
 import { previewType } from './preview-types.mjs';
 import { driveStatusMessage } from './oauth-status.mjs';
 import { createDriveSmokeFile } from './drive-smoke.mjs';
@@ -76,16 +77,17 @@ async function fetchDriveStatus() {
 async function loadStatus() {
   try {
     const status = await fetchDriveStatus();
+    const workspace = workspaceStatus(status);
     const imageCatalogLink = byId('image-catalog-link');
-    if (imageCatalogLink) imageCatalogLink.hidden = status.imageCatalog !== true;
+    if (imageCatalogLink) imageCatalogLink.hidden = !workspace.imageCatalog;
     lastStatusAt = Date.now();
-    const changed = !statusLoaded || accountId !== status.accountId || queueOwner !== status.queueOwner ||
-      persistentSession !== Boolean(status.persistentSession);
+    const changed = !statusLoaded || accountId !== workspace.accountId || queueOwner !== workspace.queueOwner ||
+      persistentSession !== workspace.persistentSession;
     statusLoaded = true;
-    persistentSession = Boolean(status.persistentSession);
-    account = status.account;
-    accountId = status.accountId;
-    queueOwner = status.queueOwner;
+    persistentSession = workspace.persistentSession;
+    account = workspace.account;
+    accountId = workspace.accountId;
+    queueOwner = workspace.queueOwner;
     await uploadPanel.setContext(queueOwner, accountId);
     renderUploadDestination();
     byId('drive-connect').hidden = !status.drive;
@@ -137,18 +139,8 @@ export function bootstrapDriveWorkspace(expectedAccount) {
   }
   return withWorkspaceBootstrapLock(navigator.locks, queueOwner, expectedAccount, () => uploadApi.bootstrap(expectedAccount));
 }
-const destinationKey = () => queueOwner && accountId ?
-  [host.storage, 'upload-destination', queueOwner, accountId].map(encodeURIComponent).join(':') : null;
-
-function uploadDestination() {
-  const key = destinationKey();
-  try {
-    const value = key && JSON.parse(localStorage.getItem(key));
-    if (value && typeof value.id === 'string' && /^[A-Za-z0-9_-]{5,200}$/.test(value.id) &&
-        typeof value.name === 'string') return value;
-  } catch { /* The workspace root is the default without a browser preference. */ }
-  return null;
-}
+const preferenceKey = () => destinationKey(host.storage, queueOwner, accountId);
+const uploadDestination = () => readDestination(preferenceKey());
 
 function renderUploadDestination() {
   const destination = uploadDestination();
@@ -158,12 +150,7 @@ function renderUploadDestination() {
 }
 
 export function setUploadDestination(folder) {
-  const key = destinationKey();
-  if (!key) return false;
-  try {
-    if (folder) localStorage.setItem(key, JSON.stringify({ id: folder.id, name: folder.name }));
-    else localStorage.removeItem(key);
-  } catch { return false; }
+  if (!writeDestination(preferenceKey(), folder)) return false;
   renderUploadDestination();
   return true;
 }
