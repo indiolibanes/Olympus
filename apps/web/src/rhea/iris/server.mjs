@@ -1,5 +1,5 @@
 import { declaredFilename, sourceFilename } from './archive.mjs';
-import { maxFileBytes, maxItems, readBytes } from './limits.mjs';
+import { maxFileBytes, maxFollowRecent, maxItems, readBytes } from './limits.mjs';
 import { IrisError, publicNetwork, webUrl } from './public-network.mjs';
 import { discoverPublic, pageEvidence } from './discovery.mjs';
 import { danbooruTitle, identifyOnline, otherNames, tagList } from './identify.mjs';
@@ -136,13 +136,15 @@ function booruTitle(post) {
   return null;
 }
 
-async function scanBooru(url, before, signal, filters, account, accountId, after = null) {
+async function scanBooru(url, before, signal, filters, account, accountId, after = null, followPreview = false) {
   const headers = url.origin === danbooru && account ? danbooruAuth(account) : undefined;
   if (headers) headers['User-Agent'] = danbooruAgent(accountId);
   const read = path => providerJson(url.origin + path, signal, undefined, headers);
   const postId = /^\/posts\/(\d+)\/?$/.exec(url.pathname)?.[1];
   const artistId = /^\/artists\/(\d+)\/?$/.exec(url.pathname)?.[1];
   const userId = /^\/users\/(\d+)\/?$/.exec(url.pathname)?.[1];
+  if (followPreview && postId) throw new IrisError(400, 'Use um perfil ou uma busca do Danbooru para acompanhar tags.');
+  const limit = followPreview ? maxFollowRecent : maxItems;
   const query = (url.searchParams.get('tags') ?? '').trim().split(/\s+/).filter(Boolean);
   const generalOnly = query.includes('rating:g') || (filters.hideAdult && after !== null);
   const search = query.filter(tag => tag !== 'rating:g');
@@ -165,14 +167,14 @@ async function scanBooru(url, before, signal, filters, account, accountId, after
       throw new IrisError(400, 'Cole um post, perfil de artista, perfil de usuário ou uma busca com uma etiqueta do Danbooru.');
     }
     if (!tagPattern.test(tag)) throw new IrisError(400, 'Use uma etiqueta ou nome de usuário válido do Danbooru.');
-    const params = new URLSearchParams({ tags: tag + (generalOnly ? ' rating:g' : ''), limit: String(maxItems) });
+    const params = new URLSearchParams({ tags: tag + (generalOnly ? ' rating:g' : ''), limit: String(limit) });
     if (after !== null) params.set('page', 'a' + after);
     else if (validId(before)) params.set('page', 'b' + before);
     posts = await read('/posts.json?' + params);
   }
 
   if (!Array.isArray(posts)) throw new IrisError(502, 'O Danbooru retornou uma lista inválida.');
-  const pagePosts = posts.slice(0, maxItems).filter(post => validId(post?.id) && (after === null || post.id > after));
+  const pagePosts = posts.slice(0, limit).filter(post => validId(post?.id) && (after === null || post.id > after));
   const latestId = Math.max(after ?? 0, ...pagePosts.map(post => post.id));
   const items = [];
   const omissions = [];
@@ -232,7 +234,7 @@ async function scanBooru(url, before, signal, filters, account, accountId, after
     label: tag ? 'Danbooru · ' + tag : 'Danbooru · #' + postId,
     platform: 'danbooru',
     follow: !postId ? { tag, url: url.origin + '/posts?' + new URLSearchParams({ tags: tag }), latestId } : null,
-    items, omissions, next: after === null && !postId && posts.length === maxItems && validId(lastId) ? lastId : null,
+    items, omissions, next: !followPreview && after === null && !postId && posts.length === maxItems && validId(lastId) ? lastId : null,
   };
 }
 
@@ -663,6 +665,10 @@ export async function irisRequest(request, {
     const after = data.after ?? null;
     if (after !== null && (gallery || !boorus.has(page.origin) || data.before != null ||
         !Number.isSafeInteger(after) || after < 0)) throw new IrisError(400, 'Marcador de novidades inválido.');
+    const followPreview = data.followPreview === true;
+    if (followPreview && (gallery || !boorus.has(page.origin) || after !== null || data.before != null)) {
+      throw new IrisError(400, 'Use um perfil ou uma busca do Danbooru para acompanhar tags.');
+    }
     const filters = { hideAdult: data.hideAdult !== false, hideAi: data.hideAi === true };
     let result;
     if (pixiv) {
@@ -688,7 +694,7 @@ export async function irisRequest(request, {
     } else {
       result = gallery ? await scanGallery(gallery, data.before, request.signal)
         : await scanBooru(page, data.before, request.signal, { ...filters, includeDeleted: data.includeDeleted === true },
-          danbooruAccount(danbooruRead, sub), danbooruUserId, after);
+          danbooruAccount(danbooruRead, sub), danbooruUserId, after, followPreview);
     }
     const entries = await Promise.all(result.items.map(async item => {
       const { file, mediaKey, unavailable, ...metadata } = item;
@@ -701,7 +707,7 @@ export async function irisRequest(request, {
         return { historyKey, hidden: true, omission };
       }
       if (unavailable) return { omission: { postId: item.postId, page: item.page, reason: unavailable } };
-      if (after !== null) {
+      if (after !== null || followPreview) {
         const { postId, postedAt, page, title, rating, adult, ai, preview } = metadata;
         return { historyKey, postId, postedAt, page, title, rating, adult, ai, preview };
       }
