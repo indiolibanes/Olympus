@@ -365,20 +365,43 @@ def main():
     if report.resolve() == args.reference.resolve() or GOLD in out.resolve().parents or out.resolve() == GOLD:
         parser.error('Keep generated evidence separate from references')
     report.unlink(missing_ok=True)
+    # Machine-readable progress for every outcome. It never stands in for routes.json.
+    status_path = out/'status.json'
+    status_path.unlink(missing_ok=True)
+    status = dict(phase='launch', outcome='failed', error=None, environment=None,
+                  expected=None, observed=None, captured=[], changed=[])
     start = monotonic()
     rows = {}
+    try:
+        _run(args, update, out, report, status, rows, start)
+    except BaseException as error:
+        status['error'] = f'{type(error).__name__}: {error}'
+        raise
+    finally:
+        status['captured'] = sorted(rows)
+        status['seconds'] = round(monotonic() - start, 3)
+        status_path.write_text(json.dumps(status, ensure_ascii=False, indent=2, sort_keys=True) + '\n')
+
+
+def _run(args, update, out, report, status, rows, start):
     flags = ['--enable-automation', '--disable-gpu', '--num-raster-threads=1', '--disable-partial-raster',
              '--run-all-compositor-stages-before-draw']
     with acervo.demo() as demo, sync_playwright() as pw, Harness(pw, launch_args=flags) as h:
+        status['phase'] = 'environment'
         current = environment(h.browser)
+        status['environment'] = current
         if not update and not args.noise:
             reference = json.loads(args.reference.read_text())
+            status['expected'] = reference.get('environment')
+            status['observed'] = current
             if reference.get('environment') != current:
                 raise SystemExit(f"Screenshot environment mismatch. Expected {reference.get('environment')}, "
                                  f"observed {current}. Use the pinned Playwright browser and reference fonts.")
             if reference.get('promotions') != PROMOTIONS:
                 raise SystemExit('Screenshot promotion notes differ from the reference')
+        status['phase'] = 'self-check'
         routes.harness_self_check(h)
+        status['phase'] = 'capture'
         for vp in VIEWPORTS:
             with h.scenario('cloud redirect '+vp, vp) as s:
                 s.page.goto(h.base+'/rhea/cloud?q=synthetic#y')
@@ -397,19 +420,26 @@ def main():
             assert len(rows) > 2, 'No matching state'
         else:
             assert len(rows) == 99
+        status['phase'] = 'report'
         manifest = dict(environment=current, promotions=PROMOTIONS, routes=rows)
         encoded = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + '\n'
         report.write_text(encoded)
         print(f'{len(rows)-2} x 5 PNGs, 2 redirects, {monotonic()-start:.3f}s')
         if update:
             args.reference.write_text(encoded)
+            status.update(phase='done', outcome='updated')
         elif not args.noise:
+            status['phase'] = 'compare'
             expected = reference['routes']
             changed = sorted(k for k in rows.keys() | expected.keys() if rows.get(k) != expected.get(k))
+            status['changed'] = changed
             if changed:
                 if args.expected_dir:
                     write_diffs(h.browser, changed, rows, expected, out, args.expected_dir)
                 raise SystemExit(f'Visual/route mismatch: {changed}')
+            status.update(phase='done', outcome='passed')
+        else:
+            status.update(phase='done', outcome='noise')
 
 
 if __name__ == '__main__':
