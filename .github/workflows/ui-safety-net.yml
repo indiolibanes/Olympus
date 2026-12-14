@@ -1,0 +1,99 @@
+name: UI safety net
+
+on:
+  pull_request:
+  push:
+    branches: ['feat/react-*', main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-safety-net-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  safety-net:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.63.0-noble@sha256:72bd171a9ffc2b4b59532aaa6210e21014d07093120dc25528870c0b840da1f0
+      options: --shm-size=1g
+    defaults:
+      run:
+        working-directory: apps/web
+        shell: bash
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+      DO_NOT_TRACK: '1'
+      npm_config_audit: 'false'
+      npm_config_fund: 'false'
+      npm_config_update_notifier: 'false'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.24.0'
+      - name: Identify the toolchain and bundled browser
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          mkdir -p test-results
+          echo "RHEA_DIST=$PWD/dist" >> "$GITHUB_ENV"
+          python -m pip install --only-binary=:all: playwright==1.63.0 greenlet==3.5.6 pyee==13.0.1 typing-extensions==4.16.0
+          node --version
+          npm --version
+          python --version
+          python -m pip freeze
+          python -m playwright --version
+          fc-list | LC_ALL=C sort | sha256sum | tee test-results/fonts.txt
+          python - <<'PY' | tee test-results/browser.txt
+          from hashlib import sha256
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as pw:
+              browser = pw.chromium.launch(args=['--enable-automation', '--disable-background-networking',
+                  '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'])
+              command = browser.new_browser_cdp_session().send('Browser.getBrowserCommandLine')
+              print(browser.version, sha256(Path(command['arguments'][0]).read_bytes()).hexdigest())
+              browser.close()
+          PY
+      - run: npm ci
+      - run: npm test
+      - id: build
+        run: npm run build
+      - run: npm run typecheck:iris
+      - name: Exercise ten synthetic UI suites
+        run: |
+          for suite in routes states mega acervo catalog flows iris upload identity; do
+            time python "tests/ui-$suite-smoke.py"
+          done
+          time python tests/ui-storage-inventory.py
+      - name: Check chunks
+        run: time node scripts/ui-chunks.mjs
+      - name: Check lazy loading
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: time python tests/ui-lazy.py
+      - name: Verify screenshots and routes
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: time python tests/ui-screenshots.py
+      - name: Upload route observations
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: screenshot-routes
+          path: apps/web/test-results/screenshots/routes.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ui-failure
+          path: apps/web/test-results/
+          if-no-files-found: warn
+          retention-days: 14
