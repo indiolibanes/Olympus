@@ -7,13 +7,23 @@ import { irisTransfers, recordActivity } from './journal.mjs';
 export { archiveArtist };
 
 async function uploadResponse(action, account, { body, signal, headers = {}, range } = {}) {
-  const response = await fetch(apiPath('mobile-drive-iris-' + action), {
-    method: range ? 'PUT' : 'POST', redirect: 'manual', credentials: 'same-origin', signal,
-    headers: { Accept: 'application/json', [headerName('Account')]: account, ...headers,
-      ...(range ? { 'Content-Range': range } : { 'Content-Type': 'application/json' }) },
-    body: range ? body : JSON.stringify(body ?? {}),
-  });
+  const deadline = AbortSignal.timeout(45_000);
+  const boundedSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
+  let response;
+  try {
+    response = await fetch(apiPath('mobile-drive-iris-' + action), {
+      method: range ? 'PUT' : 'POST', redirect: 'manual', credentials: 'same-origin', signal: boundedSignal,
+      headers: { Accept: 'application/json', [headerName('Account')]: account, ...headers,
+        ...(range ? { 'Content-Range': range } : { 'Content-Type': 'application/json' }) },
+      body: range ? body : JSON.stringify(body ?? {}),
+    });
+  } catch {
+    signal?.throwIfAborted();
+    throw new DriveApiError('O Drive não respondeu à etapa de envio. Retome o lote para conferir o arquivo reservado.', 0);
+  }
   const value = await response.json().catch(() => null);
+  signal?.throwIfAborted();
+  if (deadline.aborted) throw new DriveApiError('O Drive não confirmou a etapa a tempo. Retome o lote para conferir o arquivo reservado.', 0);
   if (!response.ok || !value) throw new DriveApiError(value?.error || 'O Drive não confirmou o envio.', response.status, value);
   return value;
 }

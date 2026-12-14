@@ -113,6 +113,10 @@ async function finished(actor) {
 try {
   const { items: [entry] } = await (await call('actor-a', '', { mode: 'scan', url: gallery })).json();
   assert.equal(entry.name, hashName);
+  const direct = await call('actor-a', '', { mode: 'file', token: entry.token, resume: true });
+  assert.equal(direct.status, 200);
+  assert.equal(Number(direct.headers.get('Content-Length')), original.length);
+  assert.equal(createHash('md5').update(new Uint8Array(await direct.arrayBuffer())).digest('hex'), md5);
   const id = '09a6d35e-09b1-4112-ac19-a9d6b90e1adf';
   const submitted = { id, tokens: [entry.token] };
   const started = await call('actor-a', '?background=start', submitted);
@@ -131,7 +135,7 @@ try {
   assert.equal(stolen.status, 403);
   assert.equal((await (await call('actor-b', '?background=status')).json()).job, null);
   assert.equal(put, 1, 'Retries and a different subject did not upload again');
-  console.log('PASS: independent workerd alarm, subject isolation, preserved name and bytes, recovery after an uncertain commit.');
+  console.log('PASS: direct streaming, independent workerd alarm, subject isolation, preserved name and bytes, recovery after an uncertain commit.');
 } finally {
   await mf.dispose();
 }

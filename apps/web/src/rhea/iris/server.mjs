@@ -413,39 +413,61 @@ async function streamImage(response, signal, check, background = false) {
     await reader.cancel().catch(() => {});
     throw error;
   }
-  const head = new Uint8Array(size);
+  const head = new Uint8Array(Math.min(64, size));
   let offset = 0;
-  for (const chunk of chunks) { head.set(chunk, offset); offset += chunk.byteLength; }
+  for (const chunk of chunks) {
+    const prefix = chunk.subarray(0, head.length - offset);
+    head.set(prefix, offset);
+    offset += prefix.length;
+    if (offset === head.length) break;
+  }
   if (!size || size > maxFileBytes || (check && !check(head))) {
     await reader.cancel().catch(() => {});
     if (!size) throw new IrisError(502, 'A fonte retornou um arquivo vazio.');
     if (size > maxFileBytes) throw new RangeError('Response exceeds the allowed size.');
     throw new IrisError(415, 'A fonte não retornou uma imagem válida.');
   }
-  // With a declared length, the runtime's own pipe moves the rest without running script per chunk.
+  // Inspect only the signature, then forward the original chunks without copying the first chunk.
   if (!background && known && !done && typeof FixedLengthStream === 'function') {
     reader.releaseLock();
     const { readable, writable } = new FixedLengthStream(declared);
     const writer = writable.getWriter();
-    writer.write(head).then(() => { writer.releaseLock(); return response.body.pipeTo(writable); }).catch(() => {});
+    void (async () => {
+      try {
+        for (const chunk of chunks) await writer.write(chunk);
+      } catch (error) {
+        void response.body.cancel(error).catch(() => {});
+        return;
+      } finally {
+        writer.releaseLock();
+      }
+      await response.body.pipeTo(writable);
+    })().catch(() => {});
     return { body: readable, length: declared };
   }
   let total = size;
   const body = new ReadableStream({
-    start(controller) {
-      controller.enqueue(head);
-      if (done) controller.close();
-    },
     async pull(controller) {
-      const part = await reader.read();
-      if (part.done) { controller.close(); return; }
-      total += part.value.byteLength;
-      if (total > maxFileBytes) {
-        await reader.cancel().catch(() => {});
-        controller.error(new RangeError('Response exceeds the allowed size.'));
-        return;
+      if (chunks.length) {
+        controller.enqueue(chunks.shift());
+      } else if (done) {
+        reader.releaseLock();
+        controller.close();
+      } else {
+        const part = await reader.read();
+        if (part.done) {
+          reader.releaseLock();
+          controller.close();
+          return;
+        }
+        total += part.value.byteLength;
+        if (total > maxFileBytes) {
+          void reader.cancel().catch(() => {});
+          controller.error(new RangeError('Response exceeds the allowed size.'));
+          return;
+        }
+        controller.enqueue(part.value);
       }
-      controller.enqueue(part.value);
     },
     cancel: reason => reader.cancel(reason),
   });

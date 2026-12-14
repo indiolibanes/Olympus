@@ -50,7 +50,8 @@ export function startZipJob(job) {
     entries.clear();
     const { next, ...plan } = job;
     jobs.put(plan, 'plan');
-    jobs.put({ id: job.id, next, total: job.indices.length, ...(job.driveOnly && { driveOnly: true }), ...(job.fromFollowing && { fromFollowing: true, drivePending: true }) }, 'state');
+    jobs.put({ id: job.id, next, total: job.indices.length, ...(job.driveOnly && { driveOnly: true, drivePending: true }),
+      ...(job.fromFollowing && { fromFollowing: true }) }, 'state');
   });
 }
 
@@ -87,9 +88,9 @@ export function saveZipStep(job, next, entry, changes = {}) {
   });
 }
 
-export function completeFollowingUpload(job) {
+export function completeDriveUpload(job) {
   return transaction(true, (current, jobs, _entries, result) => {
-    if (current?.id !== job.id || !current.done || !current.fromFollowing) {
+    if (current?.id !== job.id || !current.done || !current.driveOnly) {
       throw new Error('O lote guardado mudou em outra aba.');
     }
     jobs.put({ ...current, drivePending: false }, 'state');
