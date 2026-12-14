@@ -107,9 +107,11 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
           <section id="iris-resume-panel" class="iris-names" aria-labelledby="iris-resume-status" hidden>
             <p id="iris-resume-status" class="meta" role="status"></p>
             <div class="iris-actions">
+              <button type="button" id="iris-diagnose" class="editorial-action" aria-controls="iris-diagnosis">Verificar lote guardado</button>
               <button type="button" id="iris-resume-zip" class="editorial-action">Retomar ZIP</button>
               <button type="button" id="iris-discard-zip" class="editorial-action">Descartar ZIP guardado</button>
             </div>
+            <p id="iris-diagnosis" class="meta" role="status" hidden></p>
           </section>
           <section id="iris-results" aria-labelledby="iris-source" hidden>
             <h2 id="iris-source" tabindex="-1"></h2>
@@ -132,7 +134,7 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
                 <button type="button" class="editorial-action" id="iris-next" hidden>Carregar mais resultados</button>
                 <button type="button" class="editorial-action" id="iris-page-cancel" hidden>Cancelar busca</button>
               </div>
-              <p class="meta muted" id="iris-limits">No Danbooru, role para carregar mais ou use Selecionar tudo para buscar e marcar várias páginas. Cada ZIP aceita até 500 imagens e 2 GiB, com até 60 MB por imagem.</p>
+              <p class="meta muted" id="iris-limits">No Danbooru, role para carregar mais ou use Selecionar tudo para buscar e marcar várias páginas. Selecione até 500 imagens. Cada ZIP comporta até 2 GiB de imagens, com até 60 MB por original. O envio ao Drive com a aba aberta usa partes de até 256 MiB. O envio em segundo plano aceita até 2 GiB por lote.</p>
             </details>
             <div class="iris-dock">
               <label class="iris-check" id="iris-prefer-pixiv-label" hidden>
@@ -157,8 +159,8 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
                 <a class="editorial-action" id="iris-download-details" href="#iris-batch" hidden>Ver resultado por arquivo</a>
               </div>
             </div>
-            <section id="iris-batch" class="iris-names iris-batch" aria-labelledby="iris-batch-title" hidden>
-              <h3 id="iris-batch-title" tabindex="-1">Resultado por arquivo</h3>
+            <details id="iris-batch" class="iris-names iris-batch" hidden>
+              <summary id="iris-batch-title">Resultado por arquivo</summary>
               <p id="iris-batch-status" class="meta" role="status"></p>
               <div class="iris-actions">
                 <button type="button" class="editorial-action" id="iris-retry-all">Preparar novo ZIP com todos</button>
@@ -170,7 +172,7 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
                 <ul id="iris-pixiv-curation-list"></ul>
               </section>
               <ul id="iris-batch-list"></ul>
-            </section>
+            </details>
           </section>
           <noscript><p>Ative o JavaScript para usar a Íris.</p></noscript>
         </section>

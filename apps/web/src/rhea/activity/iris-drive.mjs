@@ -24,7 +24,10 @@ async function uploadResponse(action, account, { body, signal, headers = {}, ran
   const value = await response.json().catch(() => null);
   signal?.throwIfAborted();
   if (deadline.aborted) throw new DriveApiError('O Drive não confirmou a etapa a tempo. Retome o lote para conferir o arquivo reservado.', 0);
-  if (!response.ok || !value) throw new DriveApiError(value?.error || 'O Drive não confirmou o envio.', response.status, value);
+  if (!response.ok || !value) {
+    const detail = response.ok ? '' : ' (HTTP ' + response.status + ')';
+    throw new DriveApiError(value?.error || 'O Drive não confirmou o envio' + detail + '.', response.status, value);
+  }
   return value;
 }
 
@@ -59,12 +62,37 @@ async function transfer(account, folder, entry, name, state, checkpoint, signal)
   throw new Error('O Drive não confirmou o arquivo.');
 }
 
-export async function saveIrisArchive(job, files, { signal, progress, onConfirmed, client = driveClient() }) {
+async function existingOriginal(client, target, account, entry, source, signal, inventory) {
+  if (entry.metadata.provedor_download !== 'danbooru' || !source?.md5) return null;
+  if (!inventory.has(target.id)) {
+    const files = [];
+    let page;
+    const pages = new Set();
+    do {
+      signal.throwIfAborted();
+      if (pages.has(page) || pages.size >= 200) throw new DriveApiError('Não foi possível conferir toda a pasta do Drive.', 503);
+      pages.add(page);
+      const existing = await client.list({ folder: target.id, kind: 'image', page }, signal);
+      if (existing.account !== account) throw new DriveApiError('A conta do Drive mudou.', 403);
+      files.push(...existing.files);
+      page = existing.next;
+    } while (page);
+    inventory.set(target.id, files);
+  }
+  const matches = inventory.get(target.id).filter(file => file.parent === target.id &&
+    file.md5 === source.md5 && file.size === entry.blob.size && file.mimeType === entry.mime);
+  if (matches.length > 1) throw new DriveApiError('O Drive já contém mais de uma cópia deste original.', 409);
+  return matches[0] ?? null;
+}
+
+export async function saveIrisArchive(job, files, { signal, progress, onConfirmed, onAccount, reconcile = false, client = driveClient() }) {
   const session = await client.session(signal);
   if (!session.connected || !session.account) throw new Error('Conecte o Meu Drive para guardar as ilustrações.');
   const { account } = session;
   document.dispatchEvent(new CustomEvent('rhea:activity-account', { detail: { account } }));
   const execute = async () => {
+    await onAccount?.(account);
+    const inventory = new Map();
     const { artists } = await uploadResponse('targets', account, { signal });
     const destination = artistDestination(client,
       id => uploadResponse('target', account, { body: { id }, signal }), signal);
@@ -96,8 +124,11 @@ export async function saveIrisArchive(job, files, { signal, progress, onConfirme
         const target = await destination(route, state);
         path = target.path;
         progress(index + 1, files.length, path, summary.confirmed + summary.prior);
+        if (reconcile && !state?.reservation) {
+          file = await existingOriginal(client, target, account, entry, job.rows[job.indices[entry.index]]?.item, signal, inventory);
+        }
         const legacy = meta.nome_original;
-        if (!state?.reservation && meta.provedor_download === 'danbooru' && legacy !== name &&
+        if (!file && !state?.reservation && meta.provedor_download === 'danbooru' && legacy !== name &&
             /^[a-f0-9]{32}\.\w{2,5}$/i.test(legacy)) {
           const existing = await client.list({ folder: target.id, within: target.id, search: legacy }, signal);
           if (existing.account !== account || existing.next) throw new Error('Não foi possível conferir a pasta do Drive.');
@@ -105,10 +136,13 @@ export async function saveIrisArchive(job, files, { signal, progress, onConfirme
             throw new Error('Já existe um arquivo com o nome original no Drive. Confira antes de enviar outra cópia.');
           }
         }
-        file = await transfer(account, target, entry, name, state,
-          value => transfers.save(key, { ...value, mapped: Boolean(target.mapped) }), signal);
-        if (!file?.id || file.name !== name || file.size !== entry.blob.size || file.parent !== target.id) {
-          throw new Error('O Drive devolveu um arquivo divergente.');
+        if (!file) {
+          file = await transfer(account, target, entry, name, state,
+            value => transfers.save(key, { ...value, mapped: Boolean(target.mapped) }), signal);
+          if (!file?.id || file.name !== name || file.size !== entry.blob.size || file.parent !== target.id) {
+            throw new Error('O Drive devolveu um arquivo divergente.');
+          }
+          inventory.get(target.id)?.push(file);
         }
       } catch (error) {
         signal.throwIfAborted();
@@ -122,7 +156,7 @@ export async function saveIrisArchive(job, files, { signal, progress, onConfirme
       const at = Date.now();
       await transfers.save(key, { file, at, path });
       onConfirmed?.(entry);
-      await recordActivity('iris', account, action, { key: file.id, at, name, to: path, result: 'confirmed' });
+      await recordActivity('iris', account, action, { key: file.id, at, name: file.name, to: path, result: 'confirmed' });
       summary.confirmed++;
     }
     return { ...summary, pending: files.length - summary.confirmed - summary.prior - summary.failed };
