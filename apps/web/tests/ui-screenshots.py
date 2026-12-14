@@ -11,7 +11,7 @@ import struct
 from time import monotonic
 
 from playwright.sync_api import expect, sync_playwright
-from support.rhea_harness import Harness, CLOCK, VIEWPORTS
+from support.rhea_harness import Harness, CLOCK, VIEWPORTS, STORAGE
 from support.ui_helpers import prepare_capture, offline_listing, visible_text
 
 HERE = Path(__file__).resolve().parent
@@ -170,12 +170,22 @@ def library(s, state):
     return '#catalog-items'
 
 
-def enter(s, path, state):
+def enter(s, path, state, originals=False):
     p, api = s.page, s.api
     if path == '/rhea/library':
         return library(s, state)
     if path == '/rhea/iris':
-        iris.open_iris(s)
+        if originals:
+            # PR 226 removed model controls and startup access to the model store.
+            response = p.goto(s.harness.base + '/rhea/iris/', wait_until='networkidle')
+            assert response.status == 200
+            expect(p.locator('#iris-url')).to_be_enabled()
+            expect(p.locator('#iris-shaft-title')).to_be_visible()
+            expect(p.locator('#iris-model, #iris-hints, #iris-analyze')).to_have_count(0)
+            iris.records(p, '-shaft', ['entries', 'meta'], 'meta')
+            assert STORAGE + '-iris' not in p.evaluate('async () => (await indexedDB.databases()).map(x => x.name)')
+        else:
+            iris.open_iris(s)
         if state == 'initial':
             return '#iris-url'
         p.locator('#iris-url').fill(iris.URL)
@@ -249,7 +259,7 @@ def enter(s, path, state):
     return 'body'
 
 
-def capture(h, demo, vp, path, state, tone, name, out):
+def capture(h, demo, vp, path, state, tone, name, out, originals):
     api = fixture(path, state, demo)
     mocks = {mega.ENDPOINT+'?': mega.Gateway()} if path == '/rhea/mega' else {}
     with h.scenario(name, vp, api=api, mocks=mocks) as s:
@@ -261,7 +271,7 @@ def capture(h, demo, vp, path, state, tone, name, out):
             assert p.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
         if state == 'contrast':
             p.emulate_media(contrast='more')
-        selector = enter(s, path, state)
+        selector = enter(s, path, state, originals)
         if tone != 'floresta':
             expect(p.locator('html')).to_have_attribute('data-tone', tone)
         if state == 'serious':
@@ -301,6 +311,7 @@ def main():
     parser.add_argument('--out', type=Path, default=Path('test-results/screenshots'))
     parser.add_argument('--reference', type=Path, default=GOLD/'screenshots.json')
     parser.add_argument('--filter', default='', help='Diagnostic subset, --noise only')
+    parser.add_argument('--originals', action='store_true', help='Use the explicit PR 226 Iris contract')
     args = parser.parse_args()
     if args.filter and not args.noise:
         parser.error('Partial verification is not supported')
@@ -329,7 +340,7 @@ def main():
             if args.filter not in name:
                 continue
             print(name, flush=True)
-            rows[name] = capture(h, demo, vp, path, state, tone, name, out)
+            rows[name] = capture(h, demo, vp, path, state, tone, name, out, args.originals)
     if args.filter:
         assert len(rows) > 2, 'No matching state'
     else:

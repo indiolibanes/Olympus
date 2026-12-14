@@ -1,0 +1,786 @@
+{
+  "cloud-desktop": {
+    "title": "Nuvem · RHEA",
+    "url": "/rhea/acervo/?q=synthetic#y"
+  },
+  "cloud-mobile": {
+    "title": "Nuvem · RHEA",
+    "url": "/rhea/acervo/?q=synthetic#y"
+  },
+  "rhea--contrast--1200--floresta": {
+    "height": 900,
+    "region": "#drive-status",
+    "sha256": "f0e7545ea70559608424cd3956f580312c51975671daa7be5820fbc66c45fb2b",
+    "title": "RHEA",
+    "url": "/rhea/",
+    "width": 1200
+  },
+  "rhea--empty--1200--floresta": {
+    "height": 900,
+    "region": "#explorer-files",
+    "sha256": "830e11786be26d0a4ce84ff02d545da389d25c7e9c27028bc97ae5994b606673",
+    "title": "RHEA",
+    "url": "/rhea/",
+    "width": 1200
+  },
+  "rhea--empty--390--floresta": {
+    "height": 1688,
+    "region": "#explorer-files",
+    "sha256": "d35706f3022579c2e541746de2451fdd5754dfdba0fb8f1c20122deec54bad53",
+    "title": "RHEA",
+    "url": "/rhea/",
+    "width": 780
+  },
+  "rhea--error--1200--floresta": {
+    "height": 900,
+    "region": "#explorer-status",
+    "sha256": "a125136a1f4832084696c7855aff2fd5e7427095e669032529bfea82c6544732",
+    "title": "RHEA",
+    "url": "/rhea/",
+    "width": 1200
+  },
+  "rhea--error--390--floresta": {
+    "height": 1688,
+    "region": "#explorer-status",
+    "sha256": "28375a5197aae2cf400eb9d854a8278d5489a22fc22890639523df24bce0067f",
+    "title": "RHEA",
+    "url": "/rhea/",
+    "width": 780
+  },
+  "rhea--initial--1200--floresta": {
+    "height": 900,
+    "region": "#drive-status",
+    "sha256": "f71905551b52cebba26b0513cd675f85371997bd0e2ac4983036a4fae77e1a7e",
+    "title": "RHEA",
+    "url": "/rhea/",
+    "width": 1200
+  },
+  "rhea--initial--1200--marfim": {
+    "height": 900,
+    "region": "#drive-status",
+    "sha256": "c6f64b54fab9d27962891d08eff8e14034009c1fa1e0cbb015f493f7a0893bec",
+    "title": "RHEA",
+    "url": "/rhea/",
+    "width": 1200
+  },
+  "rhea--initial--1200--terra": {
+    "height": 900,
+    "region": "#drive-status",
+    "sha256": "6f95e1d7405d47fe98d6362d4cb10c2089b218a24b7973bd504a939f9a50d87d",
+    "title": "RHEA",
+    "url": "/rhea/",
+    "width": 1200
+  },
+  "rhea--initial--390--floresta": {
+    "height": 1688,
+    "region": "#drive-status",
+    "sha256": "1ca69172e9e66c91f99c94ca5c35016338d2c4a932c4936b1e1d0f27de881f4e",
+    "title": "RHEA",
+    "url": "/rhea/",
+    "width": 780
+  },
+  "rhea--initial--390--marfim": {
+    "height": 1688,
+    "region": "#drive-status",
+    "sha256": "1cdacd68c5648248c0b4791c6fdf7b18a633baaf07334c2c87a7801524d4755d",
+    "title": "RHEA",
+    "url": "/rhea/",
+    "width": 780
+  },
+  "rhea--initial--390--terra": {
+    "height": 1688,
+    "region": "#drive-status",
+    "sha256": "ca0d4dd9bc2c96a7bea3bba41f05983b8f8704faace4e479b0a54ae98e0ad490",
+    "title": "RHEA",
+    "url": "/rhea/",
+    "width": 780
+  },
+  "rhea--loading--1200--floresta": {
+    "height": 900,
+    "region": "#explorer-status",
+    "sha256": "fca560452b3f58cc1be0a29f70b0d3eb9d6cb73e82be65e13e06fa82eea15025",
+    "title": "RHEA",
+    "url": "/rhea/",
+    "width": 1200
+  },
+  "rhea--loading--390--floresta": {
+    "height": 1688,
+    "region": "#explorer-status",
+    "sha256": "b30376679ea2b238bcad015190e6278ba810b1aaf9fdaac1edc95c1b8b4d7169",
+    "title": "RHEA",
+    "url": "/rhea/",
+    "width": 780
+  },
+  "rhea--long--1200--floresta": {
+    "height": 900,
+    "region": "#explorer-files",
+    "sha256": "ace6abba8a49db072bf509d50993ae837033a665d155c384dd0858002dcb07b0",
+    "title": "RHEA",
+    "url": "/rhea/",
+    "width": 1200
+  },
+  "rhea--long--390--floresta": {
+    "height": 1688,
+    "region": "#explorer-files",
+    "sha256": "73ecd5fb06b0b5dd2ec7b868ce7fd1dfb32293154b2b6df16c380ecde3423c2c",
+    "title": "RHEA",
+    "url": "/rhea/",
+    "width": 780
+  },
+  "rhea--offline--1200--floresta": {
+    "height": 900,
+    "region": "#explorer-status",
+    "sha256": "c15399bcaf6325dbcce6ca9ee5114db89d3ce4350ddc931d7374f11226659858",
+    "title": "RHEA",
+    "url": "/rhea/",
+    "width": 1200
+  },
+  "rhea--offline--390--floresta": {
+    "height": 1688,
+    "region": "#explorer-status",
+    "sha256": "4e10b0b410190bd0eedb0502a019da8b1d24de16b4c09151d7a884570feb8909",
+    "title": "RHEA",
+    "url": "/rhea/",
+    "width": 780
+  },
+  "rhea--reduced-motion--1200--floresta": {
+    "height": 900,
+    "region": "#drive-status",
+    "sha256": "f71905551b52cebba26b0513cd675f85371997bd0e2ac4983036a4fae77e1a7e",
+    "title": "RHEA",
+    "url": "/rhea/",
+    "width": 1200
+  },
+  "rhea--serious--1200--floresta": {
+    "height": 900,
+    "region": "#drive-status",
+    "sha256": "121b36e65c6ccf187b1e2c677a10022e081d0831cff0745feb362258f65303e5",
+    "title": "RHEA",
+    "url": "/rhea/",
+    "width": 1200
+  },
+  "rhea-acervo--denied--1200--floresta": {
+    "height": 900,
+    "region": "[data-catalog-status]",
+    "sha256": "c1852258a70c5da6bd1cf3408d434e02b3aa2fd48839ee4063028cff0520e992",
+    "title": "Nuvem · RHEA",
+    "url": "/rhea/acervo/",
+    "width": 1200
+  },
+  "rhea-acervo--denied--390--floresta": {
+    "height": 1688,
+    "region": "[data-catalog-status]",
+    "sha256": "f8c167d1f1a2bcf176c0405610fc35dfda769f769b2f1a46862b17e965ee3765",
+    "title": "Nuvem · RHEA",
+    "url": "/rhea/acervo/",
+    "width": 780
+  },
+  "rhea-acervo--empty--1200--floresta": {
+    "height": 900,
+    "region": "[data-catalog-status]",
+    "sha256": "ef8914f748159a3bf8e7279fd63ab7757b57cc3144334e2f1508efaa06f9449f",
+    "title": "Nuvem · RHEA",
+    "url": "/rhea/acervo/",
+    "width": 1200
+  },
+  "rhea-acervo--empty--390--floresta": {
+    "height": 1688,
+    "region": "[data-catalog-status]",
+    "sha256": "79fc0657030bf42cddf735cdb737af2d5e2d2efc0eafdf338c1a8055b301268d",
+    "title": "Nuvem · RHEA",
+    "url": "/rhea/acervo/",
+    "width": 780
+  },
+  "rhea-acervo--published--1200--floresta": {
+    "height": 900,
+    "region": "[data-published-collection]",
+    "sha256": "ac28a8915a7bf94e0e2dc282022817328d875a35c9f75bb6502cfcd16f9cdc54",
+    "title": "Nuvem · RHEA",
+    "url": "/rhea/acervo/",
+    "width": 1200
+  },
+  "rhea-acervo--published--390--floresta": {
+    "height": 1688,
+    "region": "[data-published-collection]",
+    "sha256": "11e2f76ad4db60c4d54074f6b466358831f8cacf65a674d746d2c44900b2a459",
+    "title": "Nuvem · RHEA",
+    "url": "/rhea/acervo/",
+    "width": 780
+  },
+  "rhea-arquivos--empty--1200--floresta": {
+    "height": 900,
+    "region": "#explorer-files",
+    "sha256": "830e11786be26d0a4ce84ff02d545da389d25c7e9c27028bc97ae5994b606673",
+    "title": "RHEA",
+    "url": "/rhea/arquivos/",
+    "width": 1200
+  },
+  "rhea-arquivos--empty--390--floresta": {
+    "height": 1688,
+    "region": "#explorer-files",
+    "sha256": "d35706f3022579c2e541746de2451fdd5754dfdba0fb8f1c20122deec54bad53",
+    "title": "RHEA",
+    "url": "/rhea/arquivos/",
+    "width": 780
+  },
+  "rhea-arquivos--error--1200--floresta": {
+    "height": 900,
+    "region": "#explorer-status",
+    "sha256": "a125136a1f4832084696c7855aff2fd5e7427095e669032529bfea82c6544732",
+    "title": "RHEA",
+    "url": "/rhea/arquivos/",
+    "width": 1200
+  },
+  "rhea-arquivos--error--390--floresta": {
+    "height": 1688,
+    "region": "#explorer-status",
+    "sha256": "28375a5197aae2cf400eb9d854a8278d5489a22fc22890639523df24bce0067f",
+    "title": "RHEA",
+    "url": "/rhea/arquivos/",
+    "width": 780
+  },
+  "rhea-arquivos--initial--1200--floresta": {
+    "height": 900,
+    "region": "#drive-status",
+    "sha256": "f71905551b52cebba26b0513cd675f85371997bd0e2ac4983036a4fae77e1a7e",
+    "title": "RHEA",
+    "url": "/rhea/arquivos/",
+    "width": 1200
+  },
+  "rhea-arquivos--initial--1200--marfim": {
+    "height": 900,
+    "region": "#drive-status",
+    "sha256": "c6f64b54fab9d27962891d08eff8e14034009c1fa1e0cbb015f493f7a0893bec",
+    "title": "RHEA",
+    "url": "/rhea/arquivos/",
+    "width": 1200
+  },
+  "rhea-arquivos--initial--1200--terra": {
+    "height": 900,
+    "region": "#drive-status",
+    "sha256": "6f95e1d7405d47fe98d6362d4cb10c2089b218a24b7973bd504a939f9a50d87d",
+    "title": "RHEA",
+    "url": "/rhea/arquivos/",
+    "width": 1200
+  },
+  "rhea-arquivos--initial--390--floresta": {
+    "height": 1688,
+    "region": "#drive-status",
+    "sha256": "1ca69172e9e66c91f99c94ca5c35016338d2c4a932c4936b1e1d0f27de881f4e",
+    "title": "RHEA",
+    "url": "/rhea/arquivos/",
+    "width": 780
+  },
+  "rhea-arquivos--initial--390--marfim": {
+    "height": 1688,
+    "region": "#drive-status",
+    "sha256": "1cdacd68c5648248c0b4791c6fdf7b18a633baaf07334c2c87a7801524d4755d",
+    "title": "RHEA",
+    "url": "/rhea/arquivos/",
+    "width": 780
+  },
+  "rhea-arquivos--initial--390--terra": {
+    "height": 1688,
+    "region": "#drive-status",
+    "sha256": "ca0d4dd9bc2c96a7bea3bba41f05983b8f8704faace4e479b0a54ae98e0ad490",
+    "title": "RHEA",
+    "url": "/rhea/arquivos/",
+    "width": 780
+  },
+  "rhea-arquivos--loading--1200--floresta": {
+    "height": 900,
+    "region": "#explorer-status",
+    "sha256": "fca560452b3f58cc1be0a29f70b0d3eb9d6cb73e82be65e13e06fa82eea15025",
+    "title": "RHEA",
+    "url": "/rhea/arquivos/",
+    "width": 1200
+  },
+  "rhea-arquivos--loading--390--floresta": {
+    "height": 1688,
+    "region": "#explorer-status",
+    "sha256": "b30376679ea2b238bcad015190e6278ba810b1aaf9fdaac1edc95c1b8b4d7169",
+    "title": "RHEA",
+    "url": "/rhea/arquivos/",
+    "width": 780
+  },
+  "rhea-arquivos--long--1200--floresta": {
+    "height": 900,
+    "region": "#explorer-files",
+    "sha256": "ace6abba8a49db072bf509d50993ae837033a665d155c384dd0858002dcb07b0",
+    "title": "RHEA",
+    "url": "/rhea/arquivos/",
+    "width": 1200
+  },
+  "rhea-arquivos--long--390--floresta": {
+    "height": 1688,
+    "region": "#explorer-files",
+    "sha256": "73ecd5fb06b0b5dd2ec7b868ce7fd1dfb32293154b2b6df16c380ecde3423c2c",
+    "title": "RHEA",
+    "url": "/rhea/arquivos/",
+    "width": 780
+  },
+  "rhea-arquivos--offline--1200--floresta": {
+    "height": 900,
+    "region": "#explorer-status",
+    "sha256": "c15399bcaf6325dbcce6ca9ee5114db89d3ce4350ddc931d7374f11226659858",
+    "title": "RHEA",
+    "url": "/rhea/arquivos/",
+    "width": 1200
+  },
+  "rhea-arquivos--offline--390--floresta": {
+    "height": 1688,
+    "region": "#explorer-status",
+    "sha256": "4e10b0b410190bd0eedb0502a019da8b1d24de16b4c09151d7a884570feb8909",
+    "title": "RHEA",
+    "url": "/rhea/arquivos/",
+    "width": 780
+  },
+  "rhea-gdrive--disconnected--1200--floresta": {
+    "height": 900,
+    "region": "#gd-connect",
+    "sha256": "e47b607bb5d1cdfcb0ea434d44c7b1d495c056142c33040041ee4bc1a34b0084",
+    "title": "Meu Drive · RHEA",
+    "url": "/rhea/gdrive/",
+    "width": 1200
+  },
+  "rhea-gdrive--disconnected--1200--marfim": {
+    "height": 900,
+    "region": "#gd-connect",
+    "sha256": "a3a6a7a092ae691a6e5302af4468a077fe130747f5e549d2839a14baf737ae23",
+    "title": "Meu Drive · RHEA",
+    "url": "/rhea/gdrive/",
+    "width": 1200
+  },
+  "rhea-gdrive--disconnected--390--floresta": {
+    "height": 1688,
+    "region": "#gd-connect",
+    "sha256": "2d2c949d9bee47f61e94e29901a447bdf5bd842bec963e6ea0b54a42e5f554c1",
+    "title": "Meu Drive · RHEA",
+    "url": "/rhea/gdrive/",
+    "width": 780
+  },
+  "rhea-gdrive--disconnected--390--marfim": {
+    "height": 1688,
+    "region": "#gd-connect",
+    "sha256": "0778b156296bb600617a0240e76fadfa12f7a4e19deddf79de4e62cb68749d7c",
+    "title": "Meu Drive · RHEA",
+    "url": "/rhea/gdrive/",
+    "width": 780
+  },
+  "rhea-gdrive--empty--1200--floresta": {
+    "height": 900,
+    "region": "#gd-files",
+    "sha256": "d3afc14d5d4a090f591c1d73beb9ebf7f3fc36494903cca2b54775708b297a88",
+    "title": "Meu Drive · RHEA",
+    "url": "/rhea/gdrive/",
+    "width": 1200
+  },
+  "rhea-gdrive--empty--390--floresta": {
+    "height": 1688,
+    "region": "#gd-files",
+    "sha256": "8408ebd582c3feb4371928a1cbff5b0e285452649bc26680345b4f131b014535",
+    "title": "Meu Drive · RHEA",
+    "url": "/rhea/gdrive/",
+    "width": 780
+  },
+  "rhea-gdrive--error--1200--floresta": {
+    "height": 900,
+    "region": "#gd-status",
+    "sha256": "e91e7019a2dd530f5a930a789503000ffbc80b41437b4d35ae8999713ce835bb",
+    "title": "Meu Drive · RHEA",
+    "url": "/rhea/gdrive/",
+    "width": 1200
+  },
+  "rhea-gdrive--error--390--floresta": {
+    "height": 1688,
+    "region": "#gd-status",
+    "sha256": "cdfe1f81b88282382dce56e9b157823e9cd8b1b93be7f227fbd0d1dcbdc1a4f0",
+    "title": "Meu Drive · RHEA",
+    "url": "/rhea/gdrive/",
+    "width": 780
+  },
+  "rhea-gdrive--loading--1200--floresta": {
+    "height": 900,
+    "region": "#gd-status",
+    "sha256": "b607e4c5d1abab333f3a8931da050e5610ebfa9bbc17adc95079c6eb3f270297",
+    "title": "Meu Drive · RHEA",
+    "url": "/rhea/gdrive/",
+    "width": 1200
+  },
+  "rhea-gdrive--loading--390--floresta": {
+    "height": 1688,
+    "region": "#gd-status",
+    "sha256": "801b951650c5b1cf7659a7ebdaba681449e12bb416638dc11e445fa2753fbdeb",
+    "title": "Meu Drive · RHEA",
+    "url": "/rhea/gdrive/",
+    "width": 780
+  },
+  "rhea-gdrive--long--1200--floresta": {
+    "height": 900,
+    "region": "#gd-files",
+    "sha256": "2b745eeab0c0fb95e1d96a6ca9e4c5be1bd8bc3a77cfa880d974092ea008b8fc",
+    "title": "Meu Drive · RHEA",
+    "url": "/rhea/gdrive/",
+    "width": 1200
+  },
+  "rhea-gdrive--long--390--floresta": {
+    "height": 1688,
+    "region": "#gd-files",
+    "sha256": "e31ed62f27463273febf14da7f351f57a00c4e5e23a1b879aa49c8d80d4014f8",
+    "title": "Meu Drive · RHEA",
+    "url": "/rhea/gdrive/",
+    "width": 780
+  },
+  "rhea-image-catalog--breadcrumb-current--1200--floresta": {
+    "height": 900,
+    "region": "#image-catalog-breadcrumbs [aria-current=location]",
+    "sha256": "a1c5c61b0fa33c3fe3e7de50552985739b96c4abe4d790793cf4fe37892ffc31",
+    "title": "Catálogo do Drive · RHEA",
+    "url": "/rhea/image-catalog/",
+    "width": 1200
+  },
+  "rhea-image-catalog--breadcrumb-current--390--floresta": {
+    "height": 1688,
+    "region": "#image-catalog-breadcrumbs [aria-current=location]",
+    "sha256": "e2ad972b3c814b782dc651e44fde81eea193ad56ba360ffb0ce3ce6f92f1f88d",
+    "title": "Catálogo do Drive · RHEA",
+    "url": "/rhea/image-catalog/",
+    "width": 780
+  },
+  "rhea-image-catalog--listing--1200--floresta": {
+    "height": 900,
+    "region": "#image-catalog-grid",
+    "sha256": "6af3ee77485c8f26581affbd7272f3706739c08b9070a0f46b9f50e61f1b95ce",
+    "title": "Catálogo do Drive · RHEA",
+    "url": "/rhea/image-catalog/",
+    "width": 1200
+  },
+  "rhea-image-catalog--listing--390--floresta": {
+    "height": 1688,
+    "region": "#image-catalog-grid",
+    "sha256": "325d3b47e5756a0e920a18016d412e8454d70f5f80ae5d8a1e49139789c8706d",
+    "title": "Catálogo do Drive · RHEA",
+    "url": "/rhea/image-catalog/",
+    "width": 780
+  },
+  "rhea-image-catalog--unavailable--1200--floresta": {
+    "height": 900,
+    "region": "#image-catalog-status",
+    "sha256": "425b1bac3b191d4ae348e89bcc4555f772f966af83503cf7d713572838880b83",
+    "title": "Catálogo do Drive · RHEA",
+    "url": "/rhea/image-catalog/",
+    "width": 1200
+  },
+  "rhea-image-catalog--unavailable--390--floresta": {
+    "height": 1688,
+    "region": "#image-catalog-status",
+    "sha256": "91ef19d4562a8ff5ac482f8619fd63a3019aa3086b657a98c14babfdb5d4a814",
+    "title": "Catálogo do Drive · RHEA",
+    "url": "/rhea/image-catalog/",
+    "width": 780
+  },
+  "rhea-iris--error--1200--floresta": {
+    "height": 900,
+    "region": "#iris-status",
+    "sha256": "7f8e505f5ddac094b89a1b0d5f5a0a1b35100d2094af68db8c5c0adaea7f2e8d",
+    "title": "Íris · RHEA",
+    "url": "/rhea/iris/",
+    "width": 1200
+  },
+  "rhea-iris--error--390--floresta": {
+    "height": 1688,
+    "region": "#iris-status",
+    "sha256": "d9c0d7682ee7097ca5bae0868c360ff89a1bd502ef87693f3f5a1706c3e12c80",
+    "title": "Íris · RHEA",
+    "url": "/rhea/iris/",
+    "width": 780
+  },
+  "rhea-iris--initial--1200--floresta": {
+    "height": 900,
+    "region": "#iris-url",
+    "sha256": "7c49cc9195116b2184bbbafa84a660ccf36fcb15a4ddd38000e6b3a1a61159f1",
+    "title": "Íris · RHEA",
+    "url": "/rhea/iris/",
+    "width": 1200
+  },
+  "rhea-iris--initial--390--floresta": {
+    "height": 1688,
+    "region": "#iris-url",
+    "sha256": "05bf30eb6335de80a3d52a8f3078ae9bd1a38e908e4a8e8eae5e569cbf189d06",
+    "title": "Íris · RHEA",
+    "url": "/rhea/iris/",
+    "width": 780
+  },
+  "rhea-iris--long--1200--floresta": {
+    "height": 900,
+    "region": "#iris-grid .iris-file",
+    "sha256": "427b84a175a6eca388616334e7aa93ca97369b69521a197dc99902dedea40dcd",
+    "title": "Íris · RHEA",
+    "url": "/rhea/iris/",
+    "width": 1200
+  },
+  "rhea-iris--long--390--floresta": {
+    "height": 1688,
+    "region": "#iris-grid .iris-file",
+    "sha256": "28924882f627f573af4dd488f23cd4909b99d6645762ca9df67b835146b37a5e",
+    "title": "Íris · RHEA",
+    "url": "/rhea/iris/",
+    "width": 780
+  },
+  "rhea-iris--offline-I1--1200--floresta": {
+    "height": 900,
+    "region": "#iris-status",
+    "sha256": "001152f8d36efb6a3fa10bace7c90a88a43416a39f0c114af93e764b4417a4ee",
+    "title": "Íris · RHEA",
+    "url": "/rhea/iris/",
+    "width": 1200
+  },
+  "rhea-iris--offline-I1--390--floresta": {
+    "height": 1688,
+    "region": "#iris-status",
+    "sha256": "ffb6da8ce4f69b9321d0ac0486563706e8c44f01320689e0b459f8802eec5232",
+    "title": "Íris · RHEA",
+    "url": "/rhea/iris/",
+    "width": 780
+  },
+  "rhea-iris-acervo--disconnected--1200--floresta": {
+    "height": 900,
+    "region": "#gd-connect",
+    "sha256": "bff34c8b936647790a57eb7373a3bb5d43f7c5f2ba3a3b2cfed604fc09bebd90",
+    "title": "Acervo de ilustrações · Íris · RHEA",
+    "url": "/rhea/iris/acervo/",
+    "width": 1200
+  },
+  "rhea-iris-acervo--disconnected--1200--marfim": {
+    "height": 900,
+    "region": "#gd-connect",
+    "sha256": "c5503c174a71232e48c95dbb908f2e3d11e7a034e5b6d0234f864cff029d44e0",
+    "title": "Acervo de ilustrações · Íris · RHEA",
+    "url": "/rhea/iris/acervo/",
+    "width": 1200
+  },
+  "rhea-iris-acervo--disconnected--390--floresta": {
+    "height": 1688,
+    "region": "#gd-connect",
+    "sha256": "eacaf7b6df1c9c177adee05f23ec06c2c34990bc30b7af41f00bcc71e57f95c5",
+    "title": "Acervo de ilustrações · Íris · RHEA",
+    "url": "/rhea/iris/acervo/",
+    "width": 780
+  },
+  "rhea-iris-acervo--disconnected--390--marfim": {
+    "height": 1688,
+    "region": "#gd-connect",
+    "sha256": "a7405d05d5851d142b4c0dc2b469cbcdf171e8e59f2a26a9da1659a2d43f4854",
+    "title": "Acervo de ilustrações · Íris · RHEA",
+    "url": "/rhea/iris/acervo/",
+    "width": 780
+  },
+  "rhea-iris-acervo--empty--1200--floresta": {
+    "height": 900,
+    "region": "#gd-files",
+    "sha256": "5bdd570fdb199e1305b1ecd148b10e96bc74f734c977e20900f0d12a47066da2",
+    "title": "Acervo de ilustrações · Íris · RHEA",
+    "url": "/rhea/iris/acervo/",
+    "width": 1200
+  },
+  "rhea-iris-acervo--empty--390--floresta": {
+    "height": 1688,
+    "region": "#gd-files",
+    "sha256": "a2d903339cb4756556472110e43faacaab2d0e9e4dcdbfdbdd2048a88e03149d",
+    "title": "Acervo de ilustrações · Íris · RHEA",
+    "url": "/rhea/iris/acervo/",
+    "width": 780
+  },
+  "rhea-iris-acervo--error--1200--floresta": {
+    "height": 900,
+    "region": "#gd-status",
+    "sha256": "4316a1d713b6c0f3f4c69767fe29ce3c1c37ae5c1284a5d41e42bc5cc3684cf8",
+    "title": "Acervo de ilustrações · Íris · RHEA",
+    "url": "/rhea/iris/acervo/",
+    "width": 1200
+  },
+  "rhea-iris-acervo--error--390--floresta": {
+    "height": 1688,
+    "region": "#gd-status",
+    "sha256": "403d318b5425c61ecfc986faacace1f7e7054121c5baa7c5ec3ed31b937e5ed2",
+    "title": "Acervo de ilustrações · Íris · RHEA",
+    "url": "/rhea/iris/acervo/",
+    "width": 780
+  },
+  "rhea-iris-acervo--loading--1200--floresta": {
+    "height": 900,
+    "region": "#gd-status",
+    "sha256": "4eefac48dc1d722b58e5b98c47a18e23bc260acbe82827a0d4ba2f71f5386046",
+    "title": "Acervo de ilustrações · Íris · RHEA",
+    "url": "/rhea/iris/acervo/",
+    "width": 1200
+  },
+  "rhea-iris-acervo--loading--390--floresta": {
+    "height": 1688,
+    "region": "#gd-status",
+    "sha256": "0aeeae04d7afdaa0d80d17145ae54c2c4081feb4b0c348d1d17c77b79fc167a5",
+    "title": "Acervo de ilustrações · Íris · RHEA",
+    "url": "/rhea/iris/acervo/",
+    "width": 780
+  },
+  "rhea-iris-acervo--long--1200--floresta": {
+    "height": 900,
+    "region": "#gd-files",
+    "sha256": "b41c422db182bc22fed6291da13ad7ce6f84644c58fc0e51d18e2d8342f78b28",
+    "title": "Acervo de ilustrações · Íris · RHEA",
+    "url": "/rhea/iris/acervo/",
+    "width": 1200
+  },
+  "rhea-iris-acervo--long--390--floresta": {
+    "height": 1688,
+    "region": "#gd-files",
+    "sha256": "e50453178c215297ea16dbbf3c162b8c8f74e00e6e8e9267e7bf44b067d42cbb",
+    "title": "Acervo de ilustrações · Íris · RHEA",
+    "url": "/rhea/iris/acervo/",
+    "width": 780
+  },
+  "rhea-library--approval--1200--floresta": {
+    "height": 900,
+    "region": "#enrich-op-state",
+    "sha256": "2a519e6ab58a75f2be80f8715d9cca8c61a79c46e3953e7f683c136a1adae621",
+    "title": "Telegram · RHEA",
+    "url": "/rhea/library/",
+    "width": 1200
+  },
+  "rhea-library--approval--390--floresta": {
+    "height": 1688,
+    "region": "#enrich-op-state",
+    "sha256": "369068001f315a92ae78027e01a23d6f9bc9389d7a671915baadb555bd161361",
+    "title": "Telegram · RHEA",
+    "url": "/rhea/library/",
+    "width": 780
+  },
+  "rhea-library--catalog-L1--1200--floresta": {
+    "height": 900,
+    "region": "#catalog-items",
+    "sha256": "c1971e15f3aacc7d8db2f29916c472e41eec47b7dbbea2ad6ff7e6900d35f8b1",
+    "title": "Telegram · RHEA",
+    "url": "/rhea/library/#K",
+    "width": 1200
+  },
+  "rhea-library--catalog-L1--390--floresta": {
+    "height": 1688,
+    "region": "#catalog-items",
+    "sha256": "a3773ddea37205fac2020a4d624c074227ea0e16c72fb4af0d12f35b7fc425be",
+    "title": "Telegram · RHEA",
+    "url": "/rhea/library/#K",
+    "width": 780
+  },
+  "rhea-library--disconnected--1200--floresta": {
+    "height": 900,
+    "region": "#mtproto-status",
+    "sha256": "cf56da3b7c43d09d8a529b350fb0bf3e6f630a81dd3fd6422ef3da3bc961d08e",
+    "title": "Telegram · RHEA",
+    "url": "/rhea/library/",
+    "width": 1200
+  },
+  "rhea-library--disconnected--390--floresta": {
+    "height": 1688,
+    "region": "#mtproto-status",
+    "sha256": "7a8722d0d393e5e85459cddd99ddcb07c5cf1e99c22af2b728db2253e2e9ccab",
+    "title": "Telegram · RHEA",
+    "url": "/rhea/library/",
+    "width": 780
+  },
+  "rhea-library--waiting--1200--floresta": {
+    "height": 900,
+    "region": "#enrich-publish-wait",
+    "sha256": "ce66253ed64b2a367cad2b762e8b6e6a892e1f13889a832865d069c0e482edff",
+    "title": "Telegram · RHEA",
+    "url": "/rhea/library/",
+    "width": 1200
+  },
+  "rhea-library--waiting--390--floresta": {
+    "height": 1688,
+    "region": "#enrich-publish-wait",
+    "sha256": "aab36e253ff816dd7b7d67589ea4331130ad3a158e712b1baf0b7f0612b9c64b",
+    "title": "Telegram · RHEA",
+    "url": "/rhea/library/",
+    "width": 780
+  },
+  "rhea-mega--empty-search--1200--floresta": {
+    "height": 900,
+    "region": "#mega-status",
+    "sha256": "bf056595abee74fe03c1f03faca0a8e676d8ba375bfa61137e62696463b33d5b",
+    "title": "MEGA · RHEA",
+    "url": "/rhea/mega/",
+    "width": 1200
+  },
+  "rhea-mega--empty-search--390--floresta": {
+    "height": 1688,
+    "region": "#mega-status",
+    "sha256": "799273741d9bdf806434fca5ac17a6649837dcbf9cb972301356e362256bc452",
+    "title": "MEGA · RHEA",
+    "url": "/rhea/mega/",
+    "width": 780
+  },
+  "rhea-mega--folder--1200--floresta": {
+    "height": 900,
+    "region": "#mega-files",
+    "sha256": "b93d54688d938dd1cc23ece806c48bf823a27b27f6bb627937e19de9f0c03213",
+    "title": "MEGA · RHEA",
+    "url": "/rhea/mega/",
+    "width": 1200
+  },
+  "rhea-mega--folder--390--floresta": {
+    "height": 1688,
+    "region": "#mega-files",
+    "sha256": "ca9ea582f5433e8d7a205cef5e6b18f290bfc19c74ec060ea5e3b6a78171b503",
+    "title": "MEGA · RHEA",
+    "url": "/rhea/mega/",
+    "width": 780
+  },
+  "rhea-mega--initial--1200--floresta": {
+    "height": 900,
+    "region": "#mega-link",
+    "sha256": "403a70de73cf0ac22e85c965a5c172761073fa6288628b2b1610faefbdbfe3de",
+    "title": "MEGA · RHEA",
+    "url": "/rhea/mega/",
+    "width": 1200
+  },
+  "rhea-mega--initial--390--floresta": {
+    "height": 1688,
+    "region": "#mega-link",
+    "sha256": "dd1ee7bafee24c822893b3945d07e68c4c21c64ceb8eff2fd079d382679e7b3c",
+    "title": "MEGA · RHEA",
+    "url": "/rhea/mega/",
+    "width": 780
+  },
+  "rhea-mega--invalid--1200--floresta": {
+    "height": 900,
+    "region": "#mega-status",
+    "sha256": "fba68e448658d4c03ad9d06789bdedfcfb099a7786e0474fe909fbd1328b7269",
+    "title": "MEGA · RHEA",
+    "url": "/rhea/mega/",
+    "width": 1200
+  },
+  "rhea-mega--invalid--390--floresta": {
+    "height": 1688,
+    "region": "#mega-status",
+    "sha256": "434733baaaa75d865ad4ac5e81e77c20a5bda74c4b9fce03191b49f625fda487",
+    "title": "MEGA · RHEA",
+    "url": "/rhea/mega/",
+    "width": 780
+  },
+  "root--initial--1200--floresta": {
+    "height": 900,
+    "region": "body",
+    "sha256": "07650430939016d5cee455d13655f93f7b3f7597eef48c2c267c0a196e533ca1",
+    "title": "Redirecting to: /rhea",
+    "url": "/",
+    "width": 1200
+  },
+  "root--initial--390--floresta": {
+    "height": 1687,
+    "region": "body",
+    "sha256": "a222c49f449236afdbe1fedec9fe48d97f9039e2bc56538f687acbdaffade9ca",
+    "title": "Redirecting to: /rhea",
+    "url": "/",
+    "width": 780
+  }
+}
