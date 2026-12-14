@@ -27,6 +27,7 @@ from contextlib import contextmanager, nullcontext
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'support'))
 from playwright.sync_api import sync_playwright, expect  # noqa: E402
 from rhea_harness import API, DIST, Harness  # noqa: E402
+from workspace_nav import check_workspace_nav  # noqa: E402
 
 GOLDEN = Path(__file__).resolve().parent / 'support' / 'golden' / 'csp.json'
 OUTPUTS = ['/', '/rhea', '/rhea/arquivos', '/rhea/gdrive', '/rhea/mega', '/rhea/cloud', '/rhea/acervo',
@@ -119,6 +120,8 @@ def visit(harness, output, viewport):
         page.wait_for_url(harness.base + LANDS_ON[output])
         assert page.evaluate('document.documentElement.lang') == 'pt-BR' or output == '/', f'{output}: lang'
         assert page.title(), f'{output}: empty title'
+        if output in ('/rhea', '/rhea/arquivos'):
+            check_workspace_nav(page, viewport)
         scenario.assert_clean()
 
 

@@ -4,7 +4,7 @@ Stage: 3 — `feat/react-shell`, based on main b347cbc958a630222d3879ce1fdd431a8
 
 Status: in progress. S3-R01 design recorded in design/S3-shell.md.
 
-Next action: characterize workspace navigation before sharing the two rails. Keep D5 separate.
+Next action: share workspace links under the tested contract. Keep D5 separate.
 
 ## Archived S2 closure at #242
 
