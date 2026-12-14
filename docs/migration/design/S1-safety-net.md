@@ -137,7 +137,16 @@ The `probe` input of the workflow (`css`, `chunk`, `title`, `lazy`) runs `tests/
 | title | screenshots: exactly the eight Library rows, differing only by the `Probe - ` title prefix | chunks, lazy |
 | lazy | chunks: eager embedding import on `/rhea/iris`; lazy: one initial embedding request on `/rhea/iris` | screenshots |
 
-The verdict is `detected` only when every precondition (install, tests, build, typecheck, UI suites, the CSS control and the mutation) succeeded and the failures match the table; `escaped` when no expected check failed; `inconclusive` otherwise. A probe run stays red in every case; read the verdict artifact or the job summary, never the colour. `tests/probe-verdict-test.py` covers the classifier offline on every run. Probes and reference updates are only available through a manual dispatch, which GitHub accepts once the workflow is on the default branch.
+Contract since S2-R01.2:
+
+- Outcomes: `judge` needs exactly `ci`, `test`, `build`, `typecheck`, `suites`, `mutate`, `chunks`, `lazy` and `screenshots`, plus `control` for css and only for css, each once, as `step=value` with a GitHub outcome. Missing, duplicate, unknown or malformed items make the run inconclusive.
+- Build record: the probe it names, exactly one changed file of the kind that probe may change, two different SHA-256 tree digests, distinct source and target, and the same commit as `GITHUB_SHA` when both are known.
+- Logs: a failing check must show its expected reason and must not also show a passing summary; a passing check must show its passing summary and no assertion. The chunk mismatch must name exactly the changed asset.
+- Screenshots: `status.json` and `routes.json` must be valid objects with the expected field types; the routes must have exactly the reference keys; `status.captured` must list them; the changed rows are recomputed over every row and must equal both `status.changed` and the probe's set. A failing check must have stopped at `compare` with a visual mismatch; a passing one at `done/passed` with no change.
+- title: each Library row equals its reference row with `Probe - ` prepended once to the title; every other row equals the reference.
+- css: exactly the two `rhea-library--disconnected` states at 390 and 1200 px change, only in `sha256`. Each of the six PNGs is decoded with the standard library (signature, CRC, IHDR, IEND, 8-bit RGB or RGBA, all five filters) and must have the row's size; expected and observed must hash to the reference and observed rows; the difference must equal the absolute RGB difference with opaque alpha, as `write_diffs` draws it. The verdict records the number of changed pixels per state.
+
+`detected` (exit 0) needs all of this and exactly the expected failures. `escaped` (exit 1) needs all preconditions, a valid record and every check passing with passing evidence. Anything else is `inconclusive` (exit 1); an unrelated check failure is inconclusive, not an escape. `judge` removes an earlier verdict first and always writes a new one when the destination is writable; a programming error is recorded as inconclusive with exit 2; an unwritable destination fails the step. A probe run stays red in every case; read the verdict artifact or the job summary, never the colour. `tests/probe-verdict-test.py` covers the classifier offline on every run. Probes and reference updates are only available through a manual dispatch, which GitHub accepts once the workflow is on the default branch.
 
 ### Remaining product observation and local paths
 

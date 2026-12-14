@@ -2,7 +2,7 @@
 
 Stage: 2 — `feat/react-foundation`
 
-Status: in progress. S2-R01 complete under D6 and audited (audit/S2-R01.md, PASS WITH RESERVATIONS). Astra reviewed those corrections (PASS WITH RESERVATIONS). S2-R01.1 applied Astra's reference-collision patch (27e3780) and the explicit probe verdict for F1 (99f7d71, ec8772d, 4d4c2c3); they await Astra's independent review.
+Status: in progress. S2-R01 complete under D6 and audited (audit/S2-R01.md, PASS WITH RESERVATIONS). Astra reviewed those corrections (PASS WITH RESERVATIONS). S2-R01.1 applied Astra's reference-collision patch (27e3780) and a probe verdict (99f7d71, ec8772d, 4d4c2c3). Astra reopened F1; S2-R01.2 hardened the classifier (see audit/S2-R01.md) and awaits Astra's independent review. The real dispatch of the four probes and of a reference update waits for the workflow on the default branch.
 
 Last good commit: 8a4e161449d2b968e026a6f5a216dbef02bb3c82 (normal control after four counter-proofs).
 
