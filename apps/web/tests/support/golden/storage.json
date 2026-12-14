@@ -1,0 +1,493 @@
+{
+  "flows": {
+    "appearance": {
+      "indexedDB": {
+        "<storage>-activity": {
+          "stores": {
+            "journal": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            },
+            "transfers": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            }
+          },
+          "version": 1
+        },
+        "<storage>-uploads": {
+          "stores": {
+            "uploads": {
+              "autoIncrement": false,
+              "indexes": {
+                "owner": {
+                  "keyPath": "owner",
+                  "multiEntry": false,
+                  "unique": false
+                }
+              },
+              "keyPath": [
+                "owner",
+                "id"
+              ]
+            }
+          },
+          "version": 1
+        }
+      },
+      "localStorage": [
+        "rhea.appearance.v2"
+      ],
+      "sessionStorage": []
+    },
+    "appearance-relay.appearance.v2": {
+      "indexedDB": {
+        "<storage>-activity": {
+          "stores": {
+            "journal": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            },
+            "transfers": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            }
+          },
+          "version": 1
+        },
+        "<storage>-uploads": {
+          "stores": {
+            "uploads": {
+              "autoIncrement": false,
+              "indexes": {
+                "owner": {
+                  "keyPath": "owner",
+                  "multiEntry": false,
+                  "unique": false
+                }
+              },
+              "keyPath": [
+                "owner",
+                "id"
+              ]
+            }
+          },
+          "version": 1
+        }
+      },
+      "localStorage": [
+        "relay.appearance.v2",
+        "rhea.appearance.v2"
+      ],
+      "sessionStorage": []
+    },
+    "appearance-rhea.appearance.v1": {
+      "indexedDB": {
+        "<storage>-activity": {
+          "stores": {
+            "journal": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            },
+            "transfers": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            }
+          },
+          "version": 1
+        },
+        "<storage>-uploads": {
+          "stores": {
+            "uploads": {
+              "autoIncrement": false,
+              "indexes": {
+                "owner": {
+                  "keyPath": "owner",
+                  "multiEntry": false,
+                  "unique": false
+                }
+              },
+              "keyPath": [
+                "owner",
+                "id"
+              ]
+            }
+          },
+          "version": 1
+        }
+      },
+      "localStorage": [
+        "rhea.appearance.v1",
+        "rhea.appearance.v2"
+      ],
+      "sessionStorage": []
+    },
+    "drive": {
+      "indexedDB": {
+        "<storage>-activity": {
+          "stores": {
+            "journal": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            },
+            "transfers": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            }
+          },
+          "version": 1
+        }
+      },
+      "localStorage": [
+        "<storage>-gdrive-layout",
+        "<storage>-gdrive-order"
+      ],
+      "sessionStorage": []
+    },
+    "iris-acervo": {
+      "indexedDB": {
+        "<storage>-activity": {
+          "stores": {
+            "journal": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            },
+            "transfers": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            }
+          },
+          "version": 1
+        },
+        "<storage>-gdrive": {
+          "stores": {
+            "authors": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            },
+            "models": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            }
+          },
+          "version": 1
+        }
+      },
+      "localStorage": [
+        "<storage>-iris-acervo-layout",
+        "<storage>-iris-acervo-order"
+      ],
+      "sessionStorage": []
+    },
+    "iris-lesson": {
+      "indexedDB": {
+        "<storage>-activity": {
+          "stores": {
+            "journal": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            },
+            "transfers": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            }
+          },
+          "version": 1
+        },
+        "<storage>-iris-downloads": {
+          "stores": {
+            "images": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            }
+          },
+          "version": 1
+        },
+        "<storage>-iris-learning": {
+          "stores": {
+            "lessons": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": "id"
+            }
+          },
+          "version": 1
+        },
+        "<storage>-iris-shaft": {
+          "stores": {
+            "entries": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": "id"
+            },
+            "meta": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            }
+          },
+          "version": 1
+        },
+        "<storage>-iris-zip": {
+          "stores": {
+            "entries": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            },
+            "job": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            }
+          },
+          "version": 1
+        }
+      },
+      "localStorage": [],
+      "sessionStorage": []
+    },
+    "iris-search": {
+      "indexedDB": {
+        "<storage>-activity": {
+          "stores": {
+            "journal": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            },
+            "transfers": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            }
+          },
+          "version": 1
+        },
+        "<storage>-iris-downloads": {
+          "stores": {
+            "images": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            }
+          },
+          "version": 1
+        },
+        "<storage>-iris-shaft": {
+          "stores": {
+            "entries": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": "id"
+            },
+            "meta": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            }
+          },
+          "version": 1
+        },
+        "<storage>-iris-zip": {
+          "stores": {
+            "entries": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            },
+            "job": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            }
+          },
+          "version": 1
+        }
+      },
+      "localStorage": [
+        "<storage>-iris-following-v1"
+      ],
+      "sessionStorage": []
+    },
+    "iris-zip": {
+      "indexedDB": {
+        "<storage>-activity": {
+          "stores": {
+            "journal": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            },
+            "transfers": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            }
+          },
+          "version": 1
+        },
+        "<storage>-iris-downloads": {
+          "stores": {
+            "images": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            }
+          },
+          "version": 1
+        },
+        "<storage>-iris-shaft": {
+          "stores": {
+            "entries": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": "id"
+            },
+            "meta": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            }
+          },
+          "version": 1
+        },
+        "<storage>-iris-zip": {
+          "stores": {
+            "entries": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            },
+            "job": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            }
+          },
+          "version": 1
+        }
+      },
+      "localStorage": [],
+      "sessionStorage": []
+    },
+    "library-plan": {
+      "indexedDB": {},
+      "localStorage": [
+        "<storage>:anime:mal:v2:kite",
+        "<storage>:telegram:copy:v1:/api/rhea/telegram-mtproto"
+      ],
+      "sessionStorage": []
+    },
+    "mcp": {
+      "indexedDB": {
+        "<storage>-activity": {
+          "stores": {
+            "journal": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            },
+            "transfers": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            }
+          },
+          "version": 1
+        },
+        "<storage>-uploads": {
+          "stores": {
+            "uploads": {
+              "autoIncrement": false,
+              "indexes": {
+                "owner": {
+                  "keyPath": "owner",
+                  "multiEntry": false,
+                  "unique": false
+                }
+              },
+              "keyPath": [
+                "owner",
+                "id"
+              ]
+            }
+          },
+          "version": 1
+        }
+      },
+      "localStorage": [
+        "<storage>-mcp-label:<grant>"
+      ],
+      "sessionStorage": [
+        "rhea-mcp-request"
+      ]
+    },
+    "workspace-upload": {
+      "indexedDB": {
+        "<storage>-activity": {
+          "stores": {
+            "journal": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            },
+            "transfers": {
+              "autoIncrement": false,
+              "indexes": {},
+              "keyPath": null
+            }
+          },
+          "version": 1
+        },
+        "<storage>-uploads": {
+          "stores": {
+            "uploads": {
+              "autoIncrement": false,
+              "indexes": {
+                "owner": {
+                  "keyPath": "owner",
+                  "multiEntry": false,
+                  "unique": false
+                }
+              },
+              "keyPath": [
+                "owner",
+                "id"
+              ]
+            }
+          },
+          "version": 1
+        }
+      },
+      "localStorage": [
+        "<storage>:upload-destination:<actor>:<account>"
+      ],
+      "sessionStorage": []
+    }
+  },
+  "owners": {
+    "<storage>-activity": "src/rhea/activity/journal.mjs",
+    "<storage>-gdrive": "src/rhea/gdrive/store.mjs",
+    "<storage>-iris-downloads": "src/rhea/iris/history.mjs",
+    "<storage>-iris-learning": "src/rhea/iris/learning.mjs",
+    "<storage>-iris-shaft": "src/rhea/iris/shaft-index.mjs",
+    "<storage>-iris-zip": "src/rhea/iris/zip-checkpoint.mjs",
+    "<storage>-uploads": "src/rhea/upload-queue.mjs"
+  }
+}

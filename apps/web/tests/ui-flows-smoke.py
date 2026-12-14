@@ -1,0 +1,534 @@
+"""Built Library flows. Run from apps/web after npm run build."""
+import re
+from contextlib import contextmanager
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+from support.rhea_harness import API, CLOCK, Harness, VIEWPORTS
+from support.ui_helpers import Held, no_horizontal_overflow, offline_listing, tab_to, visible_text
+
+
+class Library:
+    """Only accept the read operations and explicit transitions used by each case."""
+
+    def __init__(self, status='connected'):
+        self.status = status
+        self.held = Held()
+        self.hold = None
+        self.messages = []
+        self.calls = []
+        self.topics = []
+        self.activity = None
+        self.copy_result = None
+
+    @property
+    def writes(self):
+        return [call for call in self.calls if call[0] in ('stagecopy', 'rebuildcancel')]
+
+    def __call__(self, action, route, request):
+        query = urlsplit(request.url).query
+        if action != 'telegram-mtproto':
+            if request.method == 'GET' and (action, query) in {
+                ('telegram', ''), ('telegram-reference', ''), ('infoanime', 'op=fansubs'),
+                ('anime-metadata', ''), ('operations', ''),
+            }:
+                return False
+            return 'unhandled'
+        op = query.removeprefix('op=')
+        if query != 'op=' + op:
+            return 'unhandled'
+        data = request.post_data_json if request.post_data else None
+        self.calls.append((op, data))
+        if request.method == 'POST' and op == 'forumpage' and self.topics and data == {'topicId': 1, 'cursor': None}:
+            body = {'state': 'forum_page', 'forum': {'channelId': '22222', 'next': None, 'topicId': 1,
+                    'posts': [{'id': 501, 'kind': 'document', 'filename': '[Fixture] Kite - 01.mkv',
+                               'sizeBytes': 1000}]}}
+        elif request.method == 'POST' and op == 'stagepreview' and data is None and self.copy_result:
+            token = 'A' if self.calls.count((op, None)) == 1 else 'B'
+            body = {'state': 'stage_preview', 'stage': {
+                'approval': token * 43, 'expiresAt': int(CLOCK.timestamp() * 1000) + 300000,
+                'source': 'Origin', 'destination': 'Target',
+                'posts': [{'id': i, 'caption': f'Sample {i}'} for i in (11, 12, 13)],
+            }}
+        elif request.method == 'POST' and op == 'stagecopy' and self.copy_result:
+            assert data == {'approval': 'B' * 43, 'confirm': True}, 'Expected second preview approval'
+            body = {'state': self.copy_result}
+            if self.copy_result == 'stage_done':
+                body['copies'] = [{'sourceId': i, 'destinationId': i + 40} for i in (11, 12, 13)]
+        elif request.method == 'GET' and op == 'rebuildqueue' and self.activity:
+            body = {'state': 'rebuild_queue', 'activity': self.activity}
+        elif request.method == 'POST' and op == 'rebuildcancel' and self.activity:
+            assert data == {'job': 'a' * 64, 'confirm': True}, 'Wrong cancellation target'
+            self.activity['phase'] = 'cancelling'
+            self.activity.pop('retryAt', None)
+            body = {'state': 'rebuild_cancel_requested'}
+        elif request.method == 'GET' and op in ('rebuildqueue', 'rebuildcheckstatus'):
+            return False
+        elif request.method == 'GET' and op == 'status':
+            if self.status == 'offline':
+                route.continue_()
+                return True
+            body = {'state': self.status}
+        elif request.method == 'POST' and op == 'forumtopics' and data == {'cursor': None}:
+            body = {'state': 'forum_topics', 'forum': {'channelId': '22222', 'next': None, 'topics': self.topics}}
+        elif request.method == 'POST' and op == 'inventory' and data is None:
+            body = {'state': 'inventory', 'inventory': {
+                'channelId': '22222', 'revision': 'a' * 64, 'complete': True, 'messages': self.messages,
+            }}
+        else:
+            return 'unhandled'
+        codes = {'rebuild_cancel_requested': 202, 'unavailable': 503, 'not_allowed': 403, 'access_required': 401}
+        status = codes.get(body['state'], 200)
+        if op == self.hold:
+            self.hold = None
+            return self.held.hold(route, status=status, json=body)
+        route.fulfill(status=status, json=body)
+        return True
+
+
+def load_library(s, navigate, landing='/rhea/library/'):
+    page, harness = s.page, s.harness
+    # As in ui-routes, restore may supersede the first check. Require a successful replacement.
+    url = harness.base + API + '/telegram-mtproto?op=rebuildcheckstatus'
+    abort = (re.escape(url), 'net::ERR_ABORTED')
+    s.expected_failures.append(abort)
+    with page.expect_event('requestfinished', predicate=lambda r: r.url == url and r.response().ok):
+        response = navigate()
+    assert response.status == 200 and page.url == harness.base + landing, page.url
+    if abort in s.expected_failures:
+        s.expected_failures.remove(abort)
+
+
+@contextmanager
+def library(harness, viewport, name, api):
+    with harness.scenario('Library ' + name, viewport, api=api) as s:
+        page = s.page
+        page.set_default_timeout(6000)
+        load_library(s, lambda: page.goto(harness.base + '/rhea/library'))
+        expect(page.locator('html')).to_have_attribute('lang', 'pt-BR')
+        expect(page.get_by_role('heading', level=1, name='Telegram')).to_be_visible()
+        expect(page.locator('#library-flow [data-flow-go="1"]')).to_have_attribute('aria-current', 'step')
+        yield s
+        no_horizontal_overflow(page)
+        s.assert_clean()
+        print(viewport, name)
+
+
+def reader(harness, viewport):
+    for state, text in [
+        ('disconnected', 'Conecte a conta de teste'),
+        ('unconfigured', 'Leitor do Telegram ainda não configurado'),
+        ('access_required', 'Entre no ambiente de teste'),
+        ('not_allowed', 'não tem acesso ao leitor'),
+    ]:
+        api = Library(state)
+        api.hold = 'status'
+        with library(harness, viewport, state, api) as s:
+            page = s.page
+            status = page.locator('#mtproto-status')
+            visible_text(status, 'Consultando o leitor de teste')
+            expect(page.locator('#mtproto-inventory')).to_be_hidden()
+            api.held.release()
+            visible_text(status, text)
+            expect(page.locator('#mtproto-start')).to_be_visible(visible=state == 'disconnected')
+            expect(page.locator('#mtproto-inventory')).to_be_hidden()
+
+    api = Library('unavailable')
+    with library(harness, viewport, '503, offline, recovery', api) as s:
+        page = s.page
+        retry = page.locator('#mtproto-retry')
+        status = page.locator('#mtproto-status')
+        visible_text(status, 'O leitor de teste está indisponível.')
+        expect(retry).to_be_visible()
+        api.status = 'offline'
+        offline_listing(s, 'telegram-mtproto', retry.click)
+        url = harness.base + API + '/telegram-mtproto?op=status'
+        assert (url, 'net::ERR_INTERNET_DISCONNECTED') in s.failed
+        visible_text(status, 'O leitor de teste está indisponível.')
+        s.context.set_offline(False)
+        api.status = 'connected'
+        retry.click()
+        visible_text(status, 'Conta de teste conectada')
+        expect(retry).to_be_hidden()
+        expect(page.locator('#mtproto-inventory')).to_be_enabled()
+
+
+def catalog(harness, viewport):
+    api = Library()
+    api.hold = 'inventory'
+    with library(harness, viewport, 'empty, long titles, search and alphabet', api) as s:
+        page = s.page
+        read = page.locator('#mtproto-inventory')
+        status = page.locator('#mtproto-status')
+        visible_text(status, 'Conta de teste conectada')
+        tab_to(page, '#mtproto-inventory')
+        page.keyboard.press('Enter')
+        visible_text(status, 'Lendo o histórico do Telegram…')
+        expect(read).to_be_disabled()
+        api.held.release()
+        visible_text(status, 'Histórico do canal de teste atualizado.')
+        page.locator('#library-flow-tools').click()
+        visible_text(page.locator('#inventory-source'), 'Histórico consultado no Telegram.')
+        expect(page.locator('#message-count')).to_have_text('0')
+        visible_text(page.locator('#catalog-result'), 'Nenhuma série corresponde à busca.')
+        title = 'Aurora ' + 'Z' * 110
+        api.messages = [{'id': n, 'caption': f'Series: {name} | E01', 'copyPolicy': 'unknown'}
+                        for n, name in enumerate([title, 'Boreal'], 101)]
+        read.click()
+        expect(page.locator('#message-count')).to_have_text('2')
+        expect(page.locator('#series-count')).to_have_text('2')
+        cards = page.locator('#catalog-items')
+        visible_text(cards, title)
+        visible_text(cards, 'Boreal')
+        no_horizontal_overflow(page)
+        query = page.locator('#library-query')
+        query.fill('boreal')
+        visible_text(cards, 'Boreal')
+        expect(cards).not_to_contain_text(title)
+        query.fill('absent')
+        expect(cards).to_be_empty()
+        query.clear()
+        page.locator('#catalogo [data-letter="A"]').click()
+        visible_text(cards, title)
+        expect(cards).not_to_contain_text('Boreal')
+        assert api.calls.count(('inventory', None)) == 2
+
+
+def letter_entry(harness, viewport):
+    # Characterization of current behaviour, not the intended one. preview.mjs reads a letter from the
+    # fragment (/rhea/library#K), but the initial empty snapshot clears it before any series exists, so the
+    # catalog opens unfiltered. Recorded as finding L1 in docs/migration/audit/S1-R04.md. A change here must be
+    # deliberate and update this test.
+    api = Library()
+    api.messages = [{'id': n, 'caption': f'Series: {name} | E01', 'copyPolicy': 'unknown'}
+                    for n, name in enumerate(['Kite', 'Boreal'], 101)]
+    with harness.scenario('Library deep entry #K', viewport, api=api) as s:
+        page = s.page
+        page.set_default_timeout(6000)
+        load_library(s, lambda: page.goto(harness.base + '/rhea/library#K'), '/rhea/library/#K')
+        visible_text(page.locator('#mtproto-status'), 'Conta de teste conectada')
+        page.locator('#mtproto-inventory').click()
+        expect(page.locator('#series-count')).to_have_text('2')
+        page.locator('#library-flow-tools').click()
+        cards = page.locator('#catalog-items')
+        visible_text(cards, 'Kite')
+        visible_text(cards, 'Boreal')
+        expect(page.locator('#catalogo [data-letter="K"]')).to_have_attribute('aria-pressed', 'false')
+        assert page.url.endswith('#K')
+        no_horizontal_overflow(page)
+        s.assert_clean()
+        print(viewport, 'deep entry #K (current behaviour: unfiltered)')
+
+
+def topics(harness, viewport):
+    api = Library()
+    api.topics = [{'id': 1, 'title': 'Requests'}, {'id': 30, 'title': 'Letter K'}]
+    with library(harness, viewport, 'topic navigation', api) as s:
+        page = s.page
+        nav = page.locator('#library-flow')
+        for step in (3, 4):
+            expect(nav.locator(f'[data-flow-go="{step}"]')).to_be_disabled()
+        tab_to(page, '#library-step-history [data-flow-go="2"]')
+        page.keyboard.press('Enter')
+        expect(page.locator('#flow-title-2')).to_be_focused()
+        expect(nav.locator('[data-flow-go="2"]')).to_have_attribute('aria-current', 'step')
+        visible_text(page.locator('#forum-status'), 'Catálogo disponível.')
+        visible_text(page.locator('#forum-items'), 'Kite')
+        page.locator('#forum-query').fill('absent')
+        expect(page.locator('#forum-items')).not_to_contain_text('Kite')
+        nav.locator('[data-flow-go="1"]').click()
+        expect(page.locator('#flow-title-1')).to_be_focused()
+        expect(page.locator('#forum-inventory')).to_be_hidden()
+        assert ('forumpage', {'topicId': 1, 'cursor': None}) in api.calls
+
+
+def approval(harness, viewport, result):
+    api = Library()
+    api.copy_result = result
+    with library(harness, viewport, 'approval ' + result, api) as s:
+        page = s.page
+        visible_text(page.locator('#mtproto-status'), 'Conta de teste conectada')
+        page.locator('#library-flow-tools').click()
+        page.locator('#library-sandbox > summary').click()
+        preview = page.locator('#mtproto-stagepreview')
+        dialog = page.locator('#mtproto-stage-dialog')
+        for attempt in (1, 2):
+            preview.click()
+            expect(dialog).to_be_visible()
+            expect(dialog.get_by_role('button', name='Voltar')).to_be_focused()
+            visible_text(dialog, 'Origin → Target')
+            expect(dialog.locator('li')).to_have_text([f'#{i} · Sample {i}' for i in (11, 12, 13)])
+            assert not api.writes
+            if attempt == 1:
+                page.keyboard.press('Escape')
+                expect(dialog).to_be_hidden()
+                expect(dialog.locator('li')).to_have_count(0)
+        api.hold = 'stagecopy'
+        tab_to(page, '#mtproto-stage-confirm')
+        with page.expect_request(harness.base + API + '/telegram-mtproto?op=stagecopy'):
+            page.keyboard.press('Enter')
+        expect(dialog).to_be_hidden()
+        expect(preview).to_be_disabled()
+        assert api.writes == [('stagecopy', {'approval': 'B' * 43, 'confirm': True})], api.writes
+        api.held.release()
+        status = page.locator('#mtproto-status')
+        if result == 'stage_done':
+            visible_text(status, 'Os três posts foram copiados em ordem e verificados no destino.')
+            visible_text(status, '#11 → #51 · #12 → #52 · #13 → #53')
+        else:
+            visible_text(status, 'A cópia pode estar incompleta.')
+            expect(status).not_to_contain_text('→')
+        expect(preview).to_be_enabled()
+        assert len(api.writes) == 1
+
+
+def queue(harness, viewport):
+    api = Library()
+    api.activity = {'job': 'a' * 64, 'phase': 'waiting', 'letter': 'K', 'total': 12,
+                    'local': 4, 'backup': 0, 'retryAt': int(CLOCK.timestamp() * 1000) + 60000}
+    with library(harness, viewport, 'waiting and cancellation', api) as s:
+        page = s.page
+        panel = page.locator('#enrich-activity')
+        expect(panel).to_have_attribute('data-phase', 'waiting')
+        timer = panel.get_by_role('timer')
+        visible_text(timer, 'Retomada em')
+        before = timer.inner_text()
+        page.clock.run_for(2000)
+        expect(timer).not_to_have_text(before)
+        visible_text(panel.locator('#enrich-activity-local-text'), '4 de 12 verificadas')
+        cancel = panel.get_by_role('button', name='Cancelar reconstrução')
+        dialog = page.get_by_role('dialog', name='Cancelar a reconstrução da letra K?')
+        cancel.click()
+        expect(dialog).to_be_visible()
+        page.keyboard.press('Escape')
+        expect(dialog).to_be_hidden()
+        cancel.click()
+        expect(dialog).to_be_visible()
+        assert not api.writes
+        dialog.get_by_role('button', name='Cancelar reconstrução').click()
+        visible_text(panel.locator('#enrich-activity-status'), 'Cancelamento solicitado')
+        api.activity = {'phase': 'idle'}
+        page.clock.run_for(8200)
+        expect(panel).to_have_attribute('data-phase', 'idle')
+        visible_text(panel.locator('#enrich-activity-feedback'), 'Você já pode iniciar outra reconstrução')
+        assert api.writes == [('rebuildcancel', {'job': 'a' * 64, 'confirm': True})], api.writes
+
+
+class Scripted(Library):
+    """Allow each extra POST only after its corresponding user action is armed."""
+
+    def __init__(self, status='connected'):
+        super().__init__(status)
+        self.pending = None
+
+    def allow(self, op, state, data=None, **fields):
+        assert self.pending is None, self.pending
+        self.pending = ('op=' + op, data, {'state': state, **fields})
+
+    def __call__(self, action, route, request):
+        if self.pending and action == 'telegram-mtproto' and request.method == 'POST':
+            query, data, body = self.pending
+            if urlsplit(request.url).query == query:
+                assert request.post_data_json == data
+                self.pending = None
+                route.fulfill(json=body)
+                return True
+        return super().__call__(action, route, request)
+
+
+def enrollment(harness, viewport):
+    api = Scripted('disconnected')
+    with library(harness, viewport, 'synthetic enrollment and disconnect', api) as s:
+        page = s.page
+        start = page.locator('#mtproto-start')
+        code = page.locator('#mtproto-code-input')
+        password = page.locator('#mtproto-password-input')
+        api.allow('start', 'code')
+        start.click()
+        expect(code).to_be_visible()
+        api.allow('cancel', 'disconnected')
+        page.locator('#mtproto-cancel').click()
+        expect(code).to_be_hidden()
+        api.allow('start', 'code')
+        start.click()
+        code.fill('00000')
+        api.allow('code', 'password', {'code': '00000'})
+        code.press('Enter')
+        expect(password).to_be_visible()
+        expect(code).to_have_value('')
+        password.fill('synthetic-only')
+        api.allow('password', 'connected', {'password': 'synthetic-only'})
+        password.press('Enter')
+        visible_text(page.locator('#mtproto-status'), 'Conta de teste conectada')
+        expect(password).to_have_value('')
+        expect(page.locator('#mtproto-inventory')).to_be_visible()
+        api.allow('disconnect', 'disconnected')
+        page.locator('#mtproto-disconnect').click()
+        expect(start).to_be_visible()
+        expect(page.locator('#mtproto-inventory')).to_be_hidden()
+        assert api.pending is None
+
+
+def mirror(harness, viewport):
+    api = Scripted()
+    with library(harness, viewport, 'topic mirror and separate receipts', api) as s:
+        page = s.page
+        page.locator('#library-flow-tools').click()
+        page.locator('#library-sandbox > summary').click()
+        page.locator('#mirror-panel > summary').click()
+        api.allow('mirrorpreview', 'mirror_preview', mirror={
+            'total': 1, 'approval': 'D' * 43, 'expiresAt': int(CLOCK.timestamp() * 1000) + 300000,
+            'source': 'Origin', 'localDestination': 'Local', 'destination': 'Backup',
+            'posts': [{'id': 11, 'kind': 'document', 'label': 'Synthetic'}],
+        })
+        page.locator('#mirror-preview').click()
+        expect(page.locator('#mirror-dialog')).to_be_visible()
+        for key, text in [('source', 'Origin'), ('local', 'Local'), ('destination', 'Backup')]:
+            expect(page.locator('#mirror-' + key)).to_have_text(text)
+        visible_text(page.locator('#mirror-posts'), 'Synthetic')
+        api.allow('mirrorapprove', 'mirror_progress', {'confirm': True, 'approval': 'D' * 43},
+                  mirror={'total': 1, 'localCopies': [], 'copies': []})
+        page.locator('#mirror-approve').click()
+        resume = page.locator('#mirror-continue')
+        expect(resume).to_be_visible()
+        s.assert_clean()
+        api.allow('mirrornext', 'mirror_done', mirror={
+            'total': 1, 'localCopies': [{'sourceId': 11, 'destinationId': 41}],
+            'copies': [{'sourceId': 11, 'destinationId': 31}],
+        })
+        resume.click()
+        visible_text(page.locator('#mirror-status'), 'Cópia de teste concluída.')
+        page.locator('#mirror-receipts summary').click()
+        expect(page.locator('#mirror-local-mapping')).to_have_text('#11 → #41')
+        expect(page.locator('#mirror-mapping')).to_have_text('#11 → #31')
+        assert api.pending is None
+
+
+class Rebuild(Library):
+    """Two episodes and one inserted cover. No write is accepted before the UI is ready."""
+
+    order = (2147483647, 501, 601)
+
+    def __init__(self):
+        super().__init__()
+        self.topics = [{'id': 1, 'title': 'Requests'}, {'id': 30, 'title': 'Letter K'},
+                       {'id': 31, 'title': 'Letter K [NEW]'}]
+        self.plan = None
+        self.authorizing = False
+        self.approvals = 0
+        self.polls = 0
+
+    def receipts(self, start):
+        return [{'sourceId': i, 'destinationId': start + n} for n, i in enumerate(self.order)]
+
+    def __call__(self, action, route, request):
+        query = urlsplit(request.url).query
+        data = request.post_data_json if request.post_data else None
+        status = 200
+        if action == 'telegram-reference' and request.method == 'GET' and not query:
+            route.fulfill(body='# Animes\n## Kite\n[Fixture] Kite - 01 [1080p]\n', content_type='text/plain')
+            return True
+        if action == 'anime-metadata' and not query:
+            if request.method == 'GET':
+                body = {'malConfigured': True}
+            elif request.method == 'POST' and data == {'title': 'Kite', 'provider': 'mal'}:
+                body = {'state': 'candidates', 'candidates': [
+                    {'id': 9001, 'provider': 'mal', 'titles': ['Kite'], 'format': 'TV', 'year': 2020,
+                     'episodes': 12, 'studios': ['Studio'], 'genres': ['Drama']}]}
+            elif request.method == 'POST' and data == {'malId': 9001}:
+                body = {'state': 'candidates', 'candidates': [{'id': 9001, 'provider': 'mal', 'relations': []}]}
+            else:
+                return 'unhandled'
+        elif action != 'telegram-mtproto' or request.method != 'POST':
+            return super().__call__(action, route, request)
+        elif query == 'op=forumtopics' and data == {'cursor': None, 'scope': 'backup'}:
+            body = {'state': 'forum_topics', 'forum': {'channelId': '11111', 'next': None, 'scope': 'backup',
+                    'topics': [{'id': 80, 'title': 'Letra "K"'}]}}
+        elif query == 'op=forumpage' and data == {'topicId': 30, 'cursor': None}:
+            body = {'state': 'forum_page', 'forum': {'channelId': '22222', 'next': None, 'topicId': 30,
+                    'posts': [{'id': 601, 'kind': 'document', 'filename': '[Fixture] Kite - 02 [1080p].mkv',
+                               'sizeBytes': 2000}]}}
+        elif query == 'op=rebuildcheck' and not self.plan:
+            plan = data['selection']
+            assert data == {'selection': plan}
+            assert plan == {'currentTopicId': 30, 'replacementTopicId': 31, 'sourceTopicId': 1,
+                            'backupTopicId': 80, 'letter': 'K', 'beforeId': None, 'ids': [501],
+                            'order': [501, 601], 'blockIds': [501, 601], 'publications': plan['publications']}
+            cover, = plan['publications']
+            assert cover == {'id': 501, 'kind': 'insert', 'text': cover['text'], 'bold': 4}
+            assert cover['text'].startswith('Kite [2,93 KiB]')
+            self.plan = plan
+            body = {'state': 'mirror_preview', 'mirror': {
+                'approval': 'C' * 43, 'expiresAt': int(CLOCK.timestamp() * 1000) + 300000,
+                'source': 'Origin', 'destination': 'Backup', 'localDestination': 'Letter K [NEW]',
+                'total': 3, 'posts': [{'id': i, 'label': 'Sample', 'kind': 'text' if n == 0 else 'document'}
+                                      for n, i in enumerate(self.order)]}}
+        elif query == 'op=rebuildapprove':
+            self.approvals += 1
+            assert self.authorizing and self.approvals == 1 and self.plan
+            assert data == {**self.plan, 'approval': 'C' * 43, 'confirm': True}, 'Rebuild approval mismatch'
+            # Different local and backup counts: a panel that reads one receipt list for both sides fails.
+            body = {'state': 'mirror_progress', 'queued': True,
+                    'mirror': {'total': 3, 'copies': self.receipts(800)[:1], 'localCopies': self.receipts(400)[:2]}}
+        elif query == 'op=rebuildstatus':
+            assert self.approvals == 1 and data == self.plan
+            self.polls += 1
+            if self.polls == 1:
+                status, body = 429, {'state': 'rate_limited', 'retryAfter': 30}
+            else:
+                body = {'state': 'mirror_done', 'mirror': {
+                    'total': 3, 'copies': self.receipts(800), 'localCopies': self.receipts(400)}}
+        else:
+            return super().__call__(action, route, request)
+        route.fulfill(status=status, json=body)
+        return True
+
+
+def rebuild(harness, viewport):
+    api = Rebuild()
+    with library(harness, viewport, 'letter approval, reload and receipts', api) as s:
+        page = s.page
+        page.get_by_role('button', name='Continuar para os tópicos').click()
+        page.locator('#forum-organize').click()
+        expect(page.locator('#enrich-letter-title')).to_be_focused()
+        page.get_by_role('button', name='Organizar letra K').click()
+        expect(page.locator('#enrich-rebuild-title')).to_be_focused()
+        authorize = page.get_by_role('button', name='Autorizar escrita', exact=True)
+        expect(authorize).to_be_enabled(timeout=12000)
+        visible_text(page.locator('#enrich-op-state'), 'Pronta para autorizar')
+        assert api.plan and not api.approvals
+        api.authorizing = True
+        authorize.click()
+        expect(authorize).to_be_disabled()
+        visible_text(page.locator('#enrich-progress-local-text'), '2 de 3 verificadas')
+        visible_text(page.locator('#enrich-progress-backup-text'), '1 de 3 verificadas')
+        page.clock.run_for(2500)
+        wait = page.locator('#enrich-publish-wait')
+        expect(wait).to_be_visible()
+        assert api.approvals == api.polls == 1
+        api.authorizing = False
+        load_library(s, page.reload)
+        expect(wait).to_be_visible()
+        page.clock.run_for(5000)
+        assert api.polls == 1
+        page.clock.run_for(30000)
+        visible_text(page.locator('#enrich-publish-status'), 'Cópia concluída')
+        for side in ('local', 'backup'):
+            visible_text(page.locator(f'#enrich-progress-{side}-text'), '3 de 3 verificadas · concluído')
+        assert api.approvals == 1 and api.polls == 2
+
+
+if __name__ == '__main__':
+    with sync_playwright() as pw, Harness(pw) as harness:
+        for viewport in VIEWPORTS:
+            reader(harness, viewport)
+            catalog(harness, viewport)
+            letter_entry(harness, viewport)
+            topics(harness, viewport)
+            approval(harness, viewport, 'stage_done')
+            approval(harness, viewport, 'unavailable')
+            queue(harness, viewport)
+            rebuild(harness, viewport)
+            enrollment(harness, viewport)
+            mirror(harness, viewport)

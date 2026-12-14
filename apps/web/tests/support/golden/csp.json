@@ -1,0 +1,463 @@
+{
+  "/rhea": {
+    "base-uri": [
+      "'self'"
+    ],
+    "connect-src": [
+      "'self'"
+    ],
+    "default-src": [
+      "'self'"
+    ],
+    "font-src": [
+      "'self'",
+      "data:"
+    ],
+    "form-action": [
+      "'self'"
+    ],
+    "frame-src": [
+      "'none'"
+    ],
+    "img-src": [
+      "'self'",
+      "blob:",
+      "data:"
+    ],
+    "manifest-src": [
+      "'self'"
+    ],
+    "media-src": [
+      "'self'",
+      "blob:"
+    ],
+    "object-src": [
+      "'none'"
+    ],
+    "script-src": [
+      "'self'"
+    ],
+    "style-src": [
+      "'self'"
+    ],
+    "upgrade-insecure-requests": [],
+    "worker-src": [
+      "'self'"
+    ]
+  },
+  "/rhea/acervo": {
+    "base-uri": [
+      "'self'"
+    ],
+    "connect-src": [
+      "'self'"
+    ],
+    "default-src": [
+      "'self'"
+    ],
+    "font-src": [
+      "'self'",
+      "data:"
+    ],
+    "form-action": [
+      "'self'"
+    ],
+    "frame-src": [
+      "'none'"
+    ],
+    "img-src": [
+      "'self'",
+      "blob:",
+      "data:"
+    ],
+    "manifest-src": [
+      "'self'"
+    ],
+    "media-src": [
+      "'self'"
+    ],
+    "object-src": [
+      "'none'"
+    ],
+    "script-src": [
+      "'self'"
+    ],
+    "style-src": [
+      "'self'"
+    ],
+    "upgrade-insecure-requests": [],
+    "worker-src": [
+      "'self'"
+    ]
+  },
+  "/rhea/arquivos": {
+    "base-uri": [
+      "'self'"
+    ],
+    "connect-src": [
+      "'self'"
+    ],
+    "default-src": [
+      "'self'"
+    ],
+    "font-src": [
+      "'self'",
+      "data:"
+    ],
+    "form-action": [
+      "'self'"
+    ],
+    "frame-src": [
+      "'none'"
+    ],
+    "img-src": [
+      "'self'",
+      "blob:",
+      "data:"
+    ],
+    "manifest-src": [
+      "'self'"
+    ],
+    "media-src": [
+      "'self'",
+      "blob:"
+    ],
+    "object-src": [
+      "'none'"
+    ],
+    "script-src": [
+      "'self'"
+    ],
+    "style-src": [
+      "'self'"
+    ],
+    "upgrade-insecure-requests": [],
+    "worker-src": [
+      "'self'"
+    ]
+  },
+  "/rhea/cloud": {
+    "base-uri": [
+      "'self'"
+    ],
+    "connect-src": [
+      "'self'"
+    ],
+    "default-src": [
+      "'self'"
+    ],
+    "font-src": [
+      "'self'",
+      "data:"
+    ],
+    "form-action": [
+      "'self'"
+    ],
+    "frame-src": [
+      "'none'"
+    ],
+    "img-src": [
+      "'self'",
+      "blob:",
+      "data:"
+    ],
+    "manifest-src": [
+      "'self'"
+    ],
+    "media-src": [
+      "'self'"
+    ],
+    "object-src": [
+      "'none'"
+    ],
+    "script-src": [
+      "'self'"
+    ],
+    "style-src": [
+      "'self'"
+    ],
+    "upgrade-insecure-requests": [],
+    "worker-src": [
+      "'self'"
+    ]
+  },
+  "/rhea/gdrive": {
+    "base-uri": [
+      "'self'"
+    ],
+    "connect-src": [
+      "'self'"
+    ],
+    "default-src": [
+      "'self'"
+    ],
+    "font-src": [
+      "'self'",
+      "data:"
+    ],
+    "form-action": [
+      "'self'"
+    ],
+    "frame-src": [
+      "'none'"
+    ],
+    "img-src": [
+      "'self'",
+      "blob:",
+      "data:"
+    ],
+    "manifest-src": [
+      "'self'"
+    ],
+    "media-src": [
+      "'self'"
+    ],
+    "object-src": [
+      "'none'"
+    ],
+    "script-src": [
+      "'self'"
+    ],
+    "style-src": [
+      "'self'"
+    ],
+    "upgrade-insecure-requests": [],
+    "worker-src": [
+      "'self'"
+    ]
+  },
+  "/rhea/image-catalog": {
+    "base-uri": [
+      "'self'"
+    ],
+    "connect-src": [
+      "'self'",
+      "https://storage.googleapis.com/mediapipe-models/image_embedder/mobilenet_v3_small/float32/1/mobilenet_v3_small.tflite"
+    ],
+    "default-src": [
+      "'self'"
+    ],
+    "font-src": [
+      "'self'",
+      "data:"
+    ],
+    "form-action": [
+      "'self'"
+    ],
+    "frame-src": [
+      "'none'"
+    ],
+    "img-src": [
+      "'self'",
+      "blob:",
+      "data:"
+    ],
+    "manifest-src": [
+      "'self'"
+    ],
+    "media-src": [
+      "'self'"
+    ],
+    "object-src": [
+      "'none'"
+    ],
+    "script-src": [
+      "'self'",
+      "'wasm-unsafe-eval'"
+    ],
+    "style-src": [
+      "'self'"
+    ],
+    "upgrade-insecure-requests": [],
+    "worker-src": [
+      "'self'"
+    ]
+  },
+  "/rhea/iris": {
+    "base-uri": [
+      "'self'"
+    ],
+    "connect-src": [
+      "'self'",
+      "https://storage.googleapis.com/mediapipe-models/image_embedder/mobilenet_v3_small/float32/1/mobilenet_v3_small.tflite"
+    ],
+    "default-src": [
+      "'self'"
+    ],
+    "font-src": [
+      "'self'",
+      "data:"
+    ],
+    "form-action": [
+      "'self'"
+    ],
+    "frame-src": [
+      "'none'"
+    ],
+    "img-src": [
+      "'self'",
+      "blob:",
+      "data:",
+      "https://cdn.donmai.us",
+      "https://images.squarespace-cdn.com"
+    ],
+    "manifest-src": [
+      "'self'"
+    ],
+    "media-src": [
+      "'self'"
+    ],
+    "object-src": [
+      "'none'"
+    ],
+    "script-src": [
+      "'self'",
+      "'wasm-unsafe-eval'"
+    ],
+    "style-src": [
+      "'self'"
+    ],
+    "upgrade-insecure-requests": [],
+    "worker-src": [
+      "'self'"
+    ]
+  },
+  "/rhea/iris/acervo": {
+    "base-uri": [
+      "'self'"
+    ],
+    "connect-src": [
+      "'self'",
+      "https://storage.googleapis.com/mediapipe-models/image_embedder/mobilenet_v3_small/float32/1/mobilenet_v3_small.tflite"
+    ],
+    "default-src": [
+      "'self'"
+    ],
+    "font-src": [
+      "'self'",
+      "data:"
+    ],
+    "form-action": [
+      "'self'"
+    ],
+    "frame-src": [
+      "'none'"
+    ],
+    "img-src": [
+      "'self'",
+      "blob:",
+      "data:"
+    ],
+    "manifest-src": [
+      "'self'"
+    ],
+    "media-src": [
+      "'self'"
+    ],
+    "object-src": [
+      "'none'"
+    ],
+    "script-src": [
+      "'self'",
+      "'wasm-unsafe-eval'"
+    ],
+    "style-src": [
+      "'self'"
+    ],
+    "upgrade-insecure-requests": [],
+    "worker-src": [
+      "'self'"
+    ]
+  },
+  "/rhea/library": {
+    "base-uri": [
+      "'self'"
+    ],
+    "connect-src": [
+      "'self'"
+    ],
+    "default-src": [
+      "'self'"
+    ],
+    "font-src": [
+      "'self'",
+      "data:"
+    ],
+    "form-action": [
+      "'self'"
+    ],
+    "frame-src": [
+      "'none'"
+    ],
+    "img-src": [
+      "'self'",
+      "blob:",
+      "data:"
+    ],
+    "manifest-src": [
+      "'self'"
+    ],
+    "media-src": [
+      "'self'"
+    ],
+    "object-src": [
+      "'none'"
+    ],
+    "script-src": [
+      "'self'"
+    ],
+    "style-src": [
+      "'self'"
+    ],
+    "upgrade-insecure-requests": [],
+    "worker-src": [
+      "'self'"
+    ]
+  },
+  "/rhea/mega": {
+    "base-uri": [
+      "'self'"
+    ],
+    "connect-src": [
+      "'self'",
+      "https://g.api.mega.co.nz"
+    ],
+    "default-src": [
+      "'self'"
+    ],
+    "font-src": [
+      "'self'",
+      "data:"
+    ],
+    "form-action": [
+      "'self'"
+    ],
+    "frame-src": [
+      "'none'"
+    ],
+    "img-src": [
+      "'self'",
+      "blob:",
+      "data:"
+    ],
+    "manifest-src": [
+      "'self'"
+    ],
+    "media-src": [
+      "'self'"
+    ],
+    "object-src": [
+      "'none'"
+    ],
+    "script-src": [
+      "'self'"
+    ],
+    "style-src": [
+      "'self'"
+    ],
+    "upgrade-insecure-requests": [],
+    "worker-src": [
+      "'self'"
+    ]
+  }
+}

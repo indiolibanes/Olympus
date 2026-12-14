@@ -1,0 +1,102 @@
+{
+  "_comment": "Default posture: a fresh deployment with Drive configured but not connected, the Telegram reader configured but disconnected, no operations and no catalog content. Only fields the interface reads today; synthetic values only. The MCP gateway answers 503 (not available); MCP roles and grants are covered by the state tests.",
+  "GET iris?background=status&after=0": {
+    "body": { "available": false, "job": null }
+  },
+  "GET status": {
+    "body": {
+      "drive": true,
+      "queueOwner": "synthetic-actor",
+      "accountId": null,
+      "account": null,
+      "persistentDrive": true,
+      "persistentSession": false,
+      "sessionState": "absent"
+    }
+  },
+  "GET operations": {
+    "body": {
+      "operations": [],
+      "next": null,
+      "active": 0
+    }
+  },
+  "GET mobile-drive": {
+    "body": {
+      "configured": true,
+      "connected": false
+    }
+  },
+  "GET published-collection": {
+    "status": 404,
+    "body": {
+      "contract": "rhea-collection-v1",
+      "state": "unsupported"
+    }
+  },
+  "GET image-catalog-files": {
+    "body": {
+      "files": [],
+      "breadcrumbs": [
+        {
+          "id": "synthetic-catalog",
+          "name": "Synthetic catalog"
+        }
+      ],
+      "page": ""
+    }
+  },
+  "GET telegram": {
+    "body": {
+      "state": "ready"
+    }
+  },
+  "GET telegram-reference": {
+    "status": 404,
+    "body": {
+      "code": "reference_missing"
+    }
+  },
+  "GET telegram-mtproto?op=status": {
+    "body": {
+      "state": "disconnected"
+    }
+  },
+  "GET telegram-mtproto?op=rebuildqueue": {
+    "status": 409,
+    "body": {
+      "state": "mirror_disabled"
+    }
+  },
+  "GET telegram-mtproto?op=rebuildcheckstatus": {
+    "body": {
+      "state": "rebuild_check_idle"
+    }
+  },
+  "POST telegram-mtproto?op=forumtopics": {
+    "body": {
+      "state": "disconnected"
+    }
+  },
+  "GET infoanime?op=fansubs": {
+    "body": {
+      "state": "fansubs",
+      "fansubs": []
+    }
+  },
+  "GET anime-metadata": {
+    "body": {
+      "malConfigured": false,
+      "mal": "missing"
+    }
+  },
+  "GET telegram-cloud?op=catalog&role=organized": {
+    "body": {
+      "state": "unconfigured"
+    }
+  },
+  "GET mcp-grants": {
+    "status": 503,
+    "body": {}
+  }
+}
