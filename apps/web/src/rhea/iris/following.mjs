@@ -47,6 +47,7 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
   const photos = get('following-photos'), photosTitle = get('following-photos-title');
   const manage = get('following-manage'), save = get('following-export'), cancel = get('following-cancel');
   const rights = get('following-rights'), rightsLabel = get('following-rights-label');
+  const field = get('url'), bundleToggle = get('bundle-toggle'), bundlePanel = get('bundle-panel');
   const bundle = get('following-bundle'), links = get('following-links'), sendRecent = get('following-send-recent');
   const add = get('following-add'), bundleStatus = get('following-bundle-status'), bundleErrors = get('following-bundle-errors');
   const key = storage + '-iris-following-v1';
@@ -325,6 +326,7 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
         .map(item => item.historyKey)));
       const items = visibleItems().filter(item => keys.has(item.historyKey));
       if (items.length && !exportBatch.state().resumable) {
+        get('following').open = true;
         await exportBatch.start(items);
       } else {
         bundleStatus.textContent += items.length ? ' Retome o envio guardado antes de iniciar outro.'
@@ -332,6 +334,16 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
       }
     }
   });
+  bundleToggle.addEventListener('click', () => {
+    const opening = bundlePanel.hidden;
+    bundlePanel.hidden = !opening;
+    bundleToggle.setAttribute('aria-expanded', String(opening));
+    if (!opening) return;
+    if (!links.value.trim() && followingUrl(field.value)) links.value = field.value.trim();
+    syncControls();
+    links.focus();
+  });
+  bundleToggle.disabled = false;
   links.addEventListener('input', () => syncControls());
   sendRecent.addEventListener('change', () => syncControls());
 
