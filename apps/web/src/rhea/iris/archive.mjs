@@ -53,6 +53,19 @@ export function sourceFilename(url) {
   catch { return segment; }
 }
 
+// Some origins declare a download name separately from the URL used to store the bytes.
+export function declaredFilename(disposition) {
+  if (!disposition || disposition.length > 4096) return null;
+  const extended = /;\s*filename\*=UTF-8'[^']*'([^;]+)/i.exec(disposition);
+  const plain = /;\s*filename\s*=\s*(?:"([^"]*)"|([^;\s]+))/i.exec(disposition);
+  let name = plain?.[1] ?? plain?.[2];
+  if (extended) {
+    try { name = decodeURIComponent(extended[1].trim()); } catch { /* Try the plain filename. */ }
+  }
+  return name && /^.+\.(?:avif|gif|jpe?g|jfif|png|webp)$/iu.test(name) &&
+    !/[<>:"/\\|?*\p{Cc}\p{Cf}]/u.test(name) && name.length <= 200 ? name : null;
+}
+
 // Preserve the source spelling and extension whenever the name is safe as a single archive entry.
 export function archiveFilename(name, mime) {
   const extension = name?.match(/\.[a-z0-9]{1,8}$/i)?.[0] || (extensions[mime] ? '.' + extensions[mime] : '');

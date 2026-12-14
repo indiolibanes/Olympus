@@ -1,0 +1,120 @@
+import { apiPath, headerName } from '../host.mjs';
+import { driveClient } from '../gdrive/api.mjs';
+import { recordActivity } from '../activity/journal.mjs';
+
+async function request(action, { account, value, after, signal } = {}) {
+  const query = new URLSearchParams({ background: action, ...(after === undefined ? {} : { after }) });
+  const response = await fetch(apiPath('iris') + '?' + query, {
+    method: action === 'status' ? 'GET' : 'POST', credentials: 'same-origin', redirect: 'error', cache: 'no-store', signal,
+    headers: { 'Content-Type': 'application/json', ...(account ? { [headerName('Account')]: account } : {}) },
+    ...(value === undefined ? {} : { body: JSON.stringify(value) }),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result) throw new Error(result?.error || 'O servidor não confirmou o envio em segundo plano.');
+  return result;
+}
+
+export function mountBackgroundArchive(status, cancel, { onChange, saveHistory }) {
+  let available = false;
+  let job;
+  let boundAccount;
+  let timer;
+  let polling;
+  let closed = false;
+  let submission;
+  let cursor = 0;
+  let observed;
+  const busy = () => ['queued', 'running'].includes(job?.state);
+
+  function render() {
+    status.hidden = !job;
+    cancel.hidden = !busy();
+    cancel.disabled = Boolean(job?.cancelRequested);
+    if (job) {
+      const progress = job.confirmed + ' de ' + job.total + ' confirmadas no Drive.';
+      status.textContent = busy() ? progress + (job.cancelRequested ? ' Encerrando após o arquivo atual…' : ' O envio continua com a aba minimizada.')
+        : progress + (job.failed ? ' ' + job.failed + ' sem confirmação. ' + (job.issue ?? '') : '') +
+          ({ canceled: ' Envio interrompido.', expired: ' Sessão do envio expirada.' }[job.state] ?? '');
+    }
+    onChange();
+  }
+
+  async function refresh() {
+    clearTimeout(timer);
+    if (closed || polling || document.hidden) return;
+    polling = true;
+    try {
+      const result = await request('status', { after: cursor });
+      if (boundAccount !== result.account) {
+        if (cursor) {
+          cursor = 0;
+          observed = undefined;
+          boundAccount = result.account;
+          job = result.job;
+          return;
+        }
+        observed = undefined;
+        boundAccount = result.account;
+      }
+      available = result.available === true;
+      job = result.job;
+      if (job && job.id !== observed) {
+        observed = job.id;
+        if (cursor) {
+          cursor = 0;
+          return;
+        }
+      }
+      if (job && boundAccount && cursor < job.next) {
+        for (const { file, at, path, historyKey } of job.receipts) {
+          await saveHistory([historyKey], { downloadAt: at, favoritedAt: at });
+          await recordActivity('iris', boundAccount, { id: job.id, type: 'iris-drive', at, label: 'Íris' },
+            { key: file.id, at, name: file.name, to: path, result: 'confirmed' });
+        }
+        cursor = Math.min(job.next, cursor + 25);
+      }
+      render();
+    } catch {
+      if (busy()) status.textContent = 'O estado do envio será conferido quando a conexão voltar.';
+    } finally {
+      polling = false;
+      if (busy() || (job && cursor < job.next)) timer = setTimeout(refresh, 4000);
+    }
+  }
+
+  async function start(items, signal) {
+    const session = await driveClient().session(signal);
+    if (!session.connected || !session.account) throw new Error('Conecte o Meu Drive para guardar as ilustrações.');
+    const tokens = items.map(item => item.token);
+    if (submission?.account !== session.account || submission.tokens.length !== tokens.length ||
+        tokens.some((token, i) => token !== submission.tokens[i])) {
+      submission = { id: crypto.randomUUID(), tokens, account: session.account };
+    }
+    const result = await request('start', { account: session.account, value: {
+      id: submission.id, tokens,
+    }, signal });
+    submission = undefined;
+    boundAccount = session.account;
+    job = result.job;
+    cursor = 0;
+    render();
+    void refresh();
+  }
+
+  cancel.addEventListener('click', async () => {
+    if (!busy()) return;
+    cancel.disabled = true;
+    try {
+      await request('cancel', { account: boundAccount, value: { id: job.id } });
+      void refresh();
+    } catch (error) {
+      status.textContent = error.message;
+      cancel.disabled = false;
+    }
+  });
+  document.addEventListener('visibilitychange', refresh);
+  window.addEventListener('online', refresh);
+  window.addEventListener('pagehide', () => { closed = true; clearTimeout(timer); });
+  window.addEventListener('pageshow', () => { closed = false; void refresh(); });
+  return { start, busy, available: () => available };
+}

@@ -1,4 +1,4 @@
-import { sourceFilename } from './archive.mjs';
+import { declaredFilename, sourceFilename } from './archive.mjs';
 import { maxFileBytes, maxItems, readBytes } from './limits.mjs';
 import { IrisError, publicNetwork, webUrl } from './public-network.mjs';
 import { discoverPublic, pageEvidence } from './discovery.mjs';
@@ -313,6 +313,38 @@ async function verify(key, sub, value, purpose = 'rhea-iris', allowArchive = fal
   }
 }
 
+// Only the authenticated host verifies browser selections. The private binding receives
+// least-privilege source descriptors, never the host key or reusable signed selections.
+export async function queuedOriginals({ secret, sub, danbooruRead, danbooruUserId }, tokens) {
+  if (typeof secret !== 'string' || secret.length < 32) return [];
+  const key = await signingKey(secret);
+  const hasDanbooruAccount = Boolean(danbooruAccount(danbooruRead, sub));
+  return Promise.all(tokens.map(async token => {
+    const item = await verify(key, sub, token, 'rhea-iris', true);
+    if (!item?.file || !item.archive || item.public || !(item.archiveUntil > Date.now())) return null;
+    return { ...item.archive, page: item.page, source: item.source, file: item.file, archiveUntil: item.archiveUntil,
+      ...(hasDanbooruAccount && { danbooruUser: /^[1-9]\d{0,15}$/.test(danbooruUserId) ? String(danbooruUserId) : '' }) };
+  }));
+}
+
+export async function downloadQueuedOriginal(item, signal) {
+  if (!(item.archiveUntil > Date.now())) throw new IrisError(403, 'A seleção expirou. Analise o endereço novamente.');
+  const page = webUrl(item.page);
+  if (item.platform === 'pixiv') {
+    const work = page && pixivSource(page)?.work;
+    const file = pixivOriginal(item.file, work);
+    if (file) return downloadFile(file, signal, null, { referer: page.href });
+  } else if (item.platform === 'danbooru' && page && boorus.has(page.origin)) {
+    const file = mediaUrl(item.file);
+    if (file?.pathname.startsWith('/original/')) {
+      const userAgent = page.origin === danbooru && typeof item.danbooruUser === 'string'
+        ? danbooruAgent(item.danbooruUser) : undefined;
+      return downloadFile(file, signal, null, { userAgent });
+    }
+  }
+  throw new IrisError(403, 'O arquivo não pertence a uma origem de arquivamento autorizada.');
+}
+
 function matchesImageType(bytes, type) {
   const text = String.fromCharCode(...bytes);
   if (type === 'image/jpeg') return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
@@ -340,7 +372,8 @@ async function downloadFile(file, signal, network, { referer, userAgent } = {}) 
     throw new IrisError(415, 'A fonte retornou um formato de imagem não suportado.');
   }
   const { body, length } = await streamImage(upstreamResponse, signal, (network || referer) ? head => matchesImageType(head, type) : null);
-  const filename = encodeURIComponent(sourceFilename(file)).replace(/[!'()*]/g,
+  const name = declaredFilename(upstreamResponse.headers.get('Content-Disposition')) ?? sourceFilename(file);
+  const filename = encodeURIComponent(name).replace(/[!'()*]/g,
     character => '%' + character.charCodeAt(0).toString(16));
   return new Response(body, {
     headers: {
@@ -650,6 +683,8 @@ export async function irisRequest(request, {
         file, page: item.page, ...(item.platform === 'danbooru' ? { danbooru: true, source: item.source,
           parentId: item.parentId, artistTags: item.artists.slice(0, 6).map(artist => artist.name), ...filters } : {}),
         archiveUntil: Date.now() + archiveLifetime,
+        ...(['danbooru', 'pixiv'].includes(item.platform) && item.artists?.length === 1
+          ? { archive: { platform: item.platform, artist: item.artists[0], historyKey, md5: metadata.md5 ?? null } } : {}),
         ...(item.sourceDeleted ? { sourceDeleted: true } : {}), ...(general ? { public: true } : {}), ...(pixiv ? { pixiv: true } : {}),
       });
       return { adult: null, ai: null, ...metadata, token, historyKey,
