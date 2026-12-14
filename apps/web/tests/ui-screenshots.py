@@ -236,6 +236,8 @@ def capture(h, demo, vp, path, state, tone, name, out):
         if tone != 'floresta':
             p.add_init_script(f"localStorage.setItem('rhea.appearance.v2', JSON.stringify({{tone:'{tone}'}}))")
         if state == 'no-preference':
+            # Start paused and sample before the first randomized blink or glance.
+            p.clock.pause_at(CLOCK + timedelta(seconds=1))
             assert p.evaluate("matchMedia('(prefers-reduced-motion: no-preference)').matches")
         if state == 'contrast':
             p.emulate_media(contrast='more')
@@ -257,7 +259,9 @@ def capture(h, demo, vp, path, state, tone, name, out):
                 css.replaceSync("#library-flow .library-flow-num{will-change:transform}")
                 document.adoptedStyleSheets = [...document.adoptedStyleSheets, css]
             }""")
-        prepare_capture(p, selector)
+        if state == "no-preference":
+            p.clock.run_for(900)
+        prepare_capture(p, selector, paused=state == "no-preference")
         shots = [p.screenshot() for _ in range(5)]
         (out/(name+'.png')).write_bytes(shots[0])
         if state == 'loading':

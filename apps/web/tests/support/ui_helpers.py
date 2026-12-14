@@ -53,7 +53,7 @@ def visible_text(locator, text):
     expect(locator).to_contain_text(text)
 
 
-def prepare_capture(page, selector):
+def prepare_capture(page, selector, *, paused=False):
     """Stabilize the rendered state without changing the application or its CSP."""
     from datetime import timedelta
     from .rhea_harness import CLOCK
@@ -68,7 +68,8 @@ def prepare_capture(page, selector):
     expect(region).to_be_visible()
     region.evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
     page.mouse.move(0, 0)
-    page.clock.pause_at(CLOCK + timedelta(seconds=30))
+    if not paused:
+        page.clock.pause_at(CLOCK + timedelta(seconds=30))
     page.evaluate("""async () => {
         await document.fonts.ready
         await Promise.all([...document.images].filter(i => i.currentSrc && i.loading !== 'lazy')
