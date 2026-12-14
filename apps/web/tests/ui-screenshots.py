@@ -273,6 +273,14 @@ def capture(h, demo, vp, path, state, tone, name, out):
                     width=width, height=height, sha256=sha256(shots[0]).hexdigest())
 
 
+PROMOTIONS = {
+    'desktop Drive [data-view="shared"] .gd-dot':
+        'will-change:transform isolates the green status dot from raster rounding jitter.',
+    'desktop Library approval #library-flow .library-flow-num':
+        'will-change:transform stabilizes step digit rasterization across compositor frames.',
+}
+
+
 def environment(browser):
     # Read the launched executable, including Playwright's default headless shell.
     session = browser.new_browser_cdp_session()
@@ -364,6 +372,8 @@ def main():
             if reference.get('environment') != current:
                 raise SystemExit(f"Screenshot environment mismatch. Expected {reference.get('environment')}, "
                                  f"observed {current}. Use the pinned Playwright browser and reference fonts.")
+            if reference.get('promotions') != PROMOTIONS:
+                raise SystemExit('Screenshot promotion notes differ from the reference')
         routes.harness_self_check(h)
         for vp in VIEWPORTS:
             with h.scenario('cloud redirect '+vp, vp) as s:
@@ -383,7 +393,7 @@ def main():
             assert len(rows) > 2, 'No matching state'
         else:
             assert len(rows) == 99
-        manifest = dict(environment=current, routes=rows)
+        manifest = dict(environment=current, promotions=PROMOTIONS, routes=rows)
         encoded = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + '\n'
         report.write_text(encoded)
         print(f'{len(rows)-2} x 5 PNGs, 2 redirects, {monotonic()-start:.3f}s')
