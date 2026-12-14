@@ -563,6 +563,66 @@ class Round3(Case):
         self.rejected(fixture, 'lazy.log does not show a passing run')
 
 
+class Round4(Case):
+    """F1.11: an exception header can omit the message in either runtime."""
+
+    # Output from Node 24 for `node --input-type=module -e 'throw new Error()'`.
+    NODE_NO_MESSAGE = """file:///work/[eval1]:1
+throw new Error()
+      ^
+
+Error
+    at file:///work/[eval1]:1:7
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+
+Node.js v24.24.0
+"""
+
+    @classmethod
+    def setUpClass(cls):
+        run = subprocess.run([sys.executable, '-c', 'assert False'],
+                             capture_output=True, text=True)
+        if run.returncode != 1 or not run.stderr.rstrip().endswith('\nAssertionError'):
+            raise RuntimeError(f'Expected a message-free Python traceback: {run.stderr!r}')
+        cls.python_no_message = run.stderr
+
+    def test_message_free_python_failure_in_lazy_log(self):
+        for probe in ('lazy', 'chunk', 'title', 'css'):
+            with self.subTest(probe=probe):
+                fixture = self.control(probe)
+                log = (fixture.results / 'lazy.log').read_text()
+                fixture.log('lazy.log', log + self.python_no_message)
+                reason = 'found 2' if probe == 'lazy' else 'lazy.log does not show a passing run'
+                self.rejected(fixture, reason)
+
+    def test_message_free_node_failure_in_chunks_log(self):
+        for probe in ('lazy', 'title'):
+            with self.subTest(probe=probe):
+                fixture = self.control(probe)
+                log = (fixture.results / 'chunks.log').read_text()
+                fixture.log('chunks.log', self.NODE_NO_MESSAGE + log)
+                reason = 'found 2' if probe == 'lazy' else 'chunks.log does not show a passing run'
+                self.rejected(fixture, reason)
+
+    def test_message_free_failure_prevents_escape(self):
+        fixture = self.control('chunk')
+        fixture.outcomes['chunks'] = 'success'
+        fixture.log('chunks.log', CHUNK_OK)
+        self.rejected(fixture, 'no expected check failed', 'escaped')
+        fixture.log('lazy.log', LAZY_OK + self.python_no_message)
+        self.rejected(fixture, 'lazy.log does not show a passing run')
+
+    def test_message_free_failure_alone_does_not_prove_expected_failure(self):
+        for name, log, reason in (
+            ('lazy.log', self.python_no_message, 'lazy did not report one initial embedding request'),
+            ('chunks.log', self.NODE_NO_MESSAGE, 'chunks did not report the eager embedding import'),
+        ):
+            with self.subTest(name=name):
+                fixture = self.control('lazy')
+                fixture.log(name, log)
+                self.rejected(fixture, reason)
+
+
 class Entrypoint(Case):
 
     def test_truncated_status_through_cli_writes_valid_json(self):
