@@ -23,9 +23,14 @@ def check_workspace_nav(page, viewport):
     expect(visible).to_be_visible()
     expect(hidden).to_be_hidden()
     path = urlparse(page.url).path
-    # The first Tab reaches the skip link, which moves focus to the main region.
-    page.keyboard.press('Tab')
-    expect(page.locator(':focus')).to_have_attribute('href', '#conteudo')
+    # The skip link is the first tabbable element and moves focus to the main region.
+    # Where Tab starts depends on the browser's focus starting point, so check the order
+    # in the document and activate the link from focus.
+    first = page.evaluate('''() => [...document.querySelectorAll(
+        'a[href], button, input, select, textarea, summary, [tabindex]')].find(
+        e => e.tabIndex >= 0 && !e.disabled && e.getClientRects().length)?.getAttribute('href')''')
+    assert first == '#conteudo', first
+    page.locator('a[href="#conteudo"]').first.focus()
     page.keyboard.press('Enter')
     expect(page.locator('#conteudo')).to_be_focused()
     for rail in rails:
