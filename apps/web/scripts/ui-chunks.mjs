@@ -1,11 +1,11 @@
-// Inventory the selected build only. Never write a golden from this command.
+// Inventory the selected build only. Only an explicit update replaces the canonical inventory.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { resolve, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { gzipSync } from 'node:zlib';
+import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 
 const { values } = parseArgs({ options: {
   inventory: { type: 'boolean' },
@@ -32,6 +32,7 @@ for (const file of files) {
   assets['/' + file] = {
     bytes: data.length,
     gzip: gzipSync(data, { level: 9 }).length,
+    brotli: brotliCompressSync(data, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).length,
     sha256: createHash('sha256').update(data).digest('hex'),
   };
   if (!file.endsWith('.js')) continue;
@@ -54,10 +55,15 @@ for (const name of deferred) {
   assert(imports[matches[0]]?.length, 'No dynamic import for ' + name);
 }
 const inventory = { assets, routes, imports };
-if (values.inventory) {
+const golden = fileURLToPath(new URL('../tests/support/golden/chunks.json', import.meta.url));
+if (process.env.RHEA_UPDATE_CHUNKS === '1') {
+  assert(!values.inventory && !values.reference, 'Only update the complete canonical inventory');
+  writeFileSync(golden, JSON.stringify(inventory, null, 2) + '\n');
+  console.log('Updated', golden);
+} else if (values.inventory) {
   console.log(JSON.stringify(inventory, null, 2));
 } else {
-  const reference = values.reference ?? fileURLToPath(new URL('../tests/support/golden/chunks.json', import.meta.url));
+  const reference = values.reference ?? golden;
   const expected = JSON.parse(readFileSync(reference, 'utf8'));
   const changed = [];
   for (const section of Object.keys(inventory)) {
