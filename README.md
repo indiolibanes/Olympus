@@ -15,9 +15,9 @@
 
 # RHEA
 
-**A self-hosted workspace for private, custom digital libraries you organize and manage. Diverse specialized libraries.**
+**A self-hosted workspace for private digital libraries.**
 
-RHEA helps you organize private, custom digital libraries that you manage yourself, across Google Drive, MEGA and Telegram. It combines flexible file organization, diverse specialized library modules, Íris for visual discovery and organization, controlled Telegram publication workflows, a dedicated Telegram storage interface and a remote Model Context Protocol (MCP) gateway for assistants you authorize.
+RHEA helps you organize private digital libraries across Google Drive, MEGA and Telegram. It combines file organization, specialized library modules, Íris for visual discovery and organization, controlled Telegram publication workflows, a dedicated Telegram storage interface and a remote Model Context Protocol (MCP) gateway for assistants you authorize.
 
 RHEA is software you deploy in your own infrastructure—not a hosted service that takes custody of your files. The web workspace, remote MCP Worker and isolated Telegram reader have distinct trust boundaries. This repository is the canonical source of the interface; other hosts consume verified mirrors.
 
@@ -26,6 +26,7 @@ RHEA is software you deploy in your own infrastructure—not a hosted service th
 ## Integrations
 
 <p align="center">
+  <a href="#íris"><img alt="Íris" src="docs/brand/iris-mark.svg" height="36"></a>&nbsp;&nbsp;
   <a href="https://telegram.org/"><img alt="Telegram" src="https://cdn.simpleicons.org/telegram/26A5E4" height="36"></a>&nbsp;&nbsp;
   <a href="https://mega.io/"><img alt="MEGA" src="https://cdn.simpleicons.org/mega/D9272E" height="36"></a>&nbsp;&nbsp;
   <a href="https://drive.google.com/"><img alt="Google Drive" src="https://commons.wikimedia.org/wiki/Special:FilePath/Google_Drive_icon_(2020).svg" height="36"></a>&nbsp;&nbsp;&nbsp;&nbsp;
@@ -34,14 +35,14 @@ RHEA is software you deploy in your own infrastructure—not a hosted service th
   <a href="https://gemini.google.com/"><img alt="Gemini" src="https://cdn.simpleicons.org/googlegemini/8E75FF" height="36"></a>
 </p>
 
-Google Drive, MEGA and Telegram are storage/library integrations. ChatGPT, Claude and Gemini connect through MCP when the selected client supports the configured endpoint and OAuth flow. RHEA supports diverse specialized libraries within the broader workspace.
+Íris is RHEA’s visual discovery and organization module. Google Drive, MEGA and Telegram are storage and library integrations. ChatGPT, Claude and Gemini can connect through MCP when the client supports the configured endpoint and OAuth flow.
 
 ## Capabilities at a glance
 
 | Area | Implemented capabilities | Boundary |
 | --- | --- | --- |
-| **Google Drive** | Browse, search, preview, download, upload and organize files. | Restricted to the authorized app tree; requires Google OAuth and Cloudflare. |
-| <img src="docs/brand/iris-mark.svg" alt="" width="24" height="24" align="absmiddle"> **[Íris](#íris)** | Discover public illustrations, suggest character names, compare against an authorized Drive collection, learn from owner corrections and prepare resumable ZIP archives organized by artist. | Source permissions and browser storage limits apply; lessons stay in the teaching browser. |
+| **Google Drive** | Browse, search, preview, download, upload and organize files. | The app workspace and MCP stay within the authorized RHEA tree. Meu Drive uses separate full-Drive consent. |
+| **[Íris](#íris)** | Discover public illustrations, suggest character names, compare against an authorized Drive collection, learn from owner corrections and prepare resumable ZIP archives organized by artist. | Source permissions and browser storage limits apply; lessons stay in the teaching browser. |
 | **MEGA** | Browse and search a shared folder, navigate subfolders and open files in the official client. | Read-only; share link and decrypted names are handled in the browser. |
 | **Telegram Library** | Private forum inventory, A–Z catalog, episode grouping, duplicates, local corrections and Markdown reference imports. | Authorized reader only; incomplete inventories must be identified and resolved before publication. |
 | **Telegram Cloud** | Browse, search and filter private forum topics as folders; download or queue uploads where explicitly enabled. | Dedicated private forum for writes; optional view-only mode and separate reconstruction permissions. |
@@ -108,7 +109,7 @@ The activity dashboard reports the active letter, destination, verification coun
 
 ### Limits and safety
 
-The earlier staging and disposable forum mirror pilots remain available as separate qualification paths. Letter reconstruction is governed by its own limits: up to **1,800 combined source publications** per plan, with a legacy insertion limit of 60 selected Requests files and a scan budget of 3,600 recent Requests messages. Titles starting outside A–Z use the **#** topic. See the current [organization contract](apps/web/src/rhea/library/organization-contract.mjs) and [forum mirror and reconstruction runbook](docs/library/13-topic-mirror-pilot.md) for operation-specific bounds.
+The earlier staging and disposable forum mirror pilots remain available as separate qualification paths. Letter reconstruction is governed by its own limits: up to **1,800 combined source publications** per plan, with a legacy insertion limit of 60 selected Requests files and a scan budget of 3,600 recent Requests messages. See the current [organization contract](apps/web/src/rhea/library/organization-contract.mjs) and [forum mirror and reconstruction runbook](docs/library/13-topic-mirror-pilot.md) for operation-specific bounds.
 
 Eligible media can be republished through existing MTProto references without downloading or recompressing it. The documented dual pilot supports files up to 4 GiB; Telegram restrictions and the selected operation's validation still apply. New messages have new IDs and dates. A Telegram backup topic is not an independent off-platform backup.
 
@@ -252,7 +253,7 @@ See the [MCP gateway security contract](docs/mcp-gateway.md), [Library MCP propo
 
 ## Visual identity
 
-Rhea is the face of the project, and she is not drawn: she is **lit**. A disc of small lamps sits inside a gold ring with one opening at the top. The lamps suggest two eyes and a smile; three more lamps above the opening form her antenna. The ring represents the dedicated folder and its single authorized entrance.
+Rhea is the face of the project, and she is not drawn: she is **lit**. A disc of small lamps sits inside a gold ring with one opening at the top. The lamps suggest two eyes and a smile; three more lamps above the opening form her antenna. The ring represents the dedicated workspace folder and its authorized entrance.
 
 In the web workspace, the lamps can blink, respond to the pointer or touch and emit a subtle ripple. Reduced-motion preferences and the serious mode keep them still.
 
