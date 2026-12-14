@@ -208,16 +208,6 @@
           },
           "version": 1
         },
-        "<storage>-iris": {
-          "stores": {
-            "model": {
-              "autoIncrement": false,
-              "indexes": {},
-              "keyPath": null
-            }
-          },
-          "version": 1
-        },
         "<storage>-iris-downloads": {
           "stores": {
             "images": {
@@ -269,11 +259,7 @@
           "version": 1
         }
       },
-      "localStorage": [
-        "<storage>-iris-hints",
-        "<storage>-iris-hints:<gallery>",
-        "<storage>-iris-other-names"
-      ],
+      "localStorage": [],
       "sessionStorage": []
     },
     "iris-search": {
@@ -293,32 +279,12 @@
           },
           "version": 1
         },
-        "<storage>-iris": {
-          "stores": {
-            "model": {
-              "autoIncrement": false,
-              "indexes": {},
-              "keyPath": null
-            }
-          },
-          "version": 1
-        },
         "<storage>-iris-downloads": {
           "stores": {
             "images": {
               "autoIncrement": false,
               "indexes": {},
               "keyPath": null
-            }
-          },
-          "version": 1
-        },
-        "<storage>-iris-learning": {
-          "stores": {
-            "lessons": {
-              "autoIncrement": false,
-              "indexes": {},
-              "keyPath": "id"
             }
           },
           "version": 1
@@ -355,9 +321,7 @@
         }
       },
       "localStorage": [
-        "<storage>-iris-following-v1",
-        "<storage>-iris-hints",
-        "<storage>-iris-hints:<gallery>"
+        "<storage>-iris-following-v1"
       ],
       "sessionStorage": []
     },
@@ -378,32 +342,12 @@
           },
           "version": 1
         },
-        "<storage>-iris": {
-          "stores": {
-            "model": {
-              "autoIncrement": false,
-              "indexes": {},
-              "keyPath": null
-            }
-          },
-          "version": 1
-        },
         "<storage>-iris-downloads": {
           "stores": {
             "images": {
               "autoIncrement": false,
               "indexes": {},
               "keyPath": null
-            }
-          },
-          "version": 1
-        },
-        "<storage>-iris-learning": {
-          "stores": {
-            "lessons": {
-              "autoIncrement": false,
-              "indexes": {},
-              "keyPath": "id"
             }
           },
           "version": 1
@@ -439,10 +383,7 @@
           "version": 1
         }
       },
-      "localStorage": [
-        "<storage>-iris-hints",
-        "<storage>-iris-hints:<gallery>"
-      ],
+      "localStorage": [],
       "sessionStorage": []
     },
     "library-plan": {
@@ -543,7 +484,6 @@
   "owners": {
     "<storage>-activity": "src/rhea/activity/journal.mjs",
     "<storage>-gdrive": "src/rhea/gdrive/store.mjs",
-    "<storage>-iris": "src/rhea/iris/model-store.mjs",
     "<storage>-iris-downloads": "src/rhea/iris/history.mjs",
     "<storage>-iris-learning": "src/rhea/iris/learning.mjs",
     "<storage>-iris-shaft": "src/rhea/iris/shaft-index.mjs",
