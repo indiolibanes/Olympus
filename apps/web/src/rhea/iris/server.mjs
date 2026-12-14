@@ -333,13 +333,13 @@ export async function downloadQueuedOriginal(item, signal) {
   if (item.platform === 'pixiv') {
     const work = page && pixivSource(page)?.work;
     const file = pixivOriginal(item.file, work);
-    if (file) return downloadFile(file, signal, null, { referer: page.href });
+    if (file) return downloadFile(file, signal, null, { referer: page.href, background: true });
   } else if (item.platform === 'danbooru' && page && boorus.has(page.origin)) {
     const file = mediaUrl(item.file);
     if (file?.pathname.startsWith('/original/')) {
       const userAgent = page.origin === danbooru && typeof item.danbooruUser === 'string'
         ? danbooruAgent(item.danbooruUser) : undefined;
-      return downloadFile(file, signal, null, { userAgent });
+      return downloadFile(file, signal, null, { userAgent, background: true });
     }
   }
   throw new IrisError(403, 'O arquivo não pertence a uma origem de arquivamento autorizada.');
@@ -354,7 +354,7 @@ function matchesImageType(bytes, type) {
   return text.slice(4, 8) === 'ftyp' && /avi[fs]/.test(text.slice(8));
 }
 
-async function downloadFile(file, signal, network, { referer, userAgent } = {}) {
+async function downloadFile(file, signal, network, { referer, userAgent, background = false } = {}) {
   const accept = 'image/avif,image/gif,image/jpeg,image/png,image/webp';
   const requestHeaders = {};
   if (referer) requestHeaders.Referer = referer;
@@ -371,7 +371,8 @@ async function downloadFile(file, signal, network, { referer, userAgent } = {}) 
     await upstreamResponse.body?.cancel();
     throw new IrisError(415, 'A fonte retornou um formato de imagem não suportado.');
   }
-  const { body, length } = await streamImage(upstreamResponse, signal, (network || referer) ? head => matchesImageType(head, type) : null);
+  const check = network || referer ? head => matchesImageType(head, type) : null;
+  const { body, length } = await streamImage(upstreamResponse, signal, check, background);
   const name = declaredFilename(upstreamResponse.headers.get('Content-Disposition')) ?? sourceFilename(file);
   const filename = encodeURIComponent(name).replace(/[!'()*]/g,
     character => '%' + character.charCodeAt(0).toString(16));
@@ -387,13 +388,16 @@ async function downloadFile(file, signal, network, { referer, userAgent } = {}) 
 // Images pass through instead of being held in the Worker: buffering large files one after another
 // exhausted its CPU and memory, and the platform then answered every later request with an error page.
 // Only the first bytes are read here, to check the format before anything is sent.
-async function streamImage(response, signal, check) {
+async function streamImage(response, signal, check, background = false) {
   const declared = Number(response.headers.get('Content-Length'));
   const known = Number.isSafeInteger(declared) && declared > 0;
   if (!response.body || declared > maxFileBytes) {
     await response.body?.cancel();
     throw new RangeError('Response exceeds the allowed size or has no body.');
   }
+  // The background upload pipes into its own FixedLengthStream, which checks the size. A second one
+  // chained before it stalled the upload to the Drive for originals of a few kilobytes and up.
+  if (background && known && !check) return { body: response.body, length: declared };
   const reader = response.body.getReader();
   const chunks = [];
   let size = 0;
@@ -419,7 +423,7 @@ async function streamImage(response, signal, check) {
     throw new IrisError(415, 'A fonte não retornou uma imagem válida.');
   }
   // With a declared length, the runtime's own pipe moves the rest without running script per chunk.
-  if (known && !done && typeof FixedLengthStream === 'function') {
+  if (!background && known && !done && typeof FixedLengthStream === 'function') {
     reader.releaseLock();
     const { readable, writable } = new FixedLengthStream(declared);
     const writer = writable.getWriter();
