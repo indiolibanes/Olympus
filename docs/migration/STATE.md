@@ -1,5 +1,13 @@
 # Migration state
 
+Stage: 3 — `feat/react-shell`, based on main b347cbc958a630222d3879ce1fdd431a8efbf5b7.
+
+Status: in progress. S3-R01 design recorded in design/S3-shell.md.
+
+Next action: characterize workspace navigation before sharing the two rails. Keep D5 separate.
+
+## Archived S2 closure at #242
+
 Stage: 2 — `feat/react-foundation`, merged in PR #241. Stage 3 has not started.
 
 Status: implementation, independent code review, main reconciliation, formal reference refresh, pre-merge CI and actual post-merge workflow qualification are complete. This closing change updates documentation only.
@@ -8,7 +16,7 @@ Last good source: `396f2bfb214adca3e7759eecba13242b784937fd` (authorized PR #241
 
 Done: S1-R01 through S1-R07.1 merged in #231. S2-R01 reproducible CI and the probe classifier, including independently verified F1.11. S2-R02 strict UI configuration, React ownership/cleanup helpers and typed workspace/destination extraction. S2-R03 reconciled current main and the independently reviewed adapter PR #240 (`394cf89`), refreshed only the two evidenced Iris image hashes, regenerated and reconciled chunks, and rehearsed the current mirror with rollback. See `log/S2-R03.md` and `audit/S2.md`.
 
-Next action: begin the planned S3 design on a fresh `feat/react-shell` branch from current main, starting with `docs/migration/design/S3-shell.md`. S3 has not been implemented. The separate D5 programme is not part of this stage and has not started.
+Previous handoff: begin the planned S3 design on a fresh `feat/react-shell` branch from current main, starting with `docs/migration/design/S3-shell.md`. S3 has not been implemented. The separate D5 programme is not part of this stage and has not started.
 
 Tests: qualified candidate web 641 passed and one skip, adapter 260/260, MCP 1/1, classifier 56/56, workspace tests 2/2, build and both typechecks passed. Exact-head PR workflows 49393000021 (UI) and 49393001295 (web/MCP), plus push 49392597074, passed. The pinned UI covers ten suites, chunks, 22 initial visits and eight first uses, and 97 image states with five identical frames plus two redirects. Formal refresh run 49392767455 passed on evidence-only commit `8a8a8b5`; its 99-record manifest is byte-identical to the reference (SHA-256 `a32b143acf0e7e272579c8539b9ccbd784bdef5e5de5d5e4b5585e1e788dcef0`). All 81 distinct PNG digests and dimensions were independently checked.
 
