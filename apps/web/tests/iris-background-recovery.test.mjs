@@ -72,7 +72,7 @@ function queue() {
   const jobs = archiveJobs(storage, (...args) => archiveBackgroundItem({
     links: { session: async () => ({ session: { token: 'fixture-token' } }) }, mappings: { root: null, artists: [] },
   }, ...args));
-  const source = { platform: 'danbooru', page: 'https://danbooru.donmai.us/posts/42', file: fileUrl, md5,
+  const source = { platform: 'danbooru', title: 'Character (Series)', page: 'https://danbooru.donmai.us/posts/42', file: fileUrl, md5,
     artist: { name: 'artist' }, historyKey: 'history-42', archiveUntil: Date.now() + 3600_000 };
   return {
     storage,
@@ -99,6 +99,7 @@ test('a reply lost after the commit on the last attempt is confirmed by the rese
   assert.equal(job.confirmed, 1);
   assert.equal(job.receipts[0].file.id, 'reserved-1');
   assert.equal(drive.puts, 3);
+  assert.equal(job.receipts[0].file.name, 'Character (Series) [42].jpg');
 });
 
 test('a pending file keeps its reserved ID and the next batch checks it before writing', async t => {
@@ -155,4 +156,12 @@ test('the panel separates pending files from refused ones', () => {
   assert.equal(unconfirmed({ total: 10, next: 10, failed: 0, pending: 0 }), '');
   assert.equal(unconfirmed({ total: 10, next: 9, failed: 3, pending: 2, issue: 'Motivo.' }),
     ' 3 pendentes. 1 recusada. Motivo.');
+});
+
+test('a verified legacy hash is reused before writing a readable name', async t => {
+  const drive = world(t, { upload: () => assert.fail('duplicate upload') });
+  drive.files.set('legacy-1', { id: 'legacy-1', name, parents: ['art01'], mimeType: 'image/jpeg', size: bytes.length, md5Checksum: md5 });
+  const job = await queue().run('batch-1');
+  assert.equal(job.receipts[0].file.id, 'legacy-1');
+  assert.equal(drive.puts, 0);
 });

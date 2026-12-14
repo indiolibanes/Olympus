@@ -710,7 +710,8 @@ export async function irisRequest(request, {
           parentId: item.parentId, artistTags: item.artists.slice(0, 6).map(artist => artist.name), ...filters } : {}),
         archiveUntil: Date.now() + archiveLifetime,
         ...(['danbooru', 'pixiv'].includes(item.platform) && item.artists?.length === 1
-          ? { archive: { platform: item.platform, artist: item.artists[0], historyKey, md5: metadata.md5 ?? null } } : {}),
+          ? { archive: { platform: item.platform, artist: item.artists[0], historyKey,
+              ...(item.platform === 'danbooru' && item.title ? { title: item.title } : {}), md5: metadata.md5 ?? null } } : {}),
         ...(item.sourceDeleted ? { sourceDeleted: true } : {}), ...(general ? { public: true } : {}), ...(pixiv ? { pixiv: true } : {}),
       });
       return { adult: null, ai: null, ...metadata, token, historyKey,

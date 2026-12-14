@@ -49,6 +49,8 @@ const folderType = 'application/vnd.google-apps.folder';
 for (const [id, name, parent] of [['root1', 'Illusts', 'drive-root'], ['dan01', 'Danbooru', 'root1'], ['art01', 'artist', 'dan01']]) {
   bucket.set(id, { id, name, parents: [parent], mimeType: folderType, capabilities: { canAddChildren: true } });
 }
+const hashOnly = process.env.IRIS_HASH_ONLY === '1';
+const expectedName = hashOnly ? 'Character (Series) [42].jpg' : 'Aquarela.jpg';
 let put = 0;
 const mf = new Miniflare({
   modules: true, script: bundled.outputFiles[0].text, compatibilityDate: '2026-08-06',
@@ -56,13 +58,13 @@ const mf = new Miniflare({
   outboundService: async request => {
     const url = new URL(request.url);
     if (url.hostname === 'danbooru.donmai.us') return Response.json({
-      id: 42, md5, rating: 'g', tag_string_artist: 'artist', file_url: originalUrl, file_size: original.length,
+      id: 42, md5, rating: 'g', tag_string_artist: 'artist', tag_string_character: 'character', tag_string_copyright: 'series', file_url: originalUrl, file_size: original.length,
       source: 'https://artist.example/work',
     });
     if (url.href === originalUrl) {
       await wait(200);
       return new Response(original, { headers: { 'Content-Length': String(original.length),
-        'Content-Type': 'image/jpeg', 'Content-Disposition': 'attachment; filename="Aquarela.jpg"' } });
+        'Content-Type': 'image/jpeg', ...(!hashOnly && { 'Content-Disposition': 'attachment; filename="Aquarela.jpg"' }) } });
     }
     assert.equal(url.origin, 'https://www.googleapis.com');
     assert.equal(request.headers.get('Authorization'), 'Bearer fixture-token');
@@ -81,7 +83,7 @@ const mf = new Miniflare({
     assert.equal(url.pathname, '/upload/drive/v3/files');
     if (request.method === 'POST') {
       const draft = await request.json();
-      assert.equal(draft.name, 'Aquarela.jpg');
+      assert.equal(draft.name, expectedName);
       assert.deepEqual(draft.parents, ['art01']);
       assert.match(draft.description, /artist\.example\/work/);
       reserved.set(draft.id, draft);
@@ -128,7 +130,7 @@ try {
   await wait(7500);
   const completed = await finished('actor-a');
   assert.equal(completed.confirmed, 1);
-  assert.equal(completed.receipts[0].file.name, 'Aquarela.jpg');
+  assert.equal(completed.receipts[0].file.name, expectedName);
   assert.equal(completed.receipts[0].historyKey, entry.historyKey);
   assert.equal((await (await call('actor-a', '?background=start', submitted)).json()).job.confirmed, 1);
   const stolen = await call('actor-b', '?background=start', submitted);

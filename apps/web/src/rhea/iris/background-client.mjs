@@ -34,15 +34,17 @@ export function mountBackgroundArchive(status, cancel, { onChange, saveHistory }
   const busy = () => ['queued', 'running'].includes(job?.state);
 
   function render() {
-    status.hidden = !job;
+    const previous = document.getElementById('iris-last-transfer');
+    previous.hidden = !job || busy();
+    if (previous.hidden) previous.open = false;
+    status.hidden = !busy();
     cancel.hidden = !busy();
     cancel.disabled = Boolean(job?.cancelRequested);
-    if (job) {
-      const progress = job.confirmed + ' de ' + job.total + ' confirmadas no Drive.';
-      status.textContent = busy() ? progress + (job.cancelRequested ? ' Encerrando após o arquivo atual…' : ' O envio continua com a aba minimizada.')
-        : progress + unconfirmed(job) +
-          ({ canceled: ' Envio interrompido.', expired: ' Sessão do envio expirada.' }[job.state] ?? '');
-    }
+    const progress = job ? 'Arquivos salvos no Drive: ' + job.confirmed + ' de ' + job.total + '.' : '';
+    status.textContent = busy() ? 'Em segundo plano · ' + progress +
+      (job.cancelRequested ? ' Encerrando após o arquivo atual…' : ' O envio continua com a aba minimizada.') : '';
+    previous.querySelector('p').textContent = previous.hidden ? '' : progress + unconfirmed(job) +
+      ({ canceled: ' Envio interrompido.', expired: ' Sessão do envio expirada.' }[job.state] ?? '');
     onChange();
   }
 

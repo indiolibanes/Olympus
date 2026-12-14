@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { archiveFilename, archiveFolders, uniqueArchivePath } from '../src/rhea/iris/archive.mjs';
+import { publicationFilename, archiveFilename, archiveFolders, uniqueArchivePath } from '../src/rhea/iris/archive.mjs';
 import { contentMetadata, visibleContent } from '../src/rhea/iris/content.mjs';
 import { mergeHistory } from '../src/rhea/iris/history.mjs';
 import { structuredEvidence } from '../src/rhea/iris/strategies.mjs';
@@ -58,4 +58,16 @@ test('favoriting alone never records a download and older updates preserve the l
   assert.deepEqual(favorite, { favoritedAt: 10, sourceAt: null, downloadAt: null });
   const downloaded = mergeHistory(favorite, { sourceAt: 12, downloadAt: 30 });
   assert.deepEqual(mergeHistory(downloaded, { favoritedAt: 14, downloadAt: 25 }), downloaded);
+});
+
+test('only Danbooru storage hashes use the publication fallback', () => {
+  const item = { platform: 'danbooru', page: 'https://danbooru.donmai.us/posts/42', title: 'Character' };
+  const name = 'a'.repeat(32) + '.jpg';
+  assert.equal(publicationFilename(name, 'image/jpeg', item), 'Character [42].jpg');
+  assert.equal(publicationFilename(name, null, { ...item, title: null }), 'Danbooru 42.jpg');
+  assert.equal(publicationFilename(name, null, { ...item, title: 'A/B' }), 'A_B [42].jpg');
+  assert.equal(publicationFilename(name, null, { ...item, title: '夜'.repeat(200) }).endsWith(' [42].jpg'), true);
+  assert.equal(publicationFilename('Original.jpg', 'image/jpeg', item), 'Original.jpg');
+  assert.equal(publicationFilename(name, 'image/jpeg', { ...item, platform: 'pixiv' }), name);
+  assert.equal(publicationFilename(name, 'image/jpeg', { ...item, page: '' }), name);
 });
