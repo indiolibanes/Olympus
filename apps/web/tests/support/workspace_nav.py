@@ -1,4 +1,6 @@
 """Independent contract for the two workspace navigation landmarks."""
+from urllib.parse import urlparse
+
 from playwright.sync_api import expect
 
 LINKS = [
@@ -10,12 +12,22 @@ LINKS = [
     ('/rhea/acervo', 'Nuvem', ['telegram']),
     ('/rhea/gdrive', 'Meu Drive', ['drive']),
 ]
+# The other layout's width, used to resize without reloading.
+OTHER_WIDTH = {'mobile': 1200, 'desktop': 390}
 
 
 def check_workspace_nav(page, viewport):
     rails = [page.locator('nav.' + name) for name in ('side-nav', 'section-nav')]
-    visible = rails[1 if viewport == 'mobile' else 0]
+    visible, hidden = (rails[1], rails[0]) if viewport == 'mobile' else (rails[0], rails[1])
+    # Only one rail is usable at each width.
     expect(visible).to_be_visible()
+    expect(hidden).to_be_hidden()
+    path = urlparse(page.url).path
+    # The first Tab reaches the skip link, which moves focus to the main region.
+    page.keyboard.press('Tab')
+    expect(page.locator(':focus')).to_have_attribute('href', '#conteudo')
+    page.keyboard.press('Enter')
+    expect(page.locator('#conteudo')).to_be_focused()
     for rail in rails:
         expect(rail).to_have_attribute('aria-label', 'Navegação da RHEA')
         links = rail.locator('a')
@@ -28,7 +40,11 @@ def check_workspace_nav(page, viewport):
             assert icons == [[f'/rhea-ui/brands/{brand}.svg', ''] for brand in brands], (href, icons)
 
     def current(view):
+        other = 'assistente' if view == 'explorador' else 'explorador'
         expect(page.locator('#' + view)).to_be_visible()
+        expect(page.locator('#' + other)).to_be_hidden()
+        # Fragment links keep the entry path (/rhea or /rhea/arquivos).
+        assert urlparse(page.url).path == path, (path, page.url)
         for rail in rails:
             marker = rail.locator('[aria-current]')
             expect(marker).to_have_count(1)
@@ -42,3 +58,14 @@ def check_workspace_nav(page, viewport):
     current('explorador')
     page.go_forward()
     current('assistente')
+    visible.get_by_role('link', name='Google Drive', exact=True).click()
+    current('explorador')
+    # Resizing without a reload swaps the usable rail and keeps the markers.
+    size = page.viewport_size
+    page.set_viewport_size({'width': OTHER_WIDTH[viewport], 'height': size['height']})
+    expect(hidden).to_be_visible()
+    expect(visible).to_be_hidden()
+    current('explorador')
+    page.set_viewport_size(size)
+    expect(visible).to_be_visible()
+    expect(hidden).to_be_hidden()
