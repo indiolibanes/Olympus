@@ -621,6 +621,50 @@ with sync_playwright() as playwright:
     reopened.locator("#iris-resume-zip").click()
     expect(reopened.locator("#iris-pack-status")).to_contain_text("ZIP pronto com 160 arquivos")
     assert len(large_calls) in [160, 161], large_calls
+    # The view only observes the server receipt. Closing it must not abort a submitted job.
+    background_state = {"job": None, "starts": 0}
+    background_context = browser.new_context(viewport={"width": 390, "height": 844})
+
+    def mock_background(route):
+        action = parse_qs(urlsplit(route.request.url).query)["background"][0]
+        if action == "start":
+            payload = route.request.post_data_json
+            assert payload["tokens"] == ["background-fixture"]
+            assert route.request.headers["x-rhea-account"] == "iris-owner"
+            background_state["starts"] += 1
+            background_state["job"] = {"id": payload["id"], "state": "running", "total": 1,
+                                       "next": 0, "confirmed": 0, "failed": 0, "receipts": []}
+        assert action in ("status", "start")
+        route.fulfill(json={"available": True, "account": "iris-owner", "job": background_state["job"]})
+
+    background_context.route("**/api/rhea/iris?background=**", mock_background)
+    background_context.route("**/api/rhea/mobile-drive?**",
+                             lambda route: route.fulfill(json={"connected": True, "account": "iris-owner"}))
+    background_context.route("**/api/rhea/iris", lambda route: route.fulfill(json={
+        "platform": "danbooru", "items": [{"token": "background-fixture", "historyKey": "background-fixture",
+            "name": "Aquarela.jpg", "title": "Aquarela", "artists": [{"name": "Artista"}],
+            "platform": "danbooru", "page": "https://danbooru.donmai.us/posts/99"}],
+    }))
+    launch = background_context.new_page()
+    with launch.expect_response(lambda response: "background=status" in response.url):
+        launch.goto(base + "/rhea/iris/")
+    launch.locator("#iris-url").fill("https://danbooru.donmai.us/posts/99")
+    launch.locator("#iris-scan").click()
+    launch.locator("#iris-gallery-title").click()
+    launch.locator("#iris-grid input[type=checkbox]").first.check()
+    launch.locator("#iris-rights").check()
+    launch.locator("#iris-save-drive").click()
+    expect(launch.locator("#iris-background-status")).to_contain_text("aba minimizada")
+    launch.close()
+    background_state["job"].update(state="finished", next=1, confirmed=1, receipts=[{
+        "index": 0, "at": int(time() * 1000), "historyKey": "background-fixture",
+        "file": {"id": "file-fixture", "name": "Aquarela.jpg"}, "path": "Illusts/Danbooru/Artista",
+    }])
+    launch = background_context.new_page()
+    launch.goto(base + "/rhea/iris/")
+    expect(launch.locator("#iris-background-status")).to_have_text("1 de 1 confirmadas no Drive.")
+    assert background_state["starts"] == 1
+    background_context.close()
     browser.close()
 
 server.shutdown()

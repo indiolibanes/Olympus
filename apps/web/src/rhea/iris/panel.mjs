@@ -1,4 +1,5 @@
 import { mountDriveAction } from './DriveAction.tsx';
+import { mountBackgroundArchive } from './background-client.mjs';
 import { saveIrisArchive } from '../activity/iris-drive.mjs';
 import { recordActivity } from '../activity/journal.mjs';
 import { host } from '../host.mjs';
@@ -74,6 +75,13 @@ const maxPagesPerSelection = 20;
 const selected = new Set();
 const controls = new Map();
 const eligible = () => collection?.items.filter(item => item.token) ?? [];
+const backgroundArchive = mountBackgroundArchive(find('background-status'), find('background-cancel'), {
+  onChange: updateControls,
+  saveHistory: async (keys, changes) => {
+    await saveHistory(keys, changes);
+    await following.syncHistory();
+  },
+});
 const following = mountFollowing({
   storage: host.storage, api: irisApi, pause, readHistory,
   getFilters: () => ({ hideAdult: hideAdult.checked, hideAi: hideAi.checked }),
@@ -126,7 +134,7 @@ function updateSelection() {
   pack.disabled = Boolean(active) || !count || !rights.checked;
   renderDriveAction({
     available: driveSource(collection?.platform) || Boolean(readyForDrive()),
-    disabled: Boolean(active) || !rights.checked || (!count && !readyForDrive()),
+    disabled: Boolean(active) || backgroundArchive.busy() || !rights.checked || (!count && !readyForDrive()),
     saving: phase === 'drive',
     onSave: () => void saveSelectedToDrive(),
   });
@@ -1077,10 +1085,28 @@ async function sendArchive(job, files, signal, skipped = 0) {
 }
 
 async function saveSelectedToDrive() {
-  if (active || !rights.checked) return;
+  if (active || backgroundArchive.busy() || !rights.checked) return;
   if (!readyForDrive()) {
-    if (driveSource(collection?.platform)) {
-      await prepareZip(eligible().filter(item => selected.has(item.token)).map(item => ({ item })), { driveOnly: true });
+    if (!driveSource(collection?.platform)) return;
+    const items = eligible().filter(item => selected.has(item.token));
+    if (!backgroundArchive.available() || preferPixiv.checked || favoriteSource.checked || savedZip?.drivePending ||
+        (savedZip && !savedZip.done) || !items.length || items.some(item => item.artists?.length !== 1)) {
+      await prepareZip(items.map(item => ({ item })), { driveOnly: true });
+      return;
+    }
+    const controller = new AbortController();
+    active = controller;
+    phase = 'drive';
+    updateControls();
+    try {
+      await backgroundArchive.start(items, controller.signal);
+      reportUpload('', 'success');
+    } catch (error) {
+      reportUpload(error.message, 'error');
+    } finally {
+      active = null;
+      phase = '';
+      updateControls();
     }
     return;
   }
