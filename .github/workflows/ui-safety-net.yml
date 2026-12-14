@@ -83,23 +83,16 @@ jobs:
       - name: Check lazy loading
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: time python tests/ui-lazy.py
-      - name: Select the visual check
-        id: visual
-        if: ${{ !cancelled() }}
-        env:
-          # One bootstrap push while this workflow exists only on the stage branch.
-          UPDATE: ${{ inputs.update_screenshots || (github.event_name == 'push' && github.ref == 'refs/heads/feat/react-foundation' && github.event.before == 'f59bd668ae89d8f026cde77e27c55679bd55ec80') }}
-        run: echo "update=$UPDATE" >> "$GITHUB_OUTPUT"
       - name: Verify screenshots and routes
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && (success() || steps.visual.outputs.update != 'true') }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (success() || !inputs.update_screenshots) }}
         env:
-          RHEA_UPDATE_SCREENSHOTS: ${{ steps.visual.outputs.update == 'true' && '1' || '0' }}
+          RHEA_UPDATE_SCREENSHOTS: ${{ inputs.update_screenshots && '1' || '0' }}
         run: time python tests/ui-screenshots.py
       - name: Collect the complete candidate and distinct verified PNGs
-        if: steps.visual.outputs.update == 'true'
+        if: inputs.update_screenshots
         run: |
           python - <<'PY'
-          import base64, gzip, hashlib, json
+          import hashlib, json
           from pathlib import Path
           captures = Path('test-results/screenshots')
           candidate = Path('test-results/candidate')
@@ -117,10 +110,9 @@ jobs:
           (candidate / 'screenshots.json').write_bytes(manifest)
           print('Distinct images:', len(list(candidate.glob('*.png'))))
           print('Manifest SHA-256:', hashlib.sha256(manifest).hexdigest())
-          print('Synthetic manifest (gzip+base64):', base64.b64encode(gzip.compress(manifest, mtime=0)).decode())
           PY
       - name: Upload candidate for review
-        if: steps.visual.outputs.update == 'true'
+        if: inputs.update_screenshots
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: screenshot-candidate

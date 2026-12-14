@@ -115,3 +115,13 @@ The shared explorer fixture models the full Drive root and the canonical Illusts
 - The four mirrored smokes (`rhea-letter-rebuild`, `rhea-library-flow`, `rhea-mobile`, `rhea-telegram-flow`) are not edited. New files under `tests/support/` are outside the mirror manifest.
 - Synthetic data only. No real hostnames, IDs or accounts.
 - For R03, record application or missing-field gaps and continue. Stop on harness limitations.
+
+## S2-R01 — authoritative CI reference (A1)
+
+The local S1 environment is no longer authoritative. Use the Linux amd64 container on ubuntu-24.04, mcr.microsoft.com/playwright/python:v1.63.0-noble@sha256:72bd171a9ffc2b4b59532aaa6210e21014d07093120dc25528870c0b840da1f0. Node 24.24.0, npm 11.21.3, Python 3.12.3, Python Playwright 1.63.0.
+
+- Chromium headless shell 153.0.8010.12
+- Executable SHA-256 ded93a9c9a53a1ae040f08124badcca95c938e9d5015ff340c3b5538c41bf39e
+- Sorted fc-list SHA-256 25521a442b49645463c3e837845b51df7df8d8657292fb961afc2e9ba00b164e
+
+[Reference run](https://github.com/indiolibanes/RHEA/actions/runs/49302938314). Use the UI safety net update_screenshots input only for an approved complete refresh. Inspect the candidate artifact and compare routes, environment and images. Commit the exact manifest on its own with a reason and run URL. The job has no write access. Normal checks verify the committed manifest and upload the observed routes. Failure artifacts last 14 days.
