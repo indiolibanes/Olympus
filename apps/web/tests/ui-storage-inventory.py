@@ -17,7 +17,7 @@ from support.ui_helpers import visible_text
 identity = SimpleNamespace(**run_path(str(Path(__file__).with_name('ui-identity-smoke.py'))))
 library = identity.smoke('flows')
 OWNERS = {'<storage>-' + name: 'src/rhea/' + module + '.mjs' for name, module in {
-    'activity': 'activity/journal', 'gdrive': 'gdrive/store', 'iris': 'iris/model-store',
+    'activity': 'activity/journal', 'gdrive': 'gdrive/store',
     'iris-shaft': 'iris/shaft-index', 'iris-learning': 'iris/learning',
     'iris-zip': 'iris/zip-checkpoint', 'iris-downloads': 'iris/history', 'uploads': 'upload-queue'
 }.items()}
