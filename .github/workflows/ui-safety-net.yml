@@ -78,18 +78,25 @@ jobs:
         run: |
           echo "A probe cannot update the reference." >&2
           exit 1
-      - run: npm ci
-      - run: npm test
+      - name: Unit-test the probe classifier offline
+        run: python tests/probe-verdict-test.py
+      - id: ci
+        run: npm ci
+      - id: test
+        run: npm test
       - id: build
         run: npm run build
-      - run: npm run typecheck:iris
+      - id: typecheck
+        run: npm run typecheck:iris
       - name: Exercise ten synthetic UI suites
+        id: suites
         run: |
           for suite in routes states mega acervo catalog flows iris upload identity; do
             time python "tests/ui-$suite-smoke.py"
           done
           time python tests/ui-storage-inventory.py
       - name: Verify pristine CSS control and retain expected images
+        id: control
         if: env.PROBE == 'css'
         run: |
           time python tests/ui-screenshots.py --out test-results/control
@@ -102,54 +109,21 @@ jobs:
                   shutil.copyfile(control / (name + '.png'), control / (row['sha256'] + '.png'))
           PY
       - name: Mutate only a disposable build
+        id: mutate
         if: env.PROBE != 'none'
-        run: |
-          python - <<'PY'
-          """Apply a single negative control to an isolated build in the runner's temporary directory."""
-          from pathlib import Path
-          import os
-          import shutil
-
-          probe = os.environ['PROBE']
-          assert probe in {'css', 'chunk', 'title', 'lazy'}
-          source = Path(os.environ['RHEA_DIST']).resolve(strict=True)
-          target = Path(os.environ['RUNNER_TEMP']).resolve(strict=True) / 'ui-probe'
-          assert not target.is_relative_to(Path(os.environ['GITHUB_WORKSPACE']).resolve())
-          shutil.copytree(source, target)
-
-          def replace_once(path, marker, replacement):
-              data = path.read_bytes()
-              assert data.count(marker) == 1, path
-              path.write_bytes(data.replace(marker, replacement))
-
-          library = target / 'rhea/library/index.html'
-          assets = target / '_astro'
-          if probe == 'css':
-              sheet, = [p for p in assets.glob('*.css') if b'library-flow-num' in p.read_bytes()
-                        and ('/_astro/' + p.name) in library.read_text()]
-              with sheet.open('ab') as output:
-                  output.write(b'\n#mtproto-status{outline:6px solid red!important}\n')
-          elif probe == 'title':
-              replace_once(library, b'<title>', b'<title>Probe - ')
-          else:
-              chunk, = assets.glob('image-catalog-embedding.*.js')
-              if probe == 'chunk':
-                  with chunk.open('ab') as output:
-                      output.write(b' ')
-              else:
-                  script = f'<script type="module" src="/_astro/{chunk.name}"></script>'
-                  replace_once(target / 'rhea/iris/index.html', b'</head>', script.encode() + b'</head>')
-
-          with open(os.environ['GITHUB_ENV'], 'a') as env:
-              print(f'RHEA_DIST={target}', file=env)
-          PY
+        run: >-
+          python tests/support/probe_verdict.py mutate --probe "$PROBE" --dist "$RHEA_DIST"
+          --target "$RUNNER_TEMP/ui-probe" --record test-results/probe-build.json
       - name: Check chunks
+        id: chunks
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: time node scripts/ui-chunks.mjs
+        run: time node scripts/ui-chunks.mjs 2>&1 | tee test-results/chunks.log
       - name: Check lazy loading
+        id: lazy
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: time python tests/ui-lazy.py
+        run: time python tests/ui-lazy.py 2>&1 | tee test-results/lazy.log
       - name: Verify screenshots and routes
+        id: screenshots
         if: ${{ !cancelled() && steps.build.outcome == 'success' && (success() || !inputs.update_screenshots) }}
         env:
           RHEA_UPDATE_SCREENSHOTS: ${{ inputs.update_screenshots && env.PROBE == 'none' && '1' || '0' }}
@@ -190,44 +164,34 @@ jobs:
           path: apps/web/test-results/candidate/
           if-no-files-found: error
           retention-days: 14
-      - name: Check CSS diff triples before upload
-        if: failure() && env.PROBE == 'css'
+      - name: Classify the probe
+        if: ${{ always() && env.PROBE != 'none' }}
+        env:
+          OUTCOMES: >-
+            ci=${{ steps.ci.outcome }} test=${{ steps.test.outcome }} build=${{ steps.build.outcome }}
+            typecheck=${{ steps.typecheck.outcome }} suites=${{ steps.suites.outcome }}
+            mutate=${{ steps.mutate.outcome }} chunks=${{ steps.chunks.outcome }}
+            lazy=${{ steps.lazy.outcome }} screenshots=${{ steps.screenshots.outcome }}
+          CONTROL: ${{ steps.control.outcome }}
         run: |
-          python - <<'PY'
-          from pathlib import Path
-          from hashlib import sha256
-          import json
-          output = Path('test-results/screenshots')
-          expected = json.loads(Path('tests/support/golden/screenshots.json').read_bytes())['routes']
-          observed = json.loads((output / 'routes.json').read_bytes())['routes']
-          changes = {k for k in expected if expected[k] != observed[k]}
-          assert changes == {k for k in expected if k.startswith('rhea-library--disconnected--')}, changes
-          assert len(changes) == 2
-          for key in sorted(changes):
-              for role in ('expected', 'observed', 'diff'):
-                  path = output / 'diff' / f'{key}.{role}.png'
-                  data = path.read_bytes()
-                  assert data.startswith(b'\x89PNG\r\n\x1a\n')
-                  digest = sha256(data).hexdigest()
-                  if role != 'diff':
-                      assert digest == (expected if role == 'expected' else observed)[key]['sha256']
-                  print(path, digest)
-          PY
-      - name: Identify title-only mismatches
-        if: failure() && env.PROBE == 'title'
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          import json
-          expected = json.loads(Path('tests/support/golden/screenshots.json').read_bytes())['routes']
-          observed = json.loads(Path('test-results/screenshots/routes.json').read_bytes())['routes']
-          assert observed.keys() == expected.keys()
-          changed = {k for k in expected if expected[k] != observed[k]}
-          assert changed and changed == {k for k in expected if k.startswith('rhea-library--')}
-          for key in sorted(changed):
-              assert observed[key] == dict(expected[key], title='Probe - ' + expected[key]['title'])
-          print('Library titles changed, identical PNGs:', len(changed))
-          PY
+          args=()
+          for item in $OUTCOMES; do args+=(--outcome "$item"); done
+          if [[ "$PROBE" == css ]]; then args+=(--outcome "control=$CONTROL"); fi
+          python tests/support/probe_verdict.py judge --probe "$PROBE" --results test-results \
+            --reference tests/support/golden/screenshots.json --record test-results/probe-build.json "${args[@]}"
+      - name: Upload the probe verdict
+        if: ${{ always() && env.PROBE != 'none' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: probe-verdict
+          path: |
+            apps/web/test-results/probe-verdict.json
+            apps/web/test-results/probe-build.json
+            apps/web/test-results/chunks.log
+            apps/web/test-results/lazy.log
+            apps/web/test-results/screenshots/status.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload route observations
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
