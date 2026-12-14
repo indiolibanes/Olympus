@@ -5,6 +5,11 @@ on:
   push:
     branches: ['feat/react-*', main]
   workflow_dispatch:
+    inputs:
+      update_screenshots:
+        type: boolean
+        description: Generate a complete screenshot candidate for manual review
+        default: false
 
 permissions:
   contents: read
@@ -78,9 +83,50 @@ jobs:
       - name: Check lazy loading
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: time python tests/ui-lazy.py
+      - name: Select the visual check
+        id: visual
+        if: ${{ !cancelled() }}
+        env:
+          # One bootstrap push while this workflow exists only on the stage branch.
+          UPDATE: ${{ inputs.update_screenshots || (github.event_name == 'push' && github.ref == 'refs/heads/feat/react-foundation' && github.event.before == 'f59bd668ae89d8f026cde77e27c55679bd55ec80') }}
+        run: echo "update=$UPDATE" >> "$GITHUB_OUTPUT"
       - name: Verify screenshots and routes
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (success() || steps.visual.outputs.update != 'true') }}
+        env:
+          RHEA_UPDATE_SCREENSHOTS: ${{ steps.visual.outputs.update == 'true' && '1' || '0' }}
         run: time python tests/ui-screenshots.py
+      - name: Collect the complete candidate and distinct verified PNGs
+        if: steps.visual.outputs.update == 'true'
+        run: |
+          python - <<'PY'
+          import base64, gzip, hashlib, json
+          from pathlib import Path
+          captures = Path('test-results/screenshots')
+          candidate = Path('test-results/candidate')
+          candidate.mkdir()
+          manifest = Path('tests/support/golden/screenshots.json').read_bytes()
+          assert manifest == (captures / 'routes.json').read_bytes()
+          routes = json.loads(manifest)['routes']
+          assert len(routes) == 99 and sum('sha256' in row for row in routes.values()) == 97
+          for name, row in routes.items():
+              if 'sha256' in row:
+                  data = (captures / (name + '.png')).read_bytes()
+                  digest = hashlib.sha256(data).hexdigest()
+                  assert digest == row['sha256']
+                  (candidate / (digest + '.png')).write_bytes(data)
+          (candidate / 'screenshots.json').write_bytes(manifest)
+          print('Distinct images:', len(list(candidate.glob('*.png'))))
+          print('Manifest SHA-256:', hashlib.sha256(manifest).hexdigest())
+          print('Synthetic manifest (gzip+base64):', base64.b64encode(gzip.compress(manifest, mtime=0)).decode())
+          PY
+      - name: Upload candidate for review
+        if: steps.visual.outputs.update == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: screenshot-candidate
+          path: apps/web/test-results/candidate/
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload route observations
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
