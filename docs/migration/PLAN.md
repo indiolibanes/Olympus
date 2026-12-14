@@ -51,8 +51,8 @@ One branch and one pull request per stage. The next stage starts only after audi
 
 | Stage | Branch | Content | Exit criteria |
 | --- | --- | --- | --- |
-| 1 | `chore/ui-safety-net` | Local synthetic preview, route and state matrix below, screenshots at 390 and 1200 px, console and CSP checks, chunk and storage inventories | Repeatable checks on the current interface in CI with coverage and failure artifacts |
-| 2 | `feat/react-foundation` | Strict interface tsconfig and CI, mount helper, LegacyMount, shared types, typed adapter for available status fields, storage helper preserving keys, tested extraction with named scope | Same behavior, mirror and dependency rehearsal per D1, verify TSX coverage and document any gaps |
+| 1 | `chore/ui-safety-net` | Local synthetic preview, route and state matrix below, screenshots at 390 and 1200 px, console and CSP checks, chunk and storage inventories | Repeatable checks on the current interface, audited. Under D6 the CI gate moved to stage 2. |
+| 2 | `feat/react-foundation` | Strict interface tsconfig and CI, mount helper, LegacyMount, shared types, typed adapter for available status fields, storage helper preserving keys, tested extraction with named scope | The stage 1 checks run in CI with failure artifacts and a reproducible screenshot environment (D6); `fix/mtproto-test-determinism` merged or its open failures listed; same behavior, mirror and dependency rehearsal per D1, verify TSX coverage and document any gaps |
 | 3 | `feat/react-shell` | Workspace shell: header, tabs, lamps and face, appearance settings, upload abyss, operations center, activity log, MCP panel and assistant connection | Screenshots match the baseline; reduced motion and serious mode intact |
 | 4 | `feat/react-drive` | Drive browser and explorer, Meu Drive, upload queue and panel, file icons, OAuth tab sync | Upload IDs, retries and name conflicts behave as before |
 | 5 | `feat/react-mega-cloud` | MEGA, Cloud redirect, organized catalog fallback and legacy Cloud consumer review | MEGA key never leaves the browser; view-only and write modes unchanged |
@@ -164,6 +164,7 @@ Approved by the owner on 13 December 2026. They authorize no merge, deployment, 
 | D3 — Executor access | Astra has push access. The S1-R01 intent push confirms it; if it fails, stop. Main and merges stay under owner control. | Another agent's access proves nothing about Astra's. |
 | D4 — Shell | Astro stays as shell and bundler; React roots are mounted with `createRoot` from bundled page scripts, as `ShaftActions` does. | `client:*` islands only after separate CSP and loading checks. |
 | D5 — Shared hosting | Direction: other people use the owner's infrastructure with no access to his data; self-hosting stays possible. A separate programme with its own step 0 starts after S2 merges, on a dedicated host outside Private, with per-account data and credentials, separate Drive and Telegram links and privileged features off for members by default. | Until then S1 records current exposure (local ZIPs and lessons after logout, the empty-account activity bucket, `rhea-mcp-request`, absent status fields) without fixing it. No one is invited before that programme's first audit. |
+| D6 — Stage 1 merge | Approved on 14 December 2026: merge `chore/ui-safety-net` after the S1-R07.1 audit, before CI. | Stage 2 opens with the CI round for the safety net (S2-R01): pinned browser and fonts in a reproducible image, screenshot reference regenerated there, failure artifacts. `fix/mtproto-test-determinism` follows as its own branch and pull request before S2 closes. |
 
 ## 9. Prompt for the executor (first round and every handoff)
 
