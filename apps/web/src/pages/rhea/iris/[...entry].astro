@@ -107,12 +107,12 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
           <section id="iris-resume-panel" class="iris-names iris-recovery" aria-labelledby="iris-resume-status" hidden>
             <p id="iris-resume-status" class="meta" role="status"></p>
             <p id="iris-resume-live" class="meta" aria-live="off"></p>
+            <p id="iris-diagnosis" class="meta" role="status" hidden></p>
             <div class="iris-actions iris-recovery-actions">
               <button type="button" id="iris-resume-zip" class="iris-primary iris-resume-cta">Retomar ZIP</button>
               <button type="button" id="iris-resume-pause" class="editorial-action" hidden>Pausar retomada</button>
               <button type="button" id="iris-diagnose" class="editorial-action iris-diagnose-cta" aria-controls="iris-diagnosis">Verificar lote guardado</button>
             </div>
-            <p id="iris-diagnosis" class="meta" role="status" hidden></p>
             <button type="button" id="iris-discard-zip" class="iris-discard">Descartar ZIP guardado</button>
           </section>
           <section id="iris-results" aria-labelledby="iris-source" hidden>

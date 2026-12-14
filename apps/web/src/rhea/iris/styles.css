@@ -410,7 +410,6 @@
   outline-offset: 3px;
 }
 .iris-recovery > #iris-diagnosis {
-  margin-block-start: .8rem;
   padding: .7rem;
   background: var(--color-surface-container);
   border-radius: var(--radius-action);

@@ -63,6 +63,15 @@ export function irisTransfers(account, job) {
   return {
     get: item => transaction('transfers', false, key(item), value => value),
     save: (item, state) => transaction('transfers', true, key(item), () => state),
+    async readStates(items) {
+      const tx = await openTransaction('transfers', 'readonly');
+      const records = tx.objectStore('transfers');
+      const reads = items.map(item => records.get(key(item)));
+      return new Promise((resolve, reject) => {
+        tx.oncomplete = () => resolve(reads.map(read => read.result));
+        tx.onabort = () => reject(tx.error ?? new Error('Falha ao ler os recibos.'));
+      });
+    },
   };
 }
 

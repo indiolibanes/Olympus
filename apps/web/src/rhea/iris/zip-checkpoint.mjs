@@ -72,11 +72,13 @@ export function saveZipStep(job, next, entry, changes = {}) {
 }
 
 export function noteDriveStageFailure(job, issue) {
-  return transaction(true, (current, jobs) => {
+  return transaction(true, (current, jobs, _entries, result) => {
     if (current?.id !== job.id || current.next !== job.next || !current.driveOnly) {
       throw new Error('O lote guardado mudou em outra aba.');
     }
-    jobs.put({ ...current, driveIssue: issue }, 'state');
+    const updated = { ...current, driveIssue: issue };
+    jobs.put(updated, 'state');
+    result({ ...job, ...updated });
   });
 }
 
