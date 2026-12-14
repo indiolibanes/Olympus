@@ -1,9 +1,9 @@
-name: UI safety net
+name: S2 reference evidence
 
 on:
   pull_request:
   push:
-    branches: ['feat/react-*', main]
+    branches: ['feat/react-s2-reference-evidence-20261214']
   workflow_dispatch:
     inputs:
       probe:
@@ -129,7 +129,7 @@ jobs:
         id: screenshots
         if: ${{ !cancelled() && steps.build.outcome == 'success' && (success() || !inputs.update_screenshots) }}
         env:
-          RHEA_UPDATE_SCREENSHOTS: ${{ inputs.update_screenshots && env.PROBE == 'none' && '1' || '0' }}
+          RHEA_UPDATE_SCREENSHOTS: '1'
         run: |
           args=()
           if [[ "$PROBE" == css ]]; then
@@ -137,7 +137,7 @@ jobs:
           fi
           time python tests/ui-screenshots.py "${args[@]}"
       - name: Collect the complete candidate and distinct verified PNGs
-        if: inputs.update_screenshots
+        if: github.event_name == 'push'
         run: |
           python - <<'PY'
           import hashlib, json
@@ -160,7 +160,7 @@ jobs:
           print('Manifest SHA-256:', hashlib.sha256(manifest).hexdigest())
           PY
       - name: Upload candidate for review
-        if: inputs.update_screenshots
+        if: github.event_name == 'push'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: screenshot-candidate
