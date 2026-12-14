@@ -57,6 +57,9 @@ pages = {
 calls = []
 file_calls = []
 watch_calls = []
+feed_export_ready = False
+failed_feed_start = set()
+drive_connected = True
 recovery_calls = []
 recoverable = set()
 large_calls = []
@@ -106,11 +109,24 @@ def mock_iris(route):
         else:
             route.fulfill(status=404, json={"error": "O original não está disponível."})
         return
+    if data["mode"] == "file" and data["token"] in ["news-43", "news-44"]:
+        route.fulfill(content_type="image/png", body=png)
+        return
     if data["mode"] == "file":
         file_calls.append(data["token"])
         route.fulfill(status=403, json={"error": "Desafio no servidor de mídia", "code": "danbooru_media_challenge"})
         return
     assert data["mode"] == "scan"
+    if data["url"].endswith(("/posts/43", "/posts/44")):
+        post = int(data["url"].split("/")[-1])
+        entry = items(post, post + 1)[0]
+        entry.update({"token": f"news-{post}", "platform": "danbooru", "credit": f"artist_{post}",
+                      "artists": [{"name": f"artist_{post}"}]})
+        route.fulfill(json={"platform": "danbooru", "items": [entry]})
+        return
+    if data["url"] == pixiv_page:
+        route.fulfill(json={"platform": "pixiv", "label": "Pixiv · fixture", "items": [pixiv_fixture], "next": None})
+        return
     query = data["url"].split("tags=")[-1]
     if query == "lyc0ris_radiat4":
         entries = []
@@ -119,6 +135,7 @@ def mock_iris(route):
             entry = items(index, index + 1)[0]
             entry.update({"token": f"teine-{index}", "name": f"danbooru-{index}.png",
                           "title": "Shorekeeper", "platform": "danbooru", "source": src})
+            entry.update({"artists": [{"name": "fixture_artist"}], "credit": "fixture_artist"})
             entries.append(entry)
         route.fulfill(json={"platform": "danbooru", "label": "Danbooru · lyc0ris_radiat4", "items": entries, "next": None})
         return
@@ -154,7 +171,10 @@ def mock_iris(route):
         new = items(41, 43) if data["after"] == 40 else []
         if new:
             new[1]["adult"] = True
-        route.fulfill(json={"items": new, "follow": {"tag": query, "url": data["url"], "latestId": 42}})
+        if feed_export_ready and data["after"] == 42:
+            new = items(43, 45)
+        route.fulfill(json={"items": new, "follow": {"tag": query, "url": data["url"],
+                                                       "latestId": 44 if feed_export_ready else 42}})
         return
     before = data.get("before")
     calls.append((query, before))
@@ -166,10 +186,14 @@ def mock_iris(route):
 
 folders = {
     "root": [{"id": "illusts-folder", "name": "Illusts"}],
-    "illusts-folder": [{"id": "danbooru-folder", "name": "Danbooru"}],
+    "illusts-folder": [{"id": "danbooru-folder", "name": "Danbooru"}, {"id": "shaft-folder", "name": "Shaft"},
+                       {"id": "legacy-pixiv", "name": "Pixiv"}],
+    "shaft-folder": [{"id": "pixiv-folder", "name": "Illusts"}, {"id": "ugoira-folder", "name": "Ugoira"}],
     "danbooru-folder": [],
+    "pixiv-folder": [{"id": "pixiv-artist-folder", "name": "Artista renomeado (120812414)"}],
 }
 drive_uploads = {}
+drive_mappings = []
 
 
 def mock_drive(route):
@@ -179,8 +203,8 @@ def mock_drive(route):
     if action == "mobile-drive":
         query = parse_qs(url.query)
         parent = query.get("folder", ["root"])[0]
-        files = [{**folder, "mimeType": "application/vnd.google-apps.folder"} for folder in folders.get(parent, [])]
-        route.fulfill(json={"connected": True, "account": "drive-account", "files": files, "next": ""})
+        files = [{**folder, "parent": parent, "mimeType": "application/vnd.google-apps.folder"} for folder in folders.get(parent, [])]
+        route.fulfill(json={"connected": drive_connected, "account": "drive-account", "files": files, "next": ""})
     elif action == "mobile-drive-folder":
         body = request.post_data_json
         assert body["parent"] == "danbooru-folder"
@@ -189,17 +213,33 @@ def mock_drive(route):
         folders[child["id"]] = []
         folders["danbooru-folder"].append(child)
         route.fulfill(json=child)
+    elif action == "mobile-drive-iris-targets":
+        route.fulfill(json={"artists": drive_mappings})
+    elif action == "mobile-drive-iris-target":
+        folder_id = request.post_data_json["id"]
+        if folder_id == "mapped-artist-folder":
+            name, branch = "Destino renomeado", "Shaft/Illusts"
+        else:
+            parent, folder = next((parent, folder) for parent, items in folders.items()
+                                  for folder in items if folder["id"] == folder_id)
+            name = folder["name"]
+            branch = {"pixiv-folder": "Shaft/Illusts", "danbooru-folder": "Danbooru"}[parent]
+        route.fulfill(json={"id": folder_id, "name": name, "branch": branch, "path": "Illusts/" + branch + "/" + name})
     elif action == "mobile-drive-iris-reserve":
         body = request.post_data_json
         assert request.headers["x-rhea-account"] == "drive-account"
-        assert body["parent"].startswith("artist-folder-")
+        assert body["parent"].startswith("artist-folder-") or body["parent"] in ["pixiv-artist-folder", "mapped-artist-folder"]
         assert body["mimeType"] == "image/png"
         token = f"asset-{len(drive_uploads)}"
         drive_uploads[token] = body
         route.fulfill(json={"reservation": token})
     elif action == "mobile-drive-iris-start":
         token = request.headers["x-rhea-reservation"]
-        route.fulfill(json={"ticket": token, "chunkSize": 262144})
+        if drive_uploads[token]["name"] == "illustration-44.png" and token not in failed_feed_start:
+            failed_feed_start.add(token)
+            route.fulfill(status=409, json={"error": "Falha de envio sintética."})
+        else:
+            route.fulfill(json={"ticket": token, "chunkSize": 262144})
     else:
         assert action == "mobile-drive-iris-chunk", action
         token = request.headers["x-rhea-upload"]
@@ -228,7 +268,10 @@ with sync_playwright() as playwright:
         expect(page.locator("#iris-status")).to_contain_text("2 imagens filtradas")
 
     search("scroll")
-    expect(grid.get_by_role("textbox", name="Nome no ZIP para illustration-1.png", exact=True)).to_be_visible()
+    expect(grid).to_be_hidden()
+    expect(page.locator("#iris-gallery-title")).to_have_text("Mídias encontradas (20)")
+    page.locator("#iris-gallery-title").click()
+    expect(grid.get_by_role("textbox")).to_have_count(0)
     grid.locator("input[type=checkbox]").first.check()
     page.locator("#iris-next").scroll_into_view_if_needed()
     expect(grid.locator("li")).to_have_count(40)
@@ -237,6 +280,7 @@ with sync_playwright() as playwright:
     assert calls == [("scroll", None), ("scroll", 20)], calls
     page.locator("#iris-follow").click()
     expect(page.locator("#iris-following-status")).to_contain_text("Agora acompanhando scroll")
+    page.locator("#iris-following-manage > summary").click()
     expect(page.locator(".iris-follow-initials")).to_have_text("SC")
     expect(page.get_by_role("button", name="Abrir busca de scroll")).to_be_visible()
     expect(page.get_by_role("button", name="Deixar de acompanhar scroll")).to_be_visible()
@@ -245,6 +289,8 @@ with sync_playwright() as playwright:
     expect(page.locator("#iris-following-grid li")).to_have_count(1)
     expect(page.locator("#iris-following-grid")).to_contain_text("Illustration 41")
     assert watch_calls == [40], watch_calls
+    expect(page.locator("#iris-following-grid")).to_be_hidden()
+    page.locator("#iris-following-photos-title").click()
     page.locator("#iris-following-seen").click()
     expect(page.locator("#iris-following-grid li")).to_have_count(0)
     page.reload()
@@ -259,7 +305,8 @@ with sync_playwright() as playwright:
     page.locator("#iris-select").click()
     expect(grid.locator("input:checked")).to_have_count(500)
     expect(page.locator("#iris-status")).to_contain_text("Limite de 500 imagens por ZIP atingido")
-    expect(page.locator("#iris-next")).to_be_visible()
+    expect(page.locator("#iris-next")).to_have_count(1)
+    expect(page.locator("#iris-gallery")).not_to_have_attribute("open", "")
     assert calls[2:] == [("bulk", None), ("bulk", 20), ("bulk", 200), ("bulk", 400)], calls
     assert file_calls == [], file_calls
     page.locator("#iris-rights").check()
@@ -306,7 +353,7 @@ with sync_playwright() as playwright:
     recoverable.add("recovery-103")
     with page.expect_download() as download:
         page.get_by_role("button", name="Baixar individualmente · illustration-103.png").click()
-    assert download.value.suggested_filename.endswith(".png")
+    assert download.value.suggested_filename == "illustration-103.png"
     assert download.value.path().read_bytes() == png
     assert recovery_calls[-1] == "recovery-103", recovery_calls
     expect(page.locator("#iris-retry-missing")).to_be_hidden()
@@ -353,7 +400,9 @@ with sync_playwright() as playwright:
     page.locator("#iris-url").fill("https://danbooru.donmai.us/posts?tags=lyc0ris_radiat4")
     page.locator("#iris-scan").click()
     expect(grid.locator("li")).to_have_count(3)
-    expect(page.locator("#iris-prefer-pixiv")).to_be_checked()
+    expect(page.get_by_text("Nomes automáticos", exact=True)).to_have_count(0)
+    expect(page.locator("#iris-prefer-pixiv")).not_to_be_checked()
+    page.locator("#iris-prefer-pixiv").check()
     page.locator("#iris-select").click()
     page.locator("#iris-rights").check()
     page.locator("#iris-pack").click()
@@ -366,6 +415,7 @@ with sync_playwright() as playwright:
         originals = {entry["provedor_download"]: entry for entry in manifest["arquivos"]}
         preferred = originals["pixiv"]
         assert preferred["arquivo"].startswith("Pixiv/ていね (120812414)/")
+        assert preferred["arquivo"].rsplit("/", 1)[1] == "153057446_p0.png"
         assert preferred["arquivo_pixiv"] == "153057446_p0.png"
         assert preferred["correspondencia_pixiv"] == "bytes_identicos"
         assert preferred["outras_origens"] == [pixiv_page, "https://danbooru.donmai.us/posts/12732210"]
@@ -391,6 +441,11 @@ with sync_playwright() as playwright:
     expect(page.locator("#iris-pixiv-curation")).to_contain_text("Coração privado confirmado por você")
     assert len(pixiv_lookup_calls) == 3, pixiv_lookup_calls
 
+    drive_connected = False
+    page.locator("#iris-save-drive").click()
+    expect(page.locator("#iris-pack-status")).to_contain_text("Conecte o Meu Drive")
+    expect(page.locator("#iris-pack-status")).to_have_attribute("data-state", "error")
+    drive_connected = True
     page.locator("#iris-save-drive").click()
     expect(page.locator("#iris-pack-status")).to_contain_text("2 ilustrações confirmadas no Drive", timeout=15_000)
     expect(page.locator("[data-activity=iris] [data-activity-status]")).to_contain_text("Última atividade")
@@ -398,10 +453,11 @@ with sync_playwright() as playwright:
     history = page.locator("[data-activity-list]")
     expect(history).to_contain_text("Ilustrações no Meu Drive")
     expect(history).to_contain_text("Download do ZIP solicitado")
-    activity.get_by_role("searchbox", name="Buscar no histórico").fill("ていね")
+    activity.get_by_role("searchbox", name="Buscar no histórico").fill("Artista renomeado")
     expect(history.get_by_role("button", name="Download do ZIP solicitado")).to_have_count(0)
     history.get_by_role("button", name="Ilustrações no Meu Drive").click()
-    expect(history).to_contain_text("Illusts/Danbooru/ていね")
+    expect(history).to_contain_text("Illusts/Danbooru/fixture_artist")
+    expect(history).to_contain_text("Illusts/Shaft/Illusts/Artista renomeado (120812414)")
     activity.get_by_role("button", name="Data e hora").click()
     expect(activity.locator("th[aria-sort]")).to_have_attribute("aria-sort", "ascending")
     activity.get_by_role("button", name="Resumo diário").click()
@@ -421,6 +477,70 @@ with sync_playwright() as playwright:
     page.reload()
     expect(page.locator("[data-activity-table] tbody tr").last).to_contain_text("2")
 
+    drive_mappings.append({"tag": "fixture_artist", "pixiv": "120812414", "folder": "mapped-artist-folder"})
+    page.locator("#iris-url").fill(pixiv_page)
+    page.locator("#iris-scan").click()
+    expect(grid.locator("li")).to_have_count(1)
+    expect(grid).to_be_hidden()
+    page.locator("#iris-gallery-title").click()
+    grid.locator("input[type=checkbox]").first.check()
+    page.locator("#iris-rights").check()
+    page.get_by_role("button", name="Salvar na pasta do artista").click()
+    expect(page.locator("#iris-pack-status")).to_contain_text("1 ilustração confirmada no Drive")
+    expect(page.locator("#iris-download")).to_be_hidden()
+    assert len(drive_uploads) == 3
+    assert list(drive_uploads.values())[-1]["parent"] == "mapped-artist-folder"
+    page.reload()
+    page.get_by_role("button", name="Retomar envio ao Drive").click()
+    expect(page.locator("#iris-pack-status")).to_contain_text("1 já confirmada neste lote")
+    assert len(drive_uploads) == 3
+
+    page.locator("#iris-url").fill("https://danbooru.donmai.us/posts?tags=lyc0ris_radiat4")
+    page.locator("#iris-scan").click()
+    expect(grid.locator("li")).to_have_count(3)
+    page.locator("#iris-gallery-title").click()
+    grid.locator("input[type=checkbox]").first.check()
+    page.locator("#iris-prefer-pixiv").uncheck()
+    page.locator("#iris-rights").check()
+    page.get_by_role("button", name="Salvar na pasta do artista").click()
+    expect(page.locator("#iris-pack-status")).to_contain_text("1 ilustração confirmada no Drive")
+    expect(page.locator("#iris-download")).to_be_hidden()
+    assert len(drive_uploads) == 4
+    assert list(drive_uploads.values())[-1]["parent"] == next(folder["id"] for folder in folders["danbooru-folder"]
+                                                               if folder["name"] == "fixture_artist")
+
+    feed_export_ready = True
+    if not page.locator("#iris-following").evaluate("(node) => node.open"):
+        page.locator("#iris-following-title").click()
+    page.locator("#iris-following-update").click()
+    expect(page.locator("#iris-following-status")).to_have_text("2 novas ilustrações encontradas.")
+    expect(page.locator("#iris-following-grid")).to_be_hidden()
+    expect(page.locator("#iris-following-grid li")).to_have_count(2)
+    expect(page.locator("#iris-following-grid")).not_to_contain_text("Illustration 42")
+    expect(page.locator("#iris-following-export")).to_have_text("Baixar todas no Drive")
+    expect(page.locator("#iris-following-export")).to_be_disabled()
+    page.locator("#iris-following-rights").check()
+    page.locator("#iris-following-export").click()
+    news_status = page.locator("#iris-following-export-status")
+    expect(news_status).to_contain_text("Conferindo novidade")
+    expect(news_status).to_have_attribute("data-state", "partial")
+    expect(news_status).to_contain_text("1 ilustração confirmada no Drive")
+    expect(news_status).to_contain_text("Falha de envio sintética.")
+    expect(page.locator("#iris-following-grid li")).to_have_count(1)
+    expect(page.locator("#iris-following-grid")).to_contain_text("Illustration 44")
+    assert len(drive_uploads) == 6
+    for item in list(drive_uploads.values())[-2:]:
+        post = item["name"].split("-")[1].split(".")[0]
+        assert item["parent"] == next(folder["id"] for folder in folders["danbooru-folder"]
+                                      if folder["name"] == f"artist_{post}")
+    page.reload()
+    page.locator("#iris-following-title").click()
+    page.get_by_role("button", name="Retomar envio das novidades", exact=True).last.click()
+    expect(news_status).to_have_attribute("data-state", "success")
+    expect(news_status).to_contain_text("1 já confirmada neste lote")
+    expect(page.locator("#iris-following-grid li")).to_have_count(0)
+    assert len(drive_uploads) == 6
+
     for width in [320, 1280]:
         page.set_viewport_size({"width": width, "height": 840})
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
@@ -434,14 +554,23 @@ with sync_playwright() as playwright:
         if params.get("folder") == ["shaft-fixture"]:
             route.fallback()
             return
-        files = [{"id": "shaft-fixture", "name": "Shaft"}] if params.get("search") == ["Shaft"] else []
+        parent = params.get("folder", [""])[0]
+        if params.get("search") == ["Illusts"]:
+            files = [{"id": "base-fixture", "name": "Illusts"}]
+        elif parent == "base-fixture":
+            files = [{"id": "shaft-parent", "name": "Shaft", "parent": parent}]
+        elif parent == "shaft-parent":
+            files = [{"id": "shaft-fixture", "name": "Illusts", "parent": parent}]
+        else:
+            files = []
+        files = [{**folder, "mimeType": "application/vnd.google-apps.folder"} for folder in files]
         route.fulfill(json={"connected": True, "account": "fixture", "files": files, "next": ""})
 
     shaft_page.route("**/api/rhea/mobile-drive?**", mock_shaft)
     shaft_page.goto(base + "/rhea/iris/")
     shaft_status = shaft_page.locator("#iris-shaft-status")
     pause_shaft = shaft_page.get_by_role("button", name="Pausar leitura")
-    expect(shaft_status).to_contain_text("Procurando novidades em Shaft")
+    expect(shaft_status).to_contain_text("Procurando novidades em Illusts")
     expect(shaft_page.get_by_role("progressbar", name="Leitura da Shaft")).to_be_visible()
     expect(pause_shaft).to_have_css("background-color", "rgb(246, 203, 115)")
     pause_shaft.click()
@@ -492,6 +621,50 @@ with sync_playwright() as playwright:
     reopened.locator("#iris-resume-zip").click()
     expect(reopened.locator("#iris-pack-status")).to_contain_text("ZIP pronto com 160 arquivos")
     assert len(large_calls) in [160, 161], large_calls
+    # The view only observes the server receipt. Closing it must not abort a submitted job.
+    background_state = {"job": None, "starts": 0}
+    background_context = browser.new_context(viewport={"width": 390, "height": 844})
+
+    def mock_background(route):
+        action = parse_qs(urlsplit(route.request.url).query)["background"][0]
+        if action == "start":
+            payload = route.request.post_data_json
+            assert payload["tokens"] == ["background-fixture"]
+            assert route.request.headers["x-rhea-account"] == "iris-owner"
+            background_state["starts"] += 1
+            background_state["job"] = {"id": payload["id"], "state": "running", "total": 1,
+                                       "next": 0, "confirmed": 0, "failed": 0, "receipts": []}
+        assert action in ("status", "start")
+        route.fulfill(json={"available": True, "account": "iris-owner", "job": background_state["job"]})
+
+    background_context.route("**/api/rhea/iris?background=**", mock_background)
+    background_context.route("**/api/rhea/mobile-drive?**",
+                             lambda route: route.fulfill(json={"connected": True, "account": "iris-owner"}))
+    background_context.route("**/api/rhea/iris", lambda route: route.fulfill(json={
+        "platform": "danbooru", "items": [{"token": "background-fixture", "historyKey": "background-fixture",
+            "name": "Aquarela.jpg", "title": "Aquarela", "artists": [{"name": "Artista"}],
+            "platform": "danbooru", "page": "https://danbooru.donmai.us/posts/99"}],
+    }))
+    launch = background_context.new_page()
+    with launch.expect_response(lambda response: "background=status" in response.url):
+        launch.goto(base + "/rhea/iris/")
+    launch.locator("#iris-url").fill("https://danbooru.donmai.us/posts/99")
+    launch.locator("#iris-scan").click()
+    launch.locator("#iris-gallery-title").click()
+    launch.locator("#iris-grid input[type=checkbox]").first.check()
+    launch.locator("#iris-rights").check()
+    launch.locator("#iris-save-drive").click()
+    expect(launch.locator("#iris-background-status")).to_contain_text("aba minimizada")
+    launch.close()
+    background_state["job"].update(state="finished", next=1, confirmed=1, receipts=[{
+        "index": 0, "at": int(time() * 1000), "historyKey": "background-fixture",
+        "file": {"id": "file-fixture", "name": "Aquarela.jpg"}, "path": "Illusts/Danbooru/Artista",
+    }])
+    launch = background_context.new_page()
+    launch.goto(base + "/rhea/iris/")
+    expect(launch.locator("#iris-background-status")).to_have_text("1 de 1 confirmadas no Drive.")
+    assert background_state["starts"] == 1
+    background_context.close()
     browser.close()
 
 server.shutdown()

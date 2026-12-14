@@ -166,11 +166,12 @@ const illustrationDrive = () => {
   const danbooru = makeFolder('danbooru', 'Danbooru', illusts.id);
   const artist = makeFolder('remote-artist', 'Artist (123)', danbooru.id);
   const shaft = makeFolder('shaft', 'Shaft', illusts.id);
+  const shaftStill = makeFolder('shaft-still', 'Illusts', shaft.id);
   const keeper = { ...photo, id: 'keep-original', name: 'Artist version.jpg', parents: [portfolio.id], md5Checksum: 'same',
     description: 'Credit by Artist (website: https://artist.example/art/(a))', capabilities: { ...can, canEdit: true } };
   const copy = { ...photo, id: 'download-item', name: 'Renamed copy.png', parents: [artist.id],
     description: 'Cross-post https://x.com/artist/status/2718.' };
-  const pixiv = { ...photo, id: 'shaft-image', name: '151314_p0.png', parents: [shaft.id] };
+  const pixiv = { ...photo, id: 'shaft-image', name: '151314_p0.png', parents: [shaftStill.id] };
   const manifest = { id: 'origins-json', name: 'origens.json', mimeType: 'application/json', parents: [danbooru.id] };
   const manifests = { [manifest.id]: { arquivos: [
     { arquivo: 'Artist (123)/Renamed copy.png', pagina: 'https://danbooru.donmai.us/posts/314', fonte: 'https://artist.example/art/(a)' },
@@ -179,7 +180,7 @@ const illustrationDrive = () => {
   const input = { fileId: copy.id, version: copy.version, duplicate: {
     rootId: illusts.id, keeperId: keeper.id, keeperVersion: keeper.version, keeperParent: portfolio.id, parent: artist.id,
   } };
-  return { items: [illusts, portfolio, danbooru, artist, shaft, keeper, copy, pixiv, manifest], input, manifests, keeper, copy, pixiv };
+  return { items: [illusts, portfolio, danbooru, artist, shaft, shaftStill, keeper, copy, pixiv, manifest], input, manifests, keeper, copy, pixiv };
 };
 
 test('preserves descriptions and origin links from exact manifest paths before trashing copies', async () => {

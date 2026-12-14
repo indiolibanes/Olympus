@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dailyReport, localDay, reduceActivity } from '../src/rhea/activity/journal.mjs';
+import { archiveArtist } from '../src/rhea/activity/iris-drive.mjs';
+import { irisDriveMappings } from '../src/rhea/iris/drive-targets.mjs';
 import { irisUploadDrive } from '../src/rhea/mobile-drive.mjs';
 
 const base = () => ({ actions: [], days: {} });
@@ -39,16 +41,61 @@ test('reports only confirmed Iris writes, without losing earlier daily totals wh
   assert.equal(dailyReport(journal.days, 'month', new Date(time)).length, 31);
 });
 
-test('the Iris upload context admits only an editable artist folder under Illusts/Danbooru', async () => {
+test('Iris routes Pixiv by artist ID and carries the Danbooru identity across an original substitution', () => {
+  const job = { platform: 'danbooru' };
+  const entry = { danbooruArtists: ['synthetic_tag'], metadata: {
+    provedor_download: 'pixiv', artistas: [{ name: 'New Display Name', id: '42' }],
+  } };
+  assert.deepEqual(archiveArtist(job, entry, []), {
+    collection: 'Shaft/Illusts', mapped: null, name: 'New Display Name (42)', pixiv: '42',
+  });
+  assert.equal(archiveArtist(job, { ...entry, mime: 'image/gif' }, []).collection, 'Shaft/Ugoira');
+  assert.equal(archiveArtist(job, { ...entry, mime: 'video/mp4' }, []).collection, 'Shaft/Ugoira');
+  const settings = { IRIS_SUB: 'actor', SHAFT_ROOT: 'shaftRoot', SHAFT_ARTISTS: JSON.stringify([
+    { tag: 'synthetic_tag', pixiv: '42', folder: 'stableDestination', backfill: true },
+  ]) };
+  assert.deepEqual(irisDriveMappings(settings, 'another-actor').artists, []);
+  const mappings = irisDriveMappings(settings, 'actor').artists;
+  assert.equal(archiveArtist(job, entry, mappings).mapped, 'stableDestination');
+  assert.equal(archiveArtist(job, { metadata: { artistas: [{ name: 'synthetic_tag' }] } }, mappings).mapped, 'stableDestination');
+  assert.throws(() => archiveArtist(job, entry, [...mappings, { pixiv: '42', folder: 'otherFolder' }]), /mais de um destino/);
+  assert.throws(() => archiveArtist(job, { metadata: { artistas: [] } }, mappings), /autoria/);
+  assert.equal(irisDriveMappings({ ...settings, SHAFT_ARTISTS: '[{}]' }, 'actor'), null);
+});
+
+test('Iris accepts only canonical artist folders and checks the current branch and media type', async () => {
+  const editable = { canAddChildren: true };
+  const folder = (id, name, parent, capabilities) => ({ id, name, parents: parent ? [parent] : [],
+    mimeType: 'application/vnd.google-apps.folder', capabilities });
   const entries = {
-    artist: { id: 'artist', name: 'ていね', parents: ['catalog'], capabilities: { canAddChildren: true } },
-    catalog: { id: 'catalog', name: 'Danbooru', parents: ['library'] },
-    library: { id: 'library', name: 'Illusts' },
-    unrelated: { id: 'unrelated', name: 'Artist', parents: ['wrong'], capabilities: { canAddChildren: true } },
-    wrong: { id: 'wrong', name: 'Pixiv', parents: ['library'] },
+    outerRoot: folder('outerRoot', 'Illusts'),
+    danbooru: folder('danbooru', 'Danbooru', 'outerRoot'),
+    danbooruArtist: folder('danbooruArtist', 'Synthetic Tag', 'danbooru', editable),
+    shaftRoot: folder('shaftRoot', 'Shaft', 'outerRoot'),
+    staticRoot: folder('staticRoot', 'Illusts', 'shaftRoot'),
+    motionRoot: folder('motionRoot', 'Ugoira', 'shaftRoot'),
+    pixivArtist: folder('pixivArtist', 'Renamed Artist (42)', 'staticRoot', editable),
+    motionArtist: folder('motionArtist', 'Renamed Artist (42)', 'motionRoot', editable),
+    subgroup: folder('subgroup', 'Illustrators', 'staticRoot'),
+    mapped: folder('mapped', 'New Name', 'subgroup', editable),
+    unrelated: folder('unrelated', 'Artist', 'subgroup', editable),
+    oldPixiv: folder('oldPixiv', 'Pixiv', 'outerRoot'),
+    oldArtist: folder('oldArtist', 'Legacy Artist (42)', 'oldPixiv', editable),
+    portfolio: folder('portfolio', 'Portfolio', 'outerRoot'),
+    portfolioArtist: folder('portfolioArtist', 'Artist', 'portfolio', editable),
   };
-  const service = irisUploadDrive({ authorize: async id => ({ file: entries[id] }) });
-  assert.equal((await service.authorize('artist', true)).file.id, 'artist');
-  await assert.rejects(service.authorize('unrelated', true), error => error.status === 403);
-  await assert.rejects(service.authorize('catalog', true), error => error.status === 403);
+  const drive = { authorize: async id => ({ file: entries[id] }) };
+  const service = irisUploadDrive(drive, { root: 'shaftRoot', artists: [{ folder: 'mapped' }] });
+  assert.equal((await service.authorize('danbooruArtist', true, 'image/gif')).file.id, 'danbooruArtist');
+  assert.equal((await service.artistTarget('pixivArtist')).path, 'Illusts/Shaft/Illusts/Renamed Artist (42)');
+  assert.equal((await service.artistTarget('mapped')).path, 'Illusts/Shaft/Illusts/Illustrators/New Name');
+  assert.equal((await service.authorize('motionArtist', true, 'image/gif')).branch, 'Shaft/Ugoira');
+  await assert.rejects(service.authorize('motionArtist', true, 'image/jpeg'), { status: 403 });
+  await assert.rejects(service.authorize('pixivArtist', true, 'image/gif'), { status: 403 });
+  for (const id of ['unrelated', 'danbooru', 'oldArtist', 'portfolioArtist']) {
+    await assert.rejects(service.authorize(id, true), { status: 403 });
+  }
+  entries.subgroup.parents = ['shaftRoot'];
+  await assert.rejects(service.authorize('mapped', true), { status: 403 });
+  assert.equal((await service.authorize('mapped')).file.id, 'mapped');
 });

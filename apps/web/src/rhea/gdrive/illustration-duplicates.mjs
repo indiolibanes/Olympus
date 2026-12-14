@@ -2,64 +2,17 @@ import { duplicateGroups } from '../image-catalog.mjs';
 import { fingerprintDistance, imageFingerprint } from '../image-fingerprint.mjs';
 import { describeFingerprint, reviewDuplicates } from '../image-review.mjs';
 import { shaftFingerprints } from '../iris/shaft-index.mjs';
-import { illustrationRootName, illustrationCollections, illustrationCollection, normalizedFolderName } from '../illustration-sources.mjs';
+import { illustrationCollections, normalizedFolderName } from '../illustration-sources.mjs';
+import { findIllustrationLibrary, illustrationPages } from './illustration-library.mjs';
 
-const sourceOrder = new Map(illustrationCollections.map((name, index) => [name, index]));
+const sourceOrder = new Map(['Portfolio', 'Pixiv', 'Shaft', 'Danbooru'].map((name, index) => [name, index]));
 const folderType = 'application/vnd.google-apps.folder';
 const maxImages = 20_000;
-const maxPages = 2_000;
 const visual = file => file.preview && file.mimeType !== 'image/gif';
 const dimensions = file => file.width && file.height;
 const pixels = file => dimensions(file) ? file.width * file.height : 0;
 const isPng = file => file.mimeType === 'image/png';
 const crossSource = files => new Set(files.map(file => file.source)).size > 1;
-
-async function* paged(client, query, scan) {
-  const seen = new Set();
-  let page = '';
-  do {
-    scan.signal.throwIfAborted();
-    if (seen.has(page) || ++scan.pages > maxPages) {
-      throw new Error('A listagem do Drive ficou incompleta. Nenhum arquivo foi alterado.');
-    }
-    seen.add(page);
-    const result = await client.list({ ...query, page }, scan.signal);
-    yield result.files;
-    page = result.next;
-  } while (page);
-}
-
-async function findLibrary(client, scan) {
-  const candidates = new Map();
-  for await (const files of paged(client, { search: illustrationRootName, kind: 'folder' }, scan)) {
-    for (const file of files) {
-      if (file.mimeType === folderType && normalizedFolderName(file.name) === normalizedFolderName(illustrationRootName)) {
-        candidates.set(file.id, file);
-      }
-    }
-  }
-  const libraries = [];
-  for (const root of candidates.values()) {
-    const children = new Map();
-    for await (const files of paged(client, { folder: root.id, kind: 'folder' }, scan)) {
-      for (const file of files) {
-        const source = file.mimeType === folderType && file.parent === root.id && illustrationCollection(file.name);
-        if (!source) continue;
-        if (children.has(source) && children.get(source).id !== file.id) {
-          throw new Error('Há mais de uma pasta ' + source + ' dentro de ' + illustrationRootName + '.');
-        }
-        children.set(source, { ...file, source, path: root.name + '/' + file.name });
-      }
-    }
-    if (children.size) libraries.push({ root, children });
-  }
-  if (libraries.length > 1) throw new Error('Mais de uma pasta Illusts contém coleções de ilustrações.');
-  return libraries[0];
-}
-
-export function findIllustrationLibrary(client, signal) {
-  return findLibrary(client, { signal, pages: 0 });
-}
 
 async function listImages(client, roots, scan, onStep) {
   const queue = [...roots];
@@ -72,11 +25,11 @@ async function listImages(client, roots, scan, onStep) {
     }
     folders.set(folder.id, folder.source);
     onStep('Lendo ' + folder.path + ' · ' + images.size + ' imagens encontradas…');
-    for await (const files of paged(client, { folder: folder.id }, scan)) {
+    for await (const files of illustrationPages(client, { folder: folder.id }, scan)) {
       for (const file of files) {
         if (file.parent !== folder.id) continue;
         if (file.mimeType === folderType) {
-          const pixivArchive = folder.pixivArchive || illustrationCollection(file.name) === 'Pixiv';
+          const pixivArchive = folder.pixivArchive || normalizedFolderName(file.name) === 'pixiv';
           queue.push({ ...file, source: folder.source, pixivArchive, path: folder.path + '/' + file.name });
         } else if (file.image && !images.has(file.id)) {
           if (images.size >= maxImages) throw new Error('A coleção passou de 20.000 imagens. Nenhum arquivo foi alterado.');
@@ -157,11 +110,11 @@ function planGroups(groups, samples) {
 export async function scanIllustrationDuplicates(client, { signal, onStep, fingerprint = imageFingerprint, cached = shaftFingerprints }) {
   const scan = { signal, pages: 0 };
   onStep('Localizando o acervo Illusts…');
-  const library = await findLibrary(client, scan);
+  const library = await findIllustrationLibrary(client, signal, scan);
   if (!library) return { missingRoot: true, rows: [], total: 0, skipped: 0 };
-  const images = await listImages(client, library.children.values(), scan, onStep);
+  const images = await listImages(client, library.branches.values(), scan, onStep);
   const populated = new Set(images.map(file => file.source));
-  const missing = illustrationCollections.filter(source => source !== 'Pixiv' && !populated.has(source));
+  const missing = illustrationCollections.filter(source => !populated.has(source));
   const summary = { rootId: library.root.id, total: images.length, missing };
   if (populated.size < 2) return { ...summary, rows: [], skipped: 0 };
 

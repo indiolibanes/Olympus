@@ -1,9 +1,9 @@
 import { visibleContent } from './content.mjs';
+import { maxZipItems } from './limits.mjs';
 
 const interval = 15 * 60_000;
 const maxFollows = 20;
 const recentPerTag = 60;
-const maxCards = 60;
 const danbooru = new Set(['https://danbooru.donmai.us', 'https://safebooru.donmai.us']);
 const historyKeys = rows => rows.flatMap(row => row.items.map(item => item.historyKey));
 const cursored = n => Number.isSafeInteger(n) && n >= 0;
@@ -16,21 +16,24 @@ function allowedUrl(value, path) {
   } catch { return false; }
 }
 
-function recentItems(items, row) {
+function recentItems(items, row, batch) {
   return items.filter(item => cursored(item.postId) && item.postId > row.after &&
     item.postedAt >= row.followedAt && typeof item.historyKey === 'string' &&
     allowedUrl(item.page, /^\/posts\/\d+$/)).map(item => ({
-    postId: item.postId, historyKey: item.historyKey, page: item.page,
+    postId: item.postId, historyKey: item.historyKey, page: item.page, batch,
     title: item.title || 'Publicação #' + item.postId, adult: item.adult, rating: item.rating, ai: item.ai,
     preview: /^https:\/\/cdn\.donmai\.us\//.test(item.preview ?? '') ? item.preview : null,
   }));
 }
 
-export function mountFollowing({ storage, api, pause, readHistory, getFilters, isBusy, open }) {
+export function mountFollowing({ storage, api, pause, readHistory, getFilters, isBusy, open, exportBatch }) {
   const get = id => document.getElementById('iris-' + id);
   const follow = get('follow'), title = get('following-title'), update = get('following-update');
   const status = get('following-status'), list = get('following-tags'), grid = get('following-grid');
   const seen = get('following-seen'), empty = get('following-empty');
+  const photos = get('following-photos'), photosTitle = get('following-photos-title');
+  const manage = get('following-manage'), save = get('following-export'), cancel = get('following-cancel');
+  const rights = get('following-rights'), rightsLabel = get('following-rights-label');
   const key = storage + '-iris-following-v1';
   let current = null, job = null, lastCheck = 0, downloaded = new Set();
   let rows = [];
@@ -69,9 +72,10 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
   function visibleItems() {
     const items = new Map();
     const filters = getFilters();
+    const newestBatch = Math.max(0, ...rows.map(row => cursored(row.lastBatch) ? row.lastBatch : 0));
     for (const row of rows) {
       for (const item of row.items) {
-        if (item && !downloaded.has(item.historyKey) && !items.has(item.historyKey) &&
+        if (item && (!newestBatch || item.batch === newestBatch) && !downloaded.has(item.historyKey) && !items.has(item.historyKey) &&
             visibleContent(item, filters) && allowedUrl(item.page, /^\/posts\/\d+$/)) {
           items.set(item.historyKey, { ...item, tag: row.tag });
         }
@@ -80,20 +84,31 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
     return [...items.values()].sort(newestFirst);
   }
 
-  function syncControls() {
+  function syncControls(items = visibleItems()) {
+    const { running, resumable } = exportBatch.state();
     follow.hidden = !current;
     const followed = rows.some(row => row.url === current?.url);
     follow.textContent = followed ? 'Tag acompanhada' : 'Acompanhar esta tag';
     follow.disabled = isBusy() || followed;
     update.disabled = Boolean(job) || isBusy() || !rows.length;
+    seen.disabled = Boolean(job) || isBusy() || !items.length;
+    save.hidden = !items.length && !resumable;
+    rightsLabel.hidden = save.hidden || resumable;
+    rights.disabled = isBusy() || Boolean(job);
+    save.disabled = isBusy() || Boolean(job) || (!resumable && !rights.checked);
+    save.textContent = resumable ? 'Retomar envio das novidades' : 'Baixar todas no Drive';
+    cancel.hidden = !running;
   }
 
   function render() {
     const items = visibleItems();
     title.textContent = 'Novas ilustrações' + (items.length ? ' (' + items.length + ')' : '');
-    syncControls();
-    seen.disabled = !items.length;
+    syncControls(items);
+    photos.hidden = !items.length;
+    if (!items.length) photos.open = false;
+    photosTitle.textContent = 'Miniaturas das novidades (' + Math.min(items.length, maxZipItems) + ')';
     empty.hidden = rows.length > 0;
+    manage.hidden = !rows.length;
     list.replaceChildren(...rows.map(row => {
       const li = document.createElement('li');
       const identity = document.createElement('div');
@@ -120,7 +135,7 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
       li.append(identity, controls);
       return li;
     }));
-    grid.replaceChildren(...items.slice(0, maxCards).map(item => {
+    grid.replaceChildren(...items.slice(0, maxZipItems).map(item => {
       const li = document.createElement('li');
       if (/^https:\/\/cdn\.donmai\.us\//.test(item.preview ?? '')) {
         const image = document.createElement('img');
@@ -148,8 +163,9 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
   async function refresh(manual = false) {
     readRows();
     if (!rows.length || job || isBusy() || (!manual && (document.hidden || Date.now() - lastCheck < interval))) return;
+    if (manual) photos.open = false;
     const { signal } = job = new AbortController();
-    lastCheck = Date.now();
+    const batch = lastCheck = Date.now();
     status.textContent = 'Consultando o Danbooru…';
     render();
     let paused = false;
@@ -166,8 +182,10 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
           const saved = readRows();
           const latest = saved.find(entry => entry.url === row.url);
           if (!latest || latest.after !== row.after || latest.followedAt !== row.followedAt) continue;
+          const fresh = recentItems(data.items, row, batch);
           if (!writeRows(saved.map(entry => entry === latest ? { ...entry, after,
-            items: [...recentItems(data.items, row), ...entry.items].sort(newestFirst).slice(0, recentPerTag),
+            ...(fresh.length && { lastBatch: batch }),
+            items: [...fresh, ...entry.items].sort(newestFirst).slice(0, recentPerTag),
           } : entry))) { failed = true; break; }
         } catch (error) {
           signal.throwIfAborted();
@@ -176,9 +194,13 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
         }
       }
       await syncHistory();
+      const items = visibleItems();
+      const found = items.filter(item => item.batch === batch).length;
       status.textContent = paused ? 'O Danbooru interrompeu a consulta. As novidades já encontradas foram mantidas.'
         : failed ? 'A consulta ficou incompleta. Tente atualizar novamente.'
-          : visibleItems().length ? 'Novidades atualizadas.' : 'Nenhuma ilustração nova com os filtros atuais.';
+          : found ? found + (found === 1 ? ' nova ilustração encontrada.' : ' novas ilustrações encontradas.')
+            : items.length ? 'Nenhuma novidade nesta consulta. Há ilustrações aguardando envio.'
+              : 'Nenhuma ilustração nova com os filtros atuais.';
     } catch (error) {
       if (!signal.aborted) status.textContent = 'A consulta foi interrompida.';
     } finally {
@@ -198,9 +220,19 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
     get('following').open = true;
   });
   update.addEventListener('click', () => void refresh(true));
+  rights.addEventListener('change', () => syncControls());
+  save.addEventListener('click', () => {
+    if (isBusy() || job) return;
+    if (exportBatch.state().resumable) void exportBatch.resume();
+    else if (rights.checked) {
+      const items = visibleItems();
+      if (items.length) void exportBatch.start(items);
+    }
+  });
+  cancel.addEventListener('click', exportBatch.cancel);
   seen.addEventListener('click', () => {
     readRows();
-    const marked = new Set(visibleItems().slice(0, maxCards).map(item => item.historyKey));
+    const marked = new Set(visibleItems().slice(0, maxZipItems).map(item => item.historyKey));
     if (writeRows(rows.map(row => ({ ...row, items: row.items.filter(item => !marked.has(item.historyKey)) })))) {
       status.textContent = 'Ilustrações exibidas marcadas como vistas.';
     }

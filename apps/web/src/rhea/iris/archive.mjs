@@ -47,12 +47,46 @@ export function archiveFolders() {
 
 const extensions = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp', 'image/avif': 'avif' };
 
-export function zipEntryName(folder, index, item, title, mime) {
-  const original = item.name.replace(/\.[a-z0-9]+$/i, '');
-  if (item.platform === 'pixiv') {
-    const stem = title ? safeName(title, 110, item.fromDanbooru ? 155 : 182) + ' ' + original : original;
-    const prefix = item.fromDanbooru ? 'danbooru-' + item.fromDanbooru + ' ' : '';
-    return folder + '/' + prefix + stem + '.' + extensions[mime];
+export function sourceFilename(url) {
+  const segment = url.pathname.split('/').at(-1) || '';
+  try { return decodeURIComponent(segment); }
+  catch { return segment; }
+}
+
+// Some origins declare a download name separately from the URL used to store the bytes.
+export function declaredFilename(disposition) {
+  if (!disposition || disposition.length > 4096) return null;
+  const extended = /;\s*filename\*=UTF-8'[^']*'([^;]+)/i.exec(disposition);
+  const plain = /;\s*filename\s*=\s*(?:"([^"]*)"|([^;\s]+))/i.exec(disposition);
+  let name = plain?.[1] ?? plain?.[2];
+  if (extended) {
+    try { name = decodeURIComponent(extended[1].trim()); } catch { /* Try the plain filename. */ }
   }
-  return folder + '/' + String(index).padStart(3, '0') + '-' + safeName(title || original) + '.' + extensions[mime];
+  return name && /^.+\.(?:avif|gif|jpe?g|jfif|png|webp)$/iu.test(name) &&
+    !/[<>:"/\\|?*\p{Cc}\p{Cf}]/u.test(name) && name.length <= 200 ? name : null;
+}
+
+// Preserve the source spelling and extension whenever the name is safe as a single archive entry.
+export function archiveFilename(name, mime) {
+  const extension = name?.match(/\.[a-z0-9]{1,8}$/i)?.[0] || (extensions[mime] ? '.' + extensions[mime] : '');
+  const stem = name?.replace(/\.[a-z0-9]{1,8}$/i, '') || '';
+  const candidate = stem + extension;
+  const safe = stem && !reserved.test(stem) && !/^[. ]|[. ]$|[<>:"/\\|?*\p{Cc}\p{Cf}]/u.test(stem) &&
+    candidate.length <= 200 && encoder.encode(candidate).byteLength <= 255;
+  if (safe) return candidate;
+  const cleaned = safeName(stem || name, 160, 220);
+  return (reserved.test(cleaned) ? '_' : '') + cleaned + extension;
+}
+
+// Keep the original basename even when different images have the same name.
+export function uniqueArchivePath(name, used) {
+  const split = name.lastIndexOf('/') + 1;
+  const folder = name.slice(0, split);
+  const basename = name.slice(split);
+  let path = name;
+  for (let index = 2; used.has(path.normalize('NFC').toLowerCase()); index++) {
+    path = folder + index + '/' + basename;
+  }
+  used.add(path.normalize('NFC').toLowerCase());
+  return path;
 }

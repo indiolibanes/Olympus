@@ -4,7 +4,7 @@ Use one private Linux host with systemd, Node 24.24+ and a checkout at
 `/opt/rhea`. The service is single-owner, with a persistent SQLite ledger.
 The timer runs at 18:00 America/Campo_Grande and catches up after downtime.
 Keep the timer disabled until an isolated test with a dedicated Shaft root
-and disposable artist folder succeeds.
+and disposable artist folder succeeds. The Shaft folder must be directly under the outer Illusts folder.
 
 ## Artist sources
 
@@ -15,15 +15,14 @@ same subject), optional `DANBOORU_READ` and `DANBOORU_USER_ID`, and `SHAFT_ROOT`
 (the Drive folder ID).
 
 Private artist mappings can specify Danbooru, a public Pixiv artist ID, or both.
-Destination folder IDs must be under Shaft. Set `backfill` to walk older posts
+Configured artist folder IDs apply only in the matching archive branch. Set `backfill` to walk older posts
 in bounded pages. Change `backfillRevision` to start an independent historical
 scan for the same mapping while keeping archive receipts.
 
     SHAFT_ARTISTS='[{"tag":"example_artist","pixiv":"123","folder":"exampleFolderId","backfill":true}]'
 
 Set `SHAFT_SAVED_SEARCH_LABEL` to import exact artist tags from the authenticated
-Danbooru saved-search list and `SHAFT_ARTIST_PARENT` to the root or folder under Shaft
-designated to hold their per-tag folders. The importer verifies each tag against
+Danbooru saved-search list into `Illusts/Danbooru`. The importer verifies each tag against
 Danbooru's artist records. A unique existing folder with the same name is reused.
 Explicit mappings override imported ones. Newly imported artists start historical
 scans automatically. The label limits the import to the selected searches.
@@ -37,9 +36,30 @@ artwork catalogue of explicit artist IDs and artwork links from Danbooru.
 Account Following and Bookmarks themselves require a separate import path.
 Privately followed artists can be mapped by their public profile IDs.
 
+## Direct export from Iris
+
+Select illustrations from Danbooru or Pixiv, confirm download permission, then
+choose **Salvar na pasta do artista**. The browser prepares the originals and
+uploads them to the connected Drive with per-file receipts. The ZIP action
+remains available separately. Both the browser and the scheduled archive route
+the original that is actually saved:
+
+- Danbooru originals: `Illusts/Danbooru/<artist tag>`.
+- Pixiv still images, including verified substitutes: `Illusts/Shaft/Illusts/<artist> (<id>)`.
+- Pixiv GIFs: `Illusts/Shaft/Ugoira/<artist> (<id>)`. The Drive organizer also uses
+  this branch for existing Pixiv videos.
+- `Illusts/Portfolio` is available in Acervo and the Drive organizer.
+
+Create the collection folders before archiving. Existing artist folders in the
+appropriate branch are reused by tag or by the Pixiv ID suffix. A configured
+Hyperion mapping can select an artist folder in the matching branch, including
+after a rename. Provision the same `SHAFT_ARTISTS`, `SHAFT_ROOT` and owner
+`IRIS_SUB` on the web deployment as in the scheduled pilot if both need to use
+those IDs.
+
 ## Reconciliation and recovery
 
-The job reads a paginated, recursive inventory under Shaft, including Illusts.
+The job reads a paginated inventory of Danbooru and both archive branches inside Shaft.
 Before fetching Danbooru media, it checks the API file checksum and byte count
 against Drive metadata. For sources without a comparable checksum, the job reads
 the image and checks SHA-256 before writing. Files already present are recorded as

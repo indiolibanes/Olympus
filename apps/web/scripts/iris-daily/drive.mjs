@@ -1,4 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { artistFolder, pixivId } from '../../src/rhea/pixiv.mjs';
+import { archiveFilename, declaredFilename, safeName } from '../../src/rhea/iris/archive.mjs';
+import { appendSourceLinks, illustrationBranch, illustrationDestination, illustrationPath, illustrationRootName, normalizedFolderName } from '../../src/rhea/illustration-sources.mjs';
 
 export const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 export const validId = value => typeof value === 'string' && /^[\w-]+$/.test(value);
@@ -16,6 +19,7 @@ export function hyperion(env, state) {
   let bearer, expires = 0, inventory;
   const files = new Map();
   const folders = new Map();
+  const branches = new Map();
   const hashes = new Map();
   const fingerprints = new Map();
   async function google(url, options = {}) {
@@ -43,62 +47,115 @@ export function hyperion(env, state) {
     const key = fingerprint(file.md5Checksum, file.size);
     if (key && !fingerprints.has(key)) fingerprints.set(key, file);
   }
-  async function scanShaft() {
-    const root = await get(env.SHAFT_ROOT);
-    if (root.name !== 'Shaft' || root.trashed || root.mimeType !== folderType || root.id !== env.SHAFT_ROOT) {
-      throw new Error('Invalid Shaft root');
+  function isFolder(file) {
+    return file?.mimeType === folderType && !file.trashed && validId(file.id);
+  }
+  const onlyParent = file => file.parents?.length === 1 ? file.parents[0] : null;
+  async function* children(parent) {
+    let pageToken;
+    const seen = new Set();
+    do {
+      if (seen.has(pageToken)) throw new Error('Repeated Drive inventory page');
+      seen.add(pageToken);
+      const params = new URLSearchParams({ q: "'" + parent + "' in parents and trashed=false", pageSize: '1000',
+        fields: 'nextPageToken,incompleteSearch,files(' + fields + ')' });
+      if (pageToken) params.set('pageToken', pageToken);
+      const page = await (await google(drive + '?' + params)).json();
+      if (page.incompleteSearch || !Array.isArray(page.files)) throw new Error('Incomplete Drive inventory');
+      yield* page.files.filter(file => !file.trashed && validId(file.id) && onlyParent(file) === parent);
+      pageToken = page.nextPageToken;
+    } while (pageToken);
+  }
+  async function shaftRoots() {
+    const shaft = await get(env.SHAFT_ROOT);
+    if (!isFolder(shaft) || shaft.id !== env.SHAFT_ROOT || normalizedFolderName(shaft.name) !== 'shaft' ||
+        !onlyParent(shaft)) throw new Error('Invalid Shaft root');
+    const root = await get(onlyParent(shaft));
+    if (!isFolder(root) || root.id !== onlyParent(shaft) || normalizedFolderName(root.name) !== normalizedFolderName(illustrationRootName)) {
+      throw new Error('Shaft must be inside Illusts');
     }
-    const queue = [root.id];
-    folders.set(root.id, root);
-    for (const folder of queue) {
-      let pageToken;
-      do {
-        const params = new URLSearchParams({ q: "'" + folder + "' in parents and trashed=false", pageSize: '1000',
-          fields: 'nextPageToken,incompleteSearch,files(' + fields + ')' });
-        if (pageToken) params.set('pageToken', pageToken);
-        const page = await (await google(drive + '?' + params)).json();
-        if (page.incompleteSearch || !Array.isArray(page.files)) throw new Error('Incomplete Shaft inventory');
-        for (const file of page.files) {
-          if (file.trashed || !validId(file.id) || !file.parents?.includes(folder)) continue;
-          if (file.mimeType === folderType && !folders.has(file.id)) {
-            folders.set(file.id, file);
-            queue.push(file.id);
-          } else if (file.mimeType?.startsWith('image/')) index(file);
-        }
-        pageToken = page.nextPageToken;
-      } while (pageToken);
+    return { root, shaft };
+  }
+  async function scanLibrary() {
+    const { root, shaft } = await shaftRoots();
+    function add(file, names) {
+      if (!isFolder(file)) return;
+      const branch = illustrationBranch(names);
+      if (!branch) return;
+      if (branches.has(branch)) throw new Error('Ambiguous archive branch: ' + illustrationPath(branch));
+      branches.set(branch, file.id);
+      folders.set(file.id, file);
+    }
+    for await (const file of children(root.id)) {
+      if (normalizedFolderName(file.name) === 'danbooru') add(file, [root.name, file.name]);
+      if (normalizedFolderName(file.name) === 'shaft' && file.id !== shaft.id && isFolder(file)) throw new Error('Ambiguous Shaft root');
+    }
+    for await (const file of children(shaft.id)) add(file, [root.name, shaft.name, file.name]);
+    const queue = [...branches.values()];
+    for (const parent of queue) {
+      for await (const child of children(parent)) {
+        if (isFolder(child) && !folders.has(child.id)) {
+          folders.set(child.id, child);
+          queue.push(child.id);
+        } else if (/^(?:image|video)\//i.test(child.mimeType ?? '')) index(child);
+      }
     }
   }
-  const ready = () => inventory ??= scanShaft();
-  async function validateDestination(folder) {
+  const ready = () => inventory ??= scanLibrary();
+  function cachedInside(folder, root) {
     const seen = new Set();
-    let next = folder;
-    for (;;) {
-      if (!folders.has(next) || seen.has(next)) throw new Error('Invalid destination');
+    for (let next = folder; folders.has(next) && !seen.has(next); next = onlyParent(folders.get(next))) {
+      if (next === root) return true;
+      seen.add(next);
+    }
+    return false;
+  }
+  async function validateDestination(folder, branch) {
+    const branchId = branches.get(branch);
+    const seen = new Set();
+    for (let next = folder; folders.has(next) && !seen.has(next);) {
       seen.add(next);
       const entry = await get(next);
-      if (entry.id !== next || entry.trashed || entry.mimeType !== folderType) throw new Error('Invalid destination');
-      if (next === env.SHAFT_ROOT) {
-        if (entry.name !== 'Shaft') throw new Error('Invalid Shaft root');
-        return;
+      if (entry.id !== next || !isFolder(entry)) break;
+      if (next === branchId) {
+        const { root, shaft } = await shaftRoots();
+        const parent = branch === 'Danbooru' ? root : shaft;
+        const ancestry = branch === 'Danbooru' ? [root.name, entry.name] : [root.name, shaft.name, entry.name];
+        if (onlyParent(entry) === parent.id && illustrationBranch(ancestry) === branch) return;
+        break;
       }
-      if (entry.parents?.length !== 1) throw new Error('Invalid destination');
-      next = entry.parents[0];
+      next = onlyParent(entry);
     }
+    throw new Error('Invalid destination: ' + illustrationPath(branch));
+  }
+  async function resolveArtistFolder(hint, item, mime) {
+    const provider = item.platform ?? (item.artistTag ? 'danbooru' : 'pixiv');
+    if (!['danbooru', 'pixiv'].includes(provider)) throw new Error('Invalid illustration source');
+    const branch = illustrationDestination(provider === 'pixiv' ? 'Shaft' : 'Danbooru', mime);
+    const root = branches.get(branch);
+    if (!root) throw new Error('Missing archive destination: ' + illustrationPath(branch));
+    if (hint !== root && cachedInside(hint, root)) {
+      await validateDestination(hint, branch);
+      return { folder: hint, branch };
+    }
+    const artist = item.artists?.length === 1 ? item.artists[0] : null;
+    const artistIdentity = provider === 'pixiv' ? artist?.id : item.artistTag || artist?.name;
+    if (!artistIdentity || (provider === 'pixiv' && !pixivId.test(artistIdentity))) throw new Error('Unverified archive artist');
+    const tag = provider === 'pixiv' ? artistFolder(artist.name, artistIdentity) : safeName(artistIdentity, 100);
+    return { folder: await folderFor(tag, branch), branch };
   }
   const receipt = file => ({ id: file.id, origin: file.appProperties?.irisHash === file.sha256Checksum &&
     file.sha256Checksum ? 'iris' : 'manual', checksum: file.sha256Checksum ?? null });
 
-  async function archive(folder, item, response) {
+  async function archive(hint, item, response) {
     await ready();
-    if (folder === env.SHAFT_ROOT || !folders.has(folder)) throw new Error('Invalid destination');
     const type = response.headers.get('content-type');
     if (!/^image\/(?:avif|gif|jpeg|png|webp)$/.test(type ?? '')) throw new Error('Invalid image type');
     const bytes = Buffer.from(await response.arrayBuffer());
     if (!bytes.length) throw new Error('Empty file');
     const hash = digest(bytes);
     if (hashes.has(hash)) return receipt(hashes.get(hash));
-    await validateDestination(folder);
+    const { folder, branch } = await resolveArtistFolder(hint, item, type);
     const key = 'file:' + folder + ':' + hash;
     let id = state.get(key);
     if (!id) {
@@ -110,8 +167,13 @@ export function hyperion(env, state) {
     try { file = await get(id); }
     catch (error) {
       if (error.message !== 'HTTP 404') throw error;
+      await validateDestination(folder, branch);
       const boundary = randomBytes(24).toString('hex');
-      const metadata = { id, name: item.name, parents: [folder], appProperties: { irisHash: hash } };
+      // The filename no longer embeds the Danbooru post ID; retain its provenance separately.
+      const origins = [item.page, item.source].filter(url => typeof url === 'string' &&
+        url.length <= 2048 && /^https?:\/\/[^\s]+$/.test(url));
+      const metadata = { id, name: archiveFilename(declaredFilename(response.headers.get('content-disposition')) ?? item.name, type), parents: [folder], appProperties: { irisHash: hash },
+        ...(origins.length ? { description: appendSourceLinks('', origins) } : {}) };
       const body = Buffer.concat([Buffer.from('--' + boundary + '\r\nContent-Type: application/json\r\n\r\n' +
         JSON.stringify(metadata) + '\r\n--' + boundary + '\r\nContent-Type: ' + type + '\r\n\r\n'),
       bytes, Buffer.from('\r\n--' + boundary + '--\r\n')]);
@@ -125,15 +187,24 @@ export function hyperion(env, state) {
   }
   async function find(folder, item, previous) {
     await ready();
-    if (folder === env.SHAFT_ROOT || !folders.has(folder)) throw new Error('Invalid destination');
     if (previous?.checksum && files.get(previous.id)?.sha256Checksum === previous.checksum) return previous;
     const identified = fingerprints.get(fingerprint(item.md5, item.size));
     return identified ? receipt(identified) : null;
   }
-  async function folderFor(parent, tag) {
+  async function folderFor(tag, branch = 'Danbooru') {
     await ready();
-    await validateDestination(parent);
-    const matching = [...folders.values()].filter(f => f.name === tag && f.parents?.includes(parent));
+    const parent = branches.get(branch);
+    if (!parent) throw new Error('Missing archive destination: ' + illustrationPath(branch));
+    await validateDestination(parent, branch);
+    const pixiv = branch !== 'Danbooru' ? / \((\d+)\)$/.exec(tag)?.[1] : null;
+    const matching = [];
+    for await (const file of children(parent)) {
+      if (!isFolder(file)) continue;
+      folders.set(file.id, file);
+      if (pixiv ? file.name.endsWith(' (' + pixiv + ')') : normalizedFolderName(file.name) === normalizedFolderName(tag)) {
+        matching.push(file);
+      }
+    }
     if (matching.length > 1) throw new Error('Ambiguous artist folder');
     if (matching.length === 1) return matching[0].id;
 

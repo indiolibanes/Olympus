@@ -52,6 +52,24 @@ test('Danbooru filters apply to list and single posts, preserving source tags', 
   } finally { globalThis.fetch = old; }
 });
 
+test('Danbooru serves the source filename and leaves image bytes and embedded metadata intact', async () => {
+  const old = globalThis.fetch;
+  const post = { ...makePost(5, 'g', 'test_character'), file_url: 'https://cdn.donmai.us/original/aa/bb/Cena_Iris.JPEG' };
+  const original = Uint8Array.from([255, 216, 255, 225, 0, 8, 69, 120, 105, 102, 0, 0, 255, 217]);
+  globalThis.fetch = async url => String(url) === post.file_url
+    ? new Response(original, { headers: { 'Content-Type': 'image/jpeg' } })
+    : Response.json(post);
+  try {
+    const { items: [item] } = await (await scan({}, 'https://danbooru.donmai.us/posts/5')).json();
+    assert.equal(item.name, 'Cena_Iris.JPEG');
+    assert.deepEqual(item.tags, ['test_character']);
+    const download = await request({ mode: 'file', token: item.token });
+    assert.equal(download.status, 200);
+    assert.equal(download.headers.get('Content-Disposition'), "attachment; filename*=UTF-8''Cena_Iris.JPEG");
+    assert.deepEqual(new Uint8Array(await download.arrayBuffer()), original);
+  } finally { globalThis.fetch = old; }
+});
+
 test('Danbooru accounts for the exact missing post when 44 of 45 originals are selectable', async () => {
   const old = globalThis.fetch;
   const fixture = Array.from({ length: 45 }, (_, index) => makePost(index + 1, 'g'));
@@ -337,4 +355,26 @@ test('a saved ZIP can finish after one hour only for the authenticated owner', a
     globalThis.fetch = originalFetch;
     Date.now = originalClock;
   }
+});
+
+test('a declared original name takes precedence over a Danbooru storage hash', async () => {
+  const fetcher = globalThis.fetch;
+  const hash = '0123456789abcdef0123456789abcdef';
+  const post = { ...makePost(5, 'g'), md5: hash, file_url: 'https://cdn.donmai.us/original/01/23/' + hash + '.jpg' };
+  const bytes = Uint8Array.of(0xff, 0xd8, 0xff, 0xd9);
+  let disposition = "attachment; filename*=UTF-8''Estudo%20de%20luz.jpg";
+  globalThis.fetch = async url => String(url) === post.file_url
+    ? new Response(bytes, { headers: { 'Content-Type': 'image/jpeg', 'Content-Disposition': disposition } })
+    : Response.json(post);
+  try {
+    const { items: [item] } = await (await scan({}, 'https://danbooru.donmai.us/posts/5')).json();
+    assert.equal(item.name, hash + '.jpg');
+    const original = await request({ mode: 'file', token: item.token });
+    assert.equal(original.headers.get('Content-Disposition'), disposition);
+    assert.deepEqual(new Uint8Array(await original.arrayBuffer()), bytes);
+    disposition = 'attachment; filename="../cross-scope.jpg"';
+    const unnamed = await request({ mode: 'file', token: item.token });
+    assert.equal(unnamed.headers.get('Content-Disposition'), "attachment; filename*=UTF-8''" + hash + '.jpg');
+    assert.deepEqual(new Uint8Array(await unnamed.arrayBuffer()), bytes);
+  } finally { globalThis.fetch = fetcher; }
 });

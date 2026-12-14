@@ -1,3 +1,5 @@
+import { findIllustrationLibrary } from '../gdrive/illustration-library.mjs';
+import { illustrationPath, shaftIllustrations } from '../illustration-sources.mjs';
 // The Shaft index, kept in this browser: one entry per image of the owner's Shaft folder (any depth), with its labels
 // (name, embedded metadata, Pixiv tags) and visual features. Updates are incremental: only new or changed files are read.
 import { host } from '../host.mjs';
@@ -96,10 +98,10 @@ export async function shaftStatus() {
 }
 
 async function findFolder(client, signal) {
-  const found = await client.list({ search: shaftFolderName, kind: 'folder' }, signal);
-  const exact = (found.files ?? []).filter(file => file.name.trim().toLowerCase() === shaftFolderName.toLowerCase());
-  if (!exact.length) throw new Error('A pasta Shaft não foi encontrada no Drive conectado.');
-  return exact.find(file => !file.shared) ?? exact[0];
+  const library = await findIllustrationLibrary(client, signal);
+  const folder = library?.branches.get(shaftIllustrations);
+  if (!folder) throw new Error('A pasta ' + illustrationPath(shaftIllustrations) + ' não foi encontrada no Drive conectado.');
+  return folder;
 }
 
 const brief = (file, parentName) => ({ id: file.id, name: file.name, version: file.version ?? null, md5: file.md5 ?? null, parentName });
@@ -173,11 +175,11 @@ export function updateShaft({ signal, onProgress = () => {}, full = false } = {}
     const started = new Date(Date.now() - deltaMargin).toISOString().replace(/\.\d+Z$/, 'Z');
     let todo;
     let mode;
-    if (meta.checkpoint?.todo?.length) {
+    const folder = await findFolder(client, signal);
+    if (meta.folder?.id === folder.id && meta.checkpoint?.todo?.length) {
       ({ todo } = meta.checkpoint);
       mode = 'resume';
     } else {
-      const folder = await findFolder(client, signal);
       const sameFolder = meta.folder?.id === folder.id && Array.isArray(meta.folders);
       const folders = new Map(sameFolder ? meta.folders : []);
       const onFolder = (name, found) => onProgress({ phase: 'list', folder: name, done: found });

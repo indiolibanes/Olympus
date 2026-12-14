@@ -2,6 +2,7 @@ import { intentLifetime } from '../../../src/rhea/mcp/admission.mjs';
 import { storage } from '../../../src/rhea/mcp/storage.mjs';
 import { driveLinks, fullDriveScope } from '../../../src/rhea/mcp/drive-link.mjs';
 import { irisUploadDrive, mobileDrive } from '../../../src/rhea/mobile-drive.mjs';
+import { irisDriveMappings } from '../../../src/rhea/iris/drive-targets.mjs';
 import { lookupAuthors } from '../../../src/rhea/pixiv-lookup.mjs';
 import { PixivPause } from '../../../src/rhea/pixiv.mjs';
 import { mobileDriveConfiguration } from '../../../src/rhea/mcp/full-drive-config.mjs';
@@ -14,6 +15,9 @@ import { previewType } from '../../../src/rhea/preview-types.mjs';
 import { readTelegramReference } from '../../../src/rhea/telegram-reference.mjs';
 import { driveStatusMessage } from '../../../src/rhea/oauth-status.mjs';
 import { tokenFailureCode, tokenTransportFailure } from '../../../src/rhea/oauth-token-errors.mjs';
+
+import { AssetDeliveryError } from '../../../asset-delivery/journal.mjs';
+import { deliverGeneratedAsset, scopedAssetDrive, verifyProducerFile } from '../../../asset-delivery/receive.mjs';
 
 const google = 'https://www.googleapis.com';
 const drive = google + '/drive/v3';
@@ -241,7 +245,7 @@ async function reserveUpload(env, request, sub, session, service) {
   if (service.iris && !/^image\/(?:jpeg|png|gif|webp|avif)$/.test(file.mimeType)) {
     throw new RheaError(415, 'A Íris só envia arquivos de imagem.');
   }
-  const parent = (await service.authorize(input.parent ?? null, true)).file.id;
+  const parent = (await service.authorize(input.parent ?? null, true, file.mimeType)).file.id;
   const id = await service.reserveId();
   const origins = service.iris && Array.isArray(input.origins) ? input.origins.slice(0, 4)
     .filter(value => typeof value === 'string' && value.length <= 240 && /^https:\/\/[^\s]+$/.test(value))
@@ -267,7 +271,7 @@ async function verifiedUpload(service, upload) {
 async function startUpload(env, request, sub, session, service) {
   const draft = await uploadProof(env, request, sub, session, 'reserve', 'X-Rhea-Reservation');
   const { keepBoth } = await bodyJson(request) ?? {};
-  await service.authorize(draft.parent, true);
+  await service.authorize(draft.parent, true, draft.mimeType);
   const finished = await verifiedUpload(service, draft);
   if (finished) return json({ file: finished });
   const conflicts = (await service.matches(draft.parent, draft.name)).filter(file => file.id !== draft.id);
@@ -299,7 +303,7 @@ async function startUpload(env, request, sub, session, service) {
 
 async function writeChunk(env, request, sub, session, service) {
   const upload = await uploadProof(env, request, sub, session, 'upload', 'X-Rhea-Upload');
-  await service.authorize(upload.parent, true);
+  await service.authorize(upload.parent, true, upload.mimeType);
   const range = request.headers.get('Content-Range') ?? '';
   const probe = range === 'bytes */' + upload.size;
   const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(range);
@@ -387,12 +391,64 @@ const methods = { 'mobile-drive': 'GET', 'mobile-drive-connect': 'GET', 'mobile-
   'mobile-drive-rename': 'POST', 'mobile-drive-move': 'POST', 'mobile-drive-organize': 'POST', 'mobile-drive-disconnect': 'POST', 'mobile-drive-download': 'GET',
   'mobile-drive-trash': 'POST', 'mobile-drive-folder': 'POST', 'mobile-drive-copy': 'POST', 'mobile-drive-star': 'POST',
   'mobile-drive-info': 'GET', 'mobile-drive-image': 'GET', 'mobile-drive-pixiv': 'GET', 'mobile-drive-characters': 'GET', 'mobile-drive-reference': 'GET',
-  'mobile-drive-iris-reserve': 'POST', 'mobile-drive-iris-start': 'POST', 'mobile-drive-iris-chunk': 'PUT',
+  'mobile-drive-iris-targets': 'POST', 'mobile-drive-iris-target': 'POST', 'mobile-drive-iris-reserve': 'POST', 'mobile-drive-iris-start': 'POST', 'mobile-drive-iris-chunk': 'PUT',
   'mobile-drive-reserve': 'POST', 'mobile-drive-start': 'POST', 'mobile-drive-chunk': 'PUT', status: 'GET', connect: 'GET', callback: 'GET', disconnect: 'POST',
   'image-catalog-files': 'GET', 'image-catalog-image': 'GET', 'image-catalog-document': 'GET',
   'image-catalog-rename': 'POST', 'image-catalog-characters': 'GET', 'image-catalog-reference': 'GET',
   files: 'GET', preview: 'GET', download: 'GET', metadata: 'GET', 'telegram-reference': 'GET', bootstrap: 'POST', reserve: 'POST',
-  start: 'POST', chunk: 'PUT', 'mcp-grants': 'GET', 'mcp-review': 'GET', 'mcp-approve': 'POST', 'mcp-unlink': 'POST', 'mcp-start': 'POST', 'mcp-revoke-all': 'POST', 'mcp-invite': 'POST', 'mcp-plans': 'GET', 'mcp-plan-review': 'POST', 'mcp-plan-execute': 'POST', folder: 'POST', rename: 'POST', move: 'POST', trash: 'POST' };
+  start: 'POST', chunk: 'PUT', 'asset-ingest': 'POST', 'mcp-grants': 'GET', 'mcp-review': 'GET', 'mcp-approve': 'POST', 'mcp-unlink': 'POST', 'mcp-start': 'POST', 'mcp-revoke-all': 'POST', 'mcp-invite': 'POST', 'mcp-plans': 'GET', 'mcp-plan-review': 'POST', 'mcp-plan-execute': 'POST', folder: 'POST', rename: 'POST', move: 'POST', trash: 'POST' };
+
+async function ingestAsset(env, request, sub) {
+  if (env.RHEA_ASSET_IMPORT_ENABLED !== 'true') throw new RheaError(404, 'A importação de assets está desativada.');
+  if (!env.RHEA_ASSET_IMPORT_OWNER_SUB || sub !== env.RHEA_ASSET_IMPORT_OWNER_SUB)
+    throw new RheaError(403, 'A sessão não pode importar assets.');
+  const account = request.headers.get('X-Rhea-Account');
+  if (!account) throw new RheaError(400, 'Confirme a conta de destino.');
+  const links = persistentDrive(env);
+  if (!links || !env.RHEA_MCP_DB) throw new RheaError(503, 'O piloto exige uma conexão persistente do Drive.');
+  const { session } = await links.session(sub, account);
+  if (!session) throw new RheaError(409, 'Reconecte a conta de destino antes de importar assets.');
+
+  const provider = await verifyProducerFile(await bodyJson(request), {
+    openAiKey: env.RHEA_ASSET_OPENAI_API_KEY,
+    claudeKey: env.RHEA_ASSET_ANTHROPIC_API_KEY,
+  });
+  const owner = JSON.stringify([sub, session.account]);
+  // Bind the sealed upload capabilities to this producer lane and link only.
+  const subject = JSON.stringify(['asset-ingest', sub, session.linkId]);
+  const result = await deliverGeneratedAsset({ db: env.RHEA_MCP_DB, owner, provider, makeDrive(assertLease) {
+    const authorized = async () => {
+      await assertLease();
+      if (!(await links.session(sub, session.account, session.linkId)).session)
+        throw new RheaError(409, 'A autorização do Drive mudou durante a importação.');
+    };
+    const drive = driveFiles(session.token, fetch, { mcp: true, beforeWrite: authorized });
+    const upload = scopedAssetDrive(drive);
+    const post = (body, headers) => new Request(request.url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
+    });
+    return { drive, transport: {
+      async reserve(file, parent) {
+        await authorized();
+        return (await (await reserveUpload(env, post({ parent, name: file.name, size: file.size,
+          mimeType: file.type }), subject, session, upload)).json()).reservation;
+      },
+      async start(reservation) {
+        await authorized();
+        return (await startUpload(env, post({ keepBoth: true }, { 'X-Rhea-Reservation': reservation }),
+          subject, session, upload)).json();
+      },
+      async chunk(ticket, range, body) {
+        await authorized();
+        return (await writeChunk(env, new Request(request.url, {
+          method: 'PUT', headers: { 'X-Rhea-Upload': ticket, 'Content-Range': range,
+            'Content-Length': String(body?.size ?? 0) }, body,
+        }), subject, session, upload)).json();
+      },
+    } };
+  } });
+  return json({ fileId: result.remoteId, name: result.name, project: result.project });
+}
 
 export async function onRequest({ request, env, data, params }) {
   const sub = data.cloudflareAccess?.JWT?.payload?.sub;
@@ -401,6 +457,7 @@ export async function onRequest({ request, env, data, params }) {
   if (!Object.hasOwn(methods, action) || request.method !== methods[action]) return json({ error: 'Operação indisponível.' }, 405);
   const url = new URL(request.url);
   try {
+    if (action === 'asset-ingest') return await ingestAsset(env, request, sub);
     if (action.startsWith('mobile-drive')) {
       const full = mobileDriveConfiguration(env);
       if (!full) return json({ configured: false, error: 'O acesso completo ao Drive precisa ser habilitado no servidor.' }, 503);
@@ -421,7 +478,11 @@ export async function onRequest({ request, env, data, params }) {
       if (action.startsWith('mobile-drive-iris-')) {
         if (request.headers.get('Origin') !== url.origin) throw new RheaError(403, 'Abra a Íris na RHEA.');
         if (request.headers.get('X-Rhea-Account') !== session.account) throw new RheaError(409, 'A conta mudou desde a seleção.');
-        const iris = irisUploadDrive(service);
+        const mappings = irisDriveMappings(env, sub);
+        if (!mappings) throw new RheaError(503, 'Os vínculos de pastas do Hyperion estão inválidos.');
+        const iris = irisUploadDrive(service, mappings);
+        if (action === 'mobile-drive-iris-targets') return json({ artists: mappings.artists });
+        if (action === 'mobile-drive-iris-target') return json(await iris.artistTarget((await bodyJson(request))?.id));
         const transfer = { 'mobile-drive-iris-reserve': reserveUpload, 'mobile-drive-iris-start': startUpload,
           'mobile-drive-iris-chunk': writeChunk }[action];
         return await transfer(env, request, subject + ':iris', session, iris);
@@ -604,7 +665,7 @@ export async function onRequest({ request, env, data, params }) {
     return json({ file: await service.change(action, input.id, input) });
   } catch (error) {
     if (action === 'callback' || action === 'mobile-drive-callback') return oauthFailure('oauth_exchange', true, action !== 'callback');
-    if (error instanceof RheaError || error instanceof DriveError) return json({ error: error.message, code: error.code }, error.status);
+    if (error instanceof RheaError || error instanceof DriveError || error instanceof AssetDeliveryError) return json({ error: error.message, code: error.code }, error.status);
     return json({ error: 'A operação não foi concluída. Tente novamente.' }, 502);
   }
 }

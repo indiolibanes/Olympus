@@ -1,6 +1,7 @@
 // Pixiv conventions of the RHEA library, shared by the Drive browser and the server route that looks up authors.
 // The same rules run in apps/android (ShaftPlan.kt) and tools/shaft_migrate.py: keep the three in step.
 const workSuffix = /(?:^|[ _])([1-9][0-9]{0,19})(?:[ _]p[0-9]+)?$/i;
+const ugoiraSuffix = /(?:^|[ _])([1-9][0-9]{0,19})[ _]ugoira(?:[0-9]+(?:x[0-9]+)?)?$/i;
 const cameraName = /^(?:IMG|DSC|DSCF|PXL|MVIMG|SCREEN[ _-]?SHOT)[ _-][0-9]+(?:[ _.-][0-9]+)*$/i;
 const artistFolderName = /^.+ \(([1-9][0-9]{0,19})\)$/;
 export const pixivId = /^[1-9][0-9]{0,19}$/;
@@ -10,12 +11,20 @@ const extension = name => name.includes('.') ? name.slice(name.lastIndexOf('.') 
 const stem = name => name.includes('.') ? name.slice(0, name.lastIndexOf('.')) : name;
 
 export const isPixivImage = name => imageExtensions.has(extension(String(name)));
+export const isPixivVideo = name => /\.(?:mp4|webm|mov)$/i.test(name);
 
 // The artwork id that Pixiv downloads carry at the end of the name ("12345678_p0", "Title 12345678"). Camera names are skipped.
 export function artworkId(name) {
   name = String(name ?? '');
   if (!isPixivImage(name) || cameraName.test(stem(name))) return null;
   return workSuffix.exec(stem(name))?.[1] ?? null;
+}
+
+export function pixivMediaId(name) {
+  if (!isPixivVideo(name) && !/\.gif$/i.test(name)) return artworkId(name);
+  const base = stem(String(name ?? ''));
+  if (cameraName.test(base)) return null;
+  return (ugoiraSuffix.exec(base) ?? workSuffix.exec(base))?.[1] ?? null;
 }
 
 // "Nome (ID)" folders hold one artist.
@@ -78,11 +87,11 @@ export class PixivPause extends Error {
 
 // What to do with each image of a folder. `index` maps artwork id → artist ids already filed in the Drive,
 // `remote` maps artwork id → author found online, `unavailable` is the set of works Pixiv no longer has.
-export function planImages(files, { index = new Map(), remote = new Map(), unavailable = new Set() } = {}) {
+export function planImages(files, { index = new Map(), remote = new Map(), unavailable = new Set(), videos = false } = {}) {
   const newFolders = new Map();
   for (const author of remote.values()) newFolders.set(author.id, artistFolder(author.name, author.id));
-  return files.filter(file => isPixivImage(file.name)).map(file => {
-    const work = artworkId(file.name);
+  return files.filter(file => isPixivImage(file.name) || (videos && isPixivVideo(file.name))).map(file => {
+    const work = videos ? pixivMediaId(file.name) : artworkId(file.name);
     if (!work) return { file, state: 'no-id' };
     const owners = index.get(work)?.size ? index.get(work) : new Set(remote.has(work) ? [remote.get(work).id] : []);
     if (owners.size > 1) return { file, work, state: 'ambiguous' };

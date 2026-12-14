@@ -95,25 +95,6 @@
 }
 .iris-names summary { cursor: pointer; font-weight: 700; min-block-size: 2.25rem; display: flex; align-items: center; }
 .iris-names input[type='file'] { inline-size: 100%; margin-block-end: .4rem; }
-.iris-names textarea {
-  inline-size: 100%; min-block-size: 3.2rem; resize: vertical; font: inherit; color: inherit;
-  padding: .6rem .75rem; border-radius: .75rem; border: 1px solid color-mix(in oklab, currentColor 35%, transparent);
-  background: color-mix(in oklab, var(--color-surface, #1d1530) 70%, transparent);
-}
-.iris-names textarea:focus-visible { outline: 2px solid var(--color-accent, currentColor); outline-offset: 2px; }
-.iris-suggest { display: flex; flex-wrap: wrap; gap: .4rem; margin-block: .45rem .2rem; }
-.iris-chip {
-  display: inline-flex; align-items: center; gap: .45rem; min-block-size: 2.25rem; padding: .3rem .75rem;
-  border-radius: 999px; border: 1px solid color-mix(in oklab, currentColor 30%, transparent); font: inherit; color: inherit;
-  background: color-mix(in oklab, var(--color-accent) 18%, transparent); cursor: pointer;
-}
-.iris-chip span { font-size: .8em; opacity: .75; font-variant-numeric: tabular-nums; }
-.iris-chip:hover, .iris-chip:focus-visible { background: color-mix(in oklab, var(--color-accent) 32%, transparent); }
-.iris-chip:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-.iris-hints-status ul { margin: .25rem 0 .5rem; padding-inline-start: 1.1rem; }
-.iris-hints-status li[data-state='none'] { color: var(--color-warning, #f4c27a); }
-.iris-hints-status li[data-state='oc'] { color: var(--color-text-muted); font-style: italic; }
-.iris-hints-label { margin-block: .5rem 0; }
 /* The action bar stays in reach while a long list scrolls. */
 .iris-dock {
   position: sticky;
@@ -127,33 +108,20 @@
 }
 .iris-dock .iris-footer { margin-block-start: .5rem; }
 .iris-dock p { margin-block: .4rem 0; }
+.iris-transfer-status:empty { margin: 0; }
+.iris-transfer-status[data-state]:not(:empty) {
+  padding: .55rem .7rem;
+  border-inline-start: 3px solid var(--color-accent);
+  background: var(--color-surface-container);
+  overflow-wrap: anywhere;
+}
+.iris-transfer-status:is([data-state='partial'], [data-state='error'], [data-state='paused']) {
+  border-inline-start-color: var(--color-warning, #f4c27a);
+}
+#iris-following-seen { margin-block-start: .65rem; }
 @media (max-width: 580px) {
   .iris-dock { padding-inline-end: 7.5rem; }
 }
-
-.iris-name-review {
-  display: grid;
-  gap: .3rem;
-  min-inline-size: 0;
-}
-.iris-name-review input {
-  inline-size: 100%;
-  min-inline-size: 0;
-  min-block-size: 2.5rem;
-  padding: .35rem .6rem;
-  border: var(--rule);
-  border-radius: var(--radius-action);
-  background: var(--color-bg);
-  color: var(--color-text-primary);
-  font: inherit;
-}
-.iris-name-review > span { font-size: .8rem; color: var(--color-text-muted); letter-spacing: .02em; }
-.iris-grid p[data-state] { margin: 0; font-size: .85rem; line-height: 1.35; }
-.iris-grid p[data-state='found'] { color: var(--color-accent); font-weight: 600; }
-.iris-grid p[data-state='found']::before { content: '✓ '; }
-.iris-grid p[data-state='none'] { color: var(--color-text-muted); }
-.iris-grid p[data-state='tentative'] { color: var(--color-warning, #f4c27a); }
-.iris-grid p[data-state='tentative']::before { content: '? '; font-weight: 700; }
 
 .iris-shaft {
   margin-block: .8rem;
@@ -308,13 +276,13 @@
   backdrop-filter: none;
 }
 #iris-following:not([open]) { padding-block: .45rem; }
-#iris-following summary {
+#iris-following > summary {
   gap: .75rem;
   justify-content: space-between;
   min-block-size: 2.75rem;
   font-size: 1.13rem;
 }
-#iris-following summary::after {
+#iris-following > summary::after {
   content: '';
   flex: none;
   inline-size: .55rem;
@@ -324,7 +292,7 @@
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
-#iris-following[open] summary::after { transform: rotate(225deg); }
+#iris-following[open] > summary::after { transform: rotate(225deg); }
 #iris-following :is(p, ul) { margin-block: .65rem 0; }
 .iris-follow-actions, .iris-shaft-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-block: .9rem .55rem; }
 :is(.iris-follow-actions, .iris-shaft-actions) > * { justify-content: center; text-align: center; }
@@ -410,3 +378,5 @@
 @media (max-width: 480px) {
   :is(.iris-follow-actions, .iris-shaft-actions) > * { inline-size: 100%; }
 }
+
+#iris-drive-action { display: contents; }
