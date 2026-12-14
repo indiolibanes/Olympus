@@ -1,3 +1,4 @@
+import { sourceFilename } from './archive.mjs';
 import { maxFileBytes, maxItems, readBytes } from './limits.mjs';
 import { IrisError, publicNetwork, webUrl } from './public-network.mjs';
 import { discoverPublic, pageEvidence } from './discovery.mjs';
@@ -210,7 +211,7 @@ async function scanBooru(url, before, signal, filters, account, accountId, after
     }
     const artists = artistCredits(tagList(post.tag_string_artist).filter(tag => !/^(?:unknown|unknown_artist|anonymous)$/i.test(tag)));
     items.push({
-      file: file.href, name: 'danbooru-' + post.id + '.' + file.pathname.split('.').pop(),
+      file: file.href, name: sourceFilename(file),
       title: danbooruTitle(post) || booruTitle(post),
       platform: 'danbooru', mediaKey, artists, ...content, ...(sourceDeleted ? { sourceDeleted } : {}),
       postId: post.id, postedAt: Date.parse(post.created_at) || null,
@@ -339,10 +340,13 @@ async function downloadFile(file, signal, network, { referer, userAgent } = {}) 
     throw new IrisError(415, 'A fonte retornou um formato de imagem não suportado.');
   }
   const { body, length } = await streamImage(upstreamResponse, signal, (network || referer) ? head => matchesImageType(head, type) : null);
+  const filename = encodeURIComponent(sourceFilename(file)).replace(/[!'()*]/g,
+    character => '%' + character.charCodeAt(0).toString(16));
   return new Response(body, {
     headers: {
       ...headers, 'Content-Type': type, ...(length ? { 'Content-Length': String(length) } : {}),
-      'Content-Disposition': 'attachment', 'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Content-Disposition': filename ? "attachment; filename*=UTF-8''" + filename : 'attachment',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
     },
   });
 }

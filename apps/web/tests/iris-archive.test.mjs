@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { archiveFolders, zipEntryName } from '../src/rhea/iris/archive.mjs';
+import { archiveFilename, archiveFolders, uniqueArchivePath } from '../src/rhea/iris/archive.mjs';
 import { contentMetadata, visibleContent } from '../src/rhea/iris/content.mjs';
 import { mergeHistory } from '../src/rhea/iris/history.mjs';
 import { structuredEvidence } from '../src/rhea/iris/strategies.mjs';
@@ -20,11 +20,20 @@ test('archive folders keep artist attribution across classifications without usi
   assert.equal(folder({ artists: [{ name: 'A/B' }] }), 'A_B');
   assert.equal(folder({ artists: [{ name: 'A\\B' }] }), 'A_B (2)');
   assert.equal(folder({ artists: [{ name: 'colab' }, { name: 'artista' }] }), 'artista & colab');
-  assert.equal(zipEntryName(folder(item), 1, item, 'A character', 'image/jpeg'), '夜明け (124)/A character 456_p0.jpg');
-  assert.equal(zipEntryName(folder(item), 1, item, '', 'image/jpeg'), '夜明け (124)/456_p0.jpg');
-  const long = { name: 'file.png', artists: [{ name: '🎨'.repeat(100) }] };
-  const path = zipEntryName(folder(long), 1, long, '漢'.repeat(200), 'image/png');
-  assert.ok(path.split('/').every(segment => Buffer.byteLength(segment) <= 255));
+});
+
+test('archive entries retain original spelling and extensions and put collisions in separate folders', () => {
+  const name = 'Aquarela 夜明け e\u0301.JPEG';
+  assert.equal(archiveFilename(name, 'image/jpeg'), name);
+  assert.equal(archiveFilename('456_p0.png', 'image/png'), '456_p0.png');
+  assert.equal(archiveFilename('../arquivo.png', 'image/png'), '_arquivo.png');
+  assert.match(archiveFilename('漢'.repeat(200) + '.png', 'image/png'), /\.png$/);
+  assert.ok(Buffer.byteLength(archiveFilename('漢'.repeat(200) + '.png', 'image/png')) <= 255);
+  const used = new Set();
+  const path = 'Artista/' + name;
+  assert.equal(uniqueArchivePath(path, used), path);
+  assert.equal(uniqueArchivePath(path, used), 'Artista/2/' + name);
+  assert.equal(uniqueArchivePath(path, used), 'Artista/3/' + name);
 });
 
 test('public portfolio metadata travels with each image and does not treat a title containing AI as a tag', () => {
