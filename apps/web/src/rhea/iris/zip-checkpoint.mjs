@@ -91,7 +91,7 @@ export function pinDriveStage(job, account) {
 
 // Retire bytes only after the Drive receipts are durable. Keep original entry
 // indices so existing reservations, names and history keys remain valid.
-export function finishDriveStage(job, saved, retryMissing = false) {
+export function finishDriveStage(job, saved, retryMissing = false, deferred = []) {
   return transaction(true, (current, jobs, entries, result) => {
     if (current?.id !== job.id || current.next !== job.next || !current.driveOnly ||
         (!current.done && !current.driveStageReady)) {
@@ -100,16 +100,23 @@ export function finishDriveStage(job, saved, retryMissing = false) {
     const all = entries.getAll();
     all.onsuccess = () => {
       let next = current.next;
+      let conflicts = 0;
+      const deferredByIndex = new Map(deferred.flatMap(({ indices, issue }) => indices.map(index => [index, issue])));
       for (const entry of all.result) {
-        if (entry.blob) entries.put({ index: entry.index, uploaded: true, name: entry.name }, entry.index);
+        if (deferredByIndex.has(entry.index)) {
+          entries.put({ index: entry.index, failure: { codigo: 'drive_name_conflict',
+            nome: entry.originalFilename, pagina: job.rows[job.indices[entry.index]].item.page,
+            motivo: deferredByIndex.get(entry.index) } }, entry.index);
+          conflicts++;
+        } else if (entry.blob) entries.put({ index: entry.index, uploaded: true, name: entry.name }, entry.index);
         else if (retryMissing && entry.failure) {
           entries.delete(entry.index);
           next = Math.min(next, entry.index);
-        }
+        } else if (entry.failure?.codigo === 'drive_name_conflict') conflicts++;
       }
       const done = next === job.indices.length;
       const updated = { ...current, next, bytes: 0, blocked: null, done, driveStageReady: false, driveIssue: null,
-        drivePending: !done, driveSaved: (current.driveSaved ?? 0) + saved };
+        drivePending: !done || conflicts > 0, driveConflicts: conflicts, driveSaved: (current.driveSaved ?? 0) + saved };
       jobs.put(updated, 'state');
       result({ ...job, ...updated });
     };

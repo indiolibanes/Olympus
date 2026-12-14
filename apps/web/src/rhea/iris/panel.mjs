@@ -57,7 +57,10 @@ const resumeZip = find('resume-zip');
 const discardZip = find('discard-zip');
 const diagnose = find('diagnose');
 const diagnosis = find('diagnosis');
+const resumeLive = find('resume-live');
+const pauseResume = find('resume-pause');
 let phase = '';
+let resuming = false;
 
 let sourceUrl = '';
 let collection = null;
@@ -157,6 +160,8 @@ function updateControls() {
   for (const button of pixivCurationList.querySelectorAll('button')) button.disabled = busy ||
     (button.dataset.openWork && !openedPixiv.has(button.dataset.openWork));
   diagnose.disabled = resumeZip.disabled = discardZip.disabled = busy;
+  pauseResume.hidden = !resuming || !busy;
+  resumePanel.dataset.running = String(resuming && busy);
   for (const button of batchList.querySelectorAll('button')) button.disabled = busy || !rights.checked;
   following.syncControls();
   updateSelection();
@@ -642,7 +647,8 @@ function showSavedZip(job, message = '') {
   const checkpoint = job && (job.done && !job.driveOnly ? 'ZIP guardado neste navegador. ' : 'Lote guardado neste navegador. ') +
     job.next + ' de ' + (job.total ?? job.indices.length) + ' arquivos verificados.';
   const received = job?.driveSaved ? count(job.driveSaved, 'arquivo confirmado no Drive', 'arquivos confirmados no Drive') + '.' : '';
-  resumeStatus.textContent = [message, checkpoint, received].filter(Boolean).join(' ');
+  const conflicts = job?.driveConflicts ? count(job.driveConflicts, 'conflito de nome para revisar', 'conflitos de nome para revisar') + '.' : '';
+  resumeStatus.textContent = [message, checkpoint, received, conflicts].filter(Boolean).join(' ');
   following.syncControls();
 }
 
@@ -769,7 +775,8 @@ async function finishZip(job, rows, entries, signal) {
       row.pixiv = entry.pixiv;
       row.pixivReason = entry.pixivReason;
     } else {
-      row.reason = entry?.failure?.motivo || 'Não solicitado após a interrupção da fonte.';
+      row.entry = undefined;
+      row.reason = entry?.failure?.motivo || 'Ainda aguarda preparação.';
     }
     row.individualError = '';
   }
@@ -779,6 +786,7 @@ async function finishZip(job, rows, entries, signal) {
 
 function reportUpload(message, state, fromFollowing = false) {
   const target = fromFollowing ? followingExportStatus : packStatus;
+  if (resuming && state === 'working') resumeLive.textContent = message;
   target.dataset.state = state;
   target.textContent = message;
 }
@@ -835,6 +843,8 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
     batch = rows;
   }
   diagnosis.hidden = true;
+  resuming = Boolean(resumeId);
+  resumeLive.textContent = resuming ? 'Abrindo o ponto salvo…' : '';
   const controller = new AbortController();
   const { signal } = controller;
   active = controller;
@@ -843,7 +853,7 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
   progress.hidden = fromFollowing;
   progress.value = 0;
   progress.max = Math.max(1, rows.length);
-  if (uploading) reportUpload('Preparando o envio ao Drive…', 'working', fromFollowing);
+  if (uploading) reportUpload('Abrindo o lote para envio ao Drive…', 'working', fromFollowing);
   else {
     delete packStatus.dataset.state;
     packStatus.textContent = 'Abrindo a preparação do ZIP…';
@@ -897,7 +907,10 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
           }
           const preparing = 'Preparando arquivo ' + (index + 1) + ' de ' + rows.length + '…';
           if (uploading) reportUpload(preparing, 'working', fromFollowing);
-          else packStatus.textContent = preparing;
+          else {
+            packStatus.textContent = preparing;
+            if (resuming) resumeLive.textContent = preparing;
+          }
           let entry;
           let blocked;
           const remaining = (job.driveOnly ? driveBufferBytes : maxBundleBytes) - size;
@@ -986,32 +999,44 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
           showSavedZip(job);
           return;
         }
-        const skipped = entries.filter(entry => entry.failure).length + (job.unavailable ?? 0);
+        const unavailable = entries.filter(entry => entry.failure && entry.failure.codigo !== 'drive_name_conflict').length
+          + (job.unavailable ?? 0);
         const summary = result.files.length ? await sendArchive(job, result.files, signal, Boolean(resumeId))
-          : { confirmed: 0, prior: 0, failed: 0, pending: 0 };
+          : { confirmed: 0, prior: 0, failed: 0, pending: 0, conflicts: [] };
         if (summary.failed || summary.pending) {
-          await noteDriveStageFailure(job, summary.issue ?? 'Há arquivos aguardando confirmação do Drive.');
-          return { summary, skipped };
+          const issue = summary.issue ?? 'Há arquivos aguardando confirmação do Drive.';
+          await noteDriveStageFailure(job, issue);
+          showSavedZip(job, 'Envio pausado. ' + issue);
+          return { summary, skipped: unavailable };
         }
         const blocked = job.blocked;
         const retry = repair && !blocked && entries.some(entry => entry.failure);
-        job = await finishDriveStage(job, summary.confirmed + summary.prior, retry);
+        job = await finishDriveStage(job, summary.confirmed + summary.prior, retry, summary.conflicts);
+        const deferred = new Map(summary.conflicts.flatMap(({ indices, issue }) => indices.map(index => [index, issue])));
         repair = false;
         cached = new Set(entries.filter(entry => entry.index >= job.next && !(retry && entry.failure)).map(entry => entry.index));
         showSavedZip(job);
         if (job.done || blocked) {
           for (const entry of result.files) {
-            for (const index of entry.indices) rows[index].uploaded = true;
+            for (const index of entry.indices) {
+              const issue = deferred.get(index);
+              rows[index].uploaded = !issue;
+              if (issue) {
+                rows[index].entry = undefined;
+                rows[index].reason = issue;
+              }
+            }
           }
           if (!fromFollowing) directDriveId = job.id;
           const total = summary.confirmed + summary.prior;
           const prior = job.driveSaved - summary.confirmed;
           const message = count(job.driveSaved, 'ilustração confirmada no Drive', 'ilustrações confirmadas no Drive') + '.'
             + (prior ? ' ' + count(prior, 'já confirmada neste lote', 'já confirmadas neste lote') + '.' : '')
-            + (skipped ? ' ' + count(skipped, 'original indisponível', 'originais indisponíveis') + '.' : '')
+            + (unavailable ? ' ' + count(unavailable, 'original indisponível', 'originais indisponíveis') + '.' : '')
+            + (job.driveConflicts ? ' ' + count(job.driveConflicts, 'conflito de nome ficou para revisão', 'conflitos de nome ficaram para revisão') + '.' : '')
             + (blocked ? ' A fonte interrompeu a preparação. Retome após resolver o bloqueio.' : '');
-          reportUpload(message, blocked || skipped ? 'partial' : 'success', fromFollowing);
-          return { summary: { ...summary, prior: summary.prior + job.driveSaved - total }, skipped };
+          reportUpload(message, blocked || unavailable || job.driveConflicts ? 'partial' : 'success', fromFollowing);
+          return { summary: { ...summary, prior: summary.prior + job.driveSaved - total }, skipped: unavailable + job.driveConflicts };
         }
       }
     });
@@ -1027,6 +1052,8 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
     active = null;
     phase = '';
     progress.hidden = true;
+    resuming = false;
+    resumeLive.textContent = '';
     renderBatch();
     updateControls();
     if (signal.aborted && savedZip && !fromFollowing) resumeZip.focus();
@@ -1126,7 +1153,7 @@ diagnose.addEventListener('click', async () => {
     let accountNote = '';
     if (job.driveOnly) {
       try {
-        const session = await driveClient().session();
+        const session = await driveClient().session(AbortSignal.timeout(12_000));
         if (!session.connected || !session.account || (job.driveAccount && session.account !== job.driveAccount)) {
           accountNote = ' Reconecte a conta do lote para conferir os recibos de envio.';
         } else {
@@ -1145,6 +1172,7 @@ diagnose.addEventListener('click', async () => {
     const failures = entries.filter(entry => entry.failure);
     const capacity = failures.filter(entry => entry.failure.codigo === 'zip_capacity').length;
     const oversized = failures.filter(entry => entry.failure.codigo === 'file_size').length;
+    const conflicts = failures.filter(entry => entry.failure.codigo === 'drive_name_conflict').length;
     const legacy = failures.filter(entry => entry.failure.motivo === 'Limite de tamanho atingido.').length;
     const bytes = files.reduce((sum, entry) => sum + entry.blob.size, 0);
     const waiting = job.indices.length - entries.length;
@@ -1156,7 +1184,8 @@ diagnose.addEventListener('click', async () => {
       job.driveOnly ? count(confirmed, 'arquivo confirmado', 'arquivos confirmados') + ' nos recibos locais.' : '',
       reserved ? count(reserved, 'reserva a conferir', 'reservas a conferir') + ' no Drive.' : '',
       waiting ? count(waiting, 'original ainda não verificado', 'originais ainda não verificados') + '.' : '',
-      failures.length ? count(failures.length, 'original com falha de preparação', 'originais com falha de preparação') + '.' : '',
+      failures.length > conflicts ? count(failures.length - conflicts, 'original com falha de preparação', 'originais com falha de preparação') + '.' : '',
+      conflicts ? count(conflicts, 'original com conflito no Drive', 'originais com conflito no Drive') + '.' : '',
       capacity ? count(capacity, 'original fora do espaço deste ZIP', 'originais fora do espaço deste ZIP') + '.' : '',
       oversized ? count(oversized, 'original acima de 60 MB', 'originais acima de 60 MB') + '.' : '',
       legacy ? count(legacy, 'erro de tamanho sem detalhe na versão anterior', 'erros de tamanho sem detalhe na versão anterior') + '.' : '',
@@ -1189,6 +1218,7 @@ async function sendArchive(job, files, signal, reconcile = false) {
   try {
     summary = await saveIrisArchive(job, files, { signal, reconcile,
       onAccount: job.driveOnly ? account => pinDriveStage(job, account) : undefined,
+      onRetry: filename => reportUpload('Conferindo a reserva antes de tentar novamente. ' + filename, 'working', fromFollowing),
       progress: (index, total, path, saved) => {
         progress.value = saved + (job.driveSaved ?? 0);
         reportUpload('Arquivos salvos no Drive: ' + progress.value + ' · Enviando arquivo ' + index + ' de ' + total +
@@ -1208,8 +1238,9 @@ async function sendArchive(job, files, signal, reconcile = false) {
   const message = count(summary.confirmed, 'ilustração confirmada no Drive', 'ilustrações confirmadas no Drive') + '.'
     + (summary.prior ? ' ' + count(summary.prior, 'já confirmada neste lote', 'já confirmadas neste lote') + '.' : '')
     + (summary.failed ? ' ' + count(summary.failed, 'falha', 'falhas') + '. ' + (summary.issue || 'Confira o histórico.') : '')
+    + (summary.conflicts.length ? ' ' + count(summary.conflicts.length, 'conflito de nome', 'conflitos de nome') + '.' : '')
     + (summary.pending ? ' ' + count(summary.pending, 'arquivo pendente nesta parte', 'arquivos pendentes nesta parte') + '.' : '');
-  const state = summary.failed || summary.pending ? (summary.confirmed || summary.prior ? 'partial' : 'error') : 'success';
+  const state = summary.failed || summary.pending || summary.conflicts.length ? (summary.confirmed || summary.prior ? 'partial' : 'error') : 'success';
   reportUpload(message, state, fromFollowing);
   return summary;
 }
@@ -1276,7 +1307,7 @@ discardZip.addEventListener('click', async () => {
   } catch (error) { showSavedZip(savedZip, error.message); }
 });
 void readZipJob().then(job => { if (!active) showSavedZip(job); }).catch(() => {});
-for (const button of [cancel, pageCancel, packCancel]) button.addEventListener('click', () => active?.abort());
+for (const button of [cancel, pageCancel, packCancel, pauseResume]) button.addEventListener('click', () => active?.abort());
 window.addEventListener('pagehide', () => {
   active?.abort();
   resetBatch();
