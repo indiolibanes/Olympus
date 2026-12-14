@@ -4,7 +4,7 @@ Stage: 3 — `feat/react-shell`, based on main b347cbc958a630222d3879ce1fdd431a8
 
 Status: in progress. S3-R01 shares static workspace links and tests both navigation rails. See design/S3-shell.md and log/S3-R01.md.
 
-Next action: independent S3-R01 review, then isolate workspace view selection while preserving lazy activation. Keep D5 separate.
+Next action: independent review of the S3-R01 audit correction (`3e051ea`, see audit/S3-R01.md, ACCEPTED WITH RESERVATIONS), then isolate workspace view selection while preserving lazy activation. Keep D5 separate.
 
 ## Archived S2 closure at #242
 
