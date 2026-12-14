@@ -1,0 +1,21 @@
+---
+import BrandIcon from './BrandIcon.astro';
+
+type Brand = 'drive' | 'gpt' | 'claude' | 'gemini' | 'mega' | 'iris' | 'telegram';
+
+interface Props {
+  class: 'side-nav' | 'section-nav';
+  links: readonly (readonly [href: string, label: string, icon: Brand | readonly Brand[]])[];
+}
+
+const { class: className, links } = Astro.props;
+---
+<nav class={className} aria-label="Navegação da RHEA">
+  {links.map(([href, label, icon]) => (
+    <a href={href} aria-current={href === '#explorador' ? 'location' : undefined}>
+      {typeof icon === 'string'
+        ? <BrandIcon provider={icon} />
+        : <span class="rhea-brand-stack" aria-hidden="true">{icon.map(provider => <BrandIcon provider={provider} />)}</span>}{label}
+    </a>
+  ))}
+</nav>
