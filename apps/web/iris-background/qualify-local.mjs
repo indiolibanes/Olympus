@@ -39,7 +39,9 @@ const bundled = await build({ absWorkingDir: app, stdin: { resolveDir: app, cont
 const bucket = new Map();
 const reserved = new Map();
 const gallery = 'https://danbooru.donmai.us/posts/42';
-const original = new Uint8Array([255, 216, 255, 225, 0, 8, 69, 120, 105, 102, 0, 0, 255, 217]);
+// Large enough to stream in many chunks: a few bytes never exercise the pipe to the Drive.
+const original = new Uint8Array(1_500_000).map((_, i) => i % 251);
+original.set([255, 216, 255, 225, 0, 8, 69, 120, 105, 102, 0, 0]);
 const md5 = createHash('md5').update(original).digest('hex');
 const hashName = md5 + '.jpg';
 const originalUrl = 'https://cdn.donmai.us/original/ab/00/' + hashName;
@@ -87,7 +89,7 @@ const mf = new Miniflare({
     }
     const draft = reserved.get(url.searchParams.get('upload_id'));
     assert.ok(draft);
-    assert.deepEqual(new Uint8Array(await request.arrayBuffer()), original);
+    assert.ok(Buffer.from(await request.arrayBuffer()).equals(original), "Drive received the original bytes");
     assert.equal(request.headers.get('Content-Range'), 'bytes 0-' + (original.length - 1) + '/' + original.length);
     put++;
     bucket.set(draft.id, { ...draft, size: original.length, md5Checksum: md5 });
