@@ -1,5 +1,6 @@
 """Run from apps/web after build. --noise writes candidates only. Default verifies the stage."""
 import argparse
+import base64
 from datetime import timedelta
 from hashlib import sha256
 import json
@@ -286,11 +287,58 @@ def environment(browser):
                 fontsSha256=sha256(b''.join(sorted(fonts))).hexdigest())
 
 
+def write_diffs(browser, changed, rows, expected, out, expected_dir):
+    # Decode locally in Chromium. The diff is absolute RGB distance, no tolerance.
+    diff = out/'diff'
+    diff.mkdir(exist_ok=True)
+    page = browser.new_page()
+    try:
+        for name in changed:
+            if name not in rows or name not in expected or 'sha256' not in rows[name]:
+                continue
+            digest = expected[name]['sha256']
+            original = (expected_dir / (digest + '.png')).read_bytes()
+            if sha256(original).hexdigest() != digest:
+                raise SystemExit(f'Invalid expected PNG for {name}')
+            observed = (out / (name + '.png')).read_bytes()
+            (diff / (name + '.expected.png')).write_bytes(original)
+            (diff / (name + '.observed.png')).write_bytes(observed)
+            result = page.evaluate("""async images => {
+                const [a, b] = await Promise.all(images.map(async data => {
+                    const image = new Image();
+                    image.src = 'data:image/png;base64,' + data;
+                    await image.decode();
+                    return image;
+                }));
+                const surface = document.createElement('canvas');
+                const w = surface.width = Math.max(a.width, b.width);
+                const h = surface.height = Math.max(a.height, b.height);
+                const ctx = surface.getContext('2d', {willReadFrequently: true});
+                function pixels(image) {
+                    ctx.clearRect(0, 0, w, h);
+                    ctx.drawImage(image, 0, 0);
+                    return ctx.getImageData(0, 0, w, h);
+                }
+                const left = pixels(a), right = pixels(b);
+                for (let i = 0; i < left.data.length; i += 4) {
+                    for (let j = i; j < i + 3; j++)
+                        left.data[j] = Math.abs(left.data[j] - right.data[j]);
+                    left.data[i+3] = 255;
+                }
+                ctx.putImageData(left, 0, 0);
+                return surface.toDataURL().split(',')[1];
+            }""", [base64.b64encode(data).decode() for data in (original, observed)])
+            (diff / (name + '.diff.png')).write_bytes(base64.b64decode(result))
+    finally:
+        page.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--noise', action='store_true')
     parser.add_argument('--out', type=Path, default=Path('test-results/screenshots'))
     parser.add_argument('--reference', type=Path, default=GOLD/'screenshots.json')
+    parser.add_argument('--expected-dir', type=Path, help='Reference PNGs named <sha256>.png')
     parser.add_argument('--filter', default='', help='Diagnostic subset, --noise only')
     args = parser.parse_args()
     update = os.environ.get('RHEA_UPDATE_SCREENSHOTS') == '1'
@@ -330,21 +378,23 @@ def main():
                 continue
             print(name, flush=True)
             rows[name] = capture(h, demo, vp, path, state, tone, name, out)
-    if args.filter:
-        assert len(rows) > 2, 'No matching state'
-    else:
-        assert len(rows) == 99
-    manifest = dict(environment=current, routes=rows)
-    encoded = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + '\n'
-    report.write_text(encoded)
-    print(f'{len(rows)-2} x 5 PNGs, 2 redirects, {monotonic()-start:.3f}s')
-    if update:
-        args.reference.write_text(encoded)
-    elif not args.noise:
-        expected = reference['routes']
-        changed = sorted(k for k in rows.keys() | expected.keys() if rows.get(k) != expected.get(k))
-        if changed:
-            raise SystemExit(f'Visual/route mismatch: {changed}')
+        if args.filter:
+            assert len(rows) > 2, 'No matching state'
+        else:
+            assert len(rows) == 99
+        manifest = dict(environment=current, routes=rows)
+        encoded = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + '\n'
+        report.write_text(encoded)
+        print(f'{len(rows)-2} x 5 PNGs, 2 redirects, {monotonic()-start:.3f}s')
+        if update:
+            args.reference.write_text(encoded)
+        elif not args.noise:
+            expected = reference['routes']
+            changed = sorted(k for k in rows.keys() | expected.keys() if rows.get(k) != expected.get(k))
+            if changed:
+                if args.expected_dir:
+                    write_diffs(h.browser, changed, rows, expected, out, args.expected_dir)
+                raise SystemExit(f'Visual/route mismatch: {changed}')
 
 
 if __name__ == '__main__':
