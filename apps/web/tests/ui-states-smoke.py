@@ -164,14 +164,16 @@ class MobileDrive(Drive):
             return 'unhandled'
         folder = params.get('folder', 'root')
         body = dict(configured=True, connected=True, account='cloud-account', name='Test Drive',
-                    folder=dict(id=folder, name={'library': 'Illusts', 'collection': 'Shaft'}.get(folder, folder)), files=[], next='')
+                    folder=dict(id=folder, name={'library': 'Illusts', 'collection': 'Shaft', 'art': 'Illusts'}.get(folder, folder)), files=[], next='')
         if self.shared:
             body['folder'] = None
         elif params.get('search') == 'Illusts':
             body.update(folder=None, files=[dict(id='library', name='Illusts', mimeType=FOLDER, parent='root')])
         elif folder == 'library':
             body['files'] = [dict(id='collection', name='Shaft', mimeType=FOLDER, parent=folder)]
-        elif folder in ('root', 'collection'):
+        elif folder == 'collection':
+            body['files'] = [dict(id='art', name='Illusts', mimeType=FOLDER, parent=folder)]
+        elif folder in ('root', 'art'):
             return self.listing(route, body)
         else:
             return 'unhandled'
@@ -183,6 +185,11 @@ class MobileDrive(Drive):
         file, folder = items()
         parent = body['folder']['id']
         return [dict(file, parent=parent, image=True), dict(folder, parent=parent)]
+
+
+def open_collection(page):
+    for folder in ('Shaft', 'Illusts'):
+        page.locator('#gd-folders .gd-open').filter(has_text=folder).click(timeout=5000)
 
 
 def explorer(scenario, drive):
@@ -215,12 +222,16 @@ def explorer(scenario, drive):
         drive.shared = not collection
         page.keyboard.press('Enter')
         visible_text(page.locator('#gd-trail'), 'Shaft' if collection else 'Compartilhados comigo')
+        if collection:
+            tab_to(page, '#gd-folders .gd-open')
+            expect(page.locator(':focus')).to_contain_text('Illusts')
+            page.keyboard.press('Enter')
         visible_text(page.locator('#gd-files'), 'Esta pasta está vazia.')
         if not collection:
             assert 'shared' in drive.events, 'Expected view=shared'
         return
     if collection:
-        page.locator('#gd-folders .gd-open').filter(has_text='Shaft').click()
+        open_collection(page)
     check_listing(scenario, drive, page.locator('#gd-status'), page.locator('#gd-refresh'),
                   page.locator('#gd-files'), ['#gd-files', '#gd-folders'],
                   'Carregando…', 'Não foi possível alcançar a RHEA. Confira a conexão.')
