@@ -5,7 +5,9 @@ real PNG files. Each negative case first proves that its unperturbed control is 
 then applies one perturbation and checks the verdict, the exit code and the reason.
 """
 import json
+import os
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -23,12 +25,41 @@ CHANGED = {
     'title': 'rhea/library/index.html',
     'lazy': 'rhea/iris/index.html',
 }
-# Messages as printed by runs 49309941400, 49311793663 and 49314813811 and by passing runs.
-CHUNK_FAIL = 'AssertionError [ERR_ASSERTION]: Chunk inventory mismatch: assets: /{}\n'
+MODULE = Path(pv.__file__).resolve()
+SHA = '0123456789abcdef0123456789abcdef01234567'
+# Logs shaped like the real Node and Python output of runs 49309941400, 49311793663 and
+# 49314813811: source line, caret, one diagnostic, assertion diff, stack and object dump.
+NODE_TAIL = """    at file:///work/apps/web/scripts/ui-chunks.mjs:75:10
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  operator: 'deepStrictEqual'
+}
+
+Node.js v24.24.0
+"""
+NODE_HEAD = 'node:internal/modules/run_main:107\n    triggerUncaughtException(\n    ^\n\n'
+CHUNK_FAIL = (NODE_HEAD +
+              "AssertionError [ERR_ASSERTION]: Chunk inventory mismatch: assets: /{0}\n+ actual - expected\n\n"
+              "+ [\n+   'assets: /{0}'\n+ ]\n- []\n\n") + NODE_TAIL
 CHUNK_OK = '64 assets, 11 routes, four deferred entries verified\n'
-EAGER = f"AssertionError [ERR_ASSERTION]: /rhea/iris/ eager /{CHANGED['chunk']}\n"
-LAZY_FAIL = "AssertionError: ('initial /rhea/iris', 'image-catalog-embedding', 1, ())\n"
-LAZY_OK = '22 initial visits and 8 first uses passed in 29.230s\n'
+EAGER = (NODE_HEAD +
+         f"AssertionError [ERR_ASSERTION]: /rhea/iris/ eager /{CHANGED['chunk']}\n") + NODE_TAIL
+LAZY_FAIL = """mobile initial /rhea deferred
+mobile initial /rhea/iris ('image-catalog-embedding',)
+Traceback (most recent call last):
+  File "/work/apps/web/tests/ui-lazy.py", line 121, in <module>
+    main()
+    ~~~~^^
+  File "/work/apps/web/tests/ui-lazy.py", line 30, in check
+    assert seen == expected, (s.name, name, seen, expected)
+           ^^^^^^^^^^^^^^^^
+AssertionError: ('initial /rhea/iris', 'image-catalog-embedding', 1, ())
+"""
+LAZY_OK = 'desktop solar deferred\n22 initial visits and 8 first uses passed in 29.230s\n'
+EXTRA_NODE = 'AssertionError [ERR_ASSERTION]: /rhea/mega/ eager /_astro/solar-scene.BfaTDJdq.js\n'
+EXTRA_PY = "AssertionError: ('initial /rhea/mega', 'solar-scene', 1, ())\n"
 LIBRARY = [f'rhea-library--{state}--{width}--floresta'
            for state in ('approval', 'catalog-L1', 'disconnected', 'waiting') for width in (390, 1200)]
 OTHERS = ['rhea--initial--390--floresta', 'rhea-iris--long--1200--floresta']
@@ -101,7 +132,7 @@ class Fixture:
             self.outcomes['control'] = 'success'
         for check in pv.CHECKS:
             self.outcomes[check] = 'failure' if check in expected else 'success'
-        self.log('chunks.log', {'css': CHUNK_FAIL.format(CHANGED['css']), 'chunk': CHUNK_FAIL.format(CHANGED['chunk']),
+        self.log('chunks.log', {'css': CHUNK_FAIL.replace('{0}', CHANGED['css']), 'chunk': CHUNK_FAIL.replace('{0}', CHANGED['chunk']),
                                 'lazy': EAGER}.get(probe, CHUNK_OK))
         self.log('lazy.log', LAZY_FAIL if probe == 'lazy' else LAZY_OK)
         observed = dict(rows)
@@ -148,28 +179,40 @@ class Fixture:
     def set_routes(self, rows):
         self.write(self.shots / 'routes.json', dict(environment={}, promotions={}, routes=rows))
 
-    def cli(self, outcomes=None):
-        """Run the judge entry point; return (exit code, verdict or None)."""
+    def record_data(self):
+        return json.loads(self.record.read_text())
+
+    def cli(self, outcomes=None, sha=None, run=None):
+        """Run the judge CLI in a subprocess with an isolated environment.
+
+        GITHUB_SHA is removed unless sha is given, so the suite behaves the same in CI.
+        Returns (exit code, verdict or None) and keeps the completed process in self.last.
+        """
         items = outcomes if outcomes is not None else [f'{k}={v}' for k, v in self.outcomes.items()]
-        argv = ['judge', '--probe', self.probe, '--results', str(self.results), '--reference',
-                str(self.reference), '--record', str(self.record)]
+        argv = [sys.executable, str(MODULE), 'judge', '--probe', self.probe, '--results', str(self.results),
+                '--reference', str(self.reference), '--record', str(self.record)]
         for item in items:
             argv += ['--outcome', item]
-        code = pv.main(argv)
+        env = {k: v for k, v in os.environ.items() if k not in ('GITHUB_SHA', 'GITHUB_STEP_SUMMARY')}
+        if sha is not None:
+            env['GITHUB_SHA'] = sha
+        self.last = subprocess.run(argv, env=env, capture_output=True, text=True)
         target = self.results / 'probe-verdict.json'
-        return code, (json.loads(target.read_text()) if target.is_file() else None)
+        return self.last.returncode, (json.loads(target.read_text()) if target.is_file() else None)
 
 
 class Case(unittest.TestCase):
 
-    def control(self, probe):
+    def control(self, probe, sha=None):
         fixture = Fixture(probe)
-        code, verdict = fixture.cli()
+        if sha:
+            fixture.write(fixture.record, dict(fixture.record_data(), commit=sha))
+        code, verdict = fixture.cli(sha=sha)
         self.assertEqual((code, verdict['verdict'], verdict['problems']), (0, 'detected', []), probe)
         return fixture
 
-    def rejected(self, fixture, reason, verdict_name='inconclusive', outcomes=None):
-        code, verdict = fixture.cli(outcomes)
+    def rejected(self, fixture, reason, verdict_name='inconclusive', outcomes=None, sha=None):
+        code, verdict = fixture.cli(outcomes, sha)
         self.assertIsNotNone(verdict, 'probe-verdict.json must exist')
         self.assertEqual((code, verdict['verdict']), (1, verdict_name), verdict['problems'])
         self.assertTrue(any(reason in problem for problem in verdict['problems']), verdict['problems'])
@@ -286,20 +329,6 @@ class Contract(Case):
         fixture.write(fixture.record, dict(record, probe='css'))
         self.rejected(fixture, 'records probe css')
 
-    def test_record_commit_mismatch(self):
-        fixture = self.control('chunk')
-        record = json.loads(fixture.record.read_text())
-        fixture.write(fixture.record, dict(record, commit='1' * 40))
-        previous = pv.os.environ.get('GITHUB_SHA')
-        pv.os.environ['GITHUB_SHA'] = '2' * 40
-        try:
-            self.rejected(fixture, 'commit')
-        finally:
-            if previous is None:
-                del pv.os.environ['GITHUB_SHA']
-            else:
-                pv.os.environ['GITHUB_SHA'] = previous
-
     def test_wrong_json_type(self):
         fixture = self.control('css')
         fixture.write(fixture.shots / 'status.json', ['not', 'an', 'object'])
@@ -354,9 +383,9 @@ class Contract(Case):
 
     def test_wrong_chunk_reason_and_contradiction(self):
         fixture = self.control('chunk')
-        fixture.log('chunks.log', CHUNK_FAIL.format('_astro/other.js'))
+        fixture.log('chunks.log', CHUNK_FAIL.replace('{0}', '_astro/other.js'))
         self.rejected(fixture, 'chunk mismatch')
-        fixture.log('chunks.log', CHUNK_FAIL.format(CHANGED['chunk']) + CHUNK_OK)
+        fixture.log('chunks.log', CHUNK_FAIL.replace('{0}', CHANGED['chunk']) + CHUNK_OK)
         self.rejected(fixture, 'contradicts')
         fixture.log('chunks.log', '')
         self.rejected(fixture, 'chunks.log is empty')
@@ -388,6 +417,152 @@ class Contract(Case):
         self.rejected(fixture, 'screenshots passed but status')
 
 
+class Round3(Case):
+    """F1.7 to F1.10 from the Astra review of S2-R01.2."""
+
+    def disconnected_key(self, fixture):
+        return json.loads((fixture.shots / 'status.json').read_text())['changed'][0]
+
+    def test_f1_7_css_row_hash(self):
+        for label, value, reason in (('empty', '', 'is not a SHA-256'), ('absent', KeyError, 'is not a SHA-256'),
+                                     ('null', None, 'is not a SHA-256'), ('malformed', 'XYZ', 'is not a SHA-256'),
+                                     ('uppercase', 'A' * 64, 'is not a SHA-256'),
+                                     ('divergent', 'f' * 64, 'the observed PNG does not match the observed route')):
+            with self.subTest(label):
+                fixture = self.control('css')
+                key = self.disconnected_key(fixture)
+                rows = fixture.routes()['routes']
+                if value is KeyError:
+                    rows[key].pop('sha256')
+                else:
+                    rows[key]['sha256'] = value
+                fixture.set_routes(rows)
+                self.rejected(fixture, reason)
+
+    def test_f1_7_reference_row_hash(self):
+        fixture = self.control('css')
+        key = self.disconnected_key(fixture)
+        reference = json.loads(fixture.reference.read_text())
+        reference['routes'][key]['sha256'] = ''
+        fixture.write(fixture.reference, reference)
+        rows = fixture.routes()['routes']
+        fixture.set_routes(rows)
+        self.rejected(fixture, 'the reference row hash')
+
+    def test_f1_8_commit_identity_in_ci(self):
+        for label, change, reason in (('null', None, 'is not the current commit'),
+                                      ('absent', KeyError, 'has no commit field'),
+                                      ('empty', '', 'is not the current commit'),
+                                      ('malformed', 'not-a-sha', 'is not the current commit'),
+                                      ('divergent', 'f' * 40, 'is not the current commit')):
+            with self.subTest(label):
+                fixture = self.control('chunk', sha=SHA)
+                record = fixture.record_data()
+                if change is KeyError:
+                    record.pop('commit')
+                else:
+                    record['commit'] = change
+                fixture.write(fixture.record, record)
+                self.rejected(fixture, reason, sha=SHA)
+
+    def test_f1_8_empty_or_malformed_github_sha(self):
+        for value in ('', 'HEAD'):
+            with self.subTest(value):
+                fixture = self.control('chunk', sha=SHA)
+                self.rejected(fixture, 'GITHUB_SHA is set but is not a commit SHA', sha=value)
+
+    def test_f1_8_local_runs(self):
+        fixture = self.control('chunk')
+        self.assertIsNone(fixture.record_data()['commit'])
+        fixture.write(fixture.record, dict(fixture.record_data(), commit=SHA))
+        code, verdict = fixture.cli()
+        self.assertEqual((code, verdict['verdict']), (0, 'detected'), 'a replayed record keeps its own commit')
+        fixture.write(fixture.record, dict(fixture.record_data(), commit='bad'))
+        self.rejected(fixture, 'is not a commit SHA')
+
+    def drop_row(self, fixture, key):
+        reference = json.loads(fixture.reference.read_text())
+        del reference['routes'][key]
+        fixture.write(fixture.reference, reference)
+        rows = fixture.routes()['routes']
+        del rows[key]
+        fixture.set_routes(rows)
+        status = json.loads((fixture.shots / 'status.json').read_text())
+        status['captured'] = [k for k in status['captured'] if k != key]
+        status['changed'] = [k for k in status['changed'] if k != key]
+        status['error'] = f"SystemExit: Visual/route mismatch: {status['changed']}"
+        fixture.write(fixture.shots / 'status.json', status)
+
+    def test_f1_9_seven_consistent_rows(self):
+        fixture = self.control('title')
+        self.drop_row(fixture, 'rhea-library--waiting--390--floresta')
+        self.rejected(fixture, 'are not exactly the eight contract rows')
+
+    def test_f1_9_swapped_key_keeps_eight(self):
+        fixture = self.control('title')
+        old, new = 'rhea-library--waiting--390--floresta', 'rhea-library--pending--390--floresta'
+        reference = json.loads(fixture.reference.read_text())
+        reference['routes'][new] = reference['routes'].pop(old)
+        fixture.write(fixture.reference, reference)
+        rows = fixture.routes()['routes']
+        rows[new] = rows.pop(old)
+        fixture.set_routes(rows)
+        status = json.loads((fixture.shots / 'status.json').read_text())
+        for field in ('captured', 'changed'):
+            status[field] = sorted(new if k == old else k for k in status[field])
+        fixture.write(fixture.shots / 'status.json', status)
+        self.rejected(fixture, 'are not exactly the eight contract rows')
+
+    def test_f1_9_reference_without_library(self):
+        for probe in ('title', 'css'):
+            with self.subTest(probe):
+                fixture = self.control(probe)
+                for key in LIBRARY:
+                    self.drop_row(fixture, key)
+                self.rejected(fixture, 'are not exactly the eight contract rows')
+
+    def test_f1_10_second_failure_in_chunks(self):
+        for probe in ('lazy', 'chunk', 'css'):
+            for before in (False, True):
+                with self.subTest(probe=probe, before=before):
+                    fixture = self.control(probe)
+                    log = (fixture.results / 'chunks.log').read_text()
+                    fixture.log('chunks.log', EXTRA_NODE + log if before else log + EXTRA_NODE)
+                    self.rejected(fixture, 'chunks.log must hold exactly one error diagnostic, found 2')
+
+    def test_f1_10_second_failure_in_lazy(self):
+        for before in (False, True):
+            with self.subTest(before=before):
+                fixture = self.control('lazy')
+                log = (fixture.results / 'lazy.log').read_text()
+                fixture.log('lazy.log', EXTRA_PY + log if before else log + EXTRA_PY)
+                self.rejected(fixture, 'lazy.log must hold exactly one error diagnostic, found 2')
+
+    def test_f1_10_duplicate_and_foreign_cause(self):
+        fixture = self.control('lazy')
+        log = (fixture.results / 'chunks.log').read_text()
+        fixture.log('chunks.log', log + log)
+        self.rejected(fixture, 'found 2')
+        fixture = self.control('lazy')
+        fixture.log('lazy.log', LAZY_FAIL.replace("AssertionError: ('initial /rhea/iris', 'image-catalog-embedding', 1, ())",
+                                                   "TypeError: 'NoneType' object is not subscriptable"))
+        self.rejected(fixture, 'lazy did not report one initial embedding request')
+
+    def test_source_excerpt_is_not_a_diagnostic(self):
+        # Node may print the throwing source line; a message template there is not a second failure.
+        fixture = self.control('chunk')
+        excerpt = ("file:///work/apps/web/scripts/ui-chunks.mjs:75\n  assert.deepEqual(changes, [], "
+                   "`Chunk inventory mismatch: ${changes.join(', ')}`);\n  ^\n\n")
+        fixture.log('chunks.log', excerpt + CHUNK_FAIL.replace('{0}', CHANGED['chunk']).removeprefix(NODE_HEAD))
+        code, verdict = fixture.cli()
+        self.assertEqual((code, verdict['verdict']), (0, 'detected'), verdict['problems'])
+
+    def test_f1_10_passing_log_with_an_error(self):
+        fixture = self.control('chunk')
+        fixture.log('lazy.log', LAZY_OK + EXTRA_PY)
+        self.rejected(fixture, 'lazy.log does not show a passing run')
+
+
 class Entrypoint(Case):
 
     def test_truncated_status_through_cli_writes_valid_json(self):
@@ -408,8 +583,31 @@ class Entrypoint(Case):
         fixture = self.control('chunk')
         (fixture.results / 'probe-verdict.json').unlink()
         (fixture.results / 'probe-verdict.json').mkdir()
-        with self.assertRaises(OSError):
-            fixture.cli()
+        code, verdict = fixture.cli()
+        self.assertNotEqual(code, 0)
+        self.assertIsNone(verdict)
+        self.assertIn('IsADirectoryError', fixture.last.stderr)
+
+    def test_internal_error_exits_2(self):
+        fixture = self.control('lazy')
+
+        def broken(*args):
+            raise RuntimeError('synthetic programming error')
+        original, pv._lazy = pv._lazy, broken
+        saved = os.environ.pop('GITHUB_SHA', None)
+        try:
+            argv = ['judge', '--probe', 'lazy', '--results', str(fixture.results), '--reference',
+                    str(fixture.reference), '--record', str(fixture.record)]
+            for k, v in fixture.outcomes.items():
+                argv += ['--outcome', f'{k}={v}']
+            code = pv.main(argv)
+        finally:
+            pv._lazy = original
+            if saved is not None:
+                os.environ['GITHUB_SHA'] = saved
+        verdict = json.loads((fixture.results / 'probe-verdict.json').read_text())
+        self.assertEqual((code, verdict['verdict']), (2, 'inconclusive'))
+        self.assertIn('internal error RuntimeError', verdict['problems'][0])
 
 
 class Png(unittest.TestCase):
