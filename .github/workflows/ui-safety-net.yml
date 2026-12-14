@@ -1,0 +1,215 @@
+name: UI safety net
+
+on:
+  pull_request:
+  push:
+    branches: ['feat/react-*', main]
+  workflow_dispatch:
+    inputs:
+      probe:
+        type: choice
+        description: Apply one negative control to a temporary copy of the build
+        default: none
+        options: [none, css, chunk, title, lazy]
+      update_screenshots:
+        type: boolean
+        description: Generate a complete screenshot candidate for manual review
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-safety-net-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  safety-net:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.63.0-noble@sha256:72bd171a9ffc2b4b59532aaa6210e21014d07093120dc25528870c0b840da1f0
+      options: --shm-size=1g
+    defaults:
+      run:
+        working-directory: apps/web
+        shell: bash
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+      DO_NOT_TRACK: '1'
+      npm_config_audit: 'false'
+      npm_config_fund: 'false'
+      npm_config_update_notifier: 'false'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+      PROBE: ${{ inputs.probe || 'none' }}
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.24.0'
+      - name: Identify the toolchain and bundled browser
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          mkdir -p test-results
+          echo "RHEA_DIST=$PWD/dist" >> "$GITHUB_ENV"
+          python -m pip install --only-binary=:all: playwright==1.63.0 greenlet==3.5.6 pyee==13.0.1 typing-extensions==4.16.0
+          node --version
+          npm --version
+          python --version
+          python -m pip freeze
+          python -m playwright --version
+          fc-list | LC_ALL=C sort | sha256sum | tee test-results/fonts.txt
+          python - <<'PY' | tee test-results/browser.txt
+          from hashlib import sha256
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as pw:
+              browser = pw.chromium.launch(args=['--enable-automation', '--disable-background-networking',
+                  '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'])
+              command = browser.new_browser_cdp_session().send('Browser.getBrowserCommandLine')
+              print(browser.version, sha256(Path(command['arguments'][0]).read_bytes()).hexdigest())
+              browser.close()
+          PY
+      - name: Reject reference updates during probes
+        if: inputs.update_screenshots && env.PROBE != 'none'
+        run: |
+          echo "A probe cannot update the reference." >&2
+          exit 1
+      - name: Unit-test the probe classifier offline
+        run: python tests/probe-verdict-test.py
+      - id: ci
+        run: npm ci
+      - id: test
+        run: npm test
+      - id: build
+        run: npm run build
+      - id: typecheck
+        run: |
+          npm run typecheck:iris
+          npm run typecheck:ui
+          python tests/ui-foundation.py
+      - name: Exercise ten synthetic UI suites
+        id: suites
+        run: |
+          for suite in routes states mega acervo catalog flows iris upload identity; do
+            time python "tests/ui-$suite-smoke.py"
+          done
+          time python tests/ui-storage-inventory.py
+      - name: Verify pristine CSS control and retain expected images
+        id: control
+        if: env.PROBE == 'css'
+        run: |
+          time python tests/ui-screenshots.py --out test-results/control
+          python - <<'PY'
+          from pathlib import Path
+          import json, shutil
+          control = Path('test-results/control')
+          for name, row in json.loads((control / 'routes.json').read_text())['routes'].items():
+              if 'sha256' in row:
+                  shutil.copyfile(control / (name + '.png'), control / (row['sha256'] + '.png'))
+          PY
+      - name: Mutate only a disposable build
+        id: mutate
+        if: env.PROBE != 'none'
+        run: >-
+          python tests/support/probe_verdict.py mutate --probe "$PROBE" --dist "$RHEA_DIST"
+          --target "$RUNNER_TEMP/ui-probe" --record test-results/probe-build.json
+      - name: Check chunks
+        id: chunks
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: time node scripts/ui-chunks.mjs 2>&1 | tee test-results/chunks.log
+      - name: Check lazy loading
+        id: lazy
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: time python tests/ui-lazy.py 2>&1 | tee test-results/lazy.log
+      - name: Verify screenshots and routes
+        id: screenshots
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (success() || !inputs.update_screenshots) }}
+        env:
+          RHEA_UPDATE_SCREENSHOTS: ${{ inputs.update_screenshots && env.PROBE == 'none' && '1' || '0' }}
+        run: |
+          args=()
+          if [[ "$PROBE" == css ]]; then
+            args+=(--expected-dir test-results/control)
+          fi
+          time python tests/ui-screenshots.py "${args[@]}"
+      - name: Collect the complete candidate and distinct verified PNGs
+        if: inputs.update_screenshots
+        run: |
+          python - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          captures = Path('test-results/screenshots')
+          candidate = Path('test-results/candidate')
+          candidate.mkdir()
+          manifest = Path('tests/support/golden/screenshots.json').read_bytes()
+          assert manifest == (captures / 'routes.json').read_bytes()
+          routes = json.loads(manifest)['routes']
+          assert len(routes) == 99 and sum('sha256' in row for row in routes.values()) == 97
+          for name, row in routes.items():
+              if 'sha256' in row:
+                  data = (captures / (name + '.png')).read_bytes()
+                  digest = hashlib.sha256(data).hexdigest()
+                  assert digest == row['sha256']
+                  (candidate / (digest + '.png')).write_bytes(data)
+          (candidate / 'screenshots.json').write_bytes(manifest)
+          print('Distinct images:', len(list(candidate.glob('*.png'))))
+          print('Manifest SHA-256:', hashlib.sha256(manifest).hexdigest())
+          PY
+      - name: Upload candidate for review
+        if: inputs.update_screenshots
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: screenshot-candidate
+          path: apps/web/test-results/candidate/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Classify the probe
+        if: ${{ always() && env.PROBE != 'none' }}
+        env:
+          OUTCOMES: >-
+            ci=${{ steps.ci.outcome }} test=${{ steps.test.outcome }} build=${{ steps.build.outcome }}
+            typecheck=${{ steps.typecheck.outcome }} suites=${{ steps.suites.outcome }}
+            mutate=${{ steps.mutate.outcome }} chunks=${{ steps.chunks.outcome }}
+            lazy=${{ steps.lazy.outcome }} screenshots=${{ steps.screenshots.outcome }}
+          CONTROL: ${{ steps.control.outcome }}
+        run: |
+          args=()
+          for item in $OUTCOMES; do args+=(--outcome "$item"); done
+          if [[ "$PROBE" == css ]]; then args+=(--outcome "control=$CONTROL"); fi
+          python tests/support/probe_verdict.py judge --probe "$PROBE" --results test-results \
+            --reference tests/support/golden/screenshots.json --record test-results/probe-build.json "${args[@]}"
+      - name: Upload the probe verdict
+        if: ${{ always() && env.PROBE != 'none' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: probe-verdict
+          path: |
+            apps/web/test-results/probe-verdict.json
+            apps/web/test-results/probe-build.json
+            apps/web/test-results/chunks.log
+            apps/web/test-results/lazy.log
+            apps/web/test-results/screenshots/status.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload route observations
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: screenshot-routes
+          path: |
+            apps/web/test-results/screenshots/routes.json
+            apps/web/test-results/screenshots/status.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ui-failure
+          path: apps/web/test-results/
+          if-no-files-found: warn
+          retention-days: 14

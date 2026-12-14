@@ -115,3 +115,42 @@ The shared explorer fixture models the full Drive root and the canonical Illusts
 - The four mirrored smokes (`rhea-letter-rebuild`, `rhea-library-flow`, `rhea-mobile`, `rhea-telegram-flow`) are not edited. New files under `tests/support/` are outside the mirror manifest.
 - Synthetic data only. No real hostnames, IDs or accounts.
 - For R03, record application or missing-field gaps and continue. Stop on harness limitations.
+
+## S2-R01 — authoritative CI reference (A1)
+
+The local S1 environment is no longer authoritative. Use the Linux amd64 container on ubuntu-24.04, mcr.microsoft.com/playwright/python:v1.63.0-noble@sha256:72bd171a9ffc2b4b59532aaa6210e21014d07093120dc25528870c0b840da1f0. Node 24.24.0, npm 11.21.3, Python 3.12.3, Python Playwright 1.63.0.
+
+- Chromium headless shell 153.0.8010.12
+- Executable SHA-256 ded93a9c9a53a1ae040f08124badcca95c938e9d5015ff340c3b5538c41bf39e
+- Sorted fc-list SHA-256 25521a442b49645463c3e837845b51df7df8d8657292fb961afc2e9ba00b164e
+
+[Reference run](https://github.com/indiolibanes/RHEA/actions/runs/49302938314). Use the UI safety net update_screenshots input only for an approved complete refresh. Inspect the candidate artifact and compare routes, environment and images. Commit the exact manifest on its own with a reason and run URL. The job has no write access. Normal checks verify the committed manifest and upload the observed routes with `status.json`, which records the phase reached (launch, environment, self-check, capture, report, compare, done), the captured states, the changed states, the outcome and the error. `routes.json` exists only after all 99 rows were captured in a full CI run. A local diagnostic run with `--noise --filter` writes a subset with the two redirects and marks the outcome as `noise`. Keep that output separate from normal evidence. Failure artifacts last 14 days.
+
+### Negative controls (F1)
+
+The `probe` input of the workflow (`css`, `chunk`, `title`, `lazy`) runs `tests/support/probe_verdict.py mutate`, which copies the build under `$RUNNER_TEMP`, applies one change, refuses a target inside the checkout and records the digest of both trees and the single changed file in `probe-build.json`. The checks then run as usual and save `chunks.log`, `lazy.log` and `screenshots/status.json`. `probe_verdict.py judge` reads every step outcome and that evidence and writes `probe-verdict.json`:
+
+| Probe | Must fail, for this reason | Must pass |
+| --- | --- | --- |
+| css | chunks: only the Library stylesheet; screenshots: exactly the two `rhea-library--disconnected` states, with expected, observed and difference PNGs | lazy |
+| chunk | chunks: only the embedding chunk | lazy, screenshots |
+| title | screenshots: exactly the eight Library rows, differing only by the `Probe - ` title prefix | chunks, lazy |
+| lazy | chunks: eager embedding import on `/rhea/iris`; lazy: one initial embedding request on `/rhea/iris` | screenshots |
+
+Contract since S2-R01.2:
+
+- Outcomes: `judge` needs exactly `ci`, `test`, `build`, `typecheck`, `suites`, `mutate`, `chunks`, `lazy` and `screenshots`, plus `control` for css and only for css, each once, as `step=value` with a GitHub outcome. Missing, duplicate, unknown or malformed items make the run inconclusive.
+- Build record: the probe it names, exactly one changed file of the kind that probe may change, two different SHA-256 tree digests, distinct source and target, and a `commit` field. When `GITHUB_SHA` is set (in CI) it must be a 40-character commit SHA and the record must name exactly that commit; a set but empty value is an error. Without `GITHUB_SHA` (a local run or a replay of saved evidence) `commit` may be null or a well-formed SHA, which is then not compared.
+- Logs: a diagnostic is an unindented exception header printed by Node or Python, including a bare `Error` or `AssertionError` when the exception has no message; source excerpts, carets, stack frames, assertion diffs and object dumps are not counted. A failing check must hold exactly one diagnostic, matching its expected reason in full, and no passing summary; a passing check must show its passing summary and no diagnostic. The chunk mismatch must name exactly the changed asset.
+- Screenshots: `status.json` and `routes.json` must be valid objects with the expected field types; the routes must have exactly the reference keys; `status.captured` must list them; the changed rows are recomputed over every row and must equal both `status.changed` and the probe's set. A failing check must have stopped at `compare` with a visual mismatch; a passing one at `done/passed` with no change.
+- The Library rows of the reference must be exactly the eight contract keys `rhea-library--{approval,catalog-L1,disconnected,waiting}--{390,1200}--floresta`, defined in the classifier independently of the documents it evaluates.
+- title: the changed rows are exactly those eight; each equals its reference row with `Probe - ` prepended once to the title; every other row equals the reference.
+- css: exactly `rhea-library--disconnected--390--floresta` and `rhea-library--disconnected--1200--floresta` change, only in `sha256`; both the reference and the observed `sha256` must be 64 lowercase hexadecimal characters. Each of the six PNGs is decoded with the standard library (signature, CRC, IHDR, IEND, 8-bit RGB or RGBA, all five filters) and must have the row's size; expected and observed must always hash to the reference and observed rows; the difference must equal the absolute RGB difference with opaque alpha, as `write_diffs` draws it. The verdict records the number of changed pixels per state.
+
+`detected` (exit 0) needs all of this and exactly the expected failures. `escaped` (exit 1) needs all preconditions, a valid record and every check passing with passing evidence. Anything else is `inconclusive` (exit 1); an unrelated check failure is inconclusive, not an escape. `judge` removes an earlier verdict first and always writes a new one when the destination is writable; a programming error is recorded as inconclusive with exit 2; an unwritable destination fails the step. A probe run stays red in every case; read the verdict artifact or the job summary, never the colour. `tests/probe-verdict-test.py` covers the classifier offline on every run. Probes and reference updates are only available through a manual dispatch, which GitHub accepts once the workflow is on the default branch.
+
+### Remaining product observation and local paths
+
+A2 (product): the ↗ character in the MEGA folder button can render as a colour emoji, widen the button and wrap the adjacent disconnect action at 390 px. Revisit the text presentation selector or an SVG in the MEGA stage. No UI change in this round.
+
+A3: ui-chunks.mjs resolves the default dist relative to its own module, like the Python harness. An explicit RHEA_DIST still selects a different build. Keep setting it for ui-lazy.py.

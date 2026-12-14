@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.iris.json",
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "noUncheckedIndexedAccess": true
+  },
+  "include": [
+    "src/rhea/**/*.ts",
+    "src/rhea/**/*.tsx",
+    "src/rhea/**/*.d.mts",
+    "src/pages/rhea/**/*.ts",
+    "src/pages/rhea/**/*.tsx"
+  ]
+}
