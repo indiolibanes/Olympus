@@ -1,0 +1,347 @@
+"""Run from apps/web after build. --noise writes candidates only. Default verifies the stage."""
+import argparse
+from datetime import timedelta
+from hashlib import sha256
+import json
+from pathlib import Path
+from runpy import run_path
+from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
+import struct
+from time import monotonic
+
+from playwright.sync_api import expect, sync_playwright
+from support.rhea_harness import Harness, CLOCK, VIEWPORTS
+from support.ui_helpers import prepare_capture, offline_listing, visible_text
+
+HERE = Path(__file__).resolve().parent
+GOLD = HERE / 'support/golden'
+
+
+def smoke(name):
+    return SimpleNamespace(**run_path(str(HERE / f'ui-{name}-smoke.py')))
+
+
+drive, mega, acervo, catalog, flows, iris, routes = map(
+    smoke, 'states mega acervo catalog flows iris routes'.split())
+WORK = ('/rhea', '/rhea/arquivos')
+MOBILE = ('/rhea/gdrive', '/rhea/iris/acervo')
+MATRIX = {
+    **{path: 'initial empty loading error offline long' for path in WORK},
+    **{path: 'disconnected empty loading error long' for path in MOBILE},
+    '/rhea/mega': 'initial invalid folder empty-search',
+    '/rhea/acervo': 'published denied empty',
+    '/rhea/image-catalog': 'unavailable listing breadcrumb-current',
+    '/rhea/library': 'disconnected catalog-L1 approval waiting',
+    '/rhea/iris': 'initial long error offline-I1',
+    '/': 'initial',
+}
+
+
+def cases():
+    for vp in VIEWPORTS:
+        for path, states in MATRIX.items():
+            for state in states.split():
+                yield vp, path, state, 'floresta'
+            if path in WORK + MOBILE:
+                for tone in (('terra', 'marfim') if path in WORK else ('marfim',)):
+                    yield vp, path, states.split()[0], tone
+        if vp == 'desktop':
+            for mode in ('serious', 'contrast', 'reduced-motion'):
+                yield vp, '/rhea', mode, 'floresta'
+
+
+class CollectionDrive(drive.MobileDrive):
+    """A common canonical Shaft/Illusts branch before and after the folder migration."""
+
+    def __call__(self, action, route, request):
+        if action == self.endpoint and request.method == 'GET':
+            query = parse_qs(urlsplit(request.url).query)
+            folder = query.get('folder', [''])[0]
+            if folder in ('collection', 'art') and not {'search', 'view'} & query.keys():
+                body = dict(configured=True, connected=True, account='cloud-account', name='Test Drive',
+                            folder=dict(id=folder, name='Shaft' if folder == 'collection' else 'Illusts'),
+                            files=[], next='')
+                if folder == 'art':
+                    return self.listing(route, body)
+                body['files'] = [dict(id='art', name='Illusts', mimeType=drive.FOLDER, parent=folder)]
+                route.fulfill(json=body)
+                return True
+        return super().__call__(action, route, request)
+
+
+def fixture(path, state, demo):
+    if path in WORK + MOBILE:
+        case = 'disconnected' if state in ('initial', 'serious', 'contrast', 'reduced-motion') else state
+        if path == MOBILE[1]:
+            return CollectionDrive(case)
+        return (drive.Drive if path in WORK else drive.MobileDrive)(case)
+    if path == '/rhea/acervo':
+        return acervo.Collection(demo, dict(published='catalog', denied=403, empty='empty')[state])
+    if path == '/rhea/image-catalog':
+        return catalog.Catalog(state == 'unavailable')
+    if path == '/rhea/iris':
+        return iris.Iris({'long': 'held', 'offline-I1': 'offline'}.get(state, state))
+    if path == '/rhea/library':
+        if state in ('approval', 'waiting'):
+            return flows.Rebuild()
+        api = flows.Library('disconnected' if state == 'disconnected' else 'connected')
+        if state == 'catalog-L1':
+            api.messages = [dict(id=i, caption=f'Series: {name} | E01', copyPolicy='unknown')
+                            for i, name in enumerate(['Kite', 'Boreal'], 101)]
+        return api
+
+
+def explorer(s, path, state):
+    p, api = s.page, s.api
+    small = path in MOBILE
+    if api.case == 'disconnected':
+        (drive.explorer if small else drive.workspace)(s, api)
+        return '#gd-connect' if small else '#drive-status'
+    if path == MOBILE[1]:
+        for folder in ('Shaft', 'Illusts'):
+            p.locator('#gd-folders .gd-open').filter(has_text=folder).click()
+    prefix = '#gd-' if small else '#explorer-'
+    files, status, refresh = (p.locator(prefix+x) for x in ('files', 'status', 'refresh'))
+    visible_text(files, 'Esta pasta está vazia.')
+    expect(refresh).to_be_enabled()
+    if not small:
+        visible_text(status, 'Nenhum item encontrado nesta pasta.')
+    if state == 'empty':
+        return prefix+'files'
+    api.mode = 'loading' if state == 'long' else state
+    if state == 'offline':
+        offline_listing(s, api.endpoint, refresh.click)
+        visible_text(status, 'Não foi possível alcançar')
+    else:
+        refresh.click()
+        if state == 'error':
+            visible_text(status, drive.ERROR)
+        else:
+            visible_text(status, 'Carregando' if small else 'Consultando')
+            if state == 'long':
+                api.pending.release()
+                visible_text(files, drive.NAMES[0])
+                return prefix+'files'
+    return prefix+'status'
+
+
+def library(s, state):
+    p = s.page
+    url = '/rhea/library/' + ('#K' if state == 'catalog-L1' else '')
+    # Do not call response() from a synchronous Playwright event predicate.
+    check = s.harness.base + routes.API + '/telegram-mtproto?op=rebuildcheckstatus'
+    with routes.library_observer(s):
+        with p.expect_event('requestfinished', predicate=lambda r: r.url == check):
+            response = p.goto(s.harness.base + url)
+        assert response.status == 200 and p.url == s.harness.base + url
+        p.wait_for_load_state('networkidle')
+    status = '#mtproto-status'
+    visible_text(p.locator(status), 'Conecte a conta de teste' if state == 'disconnected'
+                 else 'Conta de teste conectada')
+    if state == 'disconnected':
+        return status
+    if state in ('approval', 'waiting'):
+        api = s.api
+        p.get_by_role('button', name='Continuar para os tópicos').click()
+        p.locator('#forum-organize').click()
+        p.get_by_role('button', name='Organizar letra K').click()
+        button = p.get_by_role('button', name='Autorizar escrita', exact=True)
+        expect(button).to_be_enabled(timeout=12000)
+        visible_text(p.locator('#enrich-op-state'), 'Pronta para autorizar')
+        assert api.plan and not api.approvals
+        if state == 'approval':
+            return '#enrich-op-state'
+        p.clock.pause_at(CLOCK + timedelta(seconds=10))
+        api.authorizing = True
+        button.click()
+        visible_text(p.locator('#enrich-progress-local-text'), '2 de 3 verificadas')
+        p.clock.run_for(2500)
+        expect(p.locator('#enrich-publish-wait')).to_be_visible()
+        assert api.approvals == api.polls == 1
+        return '#enrich-publish-wait'
+    assert state == 'catalog-L1'
+    p.locator('#mtproto-inventory').click()
+    expect(p.locator('#series-count')).to_have_text('2')
+    p.locator('#library-flow-tools').click()
+    for name in ('Kite', 'Boreal'):
+        visible_text(p.locator('#catalog-items'), name)
+    expect(p.locator('#catalogo [data-letter="K"]')).to_have_attribute('aria-pressed', 'false')
+    return '#catalog-items'
+
+
+def enter(s, path, state):
+    p, api = s.page, s.api
+    if path == '/rhea/library':
+        return library(s, state)
+    if path == '/rhea/iris':
+        iris.open_iris(s)
+        if state == 'initial':
+            return '#iris-url'
+        p.locator('#iris-url').fill(iris.URL)
+        scan = p.locator('#iris-scan')
+        status = p.locator('#iris-status')
+        if state == 'offline-I1':
+            offline_listing(s, 'iris', scan.click)
+            visible_text(status, 'Failed to fetch')
+        else:
+            scan.click()
+            if state == 'long':
+                visible_text(status, 'Consultando')
+                api.held.release()
+                visible_text(status, '1 mídia encontrada.')
+                gallery = p.locator('#iris-gallery')
+                if gallery.count():
+                    expect(gallery).to_have_js_property('open', False)
+                    p.locator('#iris-gallery-title').click()
+                    expect(gallery).to_have_js_property('open', True)
+                expect(p.locator('#iris-grid .iris-file')).to_have_attribute('title', iris.LONG)
+                return '#iris-grid .iris-file'
+            visible_text(status, iris.ERROR)
+        return '#iris-status'
+    response = p.goto(s.harness.base + path.rstrip('/') + '/')
+    assert response.status == 200
+    if path in WORK + MOBILE:
+        return explorer(s, path, state)
+    if path == '/rhea/mega':
+        field = p.locator('#mega-link')
+        expect(field).to_be_enabled()
+        assert not mega.sdk_loaded(s)
+        if state == 'initial':
+            return '#mega-link'
+        field.fill(mega.LINK.replace('mega.nz', 'example.test') if state == 'invalid' else mega.LINK)
+        p.locator('#mega-load').click()
+        status = p.locator('#mega-status')
+        if state == 'invalid':
+            visible_text(status, 'Use o link completo')
+        else:
+            visible_text(p.locator('#mega-files button'), 'Mídia')
+            assert mega.sdk_loaded(s)
+            if state == 'folder':
+                return '#mega-files'
+            p.locator('#mega-search').fill('ausente')
+            visible_text(status, 'Nenhum item encontrado.')
+        return '#mega-status'
+    if path == '/rhea/acervo':
+        if state == 'published':
+            expect(p.get_by_role('button', name='Amber Observatory', exact=True)).to_be_visible()
+            return '[data-published-collection]'
+        visible_text(p.locator(acervo.STATUS), acervo.MESSAGES[api.mode])
+        return acervo.STATUS
+    if path == '/rhea/image-catalog':
+        prefix = catalog.PREFIX
+        status = p.locator(prefix+'status')
+        if state == 'unavailable':
+            visible_text(status, 'Catálogo indisponível')
+            return prefix+'status'
+        visible_text(status, 'Abrindo a pasta')
+        api.held.release()
+        visible_text(p.locator(prefix+'grid'), catalog.FILE)
+        for img in p.locator(prefix+'grid img').all():
+            img.scroll_into_view_if_needed()
+            expect(img).to_have_js_property('naturalWidth', 8)
+        if state == 'listing':
+            return prefix+'grid'
+        p.locator(prefix+'folders button').click()
+        current = prefix+'breadcrumbs [aria-current=location]'
+        visible_text(p.locator(current), catalog.FOLDER)
+        return current
+    return 'body'
+
+
+def capture(h, demo, vp, path, state, tone, name, out):
+    api = fixture(path, state, demo)
+    mocks = {mega.ENDPOINT+'?': mega.Gateway()} if path == '/rhea/mega' else {}
+    with h.scenario(name, vp, api=api, mocks=mocks) as s:
+        p = s.page
+        p.set_default_timeout(6000)
+        if tone != 'floresta':
+            p.add_init_script(f"localStorage.setItem('rhea.appearance.v2', JSON.stringify({{tone:'{tone}'}}))")
+        if state == 'reduced-motion':
+            assert p.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
+        if state == 'contrast':
+            p.emulate_media(contrast='more')
+        selector = enter(s, path, state)
+        if tone != 'floresta':
+            expect(p.locator('html')).to_have_attribute('data-tone', tone)
+        if state == 'serious':
+            # Host styling probe only. The standalone settings script forces autoral.
+            p.evaluate("document.documentElement.dataset.mode='serio'")
+        if path == '/rhea/gdrive' and vp == 'desktop':
+            p.evaluate("""() => {
+                const css = new CSSStyleSheet()
+                css.replaceSync('[data-view="shared"] .gd-dot{will-change:transform}')
+                document.adoptedStyleSheets = [...document.adoptedStyleSheets, css]
+            }""")
+        if state == "approval" and vp == "desktop":
+            p.evaluate("""() => {
+                const css = new CSSStyleSheet()
+                css.replaceSync("#library-flow .library-flow-num{will-change:transform}")
+                document.adoptedStyleSheets = [...document.adoptedStyleSheets, css]
+            }""")
+        prepare_capture(p, selector)
+        shots = [p.screenshot() for _ in range(5)]
+        (out/(name+'.png')).write_bytes(shots[0])
+        if state == 'loading':
+            api.pending.release()
+            visible_text(p.locator('#gd-files' if path in MOBILE else '#explorer-files'), drive.NAMES[0])
+        s.assert_clean()
+        if len(set(shots)) != 1:
+            for i, data in enumerate(shots):
+                (out/f'{name}.{i}.png').write_bytes(data)
+            raise AssertionError(f'Unstable frames: {name}')
+        width, height = struct.unpack('>II', shots[0][16:24])
+        return dict(url=p.url.removeprefix(h.base), title=p.title(), region=selector,
+                    width=width, height=height, sha256=sha256(shots[0]).hexdigest())
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--noise', action='store_true')
+    parser.add_argument('--out', type=Path, default=Path('test-results/screenshots'))
+    parser.add_argument('--reference', type=Path, default=GOLD/'screenshots.json')
+    parser.add_argument('--filter', default='', help='Diagnostic subset, --noise only')
+    args = parser.parse_args()
+    if args.filter and not args.noise:
+        parser.error('Partial verification is not supported')
+    out = args.out
+    out.mkdir(parents=True, exist_ok=True)
+    report = out/'routes.json'
+    if report.resolve() == args.reference.resolve() or GOLD in out.resolve().parents or out.resolve() == GOLD:
+        parser.error('Keep generated evidence separate from references')
+    report.unlink(missing_ok=True)
+    start = monotonic()
+    rows = {}
+    flags = ['--disable-gpu', '--num-raster-threads=1', '--disable-partial-raster',
+             '--run-all-compositor-stages-before-draw']
+    with acervo.demo() as demo, sync_playwright() as pw, Harness(pw, launch_args=flags) as h:
+        routes.harness_self_check(h)
+        for vp in VIEWPORTS:
+            with h.scenario('cloud redirect '+vp, vp) as s:
+                s.page.goto(h.base+'/rhea/cloud?q=synthetic#y')
+                s.page.wait_for_url(h.base+'/rhea/acervo/?q=synthetic#y', timeout=6000)
+                s.assert_clean()
+                rows['cloud-'+vp] = dict(url=s.page.url.removeprefix(h.base), title=s.page.title())
+        for vp, path, state, tone in cases():
+            width = VIEWPORTS[vp]['viewport']['width']
+            slug = path.strip('/').replace('/', '-') or 'root'
+            name = f'{slug}--{state}--{width}--{tone}'
+            if args.filter not in name:
+                continue
+            print(name, flush=True)
+            rows[name] = capture(h, demo, vp, path, state, tone, name, out)
+    if args.filter:
+        assert len(rows) > 2, 'No matching state'
+    else:
+        assert len(rows) == 99
+    report.write_text(json.dumps(rows, ensure_ascii=False, indent=2, sort_keys=True)+'\n')
+    print(f'{len(rows)-2} x 5 PNGs, 2 redirects, {monotonic()-start:.3f}s')
+    if not args.noise:
+        expected = json.loads(args.reference.read_text())
+        changed = sorted(k for k in rows.keys() | expected.keys() if rows.get(k) != expected.get(k))
+        if changed:
+            raise SystemExit(f'Visual/route mismatch: {changed}')
+
+
+if __name__ == '__main__':
+    main()
