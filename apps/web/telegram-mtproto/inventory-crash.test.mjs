@@ -80,12 +80,15 @@ function assertCheckpoint(record) {
 }
 
 async function finish(directory, label) {
-  const process = reader(directory);
+  // A queued checkpoint resumes automatically. Block its first response until
+  // the parent has inspected the recovered root, even on a slow filesystem.
+  const process = reader(directory, { RHEA_READ_MODE: 'hold', RHEA_HOLD_READ: '1' });
   try {
     await process.ready;
-    let operation = await until(() => process.get(id), row => row && !['running', 'cancelling'].includes(row.state), label + ' restart');
+    let operation = await until(() => process.get(id), row => row && row.state !== 'cancelling', label + ' restart');
     const recovered = await stored(directory);
     assertCheckpoint(recovered);
+    process.release();
     const firstRead = () => process.reads[0];
     if (['interrupted', 'partial', 'paused'].includes(operation.state)) {
       assert.equal((await process.command(operation, 'resume')).status, 200);

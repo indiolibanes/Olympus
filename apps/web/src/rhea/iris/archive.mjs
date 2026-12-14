@@ -90,3 +90,15 @@ export function uniqueArchivePath(name, used) {
   used.add(path.normalize('NFC').toLowerCase());
   return path;
 }
+
+// A CDN storage key is not an author-supplied filename. Keep it in the manifest.
+export function publicationFilename(original, mime, item, position) {
+  const name = archiveFilename(original, mime);
+  const hash = /^[a-f0-9]{32}(\.(?:jpe?g|gif|png|avif|webp))$/i.exec(name);
+  const id = /\/posts\/([1-9]\d{0,15})\/?(?:[?#].*)?$/.exec(item.page ?? '')?.[1];
+  if (!hash || !id || item.platform !== 'danbooru') return name;
+  const prefix = Number.isSafeInteger(position) && position > 0 ? String(position).padStart(3, '0') + '-' : '';
+  const title = typeof item.title === 'string' ? item.title.trim() : '';
+  if (!title || /^[a-f0-9]{32}(?:\.\w+)?$/i.test(title)) return prefix + 'Danbooru ' + id + hash[1];
+  return prefix + safeName(title, 100, 200) + ' [' + id + ']' + hash[1];
+}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { archiveFilename, archiveFolders, uniqueArchivePath } from '../src/rhea/iris/archive.mjs';
+import { publicationFilename, archiveFilename, archiveFolders, uniqueArchivePath } from '../src/rhea/iris/archive.mjs';
 import { contentMetadata, visibleContent } from '../src/rhea/iris/content.mjs';
 import { mergeHistory } from '../src/rhea/iris/history.mjs';
 import { structuredEvidence } from '../src/rhea/iris/strategies.mjs';
@@ -58,4 +58,25 @@ test('favoriting alone never records a download and older updates preserve the l
   assert.deepEqual(favorite, { favoritedAt: 10, sourceAt: null, downloadAt: null });
   const downloaded = mergeHistory(favorite, { sourceAt: 12, downloadAt: 30 });
   assert.deepEqual(mergeHistory(downloaded, { favoritedAt: 14, downloadAt: 25 }), downloaded);
+});
+
+test('only Danbooru storage hashes use the publication fallback', () => {
+  const item = { platform: 'danbooru', page: 'https://danbooru.donmai.us/posts/42', title: 'Character' };
+  const name = 'a'.repeat(32) + '.jpg';
+  assert.equal(publicationFilename(name, 'image/jpeg', item), 'Character [42].jpg');
+  assert.equal(publicationFilename(name, null, { ...item, title: null }), 'Danbooru 42.jpg');
+  assert.equal(publicationFilename(name, null, { ...item, title: 'A/B' }), 'A_B [42].jpg');
+  assert.equal(publicationFilename(name, null, { ...item, title: '夜'.repeat(200) }).endsWith(' [42].jpg'), true);
+  assert.equal(publicationFilename('Original.jpg', 'image/jpeg', item), 'Original.jpg');
+  assert.equal(publicationFilename(name, 'image/jpeg', { ...item, platform: 'pixiv' }), name);
+  assert.equal(publicationFilename(name, 'image/jpeg', { ...item, page: '' }), name);
+});
+
+test('generated filenames use the original one-based batch position and the post ID', () => {
+  const item = { platform: 'danbooru', page: 'https://danbooru.donmai.us/posts/12345', title: 'Character (Series)' };
+  const name = 'a'.repeat(32) + '.jpg';
+  for (const [position, prefix] of [[1, '001'], [73, '073'], [151, '151'], [1000, '1000']]) {
+    assert.equal(publicationFilename(name, null, item, position), prefix + '-Character (Series) [12345].jpg');
+  }
+  assert.equal(publicationFilename('Original.jpg', null, item, 73), 'Original.jpg');
 });

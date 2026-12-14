@@ -1,7 +1,7 @@
 import { fingerprintBitmap, fingerprintDistance } from '../image-fingerprint.mjs';
 import { mergeContent } from './content.mjs';
 
-async function sameBytes(left, right, signal) {
+export async function sameBytes(left, right, signal) {
   if (left.size !== right.size) return false;
   const chunk = 256 * 1024;
   for (let offset = 0; offset < left.size; offset += chunk) {

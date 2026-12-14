@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { artistFolder, pixivId } from '../../src/rhea/pixiv.mjs';
-import { archiveFilename, declaredFilename, safeName } from '../../src/rhea/iris/archive.mjs';
+import { publicationFilename, declaredFilename, safeName } from '../../src/rhea/iris/archive.mjs';
 import { appendSourceLinks, illustrationBranch, illustrationDestination, illustrationPath, illustrationRootName, normalizedFolderName } from '../../src/rhea/illustration-sources.mjs';
 
 export const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -169,10 +169,10 @@ export function hyperion(env, state) {
       if (error.message !== 'HTTP 404') throw error;
       await validateDestination(folder, branch);
       const boundary = randomBytes(24).toString('hex');
-      // The filename no longer embeds the Danbooru post ID; retain its provenance separately.
+      // Store provenance independently of the display filename.
       const origins = [item.page, item.source].filter(url => typeof url === 'string' &&
         url.length <= 2048 && /^https?:\/\/[^\s]+$/.test(url));
-      const metadata = { id, name: archiveFilename(declaredFilename(response.headers.get('content-disposition')) ?? item.name, type), parents: [folder], appProperties: { irisHash: hash },
+      const metadata = { id, name: publicationFilename(declaredFilename(response.headers.get('content-disposition')) ?? item.name, type, item, item.position), parents: [folder], appProperties: { irisHash: hash },
         ...(origins.length ? { description: appendSourceLinks('', origins) } : {}) };
       const body = Buffer.concat([Buffer.from('--' + boundary + '\r\nContent-Type: application/json\r\n\r\n' +
         JSON.stringify(metadata) + '\r\n--' + boundary + '\r\nContent-Type: ' + type + '\r\n\r\n'),

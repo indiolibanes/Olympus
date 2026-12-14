@@ -195,7 +195,9 @@ test('the reader enforces owner and key before returning inventory or accepting 
 });
 
 test('pagination, limits and changed scope prevent exposure of old results', async t => {
-  const { service } = await fixture(t, async () => ({ state: 'not_allowed' }), { minDelay: 1000 });
+  // Inspect the queue before its worker starts, regardless of how long the 21 durable writes take.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { service } = await fixture(t, async () => ({ state: 'not_allowed' }));
   const operations = service();
   let first;
   for (let topicId = 1; topicId <= 21; topicId++) {
@@ -203,6 +205,7 @@ test('pagination, limits and changed scope prevent exposure of old results', asy
     first ??= operation;
   }
   const page = await request(operations, { module: 'telegram', state: 'queued' });
+  assert.ok(page.next, 'the queued operations span two pages');
   assert.equal(page.operations.length, 20);
   assert.equal((await request(operations, { offset: page.next })).operations.length, 1);
   assert.equal((await request(operations, { id: '../session' })).status, 400);

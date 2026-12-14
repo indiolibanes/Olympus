@@ -158,10 +158,15 @@ async function world(t, { current = 206, selected = 37, requests = 120, backupCo
   const transport = telegramClient(config, provider);
   let clock = 1_000_000;
   let boot = 0;
+  let activeTransport;
+  const withClient = (_session, fn, options) => {
+    activeTransport = transport(null, fn, options);
+    return activeTransport;
+  };
   const start = () => {
     const generation = ++boot;
     return mtprotoControl(config, { read: async () => generation === boot ? 'test' : null },
-      (_s, fn, options) => transport(null, fn, options), () => clock);
+      withClient, () => clock);
   };
   let adapter = start();
   const call = async (operation, body) => (await adapter(new Request('https://adapter.example/v1/rebuild' + operation, { method: 'POST',
@@ -186,7 +191,7 @@ async function world(t, { current = 206, selected = 37, requests = 120, backupCo
     'https://adapter.example/v1/rebuildcancel', { method: 'POST',
       headers: { Authorization: 'Bearer ' + config.key, 'X-Rhea-Access-Subject': subject },
       body: JSON.stringify({ job, confirm }) }))).json();
-  return { plan, call, queue, forum, operations, checkStatus, cancel, config, store, sends, reads, fault, names, closed, picked, restart: () => { adapter = start(); }, enableQueue: () => adapter.resumeRebuilds(), advance: ms => { clock += ms; },
+  return { plan, call, queue, currentTransport: () => activeTransport, forum, operations, checkStatus, cancel, config, store, sends, reads, fault, names, closed, picked, restart: () => { adapter = start(); }, enableQueue: () => adapter.resumeRebuilds(), advance: ms => { clock += ms; },
     attempts, journal: join(directory, 'letter-rebuild-pilot.jsonl') };
 }
 
@@ -413,6 +418,10 @@ test('the completed dual reconstruction automatically copies to its hosting topi
   assert.deepEqual(w.sends[18], plan.order);
   assert.deepEqual(w.sends[27], plan.order);
   assert.equal(w.names[27], 'Letter K');
+  // The last send precedes the durable receipt. Wait for the hosting callback
+  // and its caller's finally block to release the lane before the single status request.
+  await w.currentTransport();
+  await nextTurn();
   assert.equal((await w.call('status', plan)).state, 'mirror_done');
 });
 

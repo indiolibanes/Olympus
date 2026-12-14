@@ -64,7 +64,9 @@ function result(file) {
   const capabilities = file.capabilities ?? {};
   const raster = rasterTypes.has(file.mimeType);
   return {
-    ...publicFile(file), version: typeof file.version === 'string' ? file.version : null,
+    ...publicFile(file),
+    ...(/^[0-9a-f]{64}$/i.test(file.sha256Checksum ?? '') ? { sha256: file.sha256Checksum.toLowerCase() } : {}),
+    version: typeof file.version === 'string' ? file.version : null,
     starred: file.starred === true, shared: file.ownedByMe === false, trashed: file.trashed === true,
     parent: file.parents?.length === 1 && validId(file.parents[0]) ? file.parents[0] : null,
     width: dimension(file.imageMediaMetadata?.width), height: dimension(file.imageMediaMetadata?.height),
@@ -87,11 +89,11 @@ export function mobileDrive(token, fetcher = fetch) {
 
   const file = value => read('/files/' + id(value, true), { fields, supportsAllDrives: 'true' });
 
-  async function list(q, page = '', orderBy = 'name_natural', trashed = false) {
+  async function list(q, page = '', orderBy = 'name_natural', trashed = false, checksum = false) {
     if (typeof page !== 'string' || page.length > 2048) throw new DriveError(400, 'Página do Drive inválida.');
     const response = await read('/files', {
       spaces: 'drive', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', q: 'trashed = ' + trashed + ' and ' + q,
-      fields: 'nextPageToken,incompleteSearch,files(' + fields + ')', pageSize: '100', orderBy,
+      fields: 'nextPageToken,incompleteSearch,files(' + fields + (checksum ? ',sha256Checksum' : '') + ')', pageSize: '100', orderBy,
       ...(page ? { pageToken: page } : {}),
     });
     if (response.incompleteSearch) throw new DriveError(503, 'O Google Drive retornou uma lista incompleta.');
@@ -135,7 +137,7 @@ export function mobileDrive(token, fetcher = fetch) {
       if (location.trashed || location.mimeType !== folderType) throw new DriveError(404, 'Pasta do Drive indisponível.');
       q = quote(id(location.id)) + ' in parents';
     }
-    const listing = await list(withKind(q), page, orderBy, view === 'trash' && !term);
+    const listing = await list(withKind(q), page, orderBy, view === 'trash' && !term, Boolean(term && within && !after));
     return { folder: location ? result(location) : null, files: listing.files.map(result), next: listing.next };
   }
 

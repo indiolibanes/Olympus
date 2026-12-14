@@ -171,3 +171,27 @@ test('the server-side Pixiv catalogue can resume below a removed work without ex
   assert.equal(result.status, 200);
   assert.deepEqual((await result.json()).items.map(item => item.name), ['102_p0.jpg', '101_p0.jpg']);
 });
+
+test('Pixiv validates only the image signature and preserves a large first chunk', async t => {
+  const original = new Uint8Array(1_500_000).fill(0xba);
+  original.set([0xff, 0xd8, 0xff]);
+  let valid = true;
+  t.mock.method(globalThis, 'fetch', async href => {
+    if (href !== file('123', 0)) return response(work('123'));
+    const first = valid ? original : new Uint8Array(original.length);
+    return new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(first.subarray(0, 2));
+        controller.enqueue(first.subarray(2));
+        controller.close();
+      },
+    }), { headers: { 'Content-Type': 'image/jpeg', 'Content-Length': String(original.length) } });
+  });
+  const scan = await (await call({ mode: 'scan', url: workUrl })).json();
+  const token = scan.items[0].token;
+  const result = await call({ mode: 'file', token, resume: true });
+  assert.equal(result.status, 200);
+  assert.deepEqual(new Uint8Array(await result.arrayBuffer()), original);
+  valid = false;
+  assert.equal((await call({ mode: 'file', token, resume: true })).status, 415);
+});

@@ -1,31 +1,14 @@
 import { host } from '../host.mjs';
+import { localTransactions } from '../local-database.mjs';
 
 const storage = host.storage + '-iris-zip';
-let opening;
-
-function database() {
-  opening ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open(storage, 1);
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore('job');
-      request.result.createObjectStore('entries');
-    };
-    request.onsuccess = () => {
-      const db = request.result;
-      db.onversionchange = () => { db.close(); opening = null; };
-      resolve(db);
-    };
-    request.onerror = () => reject(request.error);
-  }).catch(error => { opening = null; throw error; });
-  return opening;
-}
+const openTransaction = localTransactions(storage, 1, ['job', 'entries']);
 
 async function transaction(write, action) {
-  const db = await database();
+  const tx = await openTransaction(['job', 'entries'], write ? 'readwrite' : 'readonly', write ? { durability: 'strict' } : {});
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(['job', 'entries'], write ? 'readwrite' : 'readonly', write ? { durability: 'strict' } : {});
     tx.oncomplete = () => resolve(result);
-    tx.onabort = () => reject(failure ?? tx.error);
+    tx.onabort = () => reject(failure ?? tx.error ?? new Error('O navegador interrompeu o acesso ao lote guardado.'));
     let result;
     let failure;
     const jobs = tx.objectStore('job');
@@ -50,7 +33,8 @@ export function startZipJob(job) {
     entries.clear();
     const { next, ...plan } = job;
     jobs.put(plan, 'plan');
-    jobs.put({ id: job.id, next, total: job.indices.length, ...(job.driveOnly && { driveOnly: true }), ...(job.fromFollowing && { fromFollowing: true, drivePending: true }) }, 'state');
+    jobs.put({ id: job.id, next, total: job.indices.length, ...(job.driveOnly && { driveOnly: true, drivePending: true }),
+      ...(job.fromFollowing && { fromFollowing: true }) }, 'state');
   });
 }
 
@@ -87,13 +71,57 @@ export function saveZipStep(job, next, entry, changes = {}) {
   });
 }
 
-export function completeFollowingUpload(job) {
+export function noteDriveStageFailure(job, issue) {
   return transaction(true, (current, jobs, _entries, result) => {
-    if (current?.id !== job.id || !current.done || !current.fromFollowing) {
+    if (current?.id !== job.id || current.next !== job.next || !current.driveOnly) {
       throw new Error('O lote guardado mudou em outra aba.');
     }
-    jobs.put({ ...current, drivePending: false }, 'state');
-    result({ ...job, drivePending: false });
+    const updated = { ...current, driveIssue: issue };
+    jobs.put(updated, 'state');
+    result({ ...job, ...updated });
+  });
+}
+
+export function pinDriveStage(job, account) {
+  return transaction(true, (current, jobs) => {
+    if (current?.id !== job.id || !current.driveOnly || (current.driveAccount && current.driveAccount !== account)) {
+      throw new Error('Retome com a mesma conta do Drive do lote guardado.');
+    }
+    if (!current.driveAccount) jobs.put({ ...current, driveAccount: account }, 'state');
+  });
+}
+
+// Retire bytes only after the Drive receipts are durable. Keep original entry
+// indices so existing reservations, names and history keys remain valid.
+export function finishDriveStage(job, saved, retryMissing = false, deferred = []) {
+  return transaction(true, (current, jobs, entries, result) => {
+    if (current?.id !== job.id || current.next !== job.next || !current.driveOnly ||
+        (!current.done && !current.driveStageReady)) {
+      throw new Error('O lote guardado mudou em outra aba.');
+    }
+    const all = entries.getAll();
+    all.onsuccess = () => {
+      let next = current.next;
+      let conflicts = 0;
+      const deferredByIndex = new Map(deferred.flatMap(({ indices, issue }) => indices.map(index => [index, issue])));
+      for (const entry of all.result) {
+        if (deferredByIndex.has(entry.index)) {
+          entries.put({ index: entry.index, failure: { codigo: 'drive_name_conflict',
+            nome: entry.originalFilename, pagina: job.rows[job.indices[entry.index]].item.page,
+            motivo: deferredByIndex.get(entry.index) } }, entry.index);
+          conflicts++;
+        } else if (entry.blob) entries.put({ index: entry.index, uploaded: true, name: entry.name }, entry.index);
+        else if (retryMissing && entry.failure) {
+          entries.delete(entry.index);
+          next = Math.min(next, entry.index);
+        } else if (entry.failure?.codigo === 'drive_name_conflict') conflicts++;
+      }
+      const done = next === job.indices.length;
+      const updated = { ...current, next, bytes: 0, blocked: null, done, driveStageReady: false, driveIssue: null,
+        drivePending: !done || conflicts > 0, driveConflicts: conflicts, driveSaved: (current.driveSaved ?? 0) + saved };
+      jobs.put(updated, 'state');
+      result({ ...job, ...updated });
+    };
   });
 }
 

@@ -525,7 +525,7 @@
     "rhea-iris--long--1200--floresta": {
       "height": 900,
       "region": "#iris-grid .iris-file",
-      "sha256": "ec5178ff24f7560b09bdcee17c50dc21a99348b1611106ea758746edb195c1d1",
+      "sha256": "9bff84e21f03f112a1b8a0d03f6f1820323dc39b312106100337441b9d75ba46",
       "title": "Íris · RHEA",
       "url": "/rhea/iris/",
       "width": 1200
@@ -533,7 +533,7 @@
     "rhea-iris--long--390--floresta": {
       "height": 1688,
       "region": "#iris-grid .iris-file",
-      "sha256": "2e2aa5f4419d7bf4d24ff802d8dd3393a9b449354b6dd5085188d4f9781741fb",
+      "sha256": "b4d283e1ac86aafd754ce4ff533f69b9d4de14dde92362c873fbf862c4740b9a",
       "title": "Íris · RHEA",
       "url": "/rhea/iris/",
       "width": 780
