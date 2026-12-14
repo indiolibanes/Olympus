@@ -2,14 +2,14 @@
 
 Stage: 1 — `chore/ui-safety-net`
 
-Status: S1-R07.1 in progress. Unit 4 — verification and counter-proofs.
+Status: S1-R07.1 complete. Stage 1 remains in progress.
 
-Last good commit: 1e9fcddb14d9297f09f7f2a65da808683d7f02e3 (verified on f918667).
+Last good commit: 298696a52469d7dca2efe98562b9983fa5a62fab (unit 4, integrated main f918667).
 
-Done: S1-R01 through S1-R06, including R04 and R05 audits. Identity transitions at both widths, 11 fresh storage contexts covering eight IndexedDB schemas, and seven rebuilt mutations detected. See log/S1-R06.md.
+Done: S1-R01 through S1-R07.1. Current Iris and Drive tests, seven observed IndexedDB schemas in 11 fresh contexts, pinned screenshots with canvas diffs, Brotli inventory and six counter-proofs. See log/S1-R07.1.md.
 
-Next action: Close S1-R07.1 in the log and state only. See log/S1-R07.1.md.
+Next action: S1-R08 (CI) requires the owner’s go-ahead. Do not start before approval.
 
-Broken or unverified: I1 (raw offline fetch error, product), B3 (no case pages after preparing a ZIP), provider-only follow redisplay outside synthetic coverage. Product findings L1 (`/rhea/library#K` is cleared on load) and L2 (focus lost after Escape on the staging preview) await an owner decision; catalog breadcrumb overflow and Acervo free-text history from S1-R03 remain open. `fix/mtproto-test-determinism` does not exist yet. D5 shared browser exposure (ZIP, labels, hints, activity, stored follows and pending MCP request) remains open. Provider preference, preview correction and import cache keys unobserved. CI, Private, live services and Android hardware unverified.
+Broken or unverified: I1 (raw offline fetch error, product), B3 (no case pages after preparing a ZIP), provider-only follow redisplay outside synthetic coverage. Product findings L1 (`/rhea/library#K` is cleared on load) and L2 (focus lost after Escape on the staging preview) await an owner decision; catalog breadcrumb overflow and Acervo free-text history from S1-R03 remain open. `fix/mtproto-test-determinism` does not exist yet. D5 shared browser exposure (ZIP, labels, hints, activity, stored follows and pending MCP request) remains open. Provider preference, preview correction and import cache keys unobserved. CI, Private, live services and Android hardware unverified. R10: the removed Iris model editor leaves existing model data without migration. R6: positive Wasm startup remains untested.
 
-Tests: R07 web 620 pass, 1 skip, adapter 260 pass, MCP 1 pass, build and Iris typecheck passed. Ten stage UI scripts passed. Visual, chunk and first-use checks passed on five builds. R06 history follows. Node 24.24.0. Web 620 passed, one skipped. Build, Iris typecheck, MCP and eight previous UI smokes passed. Identity and storage each passed three consecutive runs. Adapter baseline 260/260, final 259/260 (known rebuild-dual.test.mjs:401, no retry).
+Tests: 635 web passed, one native HTMLRewriter skip. Build, Iris typecheck, all ten UI suites, 260 adapter tests and one MCP test passed. Three consecutive passes each for screenshots, chunks and lazy loading. All six mutations detected and restorations green.
