@@ -3,6 +3,9 @@ import { driveClient, DriveApiError } from '../gdrive/api.mjs';
 import { publicationFilename, safeName } from '../iris/archive.mjs';
 import { archiveArtist, artistDestination } from '../iris/drive-destination.mjs';
 import { irisTransfers, recordActivity } from './journal.mjs';
+import { sameBytes } from '../iris/pixiv-media.mjs';
+import { BodySizeError, readBytes } from '../iris/limits.mjs';
+import { pause } from '../iris/engine.mjs';
 
 export { archiveArtist };
 
@@ -62,6 +65,63 @@ async function transfer(account, folder, entry, name, state, checkpoint, signal)
   throw new Error('O Drive não confirmou o arquivo.');
 }
 
+const nameConflict = error => error.status === 409 && error.data?.code === 'name_conflict';
+const conflictError = message => new DriveApiError(message, 409, { code: 'name_conflict' });
+const interrupted = error => [0, 502, 503, 504].includes(error.status);
+
+async function conflictOriginal(client, target, account, entry, names, signal) {
+  const candidates = new Map();
+  for (const name of new Set(names)) {
+    const existing = await client.list({ folder: target.id, within: target.id, search: name.slice(0, 150) }, signal);
+    if (existing.account !== account) throw new DriveApiError('A conta do Drive mudou.', 403);
+    if (existing.next) throw new DriveApiError('A conferência do nome no Drive ficou incompleta.', 503);
+    for (const file of existing.files) {
+      if (file.name === name && file.parent === target.id && file.size === entry.blob.size &&
+          file.mimeType === entry.mime) candidates.set(file.id, file);
+    }
+  }
+  // Verify the bytes of a single same-name candidate. A name and size alone are
+  // not a receipt, and ambiguous or different copies must stay untouched.
+  if (candidates.size !== 1) return null;
+  const [candidate] = candidates.values();
+  if (/^[0-9a-f]{64}$/.test(candidate.sha256 ?? '')) {
+    const content = await entry.blob.arrayBuffer();
+    signal.throwIfAborted();
+    const hash = await crypto.subtle.digest('SHA-256', content);
+    signal.throwIfAborted();
+    const hex = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+    return hex === candidate.sha256 ? candidate : null;
+  }
+  const compareSignal = AbortSignal.any([signal, AbortSignal.timeout(30_000)]);
+  try {
+    const response = await fetch(apiPath('mobile-drive-image') + '?' + new URLSearchParams({ id: candidate.id, quality: 'analysis' }), {
+      signal: compareSignal, redirect: 'error', cache: 'no-store', credentials: 'same-origin',
+      headers: { [headerName('Account')]: account, Accept: '*/*' },
+    });
+    if ([401, 403, 429].includes(response.status)) {
+      await response.body?.cancel();
+      throw new DriveApiError('O Drive interrompeu a conferência do arquivo existente.', response.status);
+    }
+    if ([404, 413, 415].includes(response.status)) {
+      await response.body?.cancel();
+      return null;
+    }
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new DriveApiError('O Drive não confirmou o conteúdo do arquivo existente.', response.status);
+    }
+    const bytes = await readBytes(response, entry.blob.size, compareSignal);
+    return await sameBytes(entry.blob, bytes, compareSignal) ? candidate : null;
+  } catch (error) {
+    signal.throwIfAborted();
+    if (error instanceof BodySizeError) return null;
+    if (error instanceof TypeError || compareSignal.aborted) {
+      throw new DriveApiError('A conferência do arquivo existente foi interrompida.', 0);
+    }
+    throw error;
+  }
+}
+
 async function existingOriginal(client, target, account, entry, source, signal, inventory) {
   if (entry.metadata.provedor_download !== 'danbooru' || !source?.md5) return null;
   if (!inventory.has(target.id)) {
@@ -81,11 +141,11 @@ async function existingOriginal(client, target, account, entry, source, signal, 
   }
   const matches = inventory.get(target.id).filter(file => file.parent === target.id &&
     file.md5 === source.md5 && file.size === entry.blob.size && file.mimeType === entry.mime);
-  if (matches.length > 1) throw new DriveApiError('O Drive já contém mais de uma cópia deste original.', 409);
+  if (matches.length > 1) throw conflictError('O Drive já contém mais de uma cópia deste original. Confira o arquivo em conflito.');
   return matches[0] ?? null;
 }
 
-export async function saveIrisArchive(job, files, { signal, progress, onConfirmed, onAccount, reconcile = false, client = driveClient() }) {
+export async function saveIrisArchive(job, files, { signal, progress, onConfirmed, onAccount, onRetry, reconcile = false, client = driveClient() }) {
   const session = await client.session(signal);
   if (!session.connected || !session.account) throw new Error('Conecte o Meu Drive para guardar as ilustrações.');
   const { account } = session;
@@ -98,13 +158,13 @@ export async function saveIrisArchive(job, files, { signal, progress, onConfirme
       id => uploadResponse('target', account, { body: { id }, signal }), signal);
     const transfers = irisTransfers(account, job.id);
     const action = { id: job.id, type: 'iris-drive', at: Date.now(), label: job.label, scheduledAt: job.scheduledAt };
-    const summary = { confirmed: 0, prior: 0, failed: 0 };
+    const summary = { confirmed: 0, prior: 0, failed: 0, conflicts: [] };
     for (const [index, entry] of files.entries()) {
       signal.throwIfAborted();
       let path;
       const stored = entry.originalFilename ?? safeName(entry.metadata.arquivo_pixiv ?? entry.metadata.nome_original, 160);
       const key = String(entry.index);
-      const state = await transfers.get(key);
+      let state = await transfers.get(key);
       const meta = entry.metadata;
       // A sealed reservation must retain the name it was issued for, even across upgrades.
       const name = state?.reservation ? stored : publicationFilename(stored, entry.mime, {
@@ -128,19 +188,39 @@ export async function saveIrisArchive(job, files, { signal, progress, onConfirme
           file = await existingOriginal(client, target, account, entry, job.rows[job.indices[entry.index]]?.item, signal, inventory);
         }
         const legacy = meta.nome_original;
-        if (!file && !state?.reservation && meta.provedor_download === 'danbooru' && legacy !== name &&
-            /^[a-f0-9]{32}\.\w{2,5}$/i.test(legacy)) {
+        const hasLegacyName = meta.provedor_download === 'danbooru' && legacy !== name && /^[a-f0-9]{32}\.\w{2,5}$/i.test(legacy);
+        if (!file && !state?.reservation && hasLegacyName) {
           const existing = await client.list({ folder: target.id, within: target.id, search: legacy }, signal);
-          if (existing.account !== account || existing.next) throw new Error('Não foi possível conferir a pasta do Drive.');
+          if (existing.account !== account) throw new DriveApiError('A conta do Drive mudou.', 403);
+          if (existing.next) throw new DriveApiError('A conferência do nome no Drive ficou incompleta.', 503);
           if (existing.files.some(file => file.name === legacy)) {
-            throw new Error('Já existe um arquivo com o nome original no Drive. Confira antes de enviar outra cópia.');
+            file = await conflictOriginal(client, target, account, entry, [legacy], signal);
+            if (!file) throw conflictError('Já existe um arquivo com o nome original, mas a identidade do conteúdo não foi comprovada.');
           }
         }
         if (!file) {
-          file = await transfer(account, target, entry, name, state,
-            value => transfers.save(key, { ...value, mapped: Boolean(target.mapped) }), signal);
-          if (!file?.id || file.name !== name || file.size !== entry.blob.size || file.parent !== target.id) {
-            throw new Error('O Drive devolveu um arquivo divergente.');
+          for (let attempt = 0; ; attempt++) {
+            try {
+              file = await transfer(account, target, entry, name, state, async value => {
+                state = { ...value, mapped: Boolean(target.mapped) };
+                await transfers.save(key, state);
+              }, signal);
+              if (!file?.id || file.name !== name || file.size !== entry.blob.size || file.parent !== target.id) {
+                throw new Error('O Drive devolveu um arquivo divergente.');
+              }
+              break;
+            } catch (error) {
+              signal.throwIfAborted();
+              // The start endpoint checks the reserved ID before reporting this conflict.
+              if (nameConflict(error)) {
+                file = await conflictOriginal(client, target, account, entry, hasLegacyName ? [name, legacy] : [name], signal);
+                if (file) break;
+                throw conflictError('O Drive contém um arquivo com este nome e o conteúdo idêntico não foi comprovado.');
+              }
+              if (attempt >= 1 || !interrupted(error)) throw error;
+              onRetry?.(name);
+              await pause(2000, signal);
+            }
           }
           inventory.get(target.id)?.push(file);
         }
@@ -148,9 +228,13 @@ export async function saveIrisArchive(job, files, { signal, progress, onConfirme
         signal.throwIfAborted();
         await recordActivity('iris', account, action, { key: 'failed:' + key + ':' + Date.now(), at: Date.now(),
           name, to: path, result: 'failed', note: error.message });
+        if (nameConflict(error)) {
+          summary.conflicts.push({ indices: entry.indices, name, issue: error.message });
+          continue;
+        }
         summary.failed++;
         summary.issue ??= error.message;
-        if ([0, 401, 403, 429, 503].includes(error.status)) break;
+        if (interrupted(error) || [401, 403, 429].includes(error.status)) break;
         continue;
       }
       const at = Date.now();
@@ -159,7 +243,7 @@ export async function saveIrisArchive(job, files, { signal, progress, onConfirme
       await recordActivity('iris', account, action, { key: file.id, at, name: file.name, to: path, result: 'confirmed' });
       summary.confirmed++;
     }
-    return { ...summary, pending: files.length - summary.confirmed - summary.prior - summary.failed };
+    return { ...summary, pending: files.length - summary.confirmed - summary.prior - summary.failed - summary.conflicts.length };
   };
   return navigator.locks?.request
     ? navigator.locks.request('rhea-iris-drive-' + account, { ifAvailable: true }, lock => {

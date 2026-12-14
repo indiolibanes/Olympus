@@ -1,5 +1,5 @@
 from functools import partial
-from hashlib import md5
+from hashlib import md5, sha256
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from os import environ
 from pathlib import Path
@@ -12,6 +12,7 @@ import json
 from playwright.sync_api import expect, sync_playwright
 
 
+recovery_case = environ.get("IRIS_RECOVERY_CASE", "conflicts")
 close_original = Event()
 shaft_listing_started = Event()
 release_shaft_listing = Event()
@@ -65,6 +66,11 @@ recovery_calls = []
 drive_recovery_calls = []
 drive_recovery_available = False
 drive_repair_existing = None
+drive_conflict_files = {}
+drive_conflict_posts = set()
+drive_conflict_chunks = []
+drive_conflict_starts = []
+drive_transient_start = False
 recoverable = set()
 large_calls = []
 pause_at_151 = True
@@ -173,7 +179,7 @@ def mock_iris(route):
             item.update({"name": f'{item["postId"]:032x}.png',
                          "token": "drive-recovery-" + str(item["postId"]),
                          "artists": [{"name": "fixture_artist"}], "platform": "danbooru"})
-            if environ.get("IRIS_RECOVERY_CASE") == "legacy" and item["postId"] == 2:
+            if recovery_case == "legacy" and item["postId"] == 2:
                 item["md5"] = md5(png).hexdigest()
         route.fulfill(json={"platform": "danbooru", "label": "Drive recovery fixture", "items": entries})
         return
@@ -228,6 +234,9 @@ def mock_drive(route):
         files = [{**folder, "parent": parent, "mimeType": "application/vnd.google-apps.folder"} for folder in folders.get(parent, [])]
         if drive_repair_existing and parent == drive_repair_existing["parent"] and query.get("kind") == ["image"]:
             files = [drive_repair_existing]
+        if query.get("search"):
+            files += [file for file in drive_conflict_files.values()
+                      if file["parent"] == parent and query["search"] == [file["name"]]]
         route.fulfill(json={"connected": drive_connected, "account": "drive-account", "files": files, "next": ""})
     elif action == "mobile-drive-folder":
         body = request.post_data_json
@@ -237,6 +246,10 @@ def mock_drive(route):
         folders[child["id"]] = []
         folders["danbooru-folder"].append(child)
         route.fulfill(json=child)
+    elif action == "mobile-drive-image" and drive_conflict_files:
+        assert parse_qs(url.query) == {"id": ["different-original"], "quality": ["analysis"]}
+        other = png[:-1] + bytes([png[-1] ^ 1])
+        route.fulfill(content_type="image/png", body=other)
     elif action == "mobile-drive-iris-targets":
         route.fulfill(json={"artists": drive_mappings})
     elif action == "mobile-drive-iris-target":
@@ -259,7 +272,14 @@ def mock_drive(route):
         route.fulfill(json={"reservation": token})
     elif action == "mobile-drive-iris-start":
         token = request.headers["x-rhea-reservation"]
-        if drive_uploads[token]["name"] == "illustration-44.png" and token not in failed_feed_start:
+        name = drive_uploads[token]["name"]
+        if drive_conflict_files:
+            drive_conflict_starts.append(token)
+        if drive_conflict_files and name in drive_conflict_posts:
+            route.fulfill(status=409, json={"error": "Já existe um item com o mesmo nome e tamanho.", "code": "name_conflict"})
+        elif drive_transient_start and "[3].png" in name and drive_conflict_starts.count(token) == 1:
+            route.fulfill(status=503, body="Temporarily unavailable")
+        elif name == "illustration-44.png" and token not in failed_feed_start:
             failed_feed_start.add(token)
             route.fulfill(status=409, json={"error": "Falha de envio sintética."})
         else:
@@ -268,6 +288,8 @@ def mock_drive(route):
         assert action == "mobile-drive-iris-chunk", action
         token = request.headers["x-rhea-upload"]
         item = drive_uploads[token]
+        if drive_conflict_files:
+            drive_conflict_chunks.append(token)
         assert len(request.post_data_buffer) == item["size"]
         route.fulfill(json={"file": {"id": token, "name": item["name"], "size": item["size"], "parent": item["parent"]}})
 
@@ -751,7 +773,8 @@ with sync_playwright() as playwright:
     assert len(drive_uploads) == before
     assert drive_recovery_calls == ["drive-recovery-1"] + ["drive-recovery-2"] * 3, drive_recovery_calls
     # Simulate the pre-hotfix job state. Its ID, plan and saved original must survive.
-    legacy_mode = environ.get("IRIS_RECOVERY_CASE") == "legacy"
+    legacy_mode = recovery_case == "legacy"
+    conflict_mode = recovery_case == "conflicts"
     recovering.evaluate('''legacy => new Promise((resolve, reject) => {
         const open = indexedDB.open('rhea-iris-zip');
         open.onerror = () => reject(open.error);
@@ -791,9 +814,39 @@ with sync_playwright() as playwright:
         target = next(folder["id"] for folder in folders["danbooru-folder"] if folder["name"] == "fixture_artist")
         drive_repair_existing = {"id": "prior-file", "name": "010-Illustration 2 [2].png", "parent": target,
                                  "size": len(png), "mimeType": "image/png", "md5": md5(png).hexdigest()}
+    if conflict_mode:
+        target = next(folder["id"] for folder in folders["danbooru-folder"] if folder["name"] == "fixture_artist")
+        for index, file_id in [(1, "same-original"), (2, "different-original")]:
+            name = f"{index:03d}-Illustration {index} [{index}].png"
+            drive_conflict_files[file_id] = {"id": file_id, "name": name, "parent": target,
+                                             "size": len(png), "mimeType": "image/png"}
+            if index == 1:
+                drive_conflict_files[file_id]["sha256"] = sha256(png).hexdigest()
+            drive_conflict_posts.add(name)
+        drive_transient_start = True
     recovering.get_by_role("button", name="Retomar envio ao Drive").click()
-    expect(recovering.locator("#iris-pack-status")).to_contain_text("3 ilustrações confirmadas no Drive", timeout=20_000)
-    assert drive_recovery_calls == ["drive-recovery-1"] + ["drive-recovery-2"] * (4 if legacy_mode else 5) + ["drive-recovery-3"]
+    if conflict_mode:
+        expect(recovering.locator("#iris-pack-status")).to_contain_text("2 ilustrações confirmadas no Drive", timeout=20_000)
+        expect(recovering.locator("#iris-resume-status")).to_contain_text("1 conflito de nome para revisar")
+        expect(recovering.locator("#iris-resume-live")).to_be_hidden()
+        assert [drive_uploads[k]["name"] for k in drive_conflict_chunks] == ["003-Illustration 3 [3].png"]
+        first_reservations = len(drive_uploads)
+        assert first_reservations == before + 3
+        assert drive_conflict_starts.count(drive_conflict_chunks[0]) == 2
+        recovering.reload()
+        expect(recovering.locator("#iris-resume-status")).to_contain_text("1 conflito de nome para revisar")
+        recovering.get_by_role("button", name="Verificar lote guardado").click()
+        expect(recovering.locator("#iris-diagnosis")).to_contain_text("1 original com conflito no Drive")
+        drive_conflict_posts.remove(drive_conflict_files.pop("different-original")["name"])
+        recovering.get_by_role("button", name="Retomar envio ao Drive").click()
+        expect(recovering.locator("#iris-pack-status")).to_contain_text("3 ilustrações confirmadas no Drive", timeout=20_000)
+        assert len(drive_uploads) == first_reservations
+        assert [drive_uploads[k]["name"] for k in drive_conflict_chunks] == [
+            "003-Illustration 3 [3].png", "002-Illustration 2 [2].png"]
+    else:
+        expect(recovering.locator("#iris-pack-status")).to_contain_text("3 ilustrações confirmadas no Drive", timeout=20_000)
+    expected_calls = ["drive-recovery-1"] + ["drive-recovery-2"] * (4 if legacy_mode else 5) + ["drive-recovery-3"]
+    assert drive_recovery_calls == expected_calls + (["drive-recovery-2"] if conflict_mode else [])
     assert "rhea-activity" in recovering.evaluate("closedIrisDatabases")
     expected_writes = [1, 3] if legacy_mode else [1, 2, 3]
     assert len(drive_uploads) == before + len(expected_writes)
