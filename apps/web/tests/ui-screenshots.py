@@ -3,6 +3,9 @@ import argparse
 from datetime import timedelta
 from hashlib import sha256
 import json
+import os
+import subprocess
+from importlib.metadata import version
 from pathlib import Path
 from runpy import run_path
 from types import SimpleNamespace
@@ -268,6 +271,21 @@ def capture(h, demo, vp, path, state, tone, name, out):
                     width=width, height=height, sha256=sha256(shots[0]).hexdigest())
 
 
+def environment(browser):
+    # Read the launched executable, including Playwright's default headless shell.
+    session = browser.new_browser_cdp_session()
+    try:
+        binary = Path(session.send('Browser.getBrowserCommandLine')['arguments'][0])
+    finally:
+        session.detach()
+    fonts = subprocess.check_output(['fc-list']).splitlines(keepends=True)
+    if not fonts:
+        raise SystemExit('Empty fc-list. Install the reference fonts before verification.')
+    return dict(playwright=version('playwright'), chromium=browser.version,
+                binarySha256=sha256(binary.read_bytes()).hexdigest(),
+                fontsSha256=sha256(b''.join(sorted(fonts))).hexdigest())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--noise', action='store_true')
@@ -275,6 +293,9 @@ def main():
     parser.add_argument('--reference', type=Path, default=GOLD/'screenshots.json')
     parser.add_argument('--filter', default='', help='Diagnostic subset, --noise only')
     args = parser.parse_args()
+    update = os.environ.get('RHEA_UPDATE_SCREENSHOTS') == '1'
+    if update and (args.noise or args.filter or args.reference != GOLD/'screenshots.json'):
+        parser.error('Only a complete canonical run may update screenshots.json')
     if args.filter and not args.noise:
         parser.error('Partial verification is not supported')
     out = args.out
@@ -285,9 +306,15 @@ def main():
     report.unlink(missing_ok=True)
     start = monotonic()
     rows = {}
-    flags = ['--disable-gpu', '--num-raster-threads=1', '--disable-partial-raster',
+    flags = ['--enable-automation', '--disable-gpu', '--num-raster-threads=1', '--disable-partial-raster',
              '--run-all-compositor-stages-before-draw']
     with acervo.demo() as demo, sync_playwright() as pw, Harness(pw, launch_args=flags) as h:
+        current = environment(h.browser)
+        if not update and not args.noise:
+            reference = json.loads(args.reference.read_text())
+            if reference.get('environment') != current:
+                raise SystemExit(f"Screenshot environment mismatch. Expected {reference.get('environment')}, "
+                                 f"observed {current}. Use the pinned Playwright browser and reference fonts.")
         routes.harness_self_check(h)
         for vp in VIEWPORTS:
             with h.scenario('cloud redirect '+vp, vp) as s:
@@ -307,10 +334,14 @@ def main():
         assert len(rows) > 2, 'No matching state'
     else:
         assert len(rows) == 99
-    report.write_text(json.dumps(rows, ensure_ascii=False, indent=2, sort_keys=True)+'\n')
+    manifest = dict(environment=current, routes=rows)
+    encoded = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + '\n'
+    report.write_text(encoded)
     print(f'{len(rows)-2} x 5 PNGs, 2 redirects, {monotonic()-start:.3f}s')
-    if not args.noise:
-        expected = json.loads(args.reference.read_text())
+    if update:
+        args.reference.write_text(encoded)
+    elif not args.noise:
+        expected = reference['routes']
         changed = sorted(k for k in rows.keys() | expected.keys() if rows.get(k) != expected.get(k))
         if changed:
             raise SystemExit(f'Visual/route mismatch: {changed}')
