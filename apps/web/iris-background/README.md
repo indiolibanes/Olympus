@@ -20,6 +20,9 @@ checks the link again before Drive writes. The cancellation button stops future
 files after the current operation finishes. The worker retains the original
 reserved Drive ID before writing so a retry can reconcile a lost reply. It
 deletes source descriptors as items finish and retains receipts for 24 hours.
+A file left without an answer is pending: its reserved ID stays for those 24
+hours and the next batch with the same file checks it before writing. After
+that, a file with the same name and source MD5 in the folder counts as saved.
 Originals with no declared byte count remain available through the foreground path.
 
 Qualified locally with `npm test` in the web app and

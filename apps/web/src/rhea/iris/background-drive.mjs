@@ -27,8 +27,14 @@ async function confirmedFile(service, { id, size, type, name, target, md5 }) {
 }
 
 async function sendOriginal(service, reservation, body, origins) {
-  const { id, size, type, name, target } = reservation;
-  if ((await service.matches(target, name)).some(file => file.id !== id)) {
+  const { id, size, type, name, target, md5 } = reservation;
+  const others = (await service.matches(target, name)).filter(file => file.id !== id);
+  if (others.length) {
+    // The same bytes under the same name were saved before, even if their receipt is gone.
+    const [file] = others;
+    if (others.length === 1 && md5 && file.md5Checksum === md5 && Number(file.size) === size && file.mimeType === type) {
+      return publicFile(file);
+    }
     throw new DriveError(409, 'Já existe um item com este nome na pasta.');
   }
   await service.authorize(target, true, type);
@@ -63,6 +69,9 @@ async function sendOriginal(service, reservation, body, origins) {
       if (file) return file;
       throw new DriveError(503, 'O Drive ainda está confirmando o identificador reservado.');
     }
+    // A lost reply may follow a commit: ask about the reserved ID before giving up.
+    const file = await confirmedFile(service, reservation).catch(() => null);
+    if (file) return file;
     throw error;
   }
   const file = await confirmedFile(service, reservation);

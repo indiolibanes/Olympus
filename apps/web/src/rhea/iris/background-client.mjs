@@ -14,6 +14,13 @@ async function request(action, { account, value, after, signal } = {}) {
   return result;
 }
 
+const counted = (value, one, many) => value ? ' ' + value + ' ' + (value === 1 ? one : many) + '.' : '';
+// Pending files may be sent again; refused ones need a change first. Older jobs only report failures.
+export function unconfirmed({ total, next, failed, pending = failed, issue }) {
+  return counted(pending + total - next, 'pendente', 'pendentes') + counted(failed - pending, 'recusada', 'recusadas') +
+    (failed && issue ? ' ' + issue : '');
+}
+
 export function mountBackgroundArchive(status, cancel, { onChange, saveHistory }) {
   let available = false;
   let job;
@@ -33,7 +40,7 @@ export function mountBackgroundArchive(status, cancel, { onChange, saveHistory }
     if (job) {
       const progress = job.confirmed + ' de ' + job.total + ' confirmadas no Drive.';
       status.textContent = busy() ? progress + (job.cancelRequested ? ' Encerrando após o arquivo atual…' : ' O envio continua com a aba minimizada.')
-        : progress + (job.failed ? ' ' + job.failed + ' sem confirmação. ' + (job.issue ?? '') : '') +
+        : progress + unconfirmed(job) +
           ({ canceled: ' Envio interrompido.', expired: ' Sessão do envio expirada.' }[job.state] ?? '');
     }
     onChange();
