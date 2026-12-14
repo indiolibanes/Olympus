@@ -3,19 +3,14 @@ import { saveIrisArchive } from '../activity/iris-drive.mjs';
 import { recordActivity } from '../activity/journal.mjs';
 import { host } from '../host.mjs';
 import { maxBundleBytes, maxFileBytes, maxZipItems, readBytes } from './limits.mjs';
-import { archiveFolders, safeName, zipEntryName } from './archive.mjs';
+import { archiveFilename, archiveFolders, safeName, uniqueArchivePath } from './archive.mjs';
 import { preferredMedia } from './pixiv-media.mjs';
 import { blobCrc, storedZip } from './zip-blob.mjs';
 import { completeFollowingUpload, discardZipJob, loadZipJob, readZipJob, saveZipStep, startZipJob, withZipLock } from './zip-checkpoint.mjs';
 import { mergeHistory, readHistory, recordHistory } from './history.mjs';
 import { mountFollowing } from './following.mjs';
 import { mergeContent } from './content.mjs';
-import { galleryTitle, imageNameStem, needsImageName } from './naming.mjs';
-import { maxHints, parseHints } from './shaft-match.mjs';
-import { canonical, expandedHint, irisApi, knownNames, otherNamesFor, pause, recognition, resolveHints } from './engine.mjs';
-import { sourceStem } from './learning-core.mjs';
-import { forgetModel, loadModel, saveModel } from './model-store.mjs';
-import { shaftHints, shaftSuggestions } from './shaft-index.mjs';
+import { irisApi, pause } from './engine.mjs';
 
 const find = name => document.getElementById('iris-' + name);
 const form = find('form');
@@ -58,20 +53,7 @@ const resumePanel = find('resume-panel');
 const resumeStatus = find('resume-status');
 const resumeZip = find('resume-zip');
 const discardZip = find('discard-zip');
-const model = find('model');
-const tags = find('tags');
-const hintsField = find('hints');
-const hintsState = find('hints-status');
-const hintsSuggest = find('hints-suggest');
-const analyze = find('analyze');
-const analyzeStatus = find('analyze-status');
-const modelStatus = find('model-status');
-const modelForget = find('model-forget');
-const nameFields = new Map();
-const previews = new Map();
-const candidates = new Map();
 let phase = '';
-let storedModel = null;
 
 let sourceUrl = '';
 let collection = null;
@@ -130,9 +112,6 @@ function resetBatch() {
   renderBatch();
 }
 
-// Only images with no name of their own (opaque file names, no title) go through recognition.
-const analyzable = item => nameFields.has(item.token) && !nameFields.get(item.token).descriptive && !galleryTitle(item);
-
 function updateSelection() {
   const count = selected.size;
   find('selection').textContent = count === 1 ? '1 selecionado' : count + ' selecionados';
@@ -151,21 +130,15 @@ function updateSelection() {
     saving: phase === 'drive',
     onSave: () => void saveSelectedToDrive(),
   });
-  analyze.disabled = Boolean(active) || !eligible().some(item => selected.has(item.token) && analyzable(item));
 }
 
 function updateControls() {
   const busy = Boolean(active);
   field.disabled = scanButton.disabled = next.disabled = rights.disabled = favoriteSource.disabled = hideAdult.disabled = hideAi.disabled = includeDeleted.disabled = busy;
-  model.disabled = tags.disabled = hintsField.disabled = modelForget.disabled = busy;
   cancel.hidden = !busy || phase !== 'scan';
   pageCancel.hidden = cancel.hidden || !collection?.next;
   packCancel.hidden = !busy || phase === 'scan' || phase === 'following-drive';
-  packCancel.textContent = { analyze: 'Cancelar análise', file: 'Cancelar download', drive: 'Pausar envio ao Drive' }[phase] ?? 'Pausar ZIP';
-  for (const [token, row] of nameFields) {
-    row.input.disabled = busy;
-    row.apply.disabled = busy || !candidates.has(token);
-  }
+  packCancel.textContent = { file: 'Cancelar download', drive: 'Pausar envio ao Drive' }[phase] ?? 'Pausar ZIP';
   for (const control of controls.values()) control.disabled = busy;
   retryAll.disabled = retryMissing.disabled = busy || !rights.checked;
   preferPixiv.disabled = busy;
@@ -228,11 +201,6 @@ function showCollection(value, append = false) {
         resetBatch();
       }
       controls.delete(item.token);
-      nameFields.delete(item.token);
-      candidates.delete(item.token);
-      const preview = previews.get(item.token);
-      if (preview?.src.startsWith('blob:')) URL.revokeObjectURL(preview.src);
-      previews.delete(item.token);
       existing.delete(key);
     }
     incoming = incoming.filter(item => {
@@ -255,13 +223,8 @@ function showCollection(value, append = false) {
     collection = value;
     selected.clear();
     controls.clear();
-    nameFields.clear();
-    candidates.clear();
     cards.clear();
     historyBadges.clear();
-    for (const image of previews.values()) if (image.src.startsWith('blob:')) URL.revokeObjectURL(image.src);
-    previews.clear();
-    analyzeStatus.textContent = '';
     grid.replaceChildren();
     favoriteSource.checked = false;
     rights.checked = false;
@@ -278,7 +241,6 @@ function showCollection(value, append = false) {
     image.referrerPolicy = 'no-referrer';
     if (item.preview) image.src = item.preview;
     else image.hidden = true;
-    if (item.token) previews.set(item.token, image);
     card.append(image);
     const label = document.createElement('label');
     label.className = 'iris-check';
@@ -331,7 +293,6 @@ function showCollection(value, append = false) {
       updateHistoryBadge(item.historyKey);
       card.append(badge);
     }
-    if (item.token) addNameReview(card, item);
     if (!item.token) {
       const note = document.createElement('p');
       note.className = 'meta muted';
@@ -389,10 +350,8 @@ async function scan(url, before, selection = null) {
       if (value.next && cursors.has(value.next)) {
         throw new Error('A fonte repetiu uma página. A seleção já carregada foi mantida.');
       }
-      const changed = galleryKey(sourceUrl) !== galleryKey(url);
       showCollection(value, Boolean(before));
       sourceUrl = url;
-      if (changed && !before) loadHints();
       if (selection) applySelectionMode(selection);
       updateControls();
       before = value.next;
@@ -426,401 +385,8 @@ async function scan(url, before, selection = null) {
   }
 }
 
-const ownName = (item, row) => galleryTitle(item) || (row.descriptive ? sourceStem(item.name) : '');
-
-function addNameReview(card, item) {
-  const row = { accepted: null, edited: false, descriptive: !needsImageName(item.name) };
-  const field = document.createElement('label');
-  field.className = 'iris-name-review';
-  const input = document.createElement('input');
-  input.type = 'text';
-  input.maxLength = 100;
-  input.placeholder = ownName(item, row) || 'Nome original';
-  input.setAttribute('aria-label', 'Nome no ZIP para ' + item.name);
-  const note = document.createElement('p');
-  note.className = 'meta';
-  const apply = document.createElement('button');
-  apply.type = 'button';
-  apply.className = 'editorial-action';
-  apply.textContent = 'Usar sugestão';
-  apply.hidden = true;
-  const caption = document.createElement('span');
-  caption.textContent = 'Nome do arquivo no ZIP';
-  field.append(caption, input);
-  card.append(field, note, apply);
-  Object.assign(row, { input, note, apply });
-  nameFields.set(item.token, row);
-
-  input.addEventListener('input', () => {
-    row.accepted = null;
-    row.edited = true;
-    resetBatch();
-  });
-  apply.addEventListener('click', () => {
-    const suggestion = candidates.get(item.token);
-    if (!suggestion) return;
-    row.accepted = suggestion;
-    row.edited = false;
-    input.value = suggestion.name;
-    resetBatch();
-  });
-
-  const title = galleryTitle(item);
-  if (title && !row.descriptive) showSuggestion(item.token, { name: title, kind: 'metadados da fonte' });
-  else if (title || row.descriptive) {
-    note.dataset.state = 'none';
-    note.textContent = title ? 'Título na fonte: ' + title + '.' : 'Arquivo original: ' + item.name + '.';
-  }
-  // What the owner taught about this name: the artist's "baal" is their Raiden Shogun.
-  const source = ownName(item, row);
-  if (source) void canonical(source).then(learned => {
-    if (!learned || !nameFields.has(item.token) || row.edited) return;
-    showSuggestion(item.token, { name: learned, kind: 'aprendido com você (a fonte diz "' + source + '")' });
-    row.apply.hidden = true;
-  }).catch(() => {});
-}
-
-function showSuggestion(token, suggestion, message) {
-  const { note, apply } = nameFields.get(token);
-  if (suggestion) candidates.set(token, suggestion);
-  else candidates.delete(token);
-  const likeness = suggestion?.score ? ' · ' + Math.round(suggestion.score * 100) + '% de semelhança' : '';
-  note.textContent = !suggestion ? message : suggestion.tentative
-    ? 'Provável: ' + suggestion.name + likeness + '. Confira a imagem e toque em Usar se estiver certo.'
-    : suggestion.name + ' · ' + suggestion.kind + likeness;
-  note.dataset.state = !suggestion ? 'none' : suggestion.tentative ? 'tentative' : 'found';
-  apply.hidden = !suggestion;
-}
-
-const modelFiles = () => model.files.length && tags.files.length
-  ? { model: model.files[0], tags: tags.files[0] } : storedModel;
-
-function showPreview(token, blob) {
-  const image = previews.get(token);
-  if (!image || !blob) return;
-  if (image.src.startsWith('blob:')) URL.revokeObjectURL(image.src);
-  image.src = URL.createObjectURL(blob);
-  image.hidden = false;
-}
-
 const count = (value, one, many) => value.toLocaleString('pt-BR') + ' ' + (value === 1 ? one : many);
-
-// What each typed name finds in the Shaft, shown while typing so a misspelt name is caught before the analysis.
-// The local count comes first; the other names, asked online, refine it a moment later.
-// Typed names are kept per gallery, so returning to a portfolio brings its characters back.
-const hintsKey = () => host.storage + '-iris-hints' + (sourceUrl ? ':' + galleryKey(sourceUrl) : '');
-const galleryKey = url => { try { const page = new URL(url); return page.hostname.replace(/^www\./, '') + page.pathname.replace(/\/$/, ''); } catch { return url; } };
-let hintsTimer = 0;
-
-function hintLine({ hint, name, kind, count: found }, expanded) {
-  const line = document.createElement('li');
-  line.dataset.state = found ? 'found' : 'none';
-  const known = expanded?.online?.[0];
-  const what = kind === 'work' ? 'obra' : 'personagem';
-  if (found) {
-    line.textContent = hint + ': ' + count(found, 'ilustração', 'ilustrações') + ' na Shaft' +
-      (name.toLowerCase() !== hint.toLowerCase() ? ' (' + name + ')' : '') + (kind === 'work' ? ' · obra: a Íris procura a personagem dentro dela' : '') + '.';
-  } else if (expanded?.lookup === 'pending') {
-    line.textContent = hint + ': nada na Shaft com esse nome; procurando outros nomes (Danbooru, MyAnimeList)…';
-  } else if (known) {
-    const where = known.source === 'myanimelist' ? 'MyAnimeList' : 'Danbooru';
-    line.textContent = hint + ': ' + what + ' conhecida no ' + where + ' (' + known.name + (known.work ? ', ' + known.work : '') +
-      '), mas nenhuma ilustração dela está na Shaft. Sem referência, a Íris não tem com o que comparar.';
-  } else if (expanded?.lookup === 'done') {
-    line.dataset.state = 'oc';
-    line.textContent = hint + ': não está na Shaft, no Danbooru nem no MyAnimeList. Pode ser um OC (personagem original) do artista ou um nome escrito de outra forma.';
-  } else {
-    line.textContent = hint + ': nada na Shaft com esse nome, e a busca por outros nomes falhou agora' +
-      (expanded?.error ? ' (' + expanded.error.replace(/\.$/, '') + ')' : '') + '. Confira a grafia ou tente de novo.';
-  }
-  return line;
-}
-
-async function showHints() {
-  const text = hintsField.value;
-  try { localStorage.setItem(hintsKey(), text); } catch { /* The field still works without storage. */ }
-  showGalleryHints();
-  const hints = parseHints(text);
-  const render = async expanded => {
-    const { indexed, groups } = await shaftHints(expanded).catch(() => ({ indexed: 0, groups: [] }));
-    if (hintsField.value !== text) return;
-    hintsState.replaceChildren();
-    if (!indexed) {
-      hintsState.textContent = 'A Shaft ainda não foi lida: os nomes passam a valer quando a leitura terminar.';
-      return;
-    }
-    const list = document.createElement('ul');
-    groups.forEach((group, index) => list.append(hintLine(group, expanded[index])));
-    hintsState.append(list);
-    if (text.split(/[,;\n]+/).filter(part => part.trim()).length > maxHints) {
-      hintsState.append(document.createTextNode('A Íris usa os ' + maxHints + ' primeiros nomes.'));
-    }
-  };
-  if (!hints.length) { hintsState.replaceChildren(); return; }
-  await render(hints.map(hint => expandedHint(hint, knownNames(hint))));
-  if (hints.some(hint => !knownNames(hint))) await render(await resolveHints(hints));
-}
-
-// Names the gallery itself suggests (configured for a known portfolio), as chips that add the name when tapped.
-const hintsGallery = find('hints-gallery');
-function showGalleryHints() {
-  const typed = new Set(parseHints(hintsField.value).map(hint => hint.toLowerCase()));
-  const offered = (collection?.hints ?? []).filter(hint => !typed.has(hint.toLowerCase()));
-  hintsGallery.replaceChildren(...offered.map(hint => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'iris-chip';
-    button.dataset.name = hint;
-    button.textContent = hint;
-    return button;
-  }));
-  hintsGallery.hidden = !offered.length;
-  hintsGallery.previousElementSibling.hidden = !offered.length;
-}
-hintsGallery.addEventListener('click', event => {
-  const button = event.target.closest('button');
-  if (!button) return;
-  const text = hintsField.value.replace(/[,;\s]*$/, '');
-  hintsField.value = (text ? text + ', ' : '') + button.dataset.name + ', ';
-  showHints();
-});
-
-function loadHints() {
-  try { hintsField.value = localStorage.getItem(hintsKey()) ?? ''; } catch { /* Nothing saved. */ }
-  showHints();
-}
-try { hintsField.value = localStorage.getItem(hintsKey()) ?? ''; } catch { /* Nothing saved. */ }
-hintsField.addEventListener('input', () => {
-  clearTimeout(hintsTimer);
-  hintsTimer = setTimeout(showHints, 350);
-  clearTimeout(suggestTimer);
-  suggestTimer = setTimeout(showSuggestions, 120);
-});
-
-// Suggestions for the name under the cursor: tapping one completes it and starts the next name.
-let suggestTimer = 0;
-function currentTerm() {
-  const text = hintsField.value;
-  const caret = hintsField.selectionStart ?? text.length;
-  const start = Math.max(...[',', ';', '\n'].map(separator => text.lastIndexOf(separator, caret - 1))) + 1;
-  const after = text.slice(caret).search(/[,;\n]/);
-  const end = after < 0 ? text.length : caret + after;
-  return { start, end, term: text.slice(start, end).trim() };
-}
-
-function chip({ name, count: images }) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'iris-chip';
-  button.dataset.name = name;
-  button.textContent = name;
-  const total = document.createElement('span');
-  total.textContent = images.toLocaleString('pt-BR');
-  total.setAttribute('aria-label', count(images, 'ilustração', 'ilustrações'));
-  button.append(total);
-  return button;
-}
-
-// Shaft names first, at once. From three letters, the names known online ("mar" → "Marcille Donato") are added a
-// moment later when the Shaft has images under any of their other names, such as the Japanese Pixiv tag.
-async function showSuggestions() {
-  const { term } = currentTerm();
-  const others = parseHints(hintsField.value).filter(hint => hint.toLowerCase() !== term.toLowerCase());
-  const found = term.length >= 2 ? await shaftSuggestions(term, others).catch(() => []) : [];
-  if (currentTerm().term !== term) return;
-  hintsSuggest.replaceChildren(...found.map(chip));
-  hintsSuggest.hidden = !found.length;
-  if (term.length < 3 || found.length >= 6) return;
-  await new Promise(resolve => setTimeout(resolve, 400));
-  if (currentTerm().term !== term) return;
-  const matches = await otherNamesFor(term).catch(() => []);
-  const shown = new Set([...found.map(item => item.name.toLowerCase()), ...others.map(hint => hint.toLowerCase())]);
-  const fresh = matches.filter(match => !shown.has(match.name.toLowerCase()));
-  if (!fresh.length) return;
-  const { groups } = await shaftHints(fresh.map(match => ({ hint: match.name, aliases: match.aliases, kind: match.kind })))
-    .catch(() => ({ groups: [] }));
-  if (currentTerm().term !== term) return;
-  const online = groups.filter(group => group.count).map(group => ({ name: group.hint, count: group.count }));
-  if (!online.length) return;
-  hintsSuggest.append(...online.slice(0, 6 - found.length).map(chip));
-  hintsSuggest.hidden = false;
-}
-
-function chooseSuggestion(name) {
-  const { start, end } = currentTerm();
-  const text = hintsField.value;
-  const before = text.slice(0, start).replace(/\s*$/, start ? ' ' : '');
-  const rest = text.slice(end).replace(/^[,;\s]*/, '');
-  hintsField.value = before + name + ', ' + rest;
-  const caret = (before + name + ', ').length;
-  hintsField.focus();
-  hintsField.setSelectionRange(caret, caret);
-  hintsSuggest.hidden = true;
-  hintsSuggest.replaceChildren();
-  showHints();
-}
-
-// pointerdown keeps the focus in the field, so the keyboard stays open on the phone.
-hintsSuggest.addEventListener('pointerdown', event => { if (event.target.closest('button')) event.preventDefault(); });
-hintsSuggest.addEventListener('click', event => {
-  const button = event.target.closest('button');
-  if (button) chooseSuggestion(button.dataset.name);
-});
-hintsField.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && !hintsSuggest.hidden) { hintsSuggest.hidden = true; event.preventDefault(); }
-  if (event.key === 'ArrowDown' && !hintsSuggest.hidden) { hintsSuggest.querySelector('button')?.focus(); event.preventDefault(); }
-});
-hintsSuggest.addEventListener('keydown', event => {
-  const buttons = [...hintsSuggest.querySelectorAll('button')];
-  const at = buttons.indexOf(document.activeElement);
-  if (event.key === 'ArrowRight' || event.key === 'ArrowDown') buttons[(at + 1) % buttons.length]?.focus();
-  else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') (at > 0 ? buttons[at - 1] : hintsField).focus();
-  else if (event.key === 'Escape') { hintsSuggest.hidden = true; hintsField.focus(); }
-  else return;
-  event.preventDefault();
-});
-showHints();
-
 const when = time => new Date(time).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-
-// One session per operation, created only when an image actually needs recognition.
-function taggerSession(signal) {
-  let pending;
-  let failure = '';
-  return {
-    get failure() { return failure; },
-    load() {
-      const files = modelFiles();
-      if (!files) return null;
-      pending ??= import('../image-catalog-tagger.mjs')
-        .then(module => { signal.throwIfAborted(); return module.createTagger(files.model, files.tags); })
-        .catch(error => { failure = error.message || 'Falha ao abrir o modelo.'; return null; });
-      return pending;
-    },
-    async release() { await (await pending)?.release().catch(() => {}); },
-  };
-}
-
-function showModel() {
-  modelStatus.textContent = storedModel
-    ? 'Modelo salvo neste dispositivo: ' + storedModel.model.name + '. A identificação é automática.'
-    : 'Escolha os dois arquivos uma vez; a Íris os guarda neste dispositivo.';
-  modelForget.hidden = !storedModel;
-  updateSelection();
-}
-
-async function rememberModel() {
-  if (!model.files.length || !tags.files.length) return;
-  const files = { model: model.files[0], tags: tags.files[0] };
-  try {
-    await saveModel(files);
-    storedModel = files;
-    showModel();
-  } catch {
-    modelStatus.textContent = 'O navegador não guardou o modelo. Ele vale só enquanto esta página estiver aberta.';
-  }
-}
-
-async function analyzeNames() {
-  const controller = new AbortController();
-  const { signal } = controller;
-  const items = eligible().filter(item => selected.has(item.token) && analyzable(item));
-  if (!items.length) return;
-  const tagger = taggerSession(signal);
-  const engine = recognition({ signal, hints: parseHints(hintsField.value), loadTagger: tagger.load,
-    onThumbnail: (item, thumb) => showPreview(item.token, thumb) });
-  let found = 0;
-  let likely = 0;
-  let failed = 0;
-  active = controller;
-  phase = 'analyze';
-  progress.hidden = false;
-  progress.value = 0;
-  progress.max = items.length;
-  progress.setAttribute('aria-label', 'Análise de imagens');
-  updateControls();
-  try {
-    analyzeStatus.textContent = 'Preparando a análise neste dispositivo…';
-    for (const [index, item] of items.entries()) {
-      signal.throwIfAborted();
-      analyzeStatus.textContent = 'Analisando ' + (index + 1) + ' de ' + items.length + '…';
-      try {
-        const { blob } = await fetchImage(item, maxFileBytes, signal);
-        const suggestion = await engine.name(item, blob);
-        if (tagger.failure) throw new Error(tagger.failure);
-        signal.throwIfAborted();
-        showSuggestion(item.token, suggestion, engine.reasons.get(item.token) || 'Nenhuma identificação clara.');
-        if (suggestion?.tentative) likely++;
-        else if (suggestion) found++;
-      } catch (error) {
-        signal.throwIfAborted();
-        failed++;
-        showSuggestion(item.token, null, 'Não foi possível analisar esta imagem.');
-        if (tagger.failure || [401, 403, 429].includes(error.status)) throw error;
-      } finally {
-        progress.value = index + 1;
-      }
-    }
-    analyzeStatus.textContent = analysisSummary(items.length, found, failed, likely);
-  } catch (error) {
-    analyzeStatus.textContent = signal.aborted ? 'Análise cancelada.' : error.message;
-  } finally {
-    await tagger.release();
-    active = null;
-    phase = '';
-    progress.hidden = true;
-    updateControls();
-    if (signal.aborted) analyze.focus();
-  }
-}
-
-// One sentence with the outcome, then what to do about it.
-function analysisSummary(total, found, failed, likely = 0) {
-  const missing = total - found - failed - likely;
-  const toCheck = likely ? ' ' + count(likely, 'tem um nome provável', 'têm um nome provável') +
-    ' para você conferir na lista (toque em Usar); sem confirmação, o arquivo mantém o nome original.' : '';
-  const hinted = parseHints(hintsField.value).length;
-  const advice = hinted
-    ? ' Para as que ficaram sem nome, confira a grafia dos nomes digitados ou acrescente outros.'
-    : ' Digite acima os nomes das personagens desta galeria para a Íris procurar na Shaft.';
-  const unread = failed ? ' ' + count(failed, 'imagem não pôde ser lida', 'imagens não puderam ser lidas') + '.' : '';
-  if (!found) return (total === 1 ? 'A imagem analisada não foi reconhecida com segurança.' : 'Nenhuma das ' + total + ' imagens analisadas foi reconhecida com segurança.') +
-    unread + toCheck + (missing ? advice : '');
-  if (found === total) return total === 1 ? 'A imagem foi reconhecida.' : 'Todas as ' + total + ' imagens foram reconhecidas.';
-  return count(found, 'imagem reconhecida', 'imagens reconhecidas') + ' de ' + total + '.' +
-    (missing ? ' ' + count(missing, 'ficou', 'ficaram') + ' sem nome.' : '') + unread + toCheck + (missing ? advice : '');
-}
-
-// Typed names win. Then what the owner taught (this very image, or the artist's name for it). An emptied field keeps
-// the original name; everything else is named automatically.
-async function chosenName(item, blob, engine, signal) {
-  const row = nameFields.get(item.token);
-  if (!row) return { custom: '', suggestion: null };
-  const typed = imageNameStem(row.input.value);
-  if (row.edited || typed) return { custom: typed, suggestion: typed ? row.accepted : null };
-  let suggestion = await engine.taught(blob).catch(() => null);
-  const source = ownName(item, row);
-  if (!suggestion && source) {
-    const learned = await engine.canonical(source).catch(() => null);
-    if (learned) suggestion = { name: learned, kind: 'aprendido com você (a fonte diz "' + source + '")' };
-  }
-  if (!suggestion && row.descriptive) return { custom: '', suggestion: null };
-  suggestion ??= candidates.get(item.token);
-  if (!suggestion) {
-    try {
-      suggestion = await engine.name(item, blob);
-    } catch {
-      signal.throwIfAborted();
-    }
-    showSuggestion(item.token, suggestion, engine.reasons.get(item.token) || 'Nenhuma identificação clara.');
-  }
-  // A tentative name waits for the owner: it is shown in the list, but the file keeps its original name.
-  if (!suggestion || suggestion.tentative) return { custom: '', suggestion: null };
-  row.accepted = suggestion;
-  row.input.value = suggestion.name;
-  row.apply.hidden = true;
-  return { custom: imageNameStem(suggestion.name), suggestion };
-}
 
 // Server and network failures are often momentary: try again twice, a little later each time.
 async function fetchImage(item, limit, signal, resume = false) {
@@ -828,7 +394,12 @@ async function fetchImage(item, limit, signal, resume = false) {
     try {
       const response = await api({ mode: 'file', token: item.token, ...(resume ? { resume: true } : {}) }, signal);
       const mime = response.headers.get('Content-Type').split(';')[0].trim().toLowerCase();
-      return { mime, blob: await readBytes(response, limit, signal) };
+      const encoded = response.headers.get('Content-Disposition')?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+      let originalName = item.name;
+      if (encoded) {
+        try { originalName = decodeURIComponent(encoded); } catch { /* Keep the scanned source name. */ }
+      }
+      return { mime, originalName, blob: await readBytes(response, limit, signal) };
     } catch (error) {
       signal.throwIfAborted();
       const passing = error.status === undefined || error.status >= 500 || error.status === 408;
@@ -1015,14 +586,13 @@ async function downloadIndividual(row) {
     const media = preferPixiv.checked ? await preferredMedia(row.item, original, {
       resolve: pixivResolution(signal), download: fetchImage, limit: maxFileBytes, signal,
     }) : { ...original, item: row.item };
-    const { blob, mime, item } = media;
+    const { blob, mime, originalName } = media;
     if (!blob.size) throw new Error('A fonte retornou um arquivo vazio.');
     signal.throwIfAborted();
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
     link.href = url;
-    const custom = imageNameStem(nameFields.get(row.item.token)?.input.value ?? '');
-    link.download = zipEntryName('', batch.indexOf(row) + 1, item, custom, mime).split('/').pop();
+    link.download = archiveFilename(originalName, mime);
     document.body.append(link);
     link.click();
     link.remove();
@@ -1066,14 +636,10 @@ function makeZipJob(rows, { missingOnly, driveOnly, fromFollowing, unavailable =
     platform: fromFollowing ? 'danbooru' : collection.platform,
     ...(fromFollowing && { fromFollowing: true, drivePending: true, unavailable }),
     filters: { adult: hideAdult.checked, ai: hideAi.checked, deleted: includeDeleted.checked },
-    hints: fromFollowing ? '' : hintsField.value, canFavorite: !fromFollowing && collection.canFavoriteAtSource,
+    canFavorite: !fromFollowing && collection.canFavoriteAtSource,
     preferPixiv: preferPixiv.checked, favorite: !fromFollowing && favoriteSource.checked && collection.canFavoriteAtSource,
-    rows: (fromFollowing ? rows : batch).map(row => {
-      const naming = nameFields.get(row.item.token);
-      return { item: row.item, started: row.started, entry: row.entry, reason: row.reason, pixiv: row.pixiv,
-        pixivReason: row.pixivReason,
-        name: naming && { text: naming.input.value, edited: naming.edited, accepted: naming.accepted } };
-    }),
+    rows: (fromFollowing ? rows : batch).map(({ item, started, entry, reason, pixiv, pixivReason }) =>
+      ({ item, started, entry, reason, pixiv, pixivReason })),
     indices: rows.map((row, index) => fromFollowing ? index : batch.indexOf(row)),
   };
 }
@@ -1091,20 +657,13 @@ async function restoreZipJob(job, signal) {
   hideAi.checked = job.filters.ai;
   includeDeleted.checked = job.filters.deleted === true;
   showCollection({ label: job.label, platform: job.platform, items, canFavoriteAtSource: job.canFavorite });
-  batch = job.rows.map(({ name, ...row }) => {
+  batch = job.rows.map(row => {
     selected.add(row.item.token);
     controls.get(row.item.token).checked = true;
-    const naming = nameFields.get(row.item.token);
-    if (naming && name) {
-      naming.input.value = name.text;
-      naming.edited = name.edited;
-      naming.accepted = name.accepted;
-    }
-    return row;
+    return { ...row };
   });
-  hintsField.value = job.hints;
   favoriteSource.checked = Boolean(job.favorite);
-  preferPixiv.checked = job.preferPixiv !== false;
+  preferPixiv.checked = job.preferPixiv === true;
   rights.checked = true;
   const keys = items.map(item => item.historyKey).filter(Boolean);
   for (const [key, entry] of await readHistory(keys).catch(() => new Map())) {
@@ -1124,6 +683,7 @@ async function loadCuration(rows) {
 function groupArchiveFiles(entries) {
   const files = [];
   const byPixivPage = new Map();
+  const usedPaths = new Set();
   const names = new Map();
   for (const entry of entries) {
     if (!entry.blob) continue;
@@ -1137,9 +697,10 @@ function groupArchiveFiles(entries) {
       ].filter(Boolean))];
       names.set(index, prior.name);
     } else {
-      const file = { ...entry, metadata: { ...metadata }, indices: [index] };
+      const path = uniqueArchivePath(name, usedPaths);
+      const file = { ...entry, name: path, metadata: { ...metadata, arquivo: path }, indices: [index] };
       files.push(file);
-      names.set(index, name);
+      names.set(index, path);
       if (key) byPixivPage.set(key, file);
     }
   }
@@ -1173,12 +734,9 @@ async function finishZip(job, rows, entries, signal) {
     link.download = 'iris-' + safeName(job.label).slice(0, 80) + (job.missingOnly ? '-faltantes' : '') + '.zip';
     link.hidden = false;
     link.focus();
-    const unnamed = files.filter(entry => entry.unnamed).length;
     packStatus.textContent = 'ZIP pronto com ' + count(files.length, 'arquivo', 'arquivos') + '.'
       + (job.sourceFailures ? ' Alguns favoritos ficaram apenas na Íris.' : '')
-      + (skipped.length ? ' ' + count(skipped.length, 'arquivo faltante', 'arquivos faltantes') + '.' : '')
-      + (unnamed ? ' ' + unnamed + ' com o nome original'
-        + (job.taggerFailure ? ' (o modelo não abriu: ' + job.taggerFailure + ').' : '.') : '');
+      + (skipped.length ? ' ' + count(skipped.length, 'arquivo faltante', 'arquivos faltantes') + '.' : '');
   }
   for (const [index, row] of rows.entries()) {
     const entry = entries[index];
@@ -1295,103 +853,94 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
       progress.value = job.next;
       const folderFor = archiveFolders();
       const folders = rows.map(row => folderFor(row.item));
-      const tagger = taggerSession(signal);
-      const engine = recognition({ signal, hints: parseHints(job.hints), loadTagger: tagger.load });
       const resolvePixiv = pixivResolution(signal);
       let size = job.bytes ?? 0;
       let sourceFavorites = job.favorite && !job.sourceFavoritesPaused;
       let sourceFailures = job.sourceFailures ?? 0;
       let lastFavoriteAt = 0;
-      try {
-        for (let index = job.next; index < rows.length && !job.blocked; index++) {
-          const { item } = rows[index];
+      for (let index = job.next; index < rows.length && !job.blocked; index++) {
+        const { item } = rows[index];
+        signal.throwIfAborted();
+        const preparing = 'Preparando arquivo ' + (index + 1) + ' de ' + rows.length + '…';
+        if (uploading) reportUpload(preparing, 'working', fromFollowing);
+        else packStatus.textContent = preparing;
+        let entry;
+        let blocked;
+        try {
+          const remaining = maxBundleBytes - size;
+          if (!remaining || item.size > remaining) throw new RangeError();
+          if (!fromFollowing && !history.get(item.historyKey)?.favoritedAt) await saveHistory([item.historyKey], { favoritedAt: Date.now() });
           signal.throwIfAborted();
-          const preparing = 'Preparando arquivo ' + (index + 1) + ' de ' + rows.length + '…';
-          if (uploading) reportUpload(preparing, 'working', fromFollowing);
-          else packStatus.textContent = preparing;
-          let entry;
-          let blocked;
-          try {
-            const remaining = maxBundleBytes - size;
-            if (!remaining || item.size > remaining) throw new RangeError();
-            if (!fromFollowing && !history.get(item.historyKey)?.favoritedAt) await saveHistory([item.historyKey], { favoritedAt: Date.now() });
-            signal.throwIfAborted();
-            if (sourceFavorites && !item.sourceDeleted && !history.get(item.historyKey)?.sourceAt) {
-              try {
-                await pause(Math.max(0, lastFavoriteAt + 1000 - Date.now()), signal);
-                lastFavoriteAt = Date.now();
-                await api({ mode: 'favorite', token: item.token }, signal);
-                await saveHistory([item.historyKey], { sourceAt: Date.now() });
-              } catch (error) {
-                signal.throwIfAborted();
-                sourceFailures++;
-                if ([401, 403, 429].includes(error.status)) sourceFavorites = false;
-              }
+          if (sourceFavorites && !item.sourceDeleted && !history.get(item.historyKey)?.sourceAt) {
+            try {
+              await pause(Math.max(0, lastFavoriteAt + 1000 - Date.now()), signal);
+              lastFavoriteAt = Date.now();
+              await api({ mode: 'favorite', token: item.token }, signal);
+              await saveHistory([item.historyKey], { sourceAt: Date.now() });
+            } catch (error) {
+              signal.throwIfAborted();
+              sourceFailures++;
+              if ([401, 403, 429].includes(error.status)) sourceFavorites = false;
             }
-            const limit = Math.min(remaining, maxFileBytes);
-            const original = await fetchImage(item, limit, signal, true);
-            const media = job.preferPixiv === true ? await preferredMedia(item, original, {
-              resolve: resolvePixiv, download: fetchImage, limit, signal,
-            }) : { ...original, item };
-            if (media.reason === 'busca_pixiv_em_pausa') resolvePixiv.pause();
-            const { mime, blob, item: archived } = media;
-            if (!blob.size) throw new Error('A fonte retornou um arquivo vazio.');
-            const { custom, suggestion } = await chosenName(item, blob, engine, signal);
-            const name = zipEntryName(archived.fromDanbooru ? folderFor(archived) : folders[index], index + 1, archived, custom, mime);
-            const pixiv = pixivContext(media);
-            const crc = await blobCrc(blob, signal);
-            const metadata = { arquivo: name, nome_original: item.name, identificacao: custom ? {
-              nome: custom, origem: suggestion?.kind || 'nome informado', pontuacao_modelo: suggestion?.score ?? null,
-              vistas_concordantes: suggestion?.views ?? null,
-            } : null, autoria: archived.credit || null, artistas: archived.artists ?? [], personagens: archived.characters ?? [],
+          }
+          const limit = Math.min(remaining, maxFileBytes);
+          const original = await fetchImage(item, limit, signal, true);
+          const media = job.preferPixiv === true ? await preferredMedia(item, original, {
+            resolve: resolvePixiv, download: fetchImage, limit, signal,
+          }) : { ...original, item };
+          if (media.reason === 'busca_pixiv_em_pausa') resolvePixiv.pause();
+          const { mime, blob, originalName, item: archived } = media;
+          if (!blob.size) throw new Error('A fonte retornou um arquivo vazio.');
+          const originalFilename = archiveFilename(originalName, mime);
+          const name = (archived.fromDanbooru ? folderFor(archived) : folders[index]) + '/' + originalFilename;
+          const pixiv = pixivContext(media);
+          const crc = await blobCrc(blob, signal);
+          const metadata = { arquivo: name, nome_original: originalName, identificacao: null,
+            titulo: archived.title ?? null, publicado_em: archived.postedAt ?? null,
+            autoria: archived.credit || null, artistas: archived.artists ?? [], personagens: archived.characters ?? [],
             pagina: item.page, fonte: item.source, etiquetas: archived.tags ?? [],
             classificacao: archived.rating ?? null, adulto_ou_sensivel: archived.adult ?? null, ia: archived.ai ?? null,
             ...(item.sourceDeleted ? { excluida_na_origem: true } : {}),
             provedor_download: archived.platform ?? job.platform ?? null, largura: archived.width ?? null,
             altura: archived.height ?? null, bytes: blob.size,
-            ...(pixiv ? { obra_pixiv: pixiv.work, arquivo_pixiv: archived.name,
+            ...(pixiv ? { obra_pixiv: pixiv.work, arquivo_pixiv: originalName,
               outras_origens: [archived.page], correspondencia_pixiv: media.proof ?? 'link_pixiv' } : {}),
             ...(media.reason ? { tentativa_pixiv: media.reason } : {}) };
-            entry = { index, name, blob, mime, crc, metadata, pixiv, pixivReason: media.reason,
-              ...(pixiv && item.platform === 'danbooru' ? { danbooruArtists: (item.artists ?? []).map(artist => artist.name) } : {}),
-              unnamed: !custom && nameFields.has(item.token) && !nameFields.get(item.token).descriptive };
-          } catch (error) {
-            signal.throwIfAborted();
-            entry = { index, failure: { nome: item.name, pagina: item.page, motivo: downloadReason(error) } };
-            if (error.code === 'danbooru_media_challenge' || [401, 429].includes(error.status)) {
-              blocked = error.code || String(error.status);
-            }
-          }
+          entry = { index, name, originalFilename, blob, mime, crc, metadata, pixiv, pixivReason: media.reason,
+            ...(pixiv && item.platform === 'danbooru' ? { danbooruArtists: (item.artists ?? []).map(artist => artist.name) } : {}) };
+        } catch (error) {
           signal.throwIfAborted();
-          size += entry.blob?.size ?? 0;
-          job = await saveZipStep(job, index + 1, entry, {
-            bytes: size, blocked, sourceFailures, sourceFavoritesPaused: job.favorite && !sourceFavorites,
-            taggerFailure: tagger.failure || job.taggerFailure,
-          });
-          progress.value = job.next;
-          showSavedZip(job);
-        }
-        if (!job.driveOnly) packStatus.textContent = 'Finalizando o ZIP…';
-        // Reload only the durable Blob handles. Keeping the original fetch Blobs would retain the batch in memory.
-        const { entries } = await loadZipJob(job.id, true);
-        const result = fromFollowing ? groupArchiveFiles(entries) : await finishZip(job, rows, entries, signal);
-        if (!job.done) job = await saveZipStep(job, job.next, null, { done: true });
-        showSavedZip(job);
-        if (job.driveOnly) {
-          const skipped = fromFollowing ? rows.length - entries.filter(entry => entry.blob).length + job.unavailable
-            : result.skipped.length;
-          if (result.files.length) {
-            if (!fromFollowing) directDriveId = job.id;
-            const summary = await sendArchive(job, result.files, signal, skipped);
-            if (fromFollowing && !summary.failed && !summary.pending) showSavedZip(await completeFollowingUpload(job));
-            return { summary, skipped };
-          } else {
-            reportUpload('Nenhum arquivo foi enviado. ' + (entries[0]?.failure?.motivo ?? 'Os originais estão indisponíveis.'), 'error', fromFollowing);
-            if (fromFollowing) showSavedZip(await completeFollowingUpload(job));
+          entry = { index, failure: { nome: item.name, pagina: item.page, motivo: downloadReason(error) } };
+          if (error.code === 'danbooru_media_challenge' || [401, 429].includes(error.status)) {
+            blocked = error.code || String(error.status);
           }
         }
-      } finally {
-        await tagger.release();
+        signal.throwIfAborted();
+        size += entry.blob?.size ?? 0;
+        job = await saveZipStep(job, index + 1, entry, {
+          bytes: size, blocked, sourceFailures, sourceFavoritesPaused: job.favorite && !sourceFavorites,
+        });
+        progress.value = job.next;
+        showSavedZip(job);
+      }
+      if (!job.driveOnly) packStatus.textContent = 'Finalizando o ZIP…';
+      // Reload only the durable Blob handles. Keeping the original fetch Blobs would retain the batch in memory.
+      const { entries } = await loadZipJob(job.id, true);
+      const result = fromFollowing ? groupArchiveFiles(entries) : await finishZip(job, rows, entries, signal);
+      if (!job.done) job = await saveZipStep(job, job.next, null, { done: true });
+      showSavedZip(job);
+      if (job.driveOnly) {
+        const skipped = fromFollowing ? rows.length - entries.filter(entry => entry.blob).length + job.unavailable
+          : result.skipped.length;
+        if (result.files.length) {
+          if (!fromFollowing) directDriveId = job.id;
+          const summary = await sendArchive(job, result.files, signal, skipped);
+          if (fromFollowing && !summary.failed && !summary.pending) showSavedZip(await completeFollowingUpload(job));
+          return { summary, skipped };
+        } else {
+          reportUpload('Nenhum arquivo foi enviado. ' + (entries[0]?.failure?.motivo ?? 'Os originais estão indisponíveis.'), 'error', fromFollowing);
+          if (fromFollowing) showSavedZip(await completeFollowingUpload(job));
+        }
       }
     });
   } catch (error) {
@@ -1483,15 +1032,6 @@ rights.addEventListener('change', () => {
   for (const link of archives.keys()) link.hidden = !rights.checked;
   updateControls();
 });
-for (const input of [model, tags]) input.addEventListener('change', updateSelection);
-for (const input of [model, tags]) input.addEventListener('change', () => void rememberModel());
-modelForget.addEventListener('click', async () => {
-  await forgetModel().catch(() => {});
-  storedModel = null;
-  model.value = tags.value = '';
-  showModel();
-});
-analyze.addEventListener('click', () => { if (!active) void analyzeNames(); });
 pack.addEventListener('click', () => {
   if (!active) void prepareZip(eligible().filter(item => selected.has(item.token)).map(item => ({ item })));
 });
@@ -1581,4 +1121,3 @@ window.addEventListener('pagehide', () => {
   resetBatch();
 });
 updateControls();
-loadModel().then(files => { storedModel = files ?? null; }).catch(() => {}).finally(showModel);

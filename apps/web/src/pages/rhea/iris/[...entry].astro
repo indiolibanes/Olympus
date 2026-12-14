@@ -61,7 +61,7 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
       <main class="iris-main" id="conteudo" tabindex="-1">
         <header class="iris-hero">
           <h1 class="rhea-branded-heading"><BrandIcon provider="iris" />Íris</h1>
-          <p>Baixe ilustrações em um ZIP organizado por artista, com reconhecimento de personagens.</p>
+          <p>Baixe ilustrações em um ZIP organizado por artista, com os nomes e metadados originais.</p>
           <div class="iris-view-links">
             <a class="editorial-action" href="/rhea/iris/acervo">Abrir acervo de ilustrações</a>
             <a class="editorial-action" href="#rhea-activity-title">Ver histórico</a>
@@ -128,33 +128,9 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
               </div>
               <p class="meta muted" id="iris-limits">No Danbooru, role para carregar mais ou use Selecionar tudo para buscar e marcar várias páginas. Cada ZIP aceita até 500 imagens e 2 GiB, com até 60 MB por imagem.</p>
             </details>
-            <details class="iris-names" open>
-              <summary>Nomes automáticos</summary>
-              <p class="meta">Ao preparar o ZIP, cada imagem sem nome recebe o título que o autor deu a ela. Sem título, a Íris procura a mesma arte no IQDB e no SauceNAO (via Danbooru) e depois compara a imagem com a sua pasta Shaft. O nome que você digitar em uma imagem sempre vale mais.</p>
-              <label for="iris-hints">Palavras-chave de personagens (opcional)</label>
-              <textarea id="iris-hints" rows="2" placeholder="Kafka, Sagan, Borges" autocomplete="off" autocapitalize="words" spellcheck="false" aria-describedby="iris-hints-help iris-hints-status"></textarea>
-              <p class="meta iris-hints-label" hidden>Nomes já vistos nesta galeria (toque para usar):</p>
-              <div id="iris-hints-gallery" class="iris-suggest" role="group" aria-label="Nomes já vistos nesta galeria" hidden></div>
-              <div id="iris-hints-suggest" class="iris-suggest" role="group" aria-label="Nomes da Shaft que começam assim" hidden></div>
-              <p class="meta" id="iris-hints-help">Use vírgulas para separar os nomes. As palavras-chave servem de referência para a análise. Ao digitar as primeiras letras, a Íris sugere os nomes que já estão na Shaft. Nomes em inglês também encontram as ilustrações marcadas em japonês no Pixiv: a Íris consulta os outros nomes de cada personagem no Danbooru e no MyAnimeList. A Íris procura cada nome nos arquivos, pastas e etiquetas da Shaft e compara as imagens primeiro com essas ilustrações.</p>
-              <div id="iris-hints-status" class="meta iris-hints-status" role="status"></div>
-              <button type="button" class="editorial-action" id="iris-analyze" disabled>Analisar imagens selecionadas</button>
-              <p id="iris-analyze-status" class="meta" role="status"></p>
-              <details>
-                <summary>Modelo visual neste aparelho (opcional)</summary>
-                <p class="meta">O WD Tagger sugere apenas etiquetas presentes no modelo. Baixe o ONNX e o CSV da mesma versão.</p>
-                <a href="https://huggingface.co/SmilingWolf/wd-swinv2-tagger-v3/tree/main" target="_blank" rel="noopener noreferrer">Arquivos do WD Tagger</a>
-                <label for="iris-model">Modelo ONNX</label>
-                <input type="file" id="iris-model" accept=".onnx">
-                <label for="iris-tags">CSV de etiquetas</label>
-                <input type="file" id="iris-tags" accept=".csv,text/csv">
-                <p id="iris-model-status" class="meta" role="status"></p>
-                <button type="button" class="editorial-action" id="iris-model-forget" hidden>Esquecer modelo</button>
-              </details>
-            </details>
             <div class="iris-dock">
               <label class="iris-check" id="iris-prefer-pixiv-label" hidden>
-                <input type="checkbox" id="iris-prefer-pixiv" checked> Priorizar o original confirmado do Pixiv
+                <input type="checkbox" id="iris-prefer-pixiv"> Priorizar o original confirmado do Pixiv
               </label>
               <label id="iris-favorite-source-label" class="iris-check" hidden>
                 <input type="checkbox" id="iris-favorite-source"> Favoritar também na conta do Danbooru (pode registrar um voto)

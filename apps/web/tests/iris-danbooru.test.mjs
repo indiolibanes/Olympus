@@ -52,6 +52,24 @@ test('Danbooru filters apply to list and single posts, preserving source tags', 
   } finally { globalThis.fetch = old; }
 });
 
+test('Danbooru serves the source filename and leaves image bytes and embedded metadata intact', async () => {
+  const old = globalThis.fetch;
+  const post = { ...makePost(5, 'g', 'test_character'), file_url: 'https://cdn.donmai.us/original/aa/bb/Cena_Iris.JPEG' };
+  const original = Uint8Array.from([255, 216, 255, 225, 0, 8, 69, 120, 105, 102, 0, 0, 255, 217]);
+  globalThis.fetch = async url => String(url) === post.file_url
+    ? new Response(original, { headers: { 'Content-Type': 'image/jpeg' } })
+    : Response.json(post);
+  try {
+    const { items: [item] } = await (await scan({}, 'https://danbooru.donmai.us/posts/5')).json();
+    assert.equal(item.name, 'Cena_Iris.JPEG');
+    assert.deepEqual(item.tags, ['test_character']);
+    const download = await request({ mode: 'file', token: item.token });
+    assert.equal(download.status, 200);
+    assert.equal(download.headers.get('Content-Disposition'), "attachment; filename*=UTF-8''Cena_Iris.JPEG");
+    assert.deepEqual(new Uint8Array(await download.arrayBuffer()), original);
+  } finally { globalThis.fetch = old; }
+});
+
 test('Danbooru accounts for the exact missing post when 44 of 45 originals are selectable', async () => {
   const old = globalThis.fetch;
   const fixture = Array.from({ length: 45 }, (_, index) => makePost(index + 1, 'g'));

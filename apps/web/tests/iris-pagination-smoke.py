@@ -271,7 +271,7 @@ with sync_playwright() as playwright:
     expect(grid).to_be_hidden()
     expect(page.locator("#iris-gallery-title")).to_have_text("Mídias encontradas (20)")
     page.locator("#iris-gallery-title").click()
-    expect(grid.get_by_role("textbox", name="Nome no ZIP para illustration-1.png", exact=True)).to_be_visible()
+    expect(grid.get_by_role("textbox")).to_have_count(0)
     grid.locator("input[type=checkbox]").first.check()
     page.locator("#iris-next").scroll_into_view_if_needed()
     expect(grid.locator("li")).to_have_count(40)
@@ -353,7 +353,7 @@ with sync_playwright() as playwright:
     recoverable.add("recovery-103")
     with page.expect_download() as download:
         page.get_by_role("button", name="Baixar individualmente · illustration-103.png").click()
-    assert download.value.suggested_filename.endswith(".png")
+    assert download.value.suggested_filename == "illustration-103.png"
     assert download.value.path().read_bytes() == png
     assert recovery_calls[-1] == "recovery-103", recovery_calls
     expect(page.locator("#iris-retry-missing")).to_be_hidden()
@@ -400,7 +400,9 @@ with sync_playwright() as playwright:
     page.locator("#iris-url").fill("https://danbooru.donmai.us/posts?tags=lyc0ris_radiat4")
     page.locator("#iris-scan").click()
     expect(grid.locator("li")).to_have_count(3)
-    expect(page.locator("#iris-prefer-pixiv")).to_be_checked()
+    expect(page.get_by_text("Nomes automáticos", exact=True)).to_have_count(0)
+    expect(page.locator("#iris-prefer-pixiv")).not_to_be_checked()
+    page.locator("#iris-prefer-pixiv").check()
     page.locator("#iris-select").click()
     page.locator("#iris-rights").check()
     page.locator("#iris-pack").click()
@@ -413,6 +415,7 @@ with sync_playwright() as playwright:
         originals = {entry["provedor_download"]: entry for entry in manifest["arquivos"]}
         preferred = originals["pixiv"]
         assert preferred["arquivo"].startswith("Pixiv/ていね (120812414)/")
+        assert preferred["arquivo"].rsplit("/", 1)[1] == "153057446_p0.png"
         assert preferred["arquivo_pixiv"] == "153057446_p0.png"
         assert preferred["correspondencia_pixiv"] == "bytes_identicos"
         assert preferred["outras_origens"] == [pixiv_page, "https://danbooru.donmai.us/posts/12732210"]

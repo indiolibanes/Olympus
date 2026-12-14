@@ -155,7 +155,7 @@ export async function saveIrisArchive(job, files, { signal, progress, onConfirme
     for (const [index, entry] of files.entries()) {
       signal.throwIfAborted();
       let path;
-      const name = safeName(entry.metadata.arquivo_pixiv ?? entry.metadata.nome_original, 160);
+      const name = entry.originalFilename ?? safeName(entry.metadata.arquivo_pixiv ?? entry.metadata.nome_original, 160);
       const key = String(entry.index);
       const state = await transfers.get(key);
       if (state?.file) {
