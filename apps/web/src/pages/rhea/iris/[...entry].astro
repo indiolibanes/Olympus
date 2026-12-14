@@ -98,6 +98,12 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
             </fieldset>
           </form>
           <p id="iris-status" class="meta" role="status"></p>
+          <details id="iris-last-transfer" hidden>
+            <summary>Último lote em segundo plano</summary>
+            <p class="meta"></p>
+          </details>
+          <p id="iris-background-status" class="meta iris-transfer-status" role="status" aria-atomic="true" hidden></p>
+          <button id="iris-background-cancel" type="button" class="editorial-action" hidden>Interromper envio ao Drive</button>
           <section id="iris-resume-panel" class="iris-names" aria-labelledby="iris-resume-status" hidden>
             <p id="iris-resume-status" class="meta" role="status"></p>
             <div class="iris-actions">
@@ -144,8 +150,6 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
                 <button type="button" class="editorial-action" id="iris-pack-cancel" hidden>Cancelar ZIP</button>
               </div>
               <progress id="iris-progress" aria-label="Preparação do ZIP" hidden></progress>
-              <p id="iris-background-status" class="meta iris-transfer-status" role="status" aria-atomic="true" hidden></p>
-              <button id="iris-background-cancel" type="button" class="editorial-action" hidden>Interromper envio ao Drive</button>
               <p id="iris-pack-status" class="meta iris-transfer-status" role="status" aria-atomic="true"></p>
               <div class="iris-actions">
                 <a class="iris-primary iris-download" id="iris-download" hidden>Baixar ZIP</a>

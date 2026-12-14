@@ -1,4 +1,4 @@
-import { archiveFilename, declaredFilename, sourceFilename } from './archive.mjs';
+import { archiveFilename, publicationFilename, declaredFilename, sourceFilename } from './archive.mjs';
 import { archiveArtist, artistDestination } from './drive-destination.mjs';
 import { DriveError, publicFile, uploadEndpoint, validId } from '../drive-files.mjs';
 import { irisUploadDrive, mobileDrive } from '../mobile-drive.mjs';
@@ -26,9 +26,12 @@ async function confirmedFile(service, { id, size, type, name, target, md5 }) {
   return publicFile(file);
 }
 
-async function sendOriginal(service, reservation, body, origins) {
+async function sendOriginal(service, reservation, body, origins, legacy) {
   const { id, size, type, name, target, md5 } = reservation;
   const others = (await service.matches(target, name)).filter(file => file.id !== id);
+  if (legacy && legacy !== name) {
+    others.push(...(await service.matches(target, legacy)).filter(file => file.id !== id));
+  }
   if (others.length) {
     // The same bytes under the same name were saved before, even if their receipt is gone.
     const [file] = others;
@@ -107,7 +110,8 @@ export async function archiveBackgroundItem({ links, mappings }, job, item, save
       throw new DriveError(415, 'A fonte não informou um tamanho de imagem compatível com o envio em segundo plano.');
     }
     if (size > maxBundleBytes - job.bytes) throw new DriveError(413, 'O lote atingiu o limite total de 2 GiB.');
-    const name = archiveFilename(declaredFilename(original.headers.get('Content-Disposition')) ?? sourceFilename(new URL(source.file)), type);
+    const legacy = archiveFilename(declaredFilename(original.headers.get('Content-Disposition')) ?? sourceFilename(new URL(source.file)), type);
+    const name = item.reservation?.name === legacy ? legacy : publicationFilename(legacy, type, source);
     const entry = { mime: type, metadata: { artistas: [source.artist], provedor_download: source.platform } };
     const route = archiveArtist({}, entry, mappings.artists);
     const client = {
@@ -124,6 +128,6 @@ export async function archiveBackgroundItem({ links, mappings }, job, item, save
     if (!item.reservation) await saveReservation(reservation);
     const origins = [...new Set([source.page, source.source].filter(link =>
       typeof link === 'string' && link.length <= 2048 && /^https:\/\/[^\s]+$/.test(link)))];
-    return { ...receipt(await sendOriginal(service, reservation, original.body, origins)), path: folder.path };
+    return { ...receipt(await sendOriginal(service, reservation, original.body, origins, legacy)), path: folder.path };
   } finally { await original.body?.cancel().catch(() => {}); }
 }

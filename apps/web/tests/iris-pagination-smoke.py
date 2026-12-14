@@ -168,7 +168,7 @@ def mock_iris(route):
     if query == "drive_recovery":
         entries = items(1, 4)
         for item in entries:
-            item.update({"name": "drive-recovery-" + str(item["postId"]) + ".png",
+            item.update({"name": f'{item["postId"]:032x}.png',
                          "token": "drive-recovery-" + str(item["postId"]),
                          "artists": [{"name": "fixture_artist"}], "platform": "danbooru"})
         route.fulfill(json={"platform": "danbooru", "label": "Drive recovery fixture", "items": entries})
@@ -681,7 +681,11 @@ with sync_playwright() as playwright:
     }])
     launch = background_context.new_page()
     launch.goto(base + "/rhea/iris/")
-    expect(launch.locator("#iris-background-status")).to_have_text("1 de 1 confirmadas no Drive.")
+    expect(launch.locator("#iris-background-status")).to_be_hidden()
+    expect(launch.locator("#iris-last-transfer summary")).to_be_visible()
+    expect(launch.locator("#iris-last-transfer p")).to_be_hidden()
+    launch.locator("#iris-last-transfer summary").click()
+    expect(launch.locator("#iris-last-transfer p")).to_have_text("Arquivos salvos no Drive: 1 de 1.")
     assert background_state["starts"] == 1
     background_state["token"] = "teine-pixiv"
     background_media.update(platform="pixiv", items=[{**pixiv_fixture, "historyKey": "native-pixiv-fixture"}])
@@ -738,6 +742,8 @@ with sync_playwright() as playwright:
     expect(recovering.locator("#iris-pack-status")).to_contain_text("3 ilustrações confirmadas no Drive", timeout=20_000)
     assert drive_recovery_calls == ["drive-recovery-1"] + ["drive-recovery-2"] * 4 + ["drive-recovery-3"]
     assert len(drive_uploads) == before + 3
+    assert [entry["name"] for entry in list(drive_uploads.values())[-3:]] == [
+        f"Illustration {i} [{i}].png" for i in range(1, 4)]
     recovery_context.close()
     browser.close()
 

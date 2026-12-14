@@ -4,7 +4,7 @@ import { saveIrisArchive } from '../activity/iris-drive.mjs';
 import { recordActivity } from '../activity/journal.mjs';
 import { host } from '../host.mjs';
 import { maxBundleBytes, maxFileBytes, maxZipItems, readBytes } from './limits.mjs';
-import { archiveFilename, archiveFolders, safeName, uniqueArchivePath } from './archive.mjs';
+import { publicationFilename, archiveFolders, safeName, uniqueArchivePath } from './archive.mjs';
 import { preferredMedia } from './pixiv-media.mjs';
 import { blobCrc, storedZip } from './zip-blob.mjs';
 import { completeDriveUpload, discardZipJob, loadZipJob, readZipJob, saveZipStep, startZipJob, withZipLock } from './zip-checkpoint.mjs';
@@ -241,7 +241,7 @@ function showCollection(value, append = false) {
   find('prefer-pixiv-label').hidden = collection.platform !== 'danbooru';
   for (const item of incoming) {
     const card = document.createElement('li');
-    const title = item.title || item.name;
+    const title = item.title || publicationFilename(item.name, null, item);
     const image = document.createElement('img');
     image.alt = '';
     image.loading = 'lazy';
@@ -551,7 +551,8 @@ function renderBatch() {
   batchList.replaceChildren(...ordered.map(row => {
     const { item } = row;
     const li = document.createElement('li');
-    const label = item.title ? item.title + ' (' + item.name + ')' : item.name;
+    const filename = publicationFilename(item.name, null, item);
+    const label = item.title && filename === item.name ? item.title + ' (' + filename + ')' : filename;
     const note = document.createElement('p');
     note.className = 'meta';
     const prepared = available.has(row) ? 'Incluído em um ZIP disponível' : 'Incluído em um ZIP anterior';
@@ -566,7 +567,7 @@ function renderBatch() {
     button.type = 'button';
     button.className = 'editorial-action';
     button.textContent = 'Baixar individualmente';
-    button.setAttribute('aria-label', button.textContent + ' · ' + item.name);
+    button.setAttribute('aria-label', button.textContent + ' · ' + filename);
     button.dataset.batchIndex = batch.indexOf(row);
     button.addEventListener('click', () => void downloadIndividual(row));
     li.append(originLink(item, label), note, button);
@@ -588,7 +589,7 @@ async function downloadIndividual(row) {
   active = controller;
   phase = 'file';
   updateControls();
-  batchStatus.textContent = 'Preparando ' + row.item.name + '…';
+  batchStatus.textContent = 'Preparando ' + publicationFilename(row.item.name, null, row.item) + '…';
   try {
     const original = await fetchImage(row.item, maxFileBytes, signal, true);
     const media = preferPixiv.checked ? await preferredMedia(row.item, original, {
@@ -600,7 +601,7 @@ async function downloadIndividual(row) {
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
     link.href = url;
-    link.download = archiveFilename(originalName, mime);
+    link.download = publicationFilename(originalName, mime, media.item);
     document.body.append(link);
     link.click();
     link.remove();
@@ -901,7 +902,7 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
           if (media.reason === 'busca_pixiv_em_pausa') resolvePixiv.pause();
           const { mime, blob, originalName, item: archived } = media;
           if (!blob.size) throw new Error('A fonte retornou um arquivo vazio.');
-          const originalFilename = archiveFilename(originalName, mime);
+          const originalFilename = publicationFilename(originalName, mime, archived);
           const name = (archived.fromDanbooru ? folderFor(archived) : folders[index]) + '/' + originalFilename;
           const pixiv = pixivContext(media);
           // The archive format needs a CRC. A direct Drive upload only needs it to group Pixiv copies.
@@ -1062,15 +1063,17 @@ async function sendArchive(job, files, signal, skipped = 0) {
   const fromFollowing = job.fromFollowing === true;
   reportUpload('Localizando as pastas dos artistas no Meu Drive…', 'working', fromFollowing);
   const confirmedKeys = new Set();
+  progress.hidden = fromFollowing;
+  progress.value = 0;
+  progress.max = Math.max(1, files.length);
+  progress.setAttribute('aria-label', 'Arquivos salvos no Drive');
   let summary;
   try {
-    summary = await saveIrisArchive(job, files, { signal, progress: (index, total, path) => {
-      progress.setAttribute('aria-label', 'Envio de ilustrações ao Drive');
-      progress.hidden = fromFollowing;
-      progress.max = total;
-      progress.value = index - 1;
-      reportUpload('Enviando ' + index + ' de ' + total + ' · ' + path, 'working', fromFollowing);
+    summary = await saveIrisArchive(job, files, { signal, progress: (index, total, path, saved) => {
+      progress.value = saved;
+      reportUpload('Arquivos salvos no Drive: ' + saved + ' de ' + total + ' · Enviando arquivo ' + index + ' · ' + path, 'working', fromFollowing);
     }, onConfirmed: entry => {
+      progress.value++;
       for (const index of entry.indices) confirmedKeys.add(job.rows[job.indices[index]].item.historyKey);
     } });
   } finally {

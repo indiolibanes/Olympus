@@ -1,6 +1,6 @@
 import { apiPath, headerName } from '../host.mjs';
 import { driveClient, DriveApiError } from '../gdrive/api.mjs';
-import { safeName } from '../iris/archive.mjs';
+import { publicationFilename, safeName } from '../iris/archive.mjs';
 import { archiveArtist, artistDestination } from '../iris/drive-destination.mjs';
 import { irisTransfers, recordActivity } from './journal.mjs';
 
@@ -74,9 +74,14 @@ export async function saveIrisArchive(job, files, { signal, progress, onConfirme
     for (const [index, entry] of files.entries()) {
       signal.throwIfAborted();
       let path;
-      const name = entry.originalFilename ?? safeName(entry.metadata.arquivo_pixiv ?? entry.metadata.nome_original, 160);
+      const stored = entry.originalFilename ?? safeName(entry.metadata.arquivo_pixiv ?? entry.metadata.nome_original, 160);
       const key = String(entry.index);
       const state = await transfers.get(key);
+      const meta = entry.metadata;
+      // A sealed reservation must retain the name it was issued for, even across upgrades.
+      const name = state?.reservation ? stored : publicationFilename(stored, entry.mime, {
+        platform: meta.provedor_download, page: meta.pagina, title: meta.titulo,
+      });
       if (state?.file) {
         onConfirmed?.(entry);
         await recordActivity('iris', account, action, { key: state.file.id, at: state.at,
@@ -90,7 +95,16 @@ export async function saveIrisArchive(job, files, { signal, progress, onConfirme
         const route = archiveArtist(job, entry, artists, Boolean(state?.reservation && !state.target));
         const target = await destination(route, state);
         path = target.path;
-        progress(index + 1, files.length, path);
+        progress(index + 1, files.length, path, summary.confirmed + summary.prior);
+        const legacy = meta.nome_original;
+        if (!state?.reservation && meta.provedor_download === 'danbooru' && legacy !== name &&
+            /^[a-f0-9]{32}\.\w{2,5}$/i.test(legacy)) {
+          const existing = await client.list({ folder: target.id, within: target.id, search: legacy }, signal);
+          if (existing.account !== account || existing.next) throw new Error('Não foi possível conferir a pasta do Drive.');
+          if (existing.files.some(file => file.name === legacy)) {
+            throw new Error('Já existe um arquivo com o nome original no Drive. Confira antes de enviar outra cópia.');
+          }
+        }
         file = await transfer(account, target, entry, name, state,
           value => transfers.save(key, { ...value, mapped: Boolean(target.mapped) }), signal);
         if (!file?.id || file.name !== name || file.size !== entry.blob.size || file.parent !== target.id) {
