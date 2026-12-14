@@ -2,13 +2,13 @@
 
 Stage: 1 — `chore/ui-safety-net`
 
-Status: S1-R07 implementation complete for reconstructed scope, awaiting round audit. Stage 1 remains in progress.
+Status: S1-R07.1 in progress. record S1-R07.1 authorization and candidate baseline.
 
-Last good commit: b96f0024669cb457c51484d941c52c5f63491a78 (R06 audit close).
+Last good commit: a5d64ae4f1891599af2dd07371140be177ab51ce (R07 candidate, before reconciliation).
 
 Done: S1-R01 through S1-R06, including R04 and R05 audits. Identity transitions at both widths, 11 fresh storage contexts covering eight IndexedDB schemas, and seven rebuilt mutations detected. See log/S1-R06.md.
 
-Next action: Opus round audit of S1-R07. Verify five builds, including 61875b5 with --originals. Reconcile earlier Drive and Iris smoke assumptions and storage coverage before stage integration. See log/S1-R07.md.
+Next action: Merge the approved tip and repeat the baseline. See log/S1-R07.1.md.
 
 Broken or unverified: I1 (raw offline fetch error, product), B3 (no case pages after preparing a ZIP), provider-only follow redisplay outside synthetic coverage. Product findings L1 (`/rhea/library#K` is cleared on load) and L2 (focus lost after Escape on the staging preview) await an owner decision; catalog breadcrumb overflow and Acervo free-text history from S1-R03 remain open. `fix/mtproto-test-determinism` does not exist yet. D5 shared browser exposure (ZIP, labels, hints, activity, stored follows and pending MCP request) remains open. Provider preference, preview correction and import cache keys unobserved. CI, Private, live services and Android hardware unverified.
 
