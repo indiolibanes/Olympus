@@ -125,3 +125,9 @@ The local S1 environment is no longer authoritative. Use the Linux amd64 contain
 - Sorted fc-list SHA-256 25521a442b49645463c3e837845b51df7df8d8657292fb961afc2e9ba00b164e
 
 [Reference run](https://github.com/indiolibanes/RHEA/actions/runs/49302938314). Use the UI safety net update_screenshots input only for an approved complete refresh. Inspect the candidate artifact and compare routes, environment and images. Commit the exact manifest on its own with a reason and run URL. The job has no write access. Normal checks verify the committed manifest and upload the observed routes. Failure artifacts last 14 days.
+
+### Remaining product observation and local paths
+
+A2 (product): the ↗ character in the MEGA folder button can render as a colour emoji, widen the button and wrap the adjacent disconnect action at 390 px. Revisit the text presentation selector or an SVG in the MEGA stage. No UI change in this round.
+
+A3: ui-chunks.mjs resolves the default dist relative to its own module, like the Python harness. An explicit RHEA_DIST still selects a different build. Keep setting it for ui-lazy.py.

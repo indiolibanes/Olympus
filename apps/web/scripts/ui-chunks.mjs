@@ -11,8 +11,7 @@ const { values } = parseArgs({ options: {
   inventory: { type: 'boolean' },
   reference: { type: 'string' },
 } });
-assert(process.env.RHEA_DIST, 'Set RHEA_DIST to the build directory');
-const dist = resolve(process.env.RHEA_DIST);
+const dist = resolve(process.env.RHEA_DIST || fileURLToPath(new URL('../dist/', import.meta.url)));
 const files = readdirSync(dist, { recursive: true, withFileTypes: true })
   .filter(entry => entry.isFile())
   .map(entry => relative(dist, resolve(entry.parentPath, entry.name)).split(sep).join('/'))
