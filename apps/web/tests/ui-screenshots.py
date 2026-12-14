@@ -50,13 +50,13 @@ def cases():
                 for tone in (('terra', 'marfim') if path in WORK else ('marfim',)):
                     yield vp, path, states.split()[0], tone
         if vp == 'desktop':
-            for mode in ('serious', 'contrast', 'reduced-motion'):
+            for mode in ('serious', 'contrast', 'no-preference'):
                 yield vp, '/rhea', mode, 'floresta'
 
 
 def fixture(path, state, demo):
     if path in WORK + MOBILE:
-        case = 'disconnected' if state in ('initial', 'serious', 'contrast', 'reduced-motion') else state
+        case = 'disconnected' if state in ('initial', 'serious', 'contrast', 'no-preference') else state
         return (drive.Drive if path in WORK else drive.MobileDrive)(case)
     if path == '/rhea/acervo':
         return acervo.Collection(demo, dict(published='catalog', denied=403, empty='empty')[state])
@@ -229,13 +229,14 @@ def enter(s, path, state):
 def capture(h, demo, vp, path, state, tone, name, out):
     api = fixture(path, state, demo)
     mocks = {mega.ENDPOINT+'?': mega.Gateway()} if path == '/rhea/mega' else {}
-    with h.scenario(name, vp, api=api, mocks=mocks) as s:
+    motion = 'no-preference' if state == 'no-preference' else 'reduce'
+    with h.scenario(name, vp, api=api, mocks=mocks, reduced_motion=motion) as s:
         p = s.page
         p.set_default_timeout(6000)
         if tone != 'floresta':
             p.add_init_script(f"localStorage.setItem('rhea.appearance.v2', JSON.stringify({{tone:'{tone}'}}))")
-        if state == 'reduced-motion':
-            assert p.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
+        if state == 'no-preference':
+            assert p.evaluate("matchMedia('(prefers-reduced-motion: no-preference)').matches")
         if state == 'contrast':
             p.emulate_media(contrast='more')
         selector = enter(s, path, state)
