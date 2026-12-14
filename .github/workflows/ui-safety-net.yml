@@ -41,7 +41,7 @@ jobs:
       npm_config_fund: 'false'
       npm_config_update_notifier: 'false'
       PIP_DISABLE_PIP_VERSION_CHECK: '1'
-      PROBE: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/feat/react-foundation' && github.event.before == 'a19abf49f72f20d391cbee1058dd3a1eb547fc27' && 'lazy') || inputs.probe || 'none' }}
+      PROBE: ${{ inputs.probe || 'none' }}
       PYTHONUNBUFFERED: '1'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
