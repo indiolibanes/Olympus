@@ -14,6 +14,13 @@
   padding: clamp(.9rem, 3vw, 1.5rem);
 }
 .iris-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; }
+.iris-url-actions { display: flex; flex: 1 1 19rem; min-inline-size: 0; gap: .55rem; }
+.iris-url-actions .iris-bundle-toggle {
+  flex: none;
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  font-size: 1.25rem;
+}
 .iris-follow-bundle { margin-block-start: .65rem; }
 .iris-follow-bundle form > label:first-child { display: block; font-weight: 700; }
 .iris-follow-bundle textarea {

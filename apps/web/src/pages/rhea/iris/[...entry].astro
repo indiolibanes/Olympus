@@ -72,8 +72,12 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
           <form id="iris-form" autocomplete="off">
             <label for="iris-url">URL da galeria, perfil ou publicação</label>
             <div class="iris-actions">
-              <input type="url" id="iris-url" maxlength="1500" placeholder="https://…" aria-describedby="iris-hint"
-                spellcheck="false" autocapitalize="off" required disabled>
+              <div class="iris-url-actions">
+                <input type="url" id="iris-url" maxlength="1500" placeholder="https://…" aria-describedby="iris-hint"
+                  spellcheck="false" autocapitalize="off" required disabled>
+                <button type="button" id="iris-bundle-toggle" class="editorial-action iris-bundle-toggle"
+                  aria-label="Adicionar artistas em lote" aria-controls="iris-bundle-panel" aria-expanded="false" disabled>+</button>
+              </div>
               <button type="submit" id="iris-scan" class="iris-primary" disabled>Localizar mídias</button>
               <button type="button" id="iris-cancel" class="editorial-action" hidden>Cancelar</button>
             </div>
@@ -97,6 +101,24 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
               <p class="meta muted" id="iris-filter-help">No ZIP, procure por <strong>R18</strong>, <strong>AI</strong> e <strong>Para revisar</strong>.</p>
             </fieldset>
           </form>
+          <div id="iris-bundle-panel" class="iris-names iris-follow-bundle" hidden>
+            <form id="iris-following-bundle">
+              <label for="iris-following-links">Links de artistas e tags do Danbooru</label>
+              <textarea id="iris-following-links" rows="4" maxlength="12000" spellcheck="false"
+                aria-describedby="iris-following-links-help" required></textarea>
+              <p id="iris-following-links-help" class="meta muted">Cole um perfil de artista ou uma busca de uma tag por linha.</p>
+              <label class="iris-check">
+                <input type="checkbox" id="iris-following-send-recent">
+                <span>Tenho permissão e quero enviar agora as ilustrações recentes das novas tags ao Drive.</span>
+              </label>
+              <p class="meta muted">Até 60 publicações recentes por tag, com os filtros atuais e as pastas por artista.</p>
+              <div class="iris-actions iris-follow-actions">
+                <button type="submit" id="iris-following-add" class="iris-primary" disabled>Acompanhar links</button>
+              </div>
+              <p id="iris-following-bundle-status" class="meta" role="status"></p>
+              <ul id="iris-following-bundle-errors" class="meta" hidden></ul>
+            </form>
+          </div>
           <p id="iris-status" class="meta" role="status"></p>
           <details id="iris-last-transfer" hidden>
             <summary>Último lote em segundo plano</summary>
@@ -186,25 +208,6 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
             <button type="button" id="iris-following-cancel" class="editorial-action" hidden>Pausar envio</button>
           </div>
           <p id="iris-following-status" class="meta" role="status"></p>
-          <details class="iris-names iris-follow-bundle">
-            <summary>Acompanhar artistas em lote</summary>
-            <form id="iris-following-bundle">
-              <label for="iris-following-links">Links de artistas e tags do Danbooru</label>
-              <textarea id="iris-following-links" rows="4" maxlength="12000" spellcheck="false"
-                aria-describedby="iris-following-links-help" required></textarea>
-              <p id="iris-following-links-help" class="meta muted">Cole um perfil de artista ou uma busca de uma tag por linha.</p>
-              <label class="iris-check">
-                <input type="checkbox" id="iris-following-send-recent">
-                <span>Tenho permissão e quero enviar agora as ilustrações recentes das novas tags ao Drive.</span>
-              </label>
-              <p class="meta muted">Até 60 publicações recentes por tag, com os filtros atuais e as pastas por artista.</p>
-              <div class="iris-actions iris-follow-actions">
-                <button type="submit" id="iris-following-add" class="iris-primary" disabled>Acompanhar links</button>
-              </div>
-              <p id="iris-following-bundle-status" class="meta" role="status"></p>
-              <ul id="iris-following-bundle-errors" class="meta" hidden></ul>
-            </form>
-          </details>
           <label id="iris-following-rights-label" class="iris-check" hidden>
             <input type="checkbox" id="iris-following-rights"> Tenho permissão para salvar estas ilustrações.
           </label>
