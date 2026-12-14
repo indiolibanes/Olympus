@@ -126,6 +126,19 @@ The local S1 environment is no longer authoritative. Use the Linux amd64 contain
 
 [Reference run](https://github.com/indiolibanes/RHEA/actions/runs/49302938314). Use the UI safety net update_screenshots input only for an approved complete refresh. Inspect the candidate artifact and compare routes, environment and images. Commit the exact manifest on its own with a reason and run URL. The job has no write access. Normal checks verify the committed manifest and upload the observed routes with `status.json`, which records the phase reached (launch, environment, self-check, capture, report, compare, done), the captured states, the changed states, the outcome and the error. `routes.json` exists only after all 99 rows were captured in a full CI run. A local diagnostic run with `--noise --filter` writes a subset with the two redirects and marks the outcome as `noise`. Keep that output separate from normal evidence. Failure artifacts last 14 days.
 
+### Negative controls (F1)
+
+The `probe` input of the workflow (`css`, `chunk`, `title`, `lazy`) runs `tests/support/probe_verdict.py mutate`, which copies the build under `$RUNNER_TEMP`, applies one change, refuses a target inside the checkout and records the digest of both trees and the single changed file in `probe-build.json`. The checks then run as usual and save `chunks.log`, `lazy.log` and `screenshots/status.json`. `probe_verdict.py judge` reads every step outcome and that evidence and writes `probe-verdict.json`:
+
+| Probe | Must fail, for this reason | Must pass |
+| --- | --- | --- |
+| css | chunks: only the Library stylesheet; screenshots: exactly the two `rhea-library--disconnected` states, with expected, observed and difference PNGs | lazy |
+| chunk | chunks: only the embedding chunk | lazy, screenshots |
+| title | screenshots: exactly the eight Library rows, differing only by the `Probe - ` title prefix | chunks, lazy |
+| lazy | chunks: eager embedding import on `/rhea/iris`; lazy: one initial embedding request on `/rhea/iris` | screenshots |
+
+The verdict is `detected` only when every precondition (install, tests, build, typecheck, UI suites, the CSS control and the mutation) succeeded and the failures match the table; `escaped` when no expected check failed; `inconclusive` otherwise. A probe run stays red in every case; read the verdict artifact or the job summary, never the colour. `tests/probe-verdict-test.py` covers the classifier offline on every run. Probes and reference updates are only available through a manual dispatch, which GitHub accepts once the workflow is on the default branch.
+
 ### Remaining product observation and local paths
 
 A2 (product): the ↗ character in the MEGA folder button can render as a colour emoji, widen the button and wrap the adjacent disconnect action at 390 px. Revisit the text presentation selector or an SVG in the MEGA stage. No UI change in this round.
