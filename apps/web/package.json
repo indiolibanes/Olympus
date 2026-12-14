@@ -11,6 +11,7 @@
     "build": "astro build",
     "preview": "astro preview",
     "test": "node --test tests/*.test.mjs",
+    "typecheck:ui": "tsc -p tsconfig.ui.json",
     "typecheck:iris": "tsc -p tsconfig.iris.json"
   },
   "dependencies": {

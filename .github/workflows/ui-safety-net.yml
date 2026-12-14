@@ -87,7 +87,10 @@ jobs:
       - id: build
         run: npm run build
       - id: typecheck
-        run: npm run typecheck:iris
+        run: |
+          npm run typecheck:iris
+          npm run typecheck:ui
+          python tests/ui-foundation.py
       - name: Exercise ten synthetic UI suites
         id: suites
         run: |
