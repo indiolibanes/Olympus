@@ -6,12 +6,11 @@ import json
 from pathlib import Path
 from runpy import run_path
 from types import SimpleNamespace
-from urllib.parse import parse_qs, urlsplit
 import struct
 from time import monotonic
 
 from playwright.sync_api import expect, sync_playwright
-from support.rhea_harness import Harness, CLOCK, VIEWPORTS, STORAGE
+from support.rhea_harness import Harness, CLOCK, VIEWPORTS
 from support.ui_helpers import prepare_capture, offline_listing, visible_text
 
 HERE = Path(__file__).resolve().parent
@@ -51,30 +50,9 @@ def cases():
                 yield vp, '/rhea', mode, 'floresta'
 
 
-class CollectionDrive(drive.MobileDrive):
-    """A common canonical Shaft/Illusts branch before and after the folder migration."""
-
-    def __call__(self, action, route, request):
-        if action == self.endpoint and request.method == 'GET':
-            query = parse_qs(urlsplit(request.url).query)
-            folder = query.get('folder', [''])[0]
-            if folder in ('collection', 'art') and not {'search', 'view'} & query.keys():
-                body = dict(configured=True, connected=True, account='cloud-account', name='Test Drive',
-                            folder=dict(id=folder, name='Shaft' if folder == 'collection' else 'Illusts'),
-                            files=[], next='')
-                if folder == 'art':
-                    return self.listing(route, body)
-                body['files'] = [dict(id='art', name='Illusts', mimeType=drive.FOLDER, parent=folder)]
-                route.fulfill(json=body)
-                return True
-        return super().__call__(action, route, request)
-
-
 def fixture(path, state, demo):
     if path in WORK + MOBILE:
         case = 'disconnected' if state in ('initial', 'serious', 'contrast', 'reduced-motion') else state
-        if path == MOBILE[1]:
-            return CollectionDrive(case)
         return (drive.Drive if path in WORK else drive.MobileDrive)(case)
     if path == '/rhea/acervo':
         return acervo.Collection(demo, dict(published='catalog', denied=403, empty='empty')[state])
@@ -99,8 +77,7 @@ def explorer(s, path, state):
         (drive.explorer if small else drive.workspace)(s, api)
         return '#gd-connect' if small else '#drive-status'
     if path == MOBILE[1]:
-        for folder in ('Shaft', 'Illusts'):
-            p.locator('#gd-folders .gd-open').filter(has_text=folder).click()
+        drive.open_collection(p)
     prefix = '#gd-' if small else '#explorer-'
     files, status, refresh = (p.locator(prefix+x) for x in ('files', 'status', 'refresh'))
     visible_text(files, 'Esta pasta está vazia.')
@@ -170,22 +147,12 @@ def library(s, state):
     return '#catalog-items'
 
 
-def enter(s, path, state, originals=False):
+def enter(s, path, state):
     p, api = s.page, s.api
     if path == '/rhea/library':
         return library(s, state)
     if path == '/rhea/iris':
-        if originals:
-            # PR 226 removed model controls and startup access to the model store.
-            response = p.goto(s.harness.base + '/rhea/iris/', wait_until='networkidle')
-            assert response.status == 200
-            expect(p.locator('#iris-url')).to_be_enabled()
-            expect(p.locator('#iris-shaft-title')).to_be_visible()
-            expect(p.locator('#iris-model, #iris-hints, #iris-analyze')).to_have_count(0)
-            iris.records(p, '-shaft', ['entries', 'meta'], 'meta')
-            assert STORAGE + '-iris' not in p.evaluate('async () => (await indexedDB.databases()).map(x => x.name)')
-        else:
-            iris.open_iris(s)
+        iris.open_iris(s)
         if state == 'initial':
             return '#iris-url'
         p.locator('#iris-url').fill(iris.URL)
@@ -200,11 +167,7 @@ def enter(s, path, state, originals=False):
                 visible_text(status, 'Consultando')
                 api.held.release()
                 visible_text(status, '1 mídia encontrada.')
-                gallery = p.locator('#iris-gallery')
-                if gallery.count():
-                    expect(gallery).to_have_js_property('open', False)
-                    p.locator('#iris-gallery-title').click()
-                    expect(gallery).to_have_js_property('open', True)
+                iris.open_gallery(p, 1)
                 expect(p.locator('#iris-grid .iris-file')).to_have_attribute('title', iris.LONG)
                 return '#iris-grid .iris-file'
             visible_text(status, iris.ERROR)
@@ -259,7 +222,7 @@ def enter(s, path, state, originals=False):
     return 'body'
 
 
-def capture(h, demo, vp, path, state, tone, name, out, originals):
+def capture(h, demo, vp, path, state, tone, name, out):
     api = fixture(path, state, demo)
     mocks = {mega.ENDPOINT+'?': mega.Gateway()} if path == '/rhea/mega' else {}
     with h.scenario(name, vp, api=api, mocks=mocks) as s:
@@ -271,7 +234,7 @@ def capture(h, demo, vp, path, state, tone, name, out, originals):
             assert p.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
         if state == 'contrast':
             p.emulate_media(contrast='more')
-        selector = enter(s, path, state, originals)
+        selector = enter(s, path, state)
         if tone != 'floresta':
             expect(p.locator('html')).to_have_attribute('data-tone', tone)
         if state == 'serious':
@@ -311,7 +274,6 @@ def main():
     parser.add_argument('--out', type=Path, default=Path('test-results/screenshots'))
     parser.add_argument('--reference', type=Path, default=GOLD/'screenshots.json')
     parser.add_argument('--filter', default='', help='Diagnostic subset, --noise only')
-    parser.add_argument('--originals', action='store_true', help='Use the explicit PR 226 Iris contract')
     args = parser.parse_args()
     if args.filter and not args.noise:
         parser.error('Partial verification is not supported')
@@ -340,7 +302,7 @@ def main():
             if args.filter not in name:
                 continue
             print(name, flush=True)
-            rows[name] = capture(h, demo, vp, path, state, tone, name, out, args.originals)
+            rows[name] = capture(h, demo, vp, path, state, tone, name, out)
     if args.filter:
         assert len(rows) > 2, 'No matching state'
     else:
