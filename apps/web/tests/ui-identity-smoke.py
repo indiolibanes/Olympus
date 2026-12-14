@@ -178,7 +178,11 @@ def shared_browser_exposure(h, v):
         finish(s)
         rows = p.locator('.rhea-upload-row')
         visible_text(rows, 'SINCRONIZADO')
-        for flow in (iris.pagination, iris.lesson, iris.resume_zip):
+        iris.lesson(SameTab(s), v)
+        # Simulate legacy data already present before the removal of the hint editor.
+        hint = STORAGE + '-iris-hints:gallery.invalid/posts'
+        p.evaluate("key => localStorage.setItem(key, 'Synthetic')", hint)
+        for flow in (iris.pagination, iris.resume_zip):
             flow(SameTab(s), v)
         pending_mcp(s)
         upload.workspace(s)
@@ -193,8 +197,10 @@ def shared_browser_exposure(h, v):
             iris.open_iris(s)
             expect(p.locator('#iris-resume-zip')).to_have_text('Abrir ZIP guardado')
             iris.search(p, 1)
-            expect(p.locator('#iris-hints')).to_have_value('Synthetic')
-            visible_text(p.locator('#iris-grid'), 'Celeste · aprendido com você')
+            visible_text(p.locator('#iris-grid .iris-file'), 'Aurora.png')
+            assert p.evaluate('key => localStorage.getItem(key)', hint) == 'Synthetic'
+            lesson, = iris.records(p, '-learning', ['lessons'], 'lessons').values()
+            assert lesson['name'] == 'Celeste'
             visible_text(p.locator('[data-activity-list]'), 'Download do ZIP solicitado')
             saved = p.evaluate('k => JSON.parse(localStorage.getItem(k))', STORAGE + '-iris-following-v1')
             assert saved[0]['tag'] == 'synthetic'
@@ -243,7 +249,7 @@ def drive(s, path, account):
     if account:
         expect(p.locator('#gd-account')).to_contain_text(account)
         if 'acervo' in path:
-            p.locator('#gd-folders .gd-open').filter(has_text='Shaft').click(timeout=5000)
+            states.open_collection(p)
         visible_text(p.locator('#gd-files'), account + '.jpg')
         expect(p.locator('#gd-files')).not_to_contain_text(B if account == A else A)
     else:
