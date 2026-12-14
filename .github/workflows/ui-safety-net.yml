@@ -41,7 +41,7 @@ jobs:
       npm_config_fund: 'false'
       npm_config_update_notifier: 'false'
       PIP_DISABLE_PIP_VERSION_CHECK: '1'
-      PROBE: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/feat/react-foundation' && github.event.before == '7afb91ebdbb98a5c17b3f3d35c20a95c53807f51' && 'chunk') || inputs.probe || 'none' }}
+      PROBE: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/feat/react-foundation' && github.event.before == '13db79d288a9f1251735fd665a558bf1b795ccac' && 'title') || inputs.probe || 'none' }}
       PYTHONUNBUFFERED: '1'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
