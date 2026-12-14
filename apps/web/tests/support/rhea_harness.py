@@ -81,7 +81,13 @@ class Harness:
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(_QuietHandler, directory=str(dist)))
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.base = f'http://127.0.0.1:{self.server.server_port}'
-        self.browser = playwright.chromium.launch(args=launch_args, executable_path=os.environ.get('RHEA_BROWSER_PATH') or None)
+        # Page requests are independently checked by Scenario._route. Suppress
+        # browser services too and prevent background names from resolving.
+        args = ['--disable-background-networking', '--disable-component-update',
+                '--disable-sync', '--disable-domain-reliability', '--no-first-run',
+                '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
+                *(launch_args or [])]
+        self.browser = playwright.chromium.launch(args=args, executable_path=os.environ.get('RHEA_BROWSER_PATH') or None)
 
     def __enter__(self):
         return self
