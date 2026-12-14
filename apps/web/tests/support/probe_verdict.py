@@ -53,11 +53,19 @@ CHANGED_FILE = {
 }
 TITLE_PREFIX = 'Probe - '
 LIBRARY_ROWS = 'rhea-library--'
-DISCONNECTED = re.compile(r'rhea-library--disconnected--(390|1200)--[a-z]+')
+# The visual contract, defined independently of the documents under evaluation.
+LIBRARY_KEYS = tuple(f'rhea-library--{state}--{width}--floresta'
+                     for state in ('approval', 'catalog-L1', 'disconnected', 'waiting') for width in (390, 1200))
+DISCONNECTED_KEYS = ('rhea-library--disconnected--390--floresta', 'rhea-library--disconnected--1200--floresta')
+SHA40 = re.compile(r'[0-9a-f]{40}')
+# One diagnostic per uncaught error: the unindented "Name: message" line printed by Node
+# ("AssertionError [ERR_ASSERTION]: ...") and Python ("AssertionError: ..."). Source lines,
+# carets, stack frames, assertion diffs and object dumps are indented or shaped otherwise.
+DIAGNOSTIC = re.compile(r'^(?:[A-Za-z_][\w.]*)?(?:Error|Exception)(?: \[[A-Z0-9_]+\])?: (.*)$', re.M)
+EAGER_DIAGNOSTIC = re.compile(rf'/rhea/iris/ eager /_astro/{EMBEDDING}\.[^\s/]+\.js')
+LAZY_DIAGNOSTIC = re.compile(rf"\('initial /rhea/iris', '{EMBEDDING}', 1, .*\)")
 CHUNK_MISMATCH = re.compile(r'Chunk inventory mismatch: ([^\n]+)')
 CHUNK_PASS = re.compile(r'\d+ assets, \d+ routes, four deferred entries verified')
-EAGER = re.compile(rf'/rhea/iris/ eager /_astro/{EMBEDDING}\.[^\s/]+\.js')
-LAZY_FAIL = re.compile(rf"\('initial /rhea/iris', '{EMBEDDING}', 1, ")
 LAZY_PASS = re.compile(r'\d+ initial visits and \d+ first uses passed in')
 HEX64 = re.compile(r'[0-9a-f]{64}')
 PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
@@ -284,42 +292,63 @@ def _check_record(record, probe):
         problems.append('the build record needs two different SHA-256 tree digests')
     if not record.get('source') or not record.get('target') or record.get('source') == record.get('target'):
         problems.append('the build record needs distinct source and target paths')
+    if 'commit' not in record:
+        problems.append('the build record has no commit field')
     commit, current = record.get('commit'), os.environ.get('GITHUB_SHA')
-    if commit and current and commit != current:
-        problems.append(f'the build record commit {commit} is not the current commit {current}')
+    if current is not None:
+        # In CI the record must name exactly the commit of this job.
+        if not SHA40.fullmatch(current):
+            problems.append(f'GITHUB_SHA is set but is not a commit SHA: {current!r}')
+        elif commit != current:
+            problems.append(f'the build record commit {commit!r} is not the current commit {current}')
+    elif commit is not None and not (isinstance(commit, str) and SHA40.fullmatch(commit)):
+        problems.append(f'the build record commit {commit!r} is not a commit SHA')
     return problems
+
+
+def _diagnostics(log):
+    return DIAGNOSTIC.findall(log)
+
+
+def _one_diagnostic(name, log):
+    found = _diagnostics(log)
+    if len(found) != 1:
+        raise Evidence(f'{name} must hold exactly one error diagnostic, found {len(found)}: {found}')
+    return found[0]
 
 
 def _chunks(probe, results, record, should_fail):
     log = _read_log(results, 'chunks.log')
     passed = bool(CHUNK_PASS.search(log))
     if not should_fail:
-        if not passed or 'AssertionError' in log:
+        if not passed or _diagnostics(log):
             raise Evidence('chunks.log does not show a passing run')
         return
     if passed:
         raise Evidence('chunks.log contradicts its failure: it also reports a verified inventory')
+    message = _one_diagnostic('chunks.log', log)
     if probe == 'lazy':
-        if not EAGER.search(log):
-            raise Evidence('chunks did not report the eager embedding import on /rhea/iris')
+        if not EAGER_DIAGNOSTIC.fullmatch(message):
+            raise Evidence(f'chunks did not report the eager embedding import on /rhea/iris: {message}')
         return
-    lines = CHUNK_MISMATCH.findall(log)
     expected = ['assets: /' + record['changed'][0]]
-    if len(lines) != 1 or sorted(item.strip() for item in lines[0].split(', ')) != expected:
-        raise Evidence(f'chunk mismatch {lines} is not exactly {expected}')
+    match = CHUNK_MISMATCH.fullmatch(message)
+    if not match or sorted(item.strip() for item in match.group(1).split(', ')) != expected:
+        raise Evidence(f'chunk mismatch {message!r} is not exactly {expected}')
 
 
 def _lazy(results, should_fail):
     log = _read_log(results, 'lazy.log')
     passed = bool(LAZY_PASS.search(log))
     if not should_fail:
-        if not passed or 'AssertionError' in log:
+        if not passed or _diagnostics(log):
             raise Evidence('lazy.log does not show a passing run')
         return
     if passed:
         raise Evidence('lazy.log contradicts its failure: it also reports a passing run')
-    if len(LAZY_FAIL.findall(log)) != 1:
-        raise Evidence('lazy did not report one initial embedding request on /rhea/iris')
+    message = _one_diagnostic('lazy.log', log)
+    if not LAZY_DIAGNOSTIC.fullmatch(message):
+        raise Evidence(f'lazy did not report one initial embedding request on /rhea/iris: {message}')
 
 
 def _screenshots(probe, results, reference, should_fail, verdict):
@@ -349,12 +378,10 @@ def _screenshots(probe, results, reference, should_fail, verdict):
     if (status['phase'], status['outcome']) != ('compare', 'failed') or not str(
             status.get('error') or '').startswith('SystemExit: Visual/route mismatch'):
         raise Evidence(f"screenshots stopped at {status['phase']}/{status['outcome']}: {status.get('error')}")
-    if probe == 'title':
-        want = sorted(k for k in reference if k.startswith(LIBRARY_ROWS))
-    else:
-        want = sorted(k for k in reference if DISCONNECTED.fullmatch(k))
-        if sorted(DISCONNECTED.fullmatch(k).group(1) for k in want) != ['1200', '390']:
-            raise Evidence(f'the reference does not hold the two disconnected Library states: {want}')
+    library = sorted(k for k in reference if k.startswith(LIBRARY_ROWS))
+    if library != sorted(LIBRARY_KEYS):
+        raise Evidence(f'the reference Library rows {library} are not exactly the eight contract rows')
+    want = sorted(LIBRARY_KEYS if probe == 'title' else DISCONNECTED_KEYS)
     if changed != want:
         raise Evidence(f'routes differ from the reference in {changed}, expected exactly {want}')
     if probe == 'title':
@@ -365,6 +392,9 @@ def _screenshots(probe, results, reference, should_fail, verdict):
     verdict['pixels'] = {}
     for key in want:
         ref, obs = reference[key], rows[key]
+        for label, row in (('reference', ref), ('observed', obs)):
+            if not (isinstance(row.get('sha256'), str) and HEX64.fullmatch(row['sha256'])):
+                raise Evidence(f"{key}: the {label} row hash {row.get('sha256')!r} is not a SHA-256")
         if {k: v for k, v in obs.items() if k != 'sha256'} != {k: v for k, v in ref.items() if k != 'sha256'}:
             raise Evidence(f'{key} changed beyond its image')
         if not (isinstance(obs.get('sha256'), str) and obs['sha256'] != ref.get('sha256')):
@@ -379,7 +409,7 @@ def _screenshots(probe, results, reference, should_fail, verdict):
                 width, height, channels, pixels = read_png(data)
             except ValueError as error:
                 raise Evidence(f'{key}.{role}.png: {error}') from None
-            if digest and hashlib.sha256(data).hexdigest() != digest:
+            if role != 'diff' and hashlib.sha256(data).hexdigest() != digest:
                 raise Evidence(f'{key}: the {role} PNG does not match the '
                                f"{'reference' if role == 'expected' else 'observed route'}")
             if (width, height) != (ref.get('width'), ref.get('height')):
