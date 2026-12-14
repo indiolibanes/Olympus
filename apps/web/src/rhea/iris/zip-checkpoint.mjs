@@ -1,31 +1,14 @@
 import { host } from '../host.mjs';
+import { localTransactions } from '../local-database.mjs';
 
 const storage = host.storage + '-iris-zip';
-let opening;
-
-function database() {
-  opening ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open(storage, 1);
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore('job');
-      request.result.createObjectStore('entries');
-    };
-    request.onsuccess = () => {
-      const db = request.result;
-      db.onversionchange = () => { db.close(); opening = null; };
-      resolve(db);
-    };
-    request.onerror = () => reject(request.error);
-  }).catch(error => { opening = null; throw error; });
-  return opening;
-}
+const openTransaction = localTransactions(storage, 1, ['job', 'entries']);
 
 async function transaction(write, action) {
-  const db = await database();
+  const tx = await openTransaction(['job', 'entries'], write ? 'readwrite' : 'readonly', write ? { durability: 'strict' } : {});
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(['job', 'entries'], write ? 'readwrite' : 'readonly', write ? { durability: 'strict' } : {});
     tx.oncomplete = () => resolve(result);
-    tx.onabort = () => reject(failure ?? tx.error);
+    tx.onabort = () => reject(failure ?? tx.error ?? new Error('O navegador interrompeu o acesso ao lote guardado.'));
     let result;
     let failure;
     const jobs = tx.objectStore('job');

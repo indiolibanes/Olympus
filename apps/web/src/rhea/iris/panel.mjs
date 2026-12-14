@@ -958,7 +958,7 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
       }
     });
   } catch (error) {
-    const saved = await readZipJob().catch(() => null);
+    const saved = await readZipJob().catch(() => savedZip);
     const message = signal.aborted ? (uploading ? 'Envio pausado.' : 'Preparação pausada.') : error.name === 'QuotaExceededError'
       ? 'O navegador ficou sem espaço para guardar o próximo arquivo.'
       : error.message || 'O navegador não conseguiu guardar a preparação.';

@@ -1,20 +1,7 @@
 import { host } from '../host.mjs';
+import { localTransactions } from '../local-database.mjs';
 
-let opening;
-
-function database() {
-  opening ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open(host.storage + '-iris-downloads', 1);
-    request.onupgradeneeded = () => request.result.createObjectStore('images');
-    request.onsuccess = () => {
-      const db = request.result;
-      db.onversionchange = () => { db.close(); opening = null; };
-      resolve(db);
-    };
-    request.onerror = () => reject(request.error);
-  });
-  return opening;
-}
+const openTransaction = localTransactions(host.storage + '-iris-downloads', 1, ['images']);
 
 export function mergeHistory(previous = {}, changes = {}) {
   return {
@@ -27,13 +14,12 @@ export function mergeHistory(previous = {}, changes = {}) {
 
 async function history(keys, changes) {
   if (!keys.length) return new Map();
-  const db = await database();
+  const transaction = await openTransaction('images', changes ? 'readwrite' : 'readonly');
   return new Promise((resolve, reject) => {
     const result = new Map();
-    const transaction = db.transaction('images', changes ? 'readwrite' : 'readonly');
     const images = transaction.objectStore('images');
     transaction.oncomplete = () => resolve(result);
-    transaction.onabort = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error ?? new Error('O navegador interrompeu o acesso ao histórico da Íris.'));
     for (const key of keys) {
       const request = images.get(key);
       request.onsuccess = () => {
