@@ -8,20 +8,37 @@ import { imageFeatures, loadEmbedder, shaftMatcher } from './shaft-index.mjs';
 import { lessons, saveLesson } from './learning.mjs';
 import { aliasMap, canonicalName, exactLesson, learnedAliases, makeLesson } from './learning-core.mjs';
 
-const transient = new Set([502, 503, 504]);
+const transient = new Set([408, 502, 503, 504]);
+export const transientIrisError = error => transient.has(error.status) || error.status === 500 || error.status === 0 ||
+  (error.status === undefined && ['TypeError', 'TimeoutError', 'NetworkError', 'AbortError'].includes(error.name));
 
-// POST to the Íris route. A bare 502/503/504 (a platform page, not Íris JSON) is transient: repeated once.
+// Archive validation is read-only and safe to retry, including structured provider failures.
+const requestTimeout = { file: 90_000, 'archive-check': 15_000, 'pixiv-candidates': 25_000 };
 export async function irisApi(data, signal, attempt = 0) {
-  const response = await fetch(apiPath('iris'), {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
-    cache: 'no-store', credentials: 'same-origin', signal,
-  });
+  const checkingArchive = data.mode === 'archive-check';
+  const retryAfterFailure = () => pause(attempt ? 3000 : 1500, signal).then(() => irisApi(data, signal, attempt + 1));
+  const timeout = requestTimeout[data.mode];
+  const deadline = timeout && AbortSignal.timeout(timeout);
+  const requestSignal = deadline && signal ? AbortSignal.any([signal, deadline]) : deadline || signal;
+  let response;
+  try {
+    response = await fetch(apiPath('iris'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+      cache: 'no-store', credentials: 'same-origin', signal: requestSignal,
+    });
+  } catch (error) {
+    signal?.throwIfAborted();
+    if (!transientIrisError(error) || !timeout) throw error;
+    if (checkingArchive && attempt < 2) return retryAfterFailure();
+    throw Object.assign(new Error('Não foi possível concluir a consulta à Íris. Confira a conexão e retome o lote.'), {
+      status: 0, cause: error,
+    });
+  }
   if (response.ok && response.headers.get('Content-Type')?.includes(data.mode === 'file' ? 'image/' : 'application/json')) return response;
   const failure = await response.json().catch(() => null);
-  if (!failure?.error && transient.has(response.status) && attempt < 1 && data.mode !== 'file') {
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    signal?.throwIfAborted();
-    return irisApi(data, signal, attempt + 1);
+  if (transient.has(response.status) && (checkingArchive ? attempt < 2
+    : !failure?.error && attempt < 1 && data.mode !== 'file' && data.mode !== 'pixiv-candidates')) {
+    return retryAfterFailure();
   }
   const error = new Error(failure?.error || (response.ok ? 'A Íris recebeu uma resposta inesperada.'
     : transient.has(response.status)
@@ -33,8 +50,16 @@ export async function irisApi(data, signal, attempt = 0) {
 }
 
 export const pause = (ms, signal) => new Promise((resolve, reject) => {
-  const timer = setTimeout(resolve, ms);
-  signal?.addEventListener('abort', () => { clearTimeout(timer); reject(signal.reason); }, { once: true });
+  signal?.throwIfAborted();
+  const timer = setTimeout(() => {
+    signal?.removeEventListener('abort', cancel);
+    resolve();
+  }, ms);
+  function cancel() {
+    clearTimeout(timer);
+    reject(signal.reason);
+  }
+  signal?.addEventListener('abort', cancel, { once: true });
 });
 
 // The indexes refuse the 7–24 MB originals that galleries serve: the browser sends a 640 px JPEG.

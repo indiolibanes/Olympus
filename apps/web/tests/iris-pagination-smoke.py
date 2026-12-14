@@ -61,6 +61,8 @@ feed_export_ready = False
 failed_feed_start = set()
 drive_connected = True
 recovery_calls = []
+drive_recovery_calls = []
+drive_recovery_available = False
 recoverable = set()
 large_calls = []
 pause_at_151 = True
@@ -100,6 +102,14 @@ def mock_iris(route):
             route.continue_()  # Leave the original in flight in the loopback server until the tab closes.
             return
         route.fulfill(content_type="image/png", body=png + bytes([index]) * (512 * 1024))
+        return
+    if data["mode"] == "file" and data["token"].startswith("drive-recovery-"):
+        token = data["token"]
+        drive_recovery_calls.append(token)
+        if token.endswith("-2") and not drive_recovery_available:
+            route.fulfill(status=503, content_type="text/html", body="Temporary failure fixture")
+        else:
+            route.fulfill(content_type="image/png", body=png)
         return
     if data["mode"] == "file" and data["token"].startswith("recovery-"):
         token = data["token"]
@@ -154,6 +164,14 @@ def mock_iris(route):
         for item in large:
             item["token"] = item["historyKey"] = "large-" + str(item["postId"])
         route.fulfill(json={"platform": "danbooru", "label": "Danbooru · large", "next": None, "items": large})
+        return
+    if query == "drive_recovery":
+        entries = items(1, 4)
+        for item in entries:
+            item.update({"name": "drive-recovery-" + str(item["postId"]) + ".png",
+                         "token": "drive-recovery-" + str(item["postId"]),
+                         "artists": [{"name": "fixture_artist"}], "platform": "danbooru"})
+        route.fulfill(json={"platform": "danbooru", "label": "Drive recovery fixture", "items": entries})
         return
     if query == "recovery":
         recovery = items(101, 104)
@@ -622,14 +640,19 @@ with sync_playwright() as playwright:
     expect(reopened.locator("#iris-pack-status")).to_contain_text("ZIP pronto com 160 arquivos")
     assert len(large_calls) in [160, 161], large_calls
     # The view only observes the server receipt. Closing it must not abort a submitted job.
-    background_state = {"job": None, "starts": 0}
+    background_state = {"job": None, "starts": 0, "token": "background-fixture"}
+    background_media = {
+        "platform": "danbooru", "items": [{"token": "background-fixture", "historyKey": "background-fixture",
+            "name": "Aquarela.jpg", "title": "Aquarela", "artists": [{"name": "Artista"}],
+            "platform": "danbooru", "page": "https://danbooru.donmai.us/posts/99"}],
+    }
     background_context = browser.new_context(viewport={"width": 390, "height": 844})
 
     def mock_background(route):
         action = parse_qs(urlsplit(route.request.url).query)["background"][0]
         if action == "start":
             payload = route.request.post_data_json
-            assert payload["tokens"] == ["background-fixture"]
+            assert payload["tokens"] == [background_state["token"]]
             assert route.request.headers["x-rhea-account"] == "iris-owner"
             background_state["starts"] += 1
             background_state["job"] = {"id": payload["id"], "state": "running", "total": 1,
@@ -639,12 +662,8 @@ with sync_playwright() as playwright:
 
     background_context.route("**/api/rhea/iris?background=**", mock_background)
     background_context.route("**/api/rhea/mobile-drive?**",
-                             lambda route: route.fulfill(json={"connected": True, "account": "iris-owner"}))
-    background_context.route("**/api/rhea/iris", lambda route: route.fulfill(json={
-        "platform": "danbooru", "items": [{"token": "background-fixture", "historyKey": "background-fixture",
-            "name": "Aquarela.jpg", "title": "Aquarela", "artists": [{"name": "Artista"}],
-            "platform": "danbooru", "page": "https://danbooru.donmai.us/posts/99"}],
-    }))
+                             lambda route: route.fulfill(json={"connected": True, "account": "iris-owner", "files": [], "next": ""}))
+    background_context.route("**/api/rhea/iris", lambda route: route.fulfill(json=background_media))
     launch = background_context.new_page()
     with launch.expect_response(lambda response: "background=status" in response.url):
         launch.goto(base + "/rhea/iris/")
@@ -664,7 +683,62 @@ with sync_playwright() as playwright:
     launch.goto(base + "/rhea/iris/")
     expect(launch.locator("#iris-background-status")).to_have_text("1 de 1 confirmadas no Drive.")
     assert background_state["starts"] == 1
+    background_state["token"] = "teine-pixiv"
+    background_media.update(platform="pixiv", items=[{**pixiv_fixture, "historyKey": "native-pixiv-fixture"}])
+    launch.locator("#iris-url").fill(pixiv_page)
+    launch.locator("#iris-scan").click()
+    expect(launch.locator("#iris-grid .iris-file")).to_have_text("Shorekeeper")
+    launch.locator("#iris-gallery-title").click()
+    launch.locator("#iris-grid input[type=checkbox]").first.check()
+    launch.locator("#iris-rights").check()
+    launch.locator("#iris-prefer-pixiv").evaluate("(input) => { input.checked = true; }")
+    with launch.expect_response(lambda response: "background=start" in response.url):
+        launch.locator("#iris-save-drive").click()
+    assert background_state["starts"] == 2
     background_context.close()
+
+    # A temporary source error pauses before the failed original. Reload and continue the same transfer plan.
+    recovery_context = browser.new_context(viewport={"width": 390, "height": 844})
+    recovery_context.route("**/api/rhea/iris", mock_iris)
+    recovery_context.route("**/api/rhea/mobile-drive*", mock_drive)
+    recovering = recovery_context.new_page()
+    recovering.goto(base + "/rhea/iris/")
+    recovering.locator("#iris-url").fill("https://danbooru.donmai.us/posts?tags=drive_recovery")
+    recovering.locator("#iris-scan").click()
+    expect(recovering.locator("#iris-grid li")).to_have_count(3)
+    recovering.locator("#iris-select").click()
+    recovering.locator("#iris-rights").check()
+    before = len(drive_uploads)
+    recovering.locator("#iris-save-drive").click()
+    expect(recovering.locator("#iris-pack-status")).to_contain_text("HTTP 503", timeout=20_000)
+    expect(recovering.locator("#iris-resume-status")).to_contain_text("1 de 3 arquivos verificados")
+    assert len(drive_uploads) == before
+    assert drive_recovery_calls == ["drive-recovery-1"] + ["drive-recovery-2"] * 3, drive_recovery_calls
+    # Simulate the pre-hotfix job state. Its ID, plan and saved original must survive.
+    recovering.evaluate('''() => new Promise((resolve, reject) => {
+        const open = indexedDB.open('rhea-iris-zip');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+            const tx = open.result.transaction('job', 'readwrite');
+            const store = tx.objectStore('job');
+            const read = store.get('state');
+            read.onsuccess = () => {
+                const job = read.result;
+                delete job.drivePending;
+                store.put(job, 'state');
+            };
+            tx.oncomplete = () => { open.result.close(); resolve(); };
+            tx.onerror = () => reject(tx.error);
+        };
+    })''')
+    recovering.reload()
+    expect(recovering.locator("#iris-resume-status")).to_contain_text("1 de 3 arquivos verificados")
+    drive_recovery_available = True
+    recovering.get_by_role("button", name="Retomar envio ao Drive").click()
+    expect(recovering.locator("#iris-pack-status")).to_contain_text("3 ilustrações confirmadas no Drive", timeout=20_000)
+    assert drive_recovery_calls == ["drive-recovery-1"] + ["drive-recovery-2"] * 4 + ["drive-recovery-3"]
+    assert len(drive_uploads) == before + 3
+    recovery_context.close()
     browser.close()
 
 server.shutdown()
