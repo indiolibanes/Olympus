@@ -71,3 +71,12 @@ test('only Danbooru storage hashes use the publication fallback', () => {
   assert.equal(publicationFilename(name, 'image/jpeg', { ...item, platform: 'pixiv' }), name);
   assert.equal(publicationFilename(name, 'image/jpeg', { ...item, page: '' }), name);
 });
+
+test('generated filenames use the original one-based batch position and the post ID', () => {
+  const item = { platform: 'danbooru', page: 'https://danbooru.donmai.us/posts/12345', title: 'Character (Series)' };
+  const name = 'a'.repeat(32) + '.jpg';
+  for (const [position, prefix] of [[1, '001'], [73, '073'], [151, '151'], [1000, '1000']]) {
+    assert.equal(publicationFilename(name, null, item, position), prefix + '-Character (Series) [12345].jpg');
+  }
+  assert.equal(publicationFilename('Original.jpg', null, item, 73), 'Original.jpg');
+});

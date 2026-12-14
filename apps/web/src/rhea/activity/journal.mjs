@@ -1,6 +1,7 @@
 import { host } from '../host.mjs';
+import { localTransactions } from '../local-database.mjs';
 
-let opening;
+const openTransaction = localTransactions(host.storage + '-activity', 1, ['journal', 'transfers']);
 const dayFormat = new Intl.DateTimeFormat('sv-SE', { year: 'numeric', month: '2-digit', day: '2-digit' });
 const retainedActions = 100;
 const retainedDays = 400;
@@ -8,24 +9,9 @@ export const localDay = at => dayFormat.format(at);
 export const activityChange = 'rhea:activity-changed';
 const empty = () => ({ actions: [], days: {} });
 
-function database() {
-  opening ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open(host.storage + '-activity', 1);
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore('journal');
-      request.result.createObjectStore('transfers');
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-    request.onblocked = () => reject(new Error('Feche as abas antigas para abrir o histórico.'));
-  }).catch(error => { opening = null; throw error; });
-  return opening;
-}
-
 async function transaction(store, write, key, change) {
-  const db = await database();
+  const tx = await openTransaction(store, write ? 'readwrite' : 'readonly', write ? { durability: 'strict' } : {});
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(store, write ? 'readwrite' : 'readonly', write ? { durability: 'strict' } : {});
     const records = tx.objectStore(store);
     const read = records.get(key);
     let value;

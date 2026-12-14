@@ -111,7 +111,11 @@ export async function archiveBackgroundItem({ links, mappings }, job, item, save
     }
     if (size > maxBundleBytes - job.bytes) throw new DriveError(413, 'O lote atingiu o limite total de 2 GiB.');
     const legacy = archiveFilename(declaredFilename(original.headers.get('Content-Disposition')) ?? sourceFilename(new URL(source.file)), type);
-    const name = item.reservation?.name === legacy ? legacy : publicationFilename(legacy, type, source);
+    // A retry can move to a different slot. Keep the original reservation's ordinal.
+    const reserved = item.reservation?.name;
+    const base = publicationFilename(legacy, type, source);
+    const name = reserved === legacy || (base !== legacy && reserved?.replace(/^\d{3,}-/, '') === base)
+      ? reserved : publicationFilename(legacy, type, source, job.next + 1);
     const entry = { mime: type, metadata: { artistas: [source.artist], provedor_download: source.platform } };
     const route = archiveArtist({}, entry, mappings.artists);
     const client = {

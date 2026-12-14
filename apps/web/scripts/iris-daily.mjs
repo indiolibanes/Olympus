@@ -50,7 +50,7 @@ function processor(artist, state, api, drive, now, phase) {
     const previous = state.get(keyOf(item));
     const existing = await drive.find(folder, item, previous);
     if (existing) return record(item, existing, previous);
-    const receipt = fallback ?? await drive.archive(folder, { ...item, artistTag: tag }, await api({ mode: 'file', token: item.token }));
+    const receipt = fallback ?? await drive.archive(folder, { ...item, artistTag: tag, position: summary.iris + 1 }, await api({ mode: 'file', token: item.token }));
     return record(item, receipt, previous);
   }
   async function linkedOriginal(post) {

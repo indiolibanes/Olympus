@@ -705,6 +705,27 @@ with sync_playwright() as playwright:
     recovery_context = browser.new_context(viewport={"width": 390, "height": 844})
     recovery_context.route("**/api/rhea/iris", mock_iris)
     recovery_context.route("**/api/rhea/mobile-drive*", mock_drive)
+    recovery_context.add_init_script("""(() => {
+        const transaction = IDBDatabase.prototype.transaction;
+        const remaining = new Map([
+            ['rhea-iris-zip', 2],
+            ['rhea-iris-downloads', 1],
+            ['rhea-activity', 1],
+        ]);
+        window.closedIrisDatabases = [];
+        IDBDatabase.prototype.transaction = function (stores, mode, options) {
+            if (mode === 'readwrite' && remaining.has(this.name)) {
+                const count = remaining.get(this.name);
+                if (count === 1) {
+                    remaining.delete(this.name);
+                    window.closedIrisDatabases.push(this.name);
+                    // Explicit close leaves a stale handle without dispatching the close event.
+                    this.close();
+                } else remaining.set(this.name, count - 1);
+            }
+            return transaction.call(this, stores, mode, options);
+        };
+    })()""")
     recovering = recovery_context.new_page()
     recovering.goto(base + "/rhea/iris/")
     recovering.locator("#iris-url").fill("https://danbooru.donmai.us/posts?tags=drive_recovery")
@@ -716,6 +737,7 @@ with sync_playwright() as playwright:
     recovering.locator("#iris-save-drive").click()
     expect(recovering.locator("#iris-pack-status")).to_contain_text("HTTP 503", timeout=20_000)
     expect(recovering.locator("#iris-resume-status")).to_contain_text("1 de 3 arquivos verificados")
+    assert set(recovering.evaluate("closedIrisDatabases")) == {"rhea-iris-zip", "rhea-iris-downloads"}
     assert len(drive_uploads) == before
     assert drive_recovery_calls == ["drive-recovery-1"] + ["drive-recovery-2"] * 3, drive_recovery_calls
     # Simulate the pre-hotfix job state. Its ID, plan and saved original must survive.
@@ -741,9 +763,10 @@ with sync_playwright() as playwright:
     recovering.get_by_role("button", name="Retomar envio ao Drive").click()
     expect(recovering.locator("#iris-pack-status")).to_contain_text("3 ilustrações confirmadas no Drive", timeout=20_000)
     assert drive_recovery_calls == ["drive-recovery-1"] + ["drive-recovery-2"] * 4 + ["drive-recovery-3"]
+    assert "rhea-activity" in recovering.evaluate("closedIrisDatabases")
     assert len(drive_uploads) == before + 3
     assert [entry["name"] for entry in list(drive_uploads.values())[-3:]] == [
-        f"Illustration {i} [{i}].png" for i in range(1, 4)]
+        f"{i:03d}-Illustration {i} [{i}].png" for i in range(1, 4)]
     recovery_context.close()
     browser.close()
 

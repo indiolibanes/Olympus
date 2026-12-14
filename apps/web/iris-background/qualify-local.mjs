@@ -50,7 +50,7 @@ for (const [id, name, parent] of [['root1', 'Illusts', 'drive-root'], ['dan01', 
   bucket.set(id, { id, name, parents: [parent], mimeType: folderType, capabilities: { canAddChildren: true } });
 }
 const hashOnly = process.env.IRIS_HASH_ONLY === '1';
-const expectedName = hashOnly ? 'Character (Series) [42].jpg' : 'Aquarela.jpg';
+const expectedName = hashOnly ? '001-Character (Series) [42].jpg' : 'Aquarela.jpg';
 let put = 0;
 const mf = new Miniflare({
   modules: true, script: bundled.outputFiles[0].text, compatibilityDate: '2026-08-06',

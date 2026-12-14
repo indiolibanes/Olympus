@@ -172,7 +172,7 @@ export function hyperion(env, state) {
       // Store provenance independently of the display filename.
       const origins = [item.page, item.source].filter(url => typeof url === 'string' &&
         url.length <= 2048 && /^https?:\/\/[^\s]+$/.test(url));
-      const metadata = { id, name: publicationFilename(declaredFilename(response.headers.get('content-disposition')) ?? item.name, type, item), parents: [folder], appProperties: { irisHash: hash },
+      const metadata = { id, name: publicationFilename(declaredFilename(response.headers.get('content-disposition')) ?? item.name, type, item, item.position), parents: [folder], appProperties: { irisHash: hash },
         ...(origins.length ? { description: appendSourceLinks('', origins) } : {}) };
       const body = Buffer.concat([Buffer.from('--' + boundary + '\r\nContent-Type: application/json\r\n\r\n' +
         JSON.stringify(metadata) + '\r\n--' + boundary + '\r\nContent-Type: ' + type + '\r\n\r\n'),

@@ -551,7 +551,7 @@ function renderBatch() {
   batchList.replaceChildren(...ordered.map(row => {
     const { item } = row;
     const li = document.createElement('li');
-    const filename = publicationFilename(item.name, null, item);
+    const filename = publicationFilename(item.name, null, item, batch.indexOf(row) + 1);
     const label = item.title && filename === item.name ? item.title + ' (' + filename + ')' : filename;
     const note = document.createElement('p');
     note.className = 'meta';
@@ -589,7 +589,7 @@ async function downloadIndividual(row) {
   active = controller;
   phase = 'file';
   updateControls();
-  batchStatus.textContent = 'Preparando ' + publicationFilename(row.item.name, null, row.item) + '…';
+  batchStatus.textContent = 'Preparando ' + publicationFilename(row.item.name, null, row.item, batch.indexOf(row) + 1) + '…';
   try {
     const original = await fetchImage(row.item, maxFileBytes, signal, true);
     const media = preferPixiv.checked ? await preferredMedia(row.item, original, {
@@ -601,7 +601,7 @@ async function downloadIndividual(row) {
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
     link.href = url;
-    link.download = publicationFilename(originalName, mime, media.item);
+    link.download = publicationFilename(originalName, mime, media.item, batch.indexOf(row) + 1);
     document.body.append(link);
     link.click();
     link.remove();
@@ -902,7 +902,7 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
           if (media.reason === 'busca_pixiv_em_pausa') resolvePixiv.pause();
           const { mime, blob, originalName, item: archived } = media;
           if (!blob.size) throw new Error('A fonte retornou um arquivo vazio.');
-          const originalFilename = publicationFilename(originalName, mime, archived);
+          const originalFilename = publicationFilename(originalName, mime, archived, job.indices[index] + 1);
           const name = (archived.fromDanbooru ? folderFor(archived) : folders[index]) + '/' + originalFilename;
           const pixiv = pixivContext(media);
           // The archive format needs a CRC. A direct Drive upload only needs it to group Pixiv copies.
@@ -958,7 +958,7 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
       }
     });
   } catch (error) {
-    const saved = await readZipJob().catch(() => null);
+    const saved = await readZipJob().catch(() => savedZip);
     const message = signal.aborted ? (uploading ? 'Envio pausado.' : 'Preparação pausada.') : error.name === 'QuotaExceededError'
       ? 'O navegador ficou sem espaço para guardar o próximo arquivo.'
       : error.message || 'O navegador não conseguiu guardar a preparação.';
