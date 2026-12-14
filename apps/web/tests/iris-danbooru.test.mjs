@@ -52,6 +52,29 @@ test('Danbooru filters apply to list and single posts, preserving source tags', 
   } finally { globalThis.fetch = old; }
 });
 
+test('a bundle preview resolves an artist and limits recent, filterable posts without minting download tokens', async t => {
+  const old = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async href => {
+    const url = new URL(href);
+    seen.push(url);
+    if (url.pathname === '/artists/13.json') return Response.json({ name: 'test_artist' });
+    const recent = Array.from({ length: 65 }, (_, i) => makePost(65 - i, i === 0 ? 'q' : 'g'));
+    return Response.json(recent);
+  };
+  t.after(() => { globalThis.fetch = old; });
+  const response = await scan({ followPreview: true, hideAdult: true }, 'https://danbooru.donmai.us/artists/13');
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.deepEqual(result.follow, { tag: 'test_artist', url: 'https://danbooru.donmai.us/posts?tags=test_artist', latestId: 65 });
+  assert.equal(seen[1].searchParams.get('limit'), '60');
+  assert.equal(result.items.length, 59);
+  assert.ok(result.items.every(item => item.historyKey && !item.token && !item.file && item.rating === 'g'));
+  assert.equal(result.next, null);
+  assert.equal((await scan({ followPreview: true }, 'https://example.com/posts?tags=test_artist')).status, 400);
+  assert.equal(seen.length, 2);
+});
+
 test('Danbooru serves the source filename and leaves image bytes and embedded metadata intact', async () => {
   const old = globalThis.fetch;
   const post = { ...makePost(5, 'g', 'test_character'), file_url: 'https://cdn.donmai.us/original/aa/bb/Cena_Iris.JPEG' };

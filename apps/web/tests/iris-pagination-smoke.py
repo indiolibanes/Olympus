@@ -61,6 +61,7 @@ pages = {
 calls = []
 file_calls = []
 watch_calls = []
+bundle_calls = []
 feed_export_ready = False
 failed_feed_start = set()
 drive_connected = True
@@ -136,7 +137,7 @@ def mock_iris(route):
         else:
             route.fulfill(status=404, json={"error": "O original não está disponível."})
         return
-    if data["mode"] == "file" and data["token"] in ["news-43", "news-44"]:
+    if data["mode"] == "file" and data["token"] in ["news-43", "news-44", "news-61", "news-62", "news-63"]:
         route.fulfill(content_type="image/png", body=png)
         return
     if data["mode"] == "file":
@@ -144,7 +145,25 @@ def mock_iris(route):
         route.fulfill(status=403, json={"error": "Desafio no servidor de mídia", "code": "danbooru_media_challenge"})
         return
     assert data["mode"] == "scan"
-    if data["url"].endswith(("/posts/43", "/posts/44")):
+    if data.get("followPreview"):
+        bundle_calls.append(data["url"])
+        assert data["hideAdult"]
+        tag = data["url"].split("tags=")[-1]
+        tag = "bundle_ink" if tag.endswith("/artists/11") else tag
+        if tag == "bundle_missing":
+            route.fulfill(status=404, json={"error": "Artista indisponível."})
+            return
+        entries = {"bundle_follow": [], "bundle_ink": items(61, 63), "bundle_color": items(62, 64)}[tag]
+        for entry in entries:
+            if entry["postId"] == 63:
+                entry["adult"] = True
+            entry.pop("token")
+        route.fulfill(json={"platform": "danbooru",
+                            "items": [entry for entry in entries if not data["hideAdult"] or not entry["adult"]],
+                            "follow": {"tag": tag, "url": f"https://danbooru.donmai.us/posts?tags={tag}",
+                                       "latestId": max((entry["postId"] for entry in entries), default=0)}})
+        return
+    if data["url"].endswith(("/posts/43", "/posts/44", "/posts/61", "/posts/62", "/posts/63")):
         post = int(data["url"].split("/")[-1])
         entry = items(post, post + 1)[0]
         entry.update({"token": f"news-{post}", "platform": "danbooru", "credit": f"artist_{post}",
@@ -918,6 +937,53 @@ with sync_playwright() as playwright:
     recovering.get_by_role("button", name="Verificar lote guardado").click()
     expect(recovering.locator("#iris-diagnosis")).to_contain_text("0 originais guardados")
     recovery_context.close()
+
+    bundle_page = browser.new_page(viewport={"width": 390, "height": 844})
+    bundle_page.route("**/api/rhea/iris", mock_iris)
+    bundle_page.route("**/api/rhea/mobile-drive*", mock_drive)
+    bundle_page.goto(base + "/rhea/iris/")
+    bundle_page.locator("#iris-hide-adult").check()
+    bundle_page.locator("#iris-following-title").click()
+    bundle_page.get_by_text("Acompanhar artistas em lote", exact=True).click()
+    links = bundle_page.locator("#iris-following-links")
+    note = bundle_page.locator("#iris-following-bundle-status")
+    add = bundle_page.locator("#iris-following-add")
+    before = len(drive_uploads)
+    expect(add).to_be_disabled()
+    links.fill("https://danbooru.donmai.us/posts?tags=bundle_follow")
+    add.click()
+    expect(note).to_have_text("1 tag adicionada.")
+    assert len(drive_uploads) == before
+    expect(links).to_have_value("")
+    links.fill("\n".join([
+        "https://danbooru.donmai.us/artists/11/",
+        "https://danbooru.donmai.us/posts?tags=bundle_ink",
+        "https://pixiv.net/users/33",
+        "https://danbooru.donmai.us/posts?tags=bundle_follow&z=1",
+        "https://danbooru.donmai.us/posts?tags=bundle_missing",
+        "https://danbooru.donmai.us/posts?tags=bundle_color",
+    ]))
+    bundle_page.locator("#iris-following-send-recent").check()
+    expect(add).to_have_text("Acompanhar e enviar ao Drive")
+    add.click()
+    expect(note).to_contain_text("2 tags adicionadas. 2 links repetidos")
+    expect(bundle_page.locator("#iris-following-bundle-errors li")).to_have_count(2)
+    expect(links).to_have_value("https://pixiv.net/users/33\nhttps://danbooru.donmai.us/posts?tags=bundle_missing")
+    expect(bundle_page.locator("#iris-following-export-status")).to_contain_text("2 ilustrações confirmadas no Drive",
+                                                                                timeout=25_000)
+    assert len(bundle_calls) == 4, bundle_calls
+    uploads = list(drive_uploads.values())[before:]
+    assert {item["name"] for item in uploads} == {"illustration-61.png", "illustration-62.png"}
+    assert len(uploads) == 2
+    for item in uploads:
+        post = item["name"].split("-")[1].split(".")[0]
+        assert item["parent"] == next(folder["id"] for folder in folders["danbooru-folder"]
+                                      if folder["name"] == f"artist_{post}")
+    bundle_page.reload()
+    bundle_page.locator("#iris-following-title").click()
+    expect(bundle_page.locator("#iris-following-tags > li")).to_have_count(3)
+    expect(bundle_page.locator("#iris-following-grid li")).to_have_count(0)
+    assert len(drive_uploads) == before + 2
     browser.close()
 
 server.shutdown()

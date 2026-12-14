@@ -94,7 +94,7 @@ const backgroundArchive = mountBackgroundArchive(find('background-status'), find
 const following = mountFollowing({
   storage: host.storage, api: irisApi, pause, readHistory,
   getFilters: () => ({ hideAdult: hideAdult.checked, hideAi: hideAi.checked }),
-  isBusy: () => Boolean(active),
+  isBusy: () => Boolean(active) || backgroundArchive.busy(),
   exportBatch: {
     state: () => ({ running: phase === 'following-drive', resumable: Boolean(savedZip?.fromFollowing && savedZip.drivePending) }),
     start: exportFollowing,
