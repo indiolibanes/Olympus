@@ -362,11 +362,13 @@ def main():
     out = args.out
     out.mkdir(parents=True, exist_ok=True)
     report = out/'routes.json'
-    if report.resolve() == args.reference.resolve() or GOLD in out.resolve().parents or out.resolve() == GOLD:
+    status_path = out/'status.json'
+    outputs = (report, status_path)
+    if (any(path.resolve() == args.reference.resolve() for path in outputs)
+            or GOLD in out.resolve().parents or out.resolve() == GOLD):
         parser.error('Keep generated evidence separate from references')
     report.unlink(missing_ok=True)
     # Machine-readable progress for every outcome. It never stands in for routes.json.
-    status_path = out/'status.json'
     status_path.unlink(missing_ok=True)
     status = dict(phase='launch', outcome='failed', error=None, environment=None,
                   expected=None, observed=None, captured=[], changed=[])
