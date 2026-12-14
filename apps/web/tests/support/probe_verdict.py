@@ -58,10 +58,12 @@ LIBRARY_KEYS = tuple(f'rhea-library--{state}--{width}--floresta'
                      for state in ('approval', 'catalog-L1', 'disconnected', 'waiting') for width in (390, 1200))
 DISCONNECTED_KEYS = ('rhea-library--disconnected--390--floresta', 'rhea-library--disconnected--1200--floresta')
 SHA40 = re.compile(r'[0-9a-f]{40}')
-# One diagnostic per uncaught error: the unindented "Name: message" line printed by Node
-# ("AssertionError [ERR_ASSERTION]: ...") and Python ("AssertionError: ..."). Source lines,
-# carets, stack frames, assertion diffs and object dumps are indented or shaped otherwise.
-DIAGNOSTIC = re.compile(r'^(?:[A-Za-z_][\w.]*)?(?:Error|Exception)(?: \[[A-Z0-9_]+\])?: (.*)$', re.M)
+# Node and Python print an unindented exception header, with or without a message.
+# Carets, stack frames, assertion diffs and object dumps have a different shape.
+DIAGNOSTIC = re.compile(
+    r'^(?:[A-Za-z_][\w.]*)?(?:Error|Exception)(?: \[[A-Z0-9_]+\])?(?:: (.*))?$',
+    re.M,
+)
 EAGER_DIAGNOSTIC = re.compile(rf'/rhea/iris/ eager /_astro/{EMBEDDING}\.[^\s/]+\.js')
 LAZY_DIAGNOSTIC = re.compile(rf"\('initial /rhea/iris', '{EMBEDDING}', 1, .*\)")
 CHUNK_MISMATCH = re.compile(r'Chunk inventory mismatch: ([^\n]+)')
@@ -307,7 +309,7 @@ def _check_record(record, probe):
 
 
 def _diagnostics(log):
-    return DIAGNOSTIC.findall(log)
+    return [match.group(1) or match.group(0) for match in DIAGNOSTIC.finditer(log)]
 
 
 def _one_diagnostic(name, log):
