@@ -2,13 +2,22 @@
 export const maxItems = 200;
 export const maxFileBytes = 60_000_000;
 export const maxBundleBytes = 2 * 1024 ** 3;
+export const driveBufferBytes = 256 * 1024 ** 2;
 export const maxZipItems = 500;
+
+export class BodySizeError extends RangeError {
+  constructor(size) {
+    super('Response exceeds the allowed size.');
+    this.size = size;
+  }
+}
 
 export async function readBytes(response, limit, signal) {
   const declared = Number(response.headers.get('Content-Length'));
-  if (!response.body || declared > limit) {
-    await response.body?.cancel();
-    throw new RangeError('Response exceeds the allowed size or has no body.');
+  if (!response.body) throw new Error('A fonte não retornou o conteúdo do arquivo.');
+  if (declared > limit) {
+    await response.body.cancel();
+    throw new BodySizeError(declared);
   }
   const reader = response.body.getReader();
   const chunks = [];
@@ -19,7 +28,7 @@ export async function readBytes(response, limit, signal) {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > limit) throw new RangeError('Response exceeds the allowed size.');
+      if (size > limit) throw new BodySizeError(size);
       chunks.push(value);
     }
   } catch (error) {

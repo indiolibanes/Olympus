@@ -1,13 +1,14 @@
 import { mountDriveAction } from './DriveAction.tsx';
 import { mountBackgroundArchive } from './background-client.mjs';
 import { saveIrisArchive } from '../activity/iris-drive.mjs';
-import { recordActivity } from '../activity/journal.mjs';
+import { irisTransfers, recordActivity } from '../activity/journal.mjs';
+import { driveClient } from '../gdrive/api.mjs';
 import { host } from '../host.mjs';
-import { maxBundleBytes, maxFileBytes, maxZipItems, readBytes } from './limits.mjs';
+import { BodySizeError, driveBufferBytes, maxBundleBytes, maxFileBytes, maxZipItems, readBytes } from './limits.mjs';
 import { publicationFilename, archiveFolders, safeName, uniqueArchivePath } from './archive.mjs';
 import { preferredMedia } from './pixiv-media.mjs';
 import { blobCrc, storedZip } from './zip-blob.mjs';
-import { completeDriveUpload, discardZipJob, loadZipJob, readZipJob, saveZipStep, startZipJob, withZipLock } from './zip-checkpoint.mjs';
+import { discardZipJob, finishDriveStage, loadZipJob, noteDriveStageFailure, pinDriveStage, readZipJob, saveZipStep, startZipJob, withZipLock } from './zip-checkpoint.mjs';
 import { mergeHistory, readHistory, recordHistory } from './history.mjs';
 import { mountFollowing } from './following.mjs';
 import { mergeContent } from './content.mjs';
@@ -54,6 +55,8 @@ const resumePanel = find('resume-panel');
 const resumeStatus = find('resume-status');
 const resumeZip = find('resume-zip');
 const discardZip = find('discard-zip');
+const diagnose = find('diagnose');
+const diagnosis = find('diagnosis');
 let phase = '';
 
 let sourceUrl = '';
@@ -89,7 +92,7 @@ const following = mountFollowing({
   exportBatch: {
     state: () => ({ running: phase === 'following-drive', resumable: Boolean(savedZip?.fromFollowing && savedZip.drivePending) }),
     start: exportFollowing,
-    resume: () => prepareZip([], { resumeId: savedZip?.id }),
+    resume: () => prepareZip([], { resumeId: savedZip?.id, repair: true }),
     cancel: () => { if (phase === 'following-drive') active?.abort(); },
   },
   open(url) {
@@ -112,6 +115,7 @@ function clearArchive(link) {
 
 function resetBatch() {
   batch = [];
+  batchPanel.open = false;
   directDriveId = null;
   clearArchive(download);
   clearArchive(downloadMissing);
@@ -152,7 +156,7 @@ function updateControls() {
   preferPixiv.disabled = busy;
   for (const button of pixivCurationList.querySelectorAll('button')) button.disabled = busy ||
     (button.dataset.openWork && !openedPixiv.has(button.dataset.openWork));
-  resumeZip.disabled = discardZip.disabled = busy;
+  diagnose.disabled = resumeZip.disabled = discardZip.disabled = busy;
   for (const button of batchList.querySelectorAll('button')) button.disabled = busy || !rights.checked;
   following.syncControls();
   updateSelection();
@@ -455,7 +459,10 @@ function renderOmissions() {
 }
 
 const missingRows = () => batch.filter(row => !row.entry && !row.started);
-const downloadReason = error => error instanceof RangeError ? 'Limite de tamanho atingido.'
+const archiveFull = 'Este ZIP atingiu o limite de 2 GiB. Prepare outro ZIP só com os faltantes.';
+const formatSize = bytes => bytes.toLocaleString('pt-BR', { style: 'unit', unit: 'megabyte', maximumFractionDigits: 1 });
+const downloadReason = error => error instanceof BodySizeError
+  ? 'O original ultrapassa o limite de 60 MB (' + formatSize(error.size / 1_000_000) + ' ou mais).'
   : error.message || 'Falha ao obter o arquivo.';
 
 const pixivReasons = {
@@ -555,7 +562,8 @@ function renderBatch() {
     const label = item.title && filename === item.name ? item.title + ' (' + filename + ')' : filename;
     const note = document.createElement('p');
     note.className = 'meta';
-    const prepared = available.has(row) ? 'Incluído em um ZIP disponível' : 'Incluído em um ZIP anterior';
+    const prepared = row.uploaded ? 'Confirmado no Drive' : savedZip?.driveOnly ? 'Preparado para o Drive'
+      : available.has(row) ? 'Incluído em um ZIP disponível' : 'Incluído em um ZIP anterior';
     note.textContent = [
       row.started ? 'Download solicitado ao navegador.' : '',
       row.entry ? prepared + ' · ' + row.entry + '.' : '',
@@ -626,13 +634,15 @@ async function downloadIndividual(row) {
 function showSavedZip(job, message = '') {
   savedZip = job;
   resumePanel.hidden = !job && !message;
-  discardZip.hidden = !job;
+  diagnose.hidden = discardZip.hidden = !job;
+  if (!job) diagnosis.hidden = true;
   discardZip.textContent = job?.driveOnly ? 'Descartar lote guardado' : 'Descartar ZIP guardado';
   resumeZip.hidden = !job || (job.fromFollowing && !job.drivePending);
   resumeZip.textContent = job?.fromFollowing ? 'Retomar envio das novidades' : job?.driveOnly ? 'Retomar envio ao Drive' : job?.done ? 'Abrir ZIP guardado' : 'Retomar ZIP';
   const checkpoint = job && (job.done && !job.driveOnly ? 'ZIP guardado neste navegador. ' : 'Lote guardado neste navegador. ') +
     job.next + ' de ' + (job.total ?? job.indices.length) + ' arquivos verificados.';
-  resumeStatus.textContent = [message, checkpoint].filter(Boolean).join(' ');
+  const received = job?.driveSaved ? count(job.driveSaved, 'arquivo confirmado no Drive', 'arquivos confirmados no Drive') + '.' : '';
+  resumeStatus.textContent = [message, checkpoint, received].filter(Boolean).join(' ');
   following.syncControls();
 }
 
@@ -717,6 +727,7 @@ function groupArchiveFiles(entries) {
 
 async function finishZip(job, rows, entries, signal) {
   const { files, names } = groupArchiveFiles(entries);
+  const indexed = new Map(entries.map(entry => [entry.index, entry]));
   const skipped = entries.filter(entry => entry.failure).map(entry => entry.failure);
   if (job.blocked) {
     const reason = 'Não solicitado. A tentativa foi interrompida pela resposta da fonte.';
@@ -747,8 +758,12 @@ async function finishZip(job, rows, entries, signal) {
       + (skipped.length ? ' ' + count(skipped.length, 'arquivo faltante', 'arquivos faltantes') + '.' : '');
   }
   for (const [index, row] of rows.entries()) {
-    const entry = entries[index];
-    if (entry?.blob) {
+    const entry = indexed.get(index);
+    row.uploaded = Boolean(entry?.uploaded);
+    if (entry?.uploaded) {
+      row.entry = entry.name;
+      row.reason = '';
+    } else if (entry?.blob) {
       row.entry = names.get(index);
       row.reason = '';
       row.pixiv = entry.pixiv;
@@ -803,11 +818,11 @@ async function exportFollowing(items) {
   }
 }
 
-async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnly = false, news = null } = {}) {
+async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnly = false, news = null, repair = false } = {}) {
   const fromFollowing = Boolean(news || (resumeId && savedZip?.fromFollowing));
   const uploading = Boolean(fromFollowing || driveOnly || (resumeId && savedZip?.driveOnly));
   driveOnly ||= fromFollowing;
-  if (active || (!resumeId && !news && (!rights.checked || !rows.length))) return;
+  if (active || (uploading && backgroundArchive.busy()) || (!resumeId && !news && (!rights.checked || !rows.length))) return;
   if (!resumeId && savedZip && (!savedZip.done || savedZip.drivePending)) {
     const message = 'Retome ou descarte o lote guardado antes de começar outro.';
     showSavedZip(savedZip, message);
@@ -819,6 +834,7 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
     resetBatch();
     batch = rows;
   }
+  diagnosis.hidden = true;
   const controller = new AbortController();
   const { signal } = controller;
   active = controller;
@@ -862,98 +878,140 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
       const folderFor = archiveFolders();
       const folders = rows.map(row => folderFor(row.item));
       const resolvePixiv = pixivResolution(signal);
-      let size = job.bytes ?? 0;
       let sourceFavorites = job.favorite && !job.sourceFavoritesPaused;
       let sourceFailures = job.sourceFailures ?? 0;
       let lastFavoriteAt = 0;
-      for (let index = job.next; index < rows.length && !job.blocked; index++) {
-        const { item } = rows[index];
-        signal.throwIfAborted();
-        const preparing = 'Preparando arquivo ' + (index + 1) + ' de ' + rows.length + '…';
-        if (uploading) reportUpload(preparing, 'working', fromFollowing);
-        else packStatus.textContent = preparing;
-        let entry;
-        let blocked;
-        try {
-          const remaining = maxBundleBytes - size;
-          if (!remaining || item.size > remaining) throw new RangeError();
-          if (!fromFollowing && !history.get(item.historyKey)?.favoritedAt) await saveHistory([item.historyKey], { favoritedAt: Date.now() });
+      let cached = new Set();
+      if (resumeId && job.driveOnly) {
+        const { entries } = await loadZipJob(job.id, true);
+        cached = new Set(entries.filter(entry => entry.index >= job.next).map(entry => entry.index));
+      }
+      for (;;) {
+        let size = job.bytes ?? 0;
+        for (let index = job.next; index < rows.length && !job.blocked && !job.driveStageReady && !job.done; index++) {
+          const { item } = rows[index];
           signal.throwIfAborted();
-          if (sourceFavorites && !item.sourceDeleted && !history.get(item.historyKey)?.sourceAt) {
-            try {
-              await pause(Math.max(0, lastFavoriteAt + 1000 - Date.now()), signal);
-              lastFavoriteAt = Date.now();
-              await api({ mode: 'favorite', token: item.token }, signal);
-              await saveHistory([item.historyKey], { sourceAt: Date.now() });
-            } catch (error) {
-              signal.throwIfAborted();
-              sourceFailures++;
-              if ([401, 403, 429].includes(error.status)) sourceFavorites = false;
+          if (cached.has(index)) {
+            job = await saveZipStep(job, index + 1, null);
+            continue;
+          }
+          const preparing = 'Preparando arquivo ' + (index + 1) + ' de ' + rows.length + '…';
+          if (uploading) reportUpload(preparing, 'working', fromFollowing);
+          else packStatus.textContent = preparing;
+          let entry;
+          let blocked;
+          const remaining = (job.driveOnly ? driveBufferBytes : maxBundleBytes) - size;
+          const limit = Math.min(remaining, maxFileBytes);
+          try {
+            if (item.size > maxFileBytes) throw new BodySizeError(item.size);
+            if (remaining <= 0 || item.size > remaining) throw new BodySizeError(item.size || 1);
+            if (!fromFollowing && !history.get(item.historyKey)?.favoritedAt) await saveHistory([item.historyKey], { favoritedAt: Date.now() });
+            signal.throwIfAborted();
+            if (sourceFavorites && !item.sourceDeleted && !history.get(item.historyKey)?.sourceAt) {
+              try {
+                await pause(Math.max(0, lastFavoriteAt + 1000 - Date.now()), signal);
+                lastFavoriteAt = Date.now();
+                await api({ mode: 'favorite', token: item.token }, signal);
+                await saveHistory([item.historyKey], { sourceAt: Date.now() });
+              } catch (error) {
+                signal.throwIfAborted();
+                sourceFailures++;
+                if ([401, 403, 429].includes(error.status)) sourceFavorites = false;
+              }
+            }
+            const original = await fetchImage(item, limit, signal, true);
+            const media = job.preferPixiv === true ? await preferredMedia(item, original, {
+              resolve: resolvePixiv,
+              download: uploading ? (candidate, bytes, requestSignal) => fetchImage(candidate, bytes, requestSignal, true, { optional: true })
+                : fetchImage,
+              limit, signal,
+            }) : { ...original, item };
+            if (media.reason === 'busca_pixiv_em_pausa') resolvePixiv.pause();
+            const { mime, blob, originalName, item: archived } = media;
+            if (!blob.size) throw new Error('A fonte retornou um arquivo vazio.');
+            const originalFilename = publicationFilename(originalName, mime, archived, job.indices[index] + 1);
+            const name = (archived.fromDanbooru ? folderFor(archived) : folders[index]) + '/' + originalFilename;
+            const pixiv = pixivContext(media);
+            // The archive format needs a CRC. A direct Drive upload only needs it to group Pixiv copies.
+            const crc = !job.driveOnly || pixiv ? await blobCrc(blob, signal) : undefined;
+            const metadata = { arquivo: name, nome_original: originalName, identificacao: null,
+              titulo: archived.title ?? null, publicado_em: archived.postedAt ?? null,
+              autoria: archived.credit || null, artistas: archived.artists ?? [], personagens: archived.characters ?? [],
+              pagina: item.page, fonte: item.source, etiquetas: archived.tags ?? [],
+              classificacao: archived.rating ?? null, adulto_ou_sensivel: archived.adult ?? null, ia: archived.ai ?? null,
+              ...(item.sourceDeleted ? { excluida_na_origem: true } : {}),
+              provedor_download: archived.platform ?? job.platform ?? null, largura: archived.width ?? null,
+              altura: archived.height ?? null, bytes: blob.size,
+              ...(pixiv ? { obra_pixiv: pixiv.work, arquivo_pixiv: originalName,
+                outras_origens: [archived.page], correspondencia_pixiv: media.proof ?? 'link_pixiv' } : {}),
+              ...(media.reason ? { tentativa_pixiv: media.reason } : {}) };
+            entry = { index, name, originalFilename, blob, mime, crc, metadata, pixiv, pixivReason: media.reason,
+              ...(pixiv && item.platform === 'danbooru' ? { danbooruArtists: (item.artists ?? []).map(artist => artist.name) } : {}) };
+          } catch (error) {
+            signal.throwIfAborted();
+            // Keep the current row pending on temporary source failures so resume retries this exact original.
+            if (job.driveOnly && (transientIrisError(error) || [401, 429].includes(error.status))) throw error;
+            const stageFull = error instanceof BodySizeError && limit < maxFileBytes &&
+              !(item.size > maxFileBytes);
+            if (job.driveOnly && stageFull) break; // Retry this same item after the current part is safely sent.
+            entry = { index, failure: { nome: item.name, pagina: item.page, motivo: stageFull ? archiveFull : downloadReason(error),
+              ...(stageFull ? { codigo: 'zip_capacity' } : error instanceof BodySizeError ? { codigo: 'file_size' } : {}) } };
+            if (error.code === 'danbooru_media_challenge' || [401, 429].includes(error.status)) {
+              blocked = error.code || String(error.status);
             }
           }
-          const limit = Math.min(remaining, maxFileBytes);
-          const original = await fetchImage(item, limit, signal, true);
-          const media = job.preferPixiv === true ? await preferredMedia(item, original, {
-            resolve: resolvePixiv,
-            download: uploading ? (candidate, bytes, requestSignal) => fetchImage(candidate, bytes, requestSignal, true, { optional: true })
-              : fetchImage,
-            limit, signal,
-          }) : { ...original, item };
-          if (media.reason === 'busca_pixiv_em_pausa') resolvePixiv.pause();
-          const { mime, blob, originalName, item: archived } = media;
-          if (!blob.size) throw new Error('A fonte retornou um arquivo vazio.');
-          const originalFilename = publicationFilename(originalName, mime, archived, job.indices[index] + 1);
-          const name = (archived.fromDanbooru ? folderFor(archived) : folders[index]) + '/' + originalFilename;
-          const pixiv = pixivContext(media);
-          // The archive format needs a CRC. A direct Drive upload only needs it to group Pixiv copies.
-          const crc = !job.driveOnly || pixiv ? await blobCrc(blob, signal) : undefined;
-          const metadata = { arquivo: name, nome_original: originalName, identificacao: null,
-            titulo: archived.title ?? null, publicado_em: archived.postedAt ?? null,
-            autoria: archived.credit || null, artistas: archived.artists ?? [], personagens: archived.characters ?? [],
-            pagina: item.page, fonte: item.source, etiquetas: archived.tags ?? [],
-            classificacao: archived.rating ?? null, adulto_ou_sensivel: archived.adult ?? null, ia: archived.ai ?? null,
-            ...(item.sourceDeleted ? { excluida_na_origem: true } : {}),
-            provedor_download: archived.platform ?? job.platform ?? null, largura: archived.width ?? null,
-            altura: archived.height ?? null, bytes: blob.size,
-            ...(pixiv ? { obra_pixiv: pixiv.work, arquivo_pixiv: originalName,
-              outras_origens: [archived.page], correspondencia_pixiv: media.proof ?? 'link_pixiv' } : {}),
-            ...(media.reason ? { tentativa_pixiv: media.reason } : {}) };
-          entry = { index, name, originalFilename, blob, mime, crc, metadata, pixiv, pixivReason: media.reason,
-            ...(pixiv && item.platform === 'danbooru' ? { danbooruArtists: (item.artists ?? []).map(artist => artist.name) } : {}) };
-        } catch (error) {
           signal.throwIfAborted();
-          // Keep the current row pending on temporary source failures so resume retries this exact original.
-          if (job.driveOnly && (transientIrisError(error) || [401, 429].includes(error.status))) throw error;
-          entry = { index, failure: { nome: item.name, pagina: item.page, motivo: downloadReason(error) } };
-          if (error.code === 'danbooru_media_challenge' || [401, 429].includes(error.status)) {
-            blocked = error.code || String(error.status);
+          const bytes = size + (entry.blob?.size ?? 0);
+          try {
+            job = await saveZipStep(job, index + 1, entry, {
+              bytes, blocked, sourceFailures, sourceFavoritesPaused: job.favorite && !sourceFavorites,
+            });
+          } catch (error) {
+            if (job.driveOnly && size > 0 && entry.blob && error.name === 'QuotaExceededError') break;
+            throw error;
           }
+          size = bytes;
+          progress.value = job.next;
+          showSavedZip(job);
         }
-        signal.throwIfAborted();
-        size += entry.blob?.size ?? 0;
-        job = await saveZipStep(job, index + 1, entry, {
-          bytes: size, blocked, sourceFailures, sourceFavoritesPaused: job.favorite && !sourceFavorites,
-        });
-        progress.value = job.next;
-        showSavedZip(job);
-      }
-      if (!job.driveOnly) packStatus.textContent = 'Finalizando o ZIP…';
-      // Reload only the durable Blob handles. Keeping the original fetch Blobs would retain the batch in memory.
-      const { entries } = await loadZipJob(job.id, true);
-      const result = fromFollowing ? groupArchiveFiles(entries) : await finishZip(job, rows, entries, signal);
-      if (!job.done) job = await saveZipStep(job, job.next, null, { done: true });
-      showSavedZip(job);
-      if (job.driveOnly) {
-        const skipped = fromFollowing ? rows.length - entries.filter(entry => entry.blob).length + job.unavailable
-          : result.skipped.length;
-        if (result.files.length) {
-          if (!fromFollowing) directDriveId = job.id;
-          const summary = await sendArchive(job, result.files, signal, skipped);
-          if (!summary.failed && !summary.pending) showSavedZip(await completeDriveUpload(job));
+        if (!job.driveOnly) packStatus.textContent = 'Finalizando o ZIP…';
+        if (job.driveOnly && !job.done && !job.driveStageReady) {
+          job = await saveZipStep(job, job.next, null, { driveStageReady: true });
+        }
+        // Reload only the durable Blob handles. Retire a Drive part only after all its receipts exist.
+        const { entries } = await loadZipJob(job.id, true);
+        const result = fromFollowing ? groupArchiveFiles(entries) : await finishZip(job, rows, entries, signal);
+        if (!job.driveOnly) {
+          if (!job.done) job = await saveZipStep(job, job.next, null, { done: true });
+          showSavedZip(job);
+          return;
+        }
+        const skipped = entries.filter(entry => entry.failure).length + (job.unavailable ?? 0);
+        const summary = result.files.length ? await sendArchive(job, result.files, signal, Boolean(resumeId))
+          : { confirmed: 0, prior: 0, failed: 0, pending: 0 };
+        if (summary.failed || summary.pending) {
+          await noteDriveStageFailure(job, summary.issue ?? 'Há arquivos aguardando confirmação do Drive.');
           return { summary, skipped };
-        } else {
-          reportUpload('Nenhum arquivo foi enviado. ' + (entries[0]?.failure?.motivo ?? 'Os originais estão indisponíveis.'), 'error', fromFollowing);
-          showSavedZip(await completeDriveUpload(job));
+        }
+        const blocked = job.blocked;
+        const retry = repair && !blocked && entries.some(entry => entry.failure);
+        job = await finishDriveStage(job, summary.confirmed + summary.prior, retry);
+        repair = false;
+        cached = new Set(entries.filter(entry => entry.index >= job.next && !(retry && entry.failure)).map(entry => entry.index));
+        showSavedZip(job);
+        if (job.done || blocked) {
+          for (const entry of result.files) {
+            for (const index of entry.indices) rows[index].uploaded = true;
+          }
+          if (!fromFollowing) directDriveId = job.id;
+          const total = summary.confirmed + summary.prior;
+          const prior = job.driveSaved - summary.confirmed;
+          const message = count(job.driveSaved, 'ilustração confirmada no Drive', 'ilustrações confirmadas no Drive') + '.'
+            + (prior ? ' ' + count(prior, 'já confirmada neste lote', 'já confirmadas neste lote') + '.' : '')
+            + (skipped ? ' ' + count(skipped, 'original indisponível', 'originais indisponíveis') + '.' : '')
+            + (blocked ? ' A fonte interrompeu a preparação. Retome após resolver o bloqueio.' : '');
+          reportUpload(message, blocked || skipped ? 'partial' : 'success', fromFollowing);
+          return { summary: { ...summary, prior: summary.prior + job.driveSaved - total }, skipped };
         }
       }
     });
@@ -1041,7 +1099,10 @@ for (const link of [download, downloadMissing]) {
     }
   });
 }
-downloadDetails.addEventListener('click', () => find('batch-title').focus());
+downloadDetails.addEventListener('click', () => {
+  batchPanel.open = true;
+  find('batch-title').focus();
+});
 rights.addEventListener('change', () => {
   for (const link of archives.keys()) link.hidden = !rights.checked;
   updateControls();
@@ -1051,31 +1112,93 @@ pack.addEventListener('click', () => {
 });
 retryAll.addEventListener('click', () => void prepareZip(batch));
 retryMissing.addEventListener('click', () => void prepareZip(missingRows(), { missingOnly: true }));
+diagnose.addEventListener('click', async () => {
+  if (!savedZip || active) return;
+  const id = savedZip.id;
+  diagnose.disabled = true;
+  diagnosis.hidden = false;
+  diagnosis.textContent = 'Verificando o lote guardado…';
+  try {
+    const { job, entries } = await loadZipJob(id, true);
+    const files = entries.filter(entry => entry.blob);
+    let confirmed = job.driveSaved ?? 0;
+    let reserved = 0;
+    let accountNote = '';
+    if (job.driveOnly) {
+      try {
+        const session = await driveClient().session();
+        if (!session.connected || !session.account || (job.driveAccount && session.account !== job.driveAccount)) {
+          accountNote = ' Reconecte a conta do lote para conferir os recibos de envio.';
+        } else {
+          const journal = irisTransfers(session.account, id);
+          for (const entry of groupArchiveFiles(files).files) {
+            const state = await journal.get(String(entry.index));
+            if (state?.file) confirmed++;
+            else if (state?.reservation) reserved++;
+          }
+        }
+      } catch {
+        accountNote = ' Não foi possível consultar os recibos agora.';
+      }
+    }
+    if (savedZip?.id !== id) return;
+    const failures = entries.filter(entry => entry.failure);
+    const capacity = failures.filter(entry => entry.failure.codigo === 'zip_capacity').length;
+    const oversized = failures.filter(entry => entry.failure.codigo === 'file_size').length;
+    const legacy = failures.filter(entry => entry.failure.motivo === 'Limite de tamanho atingido.').length;
+    const bytes = files.reduce((sum, entry) => sum + entry.blob.size, 0);
+    const waiting = job.indices.length - entries.length;
+    const guidance = job.driveOnly
+      ? ' Use Retomar envio ao Drive para conferir as reservas e tentar os pendentes.'
+      : job.done ? ' Abra o ZIP guardado para preparar outro só com os faltantes.' : ' Use Retomar ZIP para continuar do ponto salvo.';
+    diagnosis.textContent = [
+      count(files.length, 'original guardado', 'originais guardados') + ' (' + formatSize(bytes / 1_000_000) + ').',
+      job.driveOnly ? count(confirmed, 'arquivo confirmado', 'arquivos confirmados') + ' nos recibos locais.' : '',
+      reserved ? count(reserved, 'reserva a conferir', 'reservas a conferir') + ' no Drive.' : '',
+      waiting ? count(waiting, 'original ainda não verificado', 'originais ainda não verificados') + '.' : '',
+      failures.length ? count(failures.length, 'original com falha de preparação', 'originais com falha de preparação') + '.' : '',
+      capacity ? count(capacity, 'original fora do espaço deste ZIP', 'originais fora do espaço deste ZIP') + '.' : '',
+      oversized ? count(oversized, 'original acima de 60 MB', 'originais acima de 60 MB') + '.' : '',
+      legacy ? count(legacy, 'erro de tamanho sem detalhe na versão anterior', 'erros de tamanho sem detalhe na versão anterior') + '.' : '',
+      job.driveIssue ? 'Última falha de envio. ' + job.driveIssue : '',
+      accountNote.trim(), guidance.trim(),
+    ].filter(Boolean).join(' ');
+  } catch (error) {
+    diagnosis.textContent = error.message || 'Não foi possível verificar o lote guardado.';
+  } finally {
+    diagnose.disabled = Boolean(active);
+  }
+});
 resumeZip.addEventListener('click', () => {
   if (!savedZip) return;
   if (savedZip.fromFollowing) {
     find('following').open = true;
     find('following-export').focus();
   }
-  void prepareZip([], { resumeId: savedZip.id });
+  void prepareZip([], { resumeId: savedZip.id, repair: savedZip.driveOnly });
 });
-async function sendArchive(job, files, signal, skipped = 0) {
+async function sendArchive(job, files, signal, reconcile = false) {
   const fromFollowing = job.fromFollowing === true;
   reportUpload('Localizando as pastas dos artistas no Meu Drive…', 'working', fromFollowing);
   const confirmedKeys = new Set();
   progress.hidden = fromFollowing;
-  progress.value = 0;
-  progress.max = Math.max(1, files.length);
+  progress.value = job.driveSaved ?? 0;
+  progress.max = Math.max(1, files.length + (job.driveSaved ?? 0));
   progress.setAttribute('aria-label', 'Arquivos salvos no Drive');
   let summary;
   try {
-    summary = await saveIrisArchive(job, files, { signal, progress: (index, total, path, saved) => {
-      progress.value = saved;
-      reportUpload('Arquivos salvos no Drive: ' + saved + ' de ' + total + ' · Enviando arquivo ' + index + ' · ' + path, 'working', fromFollowing);
-    }, onConfirmed: entry => {
-      progress.value++;
-      for (const index of entry.indices) confirmedKeys.add(job.rows[job.indices[index]].item.historyKey);
-    } });
+    summary = await saveIrisArchive(job, files, { signal, reconcile,
+      onAccount: job.driveOnly ? account => pinDriveStage(job, account) : undefined,
+      progress: (index, total, path, saved) => {
+        progress.value = saved + (job.driveSaved ?? 0);
+        reportUpload('Arquivos salvos no Drive: ' + progress.value + ' · Enviando arquivo ' + index + ' de ' + total +
+          ' desta parte · ' + path, 'working', fromFollowing);
+      },
+      onConfirmed: entry => {
+        progress.value++;
+        for (const index of entry.indices) confirmedKeys.add(job.rows[job.indices[index]].item.historyKey);
+      },
+    });
   } finally {
     if (confirmedKeys.size) {
       await saveHistory([...confirmedKeys], { downloadAt: Date.now() });
@@ -1085,15 +1208,17 @@ async function sendArchive(job, files, signal, skipped = 0) {
   const message = count(summary.confirmed, 'ilustração confirmada no Drive', 'ilustrações confirmadas no Drive') + '.'
     + (summary.prior ? ' ' + count(summary.prior, 'já confirmada neste lote', 'já confirmadas neste lote') + '.' : '')
     + (summary.failed ? ' ' + count(summary.failed, 'falha', 'falhas') + '. ' + (summary.issue || 'Confira o histórico.') : '')
-    + (summary.pending ? ' ' + count(summary.pending, 'arquivo pendente', 'arquivos pendentes') + '.' : '')
-    + (skipped ? ' ' + count(skipped, 'original indisponível', 'originais indisponíveis') + '.' : '');
-  const state = summary.failed || summary.pending || skipped ? (summary.confirmed || summary.prior ? 'partial' : 'error') : 'success';
+    + (summary.pending ? ' ' + count(summary.pending, 'arquivo pendente nesta parte', 'arquivos pendentes nesta parte') + '.' : '');
+  const state = summary.failed || summary.pending ? (summary.confirmed || summary.prior ? 'partial' : 'error') : 'success';
   reportUpload(message, state, fromFollowing);
   return summary;
 }
 
 async function saveSelectedToDrive() {
   if (active || backgroundArchive.busy() || !rights.checked) return;
+  if (savedZip?.driveOnly && readyForDrive()) {
+    return prepareZip([], { resumeId: savedZip.id, repair: true });
+  }
   if (!readyForDrive()) {
     if (!driveSource(collection?.platform)) return;
     const items = eligible().filter(item => selected.has(item.token));
@@ -1130,8 +1255,7 @@ async function saveSelectedToDrive() {
     const { job, entries } = await loadZipJob(savedZip.id, true);
     await checkArchive(job, signal);
     const { files } = groupArchiveFiles(entries);
-    const summary = await sendArchive(job, files, signal);
-    if (job.driveOnly && !summary.failed && !summary.pending) showSavedZip(await completeDriveUpload(job));
+    await sendArchive(job, files, signal);
   } catch (error) {
     reportUpload(signal.aborted ? 'Envio pausado. Os arquivos confirmados continuam no histórico.' : error.message,
       signal.aborted ? 'paused' : 'error');

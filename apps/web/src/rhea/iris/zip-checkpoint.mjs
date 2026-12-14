@@ -71,13 +71,48 @@ export function saveZipStep(job, next, entry, changes = {}) {
   });
 }
 
-export function completeDriveUpload(job) {
-  return transaction(true, (current, jobs, _entries, result) => {
-    if (current?.id !== job.id || !current.done || !current.driveOnly) {
+export function noteDriveStageFailure(job, issue) {
+  return transaction(true, (current, jobs) => {
+    if (current?.id !== job.id || current.next !== job.next || !current.driveOnly) {
       throw new Error('O lote guardado mudou em outra aba.');
     }
-    jobs.put({ ...current, drivePending: false }, 'state');
-    result({ ...job, drivePending: false });
+    jobs.put({ ...current, driveIssue: issue }, 'state');
+  });
+}
+
+export function pinDriveStage(job, account) {
+  return transaction(true, (current, jobs) => {
+    if (current?.id !== job.id || !current.driveOnly || (current.driveAccount && current.driveAccount !== account)) {
+      throw new Error('Retome com a mesma conta do Drive do lote guardado.');
+    }
+    if (!current.driveAccount) jobs.put({ ...current, driveAccount: account }, 'state');
+  });
+}
+
+// Retire bytes only after the Drive receipts are durable. Keep original entry
+// indices so existing reservations, names and history keys remain valid.
+export function finishDriveStage(job, saved, retryMissing = false) {
+  return transaction(true, (current, jobs, entries, result) => {
+    if (current?.id !== job.id || current.next !== job.next || !current.driveOnly ||
+        (!current.done && !current.driveStageReady)) {
+      throw new Error('O lote guardado mudou em outra aba.');
+    }
+    const all = entries.getAll();
+    all.onsuccess = () => {
+      let next = current.next;
+      for (const entry of all.result) {
+        if (entry.blob) entries.put({ index: entry.index, uploaded: true, name: entry.name }, entry.index);
+        else if (retryMissing && entry.failure) {
+          entries.delete(entry.index);
+          next = Math.min(next, entry.index);
+        }
+      }
+      const done = next === job.indices.length;
+      const updated = { ...current, next, bytes: 0, blocked: null, done, driveStageReady: false, driveIssue: null,
+        drivePending: !done, driveSaved: (current.driveSaved ?? 0) + saved };
+      jobs.put(updated, 'state');
+      result({ ...job, ...updated });
+    };
   });
 }
 

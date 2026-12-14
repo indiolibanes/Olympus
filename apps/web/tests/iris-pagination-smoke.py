@@ -1,4 +1,5 @@
 from functools import partial
+from hashlib import md5
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from os import environ
 from pathlib import Path
@@ -63,6 +64,7 @@ drive_connected = True
 recovery_calls = []
 drive_recovery_calls = []
 drive_recovery_available = False
+drive_repair_existing = None
 recoverable = set()
 large_calls = []
 pause_at_151 = True
@@ -171,6 +173,8 @@ def mock_iris(route):
             item.update({"name": f'{item["postId"]:032x}.png',
                          "token": "drive-recovery-" + str(item["postId"]),
                          "artists": [{"name": "fixture_artist"}], "platform": "danbooru"})
+            if environ.get("IRIS_RECOVERY_CASE") == "legacy" and item["postId"] == 2:
+                item["md5"] = md5(png).hexdigest()
         route.fulfill(json={"platform": "danbooru", "label": "Drive recovery fixture", "items": entries})
         return
     if query == "recovery":
@@ -222,6 +226,8 @@ def mock_drive(route):
         query = parse_qs(url.query)
         parent = query.get("folder", ["root"])[0]
         files = [{**folder, "parent": parent, "mimeType": "application/vnd.google-apps.folder"} for folder in folders.get(parent, [])]
+        if drive_repair_existing and parent == drive_repair_existing["parent"] and query.get("kind") == ["image"]:
+            files = [drive_repair_existing]
         route.fulfill(json={"connected": drive_connected, "account": "drive-account", "files": files, "next": ""})
     elif action == "mobile-drive-folder":
         body = request.post_data_json
@@ -345,6 +351,9 @@ with sync_playwright() as playwright:
     page.locator("#iris-rights").check()
     recoverable.add("recovery-101")
     page.locator("#iris-pack").click()
+    expect(page.locator("#iris-batch-list")).to_be_hidden()
+    page.get_by_role("link", name="Ver resultado por arquivo").click()
+    expect(page.locator("#iris-batch-list")).to_be_visible()
     expect(page.locator("#iris-batch-status")).to_contain_text("1 arquivo preparado · 2 arquivos faltantes")
     expect(page.locator("#iris-batch-list li").filter(has_text="illustration-102.png")).to_contain_text(
         "O original não está disponível.")
@@ -443,6 +452,7 @@ with sync_playwright() as playwright:
         assert archive.read(originals["danbooru"]["arquivo"]) == png + b"fallback"
         assert archive.testzip() is None
     assert pixiv_lookup_calls == ["teine-12731369", "teine-12732210", "teine-12683413"]
+    page.get_by_role("link", name="Ver resultado por arquivo").click()
     expect(page.locator("#iris-pixiv-curation-list > li")).to_have_count(1)
     expect(page.get_by_role("link", name="Abrir obra no Pixiv")).to_have_count(0)
     page.get_by_role("button", name="Confirmar curadoria").click()
@@ -741,32 +751,58 @@ with sync_playwright() as playwright:
     assert len(drive_uploads) == before
     assert drive_recovery_calls == ["drive-recovery-1"] + ["drive-recovery-2"] * 3, drive_recovery_calls
     # Simulate the pre-hotfix job state. Its ID, plan and saved original must survive.
-    recovering.evaluate('''() => new Promise((resolve, reject) => {
+    legacy_mode = environ.get("IRIS_RECOVERY_CASE") == "legacy"
+    recovering.evaluate('''legacy => new Promise((resolve, reject) => {
         const open = indexedDB.open('rhea-iris-zip');
         open.onerror = () => reject(open.error);
         open.onsuccess = () => {
-            const tx = open.result.transaction('job', 'readwrite');
+            const tx = open.result.transaction(['job', 'entries'], 'readwrite');
             const store = tx.objectStore('job');
             const read = store.get('state');
             read.onsuccess = () => {
                 const job = read.result;
                 delete job.drivePending;
+                if (legacy) {
+                    job.next = 3;
+                    job.done = true;
+                    for (const index of [1, 2]) {
+                        tx.objectStore('entries').put({ index, failure: { motivo: 'Limite de tamanho atingido.' } }, index);
+                    }
+                } else {
+                    // Simulate a nearly full Drive buffer without writing hundreds of MiB.
+                    job.bytes = 256 * 1024 ** 2 - 1;
+                }
                 store.put(job, 'state');
             };
             tx.oncomplete = () => { open.result.close(); resolve(); };
             tx.onerror = () => reject(tx.error);
         };
-    })''')
+    })''', legacy_mode)
     recovering.reload()
-    expect(recovering.locator("#iris-resume-status")).to_contain_text("1 de 3 arquivos verificados")
+    expect(recovering.locator("#iris-resume-status")).to_contain_text(
+        "3 de 3 arquivos verificados" if legacy_mode else "1 de 3 arquivos verificados")
+    recovering.get_by_role("button", name="Verificar lote guardado").click()
+    expect(recovering.locator("#iris-diagnosis")).to_contain_text("1 original guardado")
+    if legacy_mode:
+        expect(recovering.locator("#iris-diagnosis")).to_contain_text("2 erros de tamanho sem detalhe")
+    assert len(drive_uploads) == before
     drive_recovery_available = True
+    if legacy_mode:
+        target = next(folder["id"] for folder in folders["danbooru-folder"] if folder["name"] == "fixture_artist")
+        drive_repair_existing = {"id": "prior-file", "name": "010-Illustration 2 [2].png", "parent": target,
+                                 "size": len(png), "mimeType": "image/png", "md5": md5(png).hexdigest()}
     recovering.get_by_role("button", name="Retomar envio ao Drive").click()
     expect(recovering.locator("#iris-pack-status")).to_contain_text("3 ilustrações confirmadas no Drive", timeout=20_000)
-    assert drive_recovery_calls == ["drive-recovery-1"] + ["drive-recovery-2"] * 4 + ["drive-recovery-3"]
+    assert drive_recovery_calls == ["drive-recovery-1"] + ["drive-recovery-2"] * (4 if legacy_mode else 5) + ["drive-recovery-3"]
     assert "rhea-activity" in recovering.evaluate("closedIrisDatabases")
-    assert len(drive_uploads) == before + 3
-    assert [entry["name"] for entry in list(drive_uploads.values())[-3:]] == [
-        f"{i:03d}-Illustration {i} [{i}].png" for i in range(1, 4)]
+    expected_writes = [1, 3] if legacy_mode else [1, 2, 3]
+    assert len(drive_uploads) == before + len(expected_writes)
+    assert [entry["name"] for entry in list(drive_uploads.values())[before:]] == [
+        f"{i:03d}-Illustration {i} [{i}].png" for i in expected_writes]
+    recovering.reload()
+    expect(recovering.locator("#iris-resume-status")).to_contain_text("3 arquivos confirmados no Drive")
+    recovering.get_by_role("button", name="Verificar lote guardado").click()
+    expect(recovering.locator("#iris-diagnosis")).to_contain_text("0 originais guardados")
     recovery_context.close()
     browser.close()
 
