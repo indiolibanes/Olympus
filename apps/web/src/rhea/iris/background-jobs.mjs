@@ -3,6 +3,10 @@ import { jobResponse } from './background-api.mjs';
 const receiptLifetime = 24 * 3600_000;
 const itemKey = index => 'item:' + index;
 const isWorking = job => job?.state === 'queued' || job?.state === 'running';
+const pendingItem = ({ source, historyKey = source?.historyKey, reservation }) =>
+  ({ failed: true, historyKey, ...(reservation && { reservation }) });
+// The source or the Drive said no. Anything else is unanswered and may be sent again.
+const isRefusal = status => status >= 400 && status < 500 && ![401, 408, 429].includes(status);
 const sameLink = (left, right) => Boolean(left) && left.sub === right.sub && left?.account === right.account && left?.linkId === right.linkId;
 
 export function archiveJobs(storage, archive) {
@@ -13,7 +17,7 @@ export function archiveJobs(storage, archive) {
       if (item?.receipt) receipts.push({ index: i, ...item.receipt });
     }
     return jobResponse({ available: true, job: { id: job.id, state: job.state, next: job.next, total: job.total,
-      confirmed: job.confirmed, failed: job.failed, issue: job.issue, cancelRequested: job.cancelRequested, receipts } });
+      confirmed: job.confirmed, failed: job.failed, pending: job.pending, issue: job.issue, cancelRequested: job.cancelRequested, receipts } });
   }
 
   async function request(action, input) {
@@ -33,16 +37,25 @@ export function archiveJobs(storage, archive) {
 
     const { id, items } = input.job;
     const { sub, account, linkId, deadline } = input;
-    const job = { id, sub, account, linkId, deadline, total: items.length, bytes: 0, state: 'queued', next: 0, confirmed: 0, failed: 0 };
+    const job = { id, sub, account, linkId, deadline, total: items.length, bytes: 0, state: 'queued', next: 0, confirmed: 0, failed: 0, pending: 0 };
     await storage.transaction(async tx => {
       const existing = await tx.get('job');
       if (existing?.id === id || isWorking(existing)) throw new Error('Concurrent job');
+      // A file still pending from the previous batch keeps its reserved Drive ID, which is checked before writing.
+      const reserved = new Map();
       if (existing) {
-        for (let i = 0; i < existing.total; i++) await tx.delete(itemKey(i));
+        for (let i = 0; i < existing.total; i++) {
+          const old = await tx.get(itemKey(i));
+          if (old?.reservation && existing.account === account) reserved.set(old.historyKey, old.reservation);
+          await tx.delete(itemKey(i));
+        }
       }
       await tx.put('job', job);
       for (let i = 0; i < items.length; i += 64) {
-        await tx.put(Object.fromEntries(items.slice(i, i + 64).map((source, k) => [itemKey(i + k), { source }])));
+        await tx.put(Object.fromEntries(items.slice(i, i + 64).map((source, k) => {
+          const reservation = reserved.get(source.historyKey);
+          return [itemKey(i + k), { source, ...(reservation && { reservation }) }];
+        })));
       }
       await tx.setAlarm(Date.now());
     });
@@ -52,7 +65,12 @@ export function archiveJobs(storage, archive) {
   async function finish(job, state) {
     await storage.transaction(async tx => {
       // Processed items already contain receipts or failures instead of source descriptors.
-      for (let i = job.next; i < job.total; i++) await tx.delete(itemKey(i));
+      for (let i = job.next; i < job.total; i++) {
+        const item = await tx.get(itemKey(i));
+        // The file in flight when the batch stopped may already be in the Drive.
+        if (item?.reservation) await tx.put(itemKey(i), pendingItem(item));
+        else await tx.delete(itemKey(i));
+      }
       await tx.put('job', { ...job, state });
       await tx.setAlarm(Date.now() + receiptLifetime);
     });
@@ -86,6 +104,7 @@ export function archiveJobs(storage, archive) {
     let result;
     let issue;
     let stop = false;
+    let refused = false;
     try {
       result = await archive(job, item, reservation => storage.put(key, { ...item, reservation }),
         AbortSignal.timeout(Math.min(100_000, Math.max(1, job.deadline - Date.now()))));
@@ -98,12 +117,14 @@ export function archiveJobs(storage, archive) {
         return;
       }
       issue = error.status ? error.message : 'O servidor não conseguiu confirmar o arquivo.';
+      refused = isRefusal(error.status);
     }
     await storage.transaction(async tx => {
       const current = await tx.get('job');
-      await tx.put(key, result ? { receipt: result } : { failed: true });
+      const active = await tx.get(key);
+      await tx.put(key, result ? { receipt: result } : refused ? { failed: true } : pendingItem(active));
       await tx.put('job', { ...current, next: current.next + 1, confirmed: current.confirmed + Number(Boolean(result)),
-        bytes: current.bytes + (result?.file.size ?? 0), failed: current.failed + Number(!result), issue: issue ?? current.issue, ...(stop && { cancelRequested: true }) });
+        bytes: current.bytes + (result?.file.size ?? 0), failed: current.failed + Number(!result), pending: (current.pending ?? 0) + Number(!result && !refused), issue: issue ?? current.issue, ...(stop && { cancelRequested: true }) });
       await tx.setAlarm(Date.now() + 1100);
     });
   }
