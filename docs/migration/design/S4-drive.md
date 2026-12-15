@@ -218,3 +218,21 @@ S4 updates #upload-scene data-phase, #abyss-percent first text node, #abyss-head
    Drive/collection tests. Close theme and motion gaps before changing shared
    Explorer markup and its route adapter last. Review both consumers and repeat
    the upload exit checks. Only item 1 belongs to S4-R01.
+
+## S4-R03 disclosure implementation
+
+Keep the Astro script and cloud-browser.mjs as the statically linked host
+adapter. cloud-disclosure.ts owns the document listeners, native form,
+dialog, request generation, selection and write lock. It renders a temporary
+skeleton only between listing lifetimes. After a connected read, dynamically
+load CloudListing.tsx and recheck the generation. Mount through foundation/mount
+in #cloud-items, with a portal into #cloud-trail. Both are empty before ownership
+changes. Update selection in place so keyboard focus survives. Release the root
+before loading a different page. The shared glyph path source keeps SVG output
+identical. Avoid loading the React renderer for closed or disconnected Drive.
+
+One abort signal owns the document listeners and requests. Preserve a page
+entering the back-forward cache. Otherwise invalidate reads and dispose the
+root on pagehide. The shell's activity log remains a separate owner. The
+service returns string IDs, versions and names. An invalid connected listing
+cannot supply action targets. Keep the local recovery button on a failed read.

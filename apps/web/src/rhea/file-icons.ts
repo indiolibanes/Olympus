@@ -42,6 +42,8 @@ const paths: IconTable = {
   open: 'M14 4h6v6 M20 4l-9 9 M18 14v5H5V6h5',
 };
 
+export const glyphPath = (name: string): string => paths[name] ?? paths.other;
+
 export function glyph(name: string, className = 'fx-glyph'): SVGSVGElement {
   const svg = document.createElementNS(svgNamespace, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
@@ -49,7 +51,7 @@ export function glyph(name: string, className = 'fx-glyph'): SVGSVGElement {
   svg.setAttribute('focusable', 'false');
   svg.setAttribute('class', className);
   const path = document.createElementNS(svgNamespace, 'path');
-  path.setAttribute('d', paths[name] ?? paths.other);
+  path.setAttribute('d', glyphPath(name));
   svg.append(path);
   return svg;
 }
