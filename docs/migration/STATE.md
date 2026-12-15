@@ -4,15 +4,15 @@ Stage: 4 — `feat/react-drive`, based on main de98f7a177835faefbb5678287a5c8c03
 
 Status: in progress. Stage 3 (`feat/react-shell`) is paused unmerged; its tip 0788bc5d0f2904317428658f826f557f487d6bfe only records the pause after the last accepted content 4f7a9ce57676b7f12e24fdf10666b17820a123fb: S3-R01 (shared navigation) and S3-R02 (view selection) are accepted with reservations; the remaining shell units have not started.
 
-Last good build: bfca3f30c9bb420b53cf07140f0a686360f7b77b (push run 49660586813 passed).
+Last good commit: 37a9a04fcb43106f7027b50d26bf0ef86404281a (audit test fix over 0c967eb, push run 49673462673 passed).
 
-Done: S4-R01 accepted with reservations. S4-R02 added Node resolution coverage for the three icon consumers, typed the OAuth signal protocol and verified server authority in the browser. See log/S4-R02.md.
+Done: S4-R01 accepted with reservations. S4-R02 added Node resolution coverage for the three icon consumers, typed the OAuth signal protocol and verified server authority in the browser. The independent audit accepted S4-R02 with reservations and added OAuth tests in 37a9a04. See log/S4-R02.md.
 
-Next action: check the S4-R02 identity test push run and independently audit the round before moving to cloud-browser.mjs.
+Next action: review of 37a9a04 by someone other than its author, then the owner decides whether cloud-browser.mjs starts.
 
 Broken or unverified: candidate artifact 16845120736 was not downloaded by the audit (blocked host). Local Chromium 141 reported an aborted status read during the mobile #telegram redirect. The audit could not reproduce it with Chromium 158, a 153 headless shell or CPU throttling, and pinned CI passed. Whether the initial-load case should tolerate that superseded abort is an owner or stage 3 decision. S2 F4/F5/A2 and paused S3 N2/Q2 remain open.
 
-Tests: S4-R02 web 659 passed, one skipped. Build, both typechecks, 64 assets, 11 routes, four deferred entries and MCP passed. Six DOM and six status PNG pairs matched main.
+Tests: S4-R02 web 661 passed, one skipped, after the audit fix; 20 OAuth and import mutants killed. Build, both typechecks, 64 assets, 11 routes, four deferred entries and MCP passed. Six DOM and six status PNG pairs matched main.
 
 S4-R01 tests: branch web 653 passed, one skipped. Build, both typechecks, UI foundation, nine browser suites, storage, lazy 22 + 8, classifier 56, adapter 260 and MCP 1 passed. Seven icon mutants killed. 12 byte-identical HTML pairs. Pinned visual and chunk checks passed. After e6e0742 Node resolves all three icon imports. The workspace explorer imports directly. The other controllers require the browser DOM at startup.
 
