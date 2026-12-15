@@ -2,9 +2,9 @@
 
 Stage: 3 — `feat/react-shell`, based on main b347cbc958a630222d3879ce1fdd431a8efbf5b7.
 
-Status: in progress. S3-R01 shares static workspace links and tests both navigation rails. See design/S3-shell.md and log/S3-R01.md.
+Status: in progress. S3-R02 isolates workspace view selection. Candidate 9e56c21072e17e11387bc9d26fe825b863c69a51 passed UI safety net run 49432860984. See log/S3-R02.md.
 
-Next action: S3-R02 in progress. Independent review of 3e051ea and 9a87df5 recorded. The workspace entry chunk reference is expected to fail until reviewed. Temporary diagnostics removed. Validate the direct network assertions and dedicated reference refresh.
+Next action: independent S3-R02 audit and correction per audit/S3-R02-Opus.md. No further stage work, merge, hardware or production qualification in this round.
 
 ## Archived S2 closure at #242
 
