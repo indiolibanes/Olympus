@@ -689,7 +689,7 @@ function makeZipJob(rows, { missingOnly, driveOnly, fromFollowing, unavailable =
     id: crypto.randomUUID(), createdAt: Date.now(), next: 0, missingOnly, driveOnly,
     url: fromFollowing ? rows[0].item.page : sourceUrl,
     label: fromFollowing ? 'Novas ilustrações' : collection.label,
-    platform: fromFollowing ? 'danbooru' : collection.platform,
+    platform: fromFollowing ? rows[0].item.platform : collection.platform,
     ...(fromFollowing && { fromFollowing: true, drivePending: true, unavailable }),
     filters: { adult: hideAdult.checked, ai: hideAi.checked, deleted: includeDeleted.checked },
     canFavorite: !fromFollowing && collection.canFavoriteAtSource,
@@ -834,12 +834,16 @@ function reportUpload(message, state, fromFollowing = false) {
 
 async function loadNews(items, signal) {
   const rows = [];
+  const artworks = new Map();
   let issue = '';
   for (const [index, item] of items.entries()) {
     reportUpload('Conferindo novidade ' + (index + 1) + ' de ' + items.length + '…', 'working', true);
     try {
-      const page = await readScanPage(item.page, null, signal);
-      const candidate = page.items.find(found => found.postId === item.postId && found.historyKey === item.historyKey);
+      const pixiv = item.platform === 'pixiv';
+      const page = artworks.get(item.page) ?? await readScanPage(item.page, null, signal);
+      if (pixiv) artworks.set(item.page, page);
+      const candidate = page.items.find(found => (pixiv ? found.platform === 'pixiv' : found.postId === item.postId) &&
+        found.historyKey === item.historyKey);
       if (candidate?.token) rows.push({ item: candidate });
       else issue ||= 'O original saiu da seleção ou não está disponível nesta conta.';
     } catch (error) {

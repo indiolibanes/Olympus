@@ -663,23 +663,30 @@ export async function irisRequest(request, {
     const pixiv = !gallery && pixivSource(page);
     const general = !pixiv && !gallery && !boorus.has(page.origin);
     const after = data.after ?? null;
-    if (after !== null && (gallery || !boorus.has(page.origin) || data.before != null ||
-        !Number.isSafeInteger(after) || after < 0)) throw new IrisError(400, 'Marcador de novidades inválido.');
     const followPreview = data.followPreview === true;
-    if (followPreview && (gallery || !boorus.has(page.origin) || after !== null || data.before != null)) {
-      throw new IrisError(400, 'Use um perfil ou uma busca do Danbooru para acompanhar tags.');
+    const pixivFollow = followPreview && Boolean(pixiv?.user || pixiv?.tag);
+    if (after !== null && (pixivFollow
+      ? typeof after !== 'string' || !/^(?:0|[1-9]\d{0,19})$/.test(after)
+      : gallery || !boorus.has(page.origin) || data.before != null || !Number.isSafeInteger(after) || after < 0)) {
+      throw new IrisError(400, 'Marcador de novidades inválido.');
+    }
+    if (followPreview && !pixivFollow && (gallery || !boorus.has(page.origin) || after !== null || data.before != null)) {
+      throw new IrisError(400, 'Use um perfil ou uma busca de uma tag do Danbooru ou do Pixiv.');
     }
     const filters = { hideAdult: data.hideAdult !== false, hideAi: data.hideAi === true };
     let result;
     if (pixiv) {
-      const purpose = JSON.stringify(['rhea-iris-pixiv-cursor', page.href, filters]);
-      const catalog = pixivCatalog && pixiv.user;
+      const purpose = JSON.stringify(pixivFollow ? ['rhea-iris-pixiv-follow', pixiv.url, filters, after]
+        : ['rhea-iris-pixiv-cursor', page.href, filters]);
+      const catalog = !pixivFollow && pixivCatalog && pixiv.user;
       const state = catalog ? { cursor: pixivCatalog.cursor && { ...pixivCatalog.cursor, catalog: true } }
         : data.before ? await verify(key, sub, data.before, purpose) : null;
       if (!catalog && data.before && !state?.cursor) throw new IrisError(403, 'A busca anterior expirou. Analise o endereço novamente.');
       const { cursor, ...collection } = await scanPixiv(pixiv, state?.cursor, filters, (path, referer) =>
-        providerJson('https://www.pixiv.net' + path, request.signal, undefined, { Referer: referer }));
-      result = { ...collection, next: catalog ? cursor : cursor ? await sign(key, sub, { cursor }, purpose) : null };
+        providerJson('https://www.pixiv.net' + path, request.signal, undefined, { Referer: referer }),
+        pixivFollow ? after ?? '0' : null);
+      result = { ...collection, ...(pixivFollow && { platform: 'pixiv' }),
+        next: catalog ? cursor : cursor ? await sign(key, sub, { cursor }, purpose) : null };
     } else if (general) {
       const network = publicNetwork(new URL(request.url).hostname, fetch, protectedDomains);
       if (!network.url(page.href)) throw new IrisError(422, 'A Íris só consulta endereços públicos HTTPS.');

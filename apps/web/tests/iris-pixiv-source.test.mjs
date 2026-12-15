@@ -195,3 +195,58 @@ test('Pixiv validates only the image signature and preserves a large first chunk
   valid = false;
   assert.equal((await call({ mode: 'file', token, resume: true })).status, 415);
 });
+
+test('Pixiv bundle follows canonical profiles with bounded public scans and account-bound pagination', async t => {
+  const latest = '99999999999999999999';
+  const ids = [latest, '108', '107', '106', '105', '104', '103'];
+  const fetched = [];
+  t.mock.method(globalThis, 'fetch', async href => {
+    const { pathname } = new URL(href);
+    if (pathname.endsWith('/profile/all')) return response({ illusts: Object.fromEntries(ids.map(id => [id, null])) });
+    const id = pathname.split('/').at(-1);
+    fetched.push(id);
+    return response(work(id, { xRestrict: id === latest ? 1 : 0, aiType: id === '107' ? 2 : 1 }));
+  });
+
+  const input = { mode: 'scan', url: 'https://pixiv.net/en/users/42/artworks?utm_source=fixture',
+    followPreview: true, hideAdult: true, hideAi: true };
+  const first = await (await call(input)).json();
+  assert.equal(first.platform, 'pixiv');
+  assert.deepEqual(first.follow, { url: 'https://www.pixiv.net/users/42', tag: '画家', latestId: latest });
+  assert.deepEqual(first.items.map(item => item.postId), ['108', '106', '105']);
+  assert.ok(first.items.every(item => item.historyKey && !item.token && !item.file));
+  assert.ok(first.next);
+  assert.equal((await call({ ...input, before: first.next }, 'another')).status, 403);
+  assert.equal((await call({ ...input, before: first.next, hideAi: false })).status, 403);
+  const second = await (await call({ ...input, url: first.follow.url, before: first.next })).json();
+  assert.deepEqual(second.items.map(item => item.postId), ['104', '103']);
+  fetched.length = 0;
+  const updates = await (await call({ ...input, after: '107' })).json();
+  assert.deepEqual(fetched, [latest, '108']);
+  assert.deepEqual(updates.items.map(item => item.postId), ['108']);
+  assert.equal(updates.next, null);
+  assert.equal((await call({ ...input, after: 107 })).status, 400);
+  assert.equal((await call({ ...input, url: workUrl })).status, 400);
+});
+
+test('Pixiv tag follow keeps canonical search links and distinct history keys for pages of one work', async t => {
+  t.mock.method(globalThis, 'fetch', async href => {
+    const url = new URL(href);
+    if (url.pathname.startsWith('/ajax/search/illustrations/')) {
+      assert.equal(url.searchParams.get('s_mode'), 's_tag_full');
+      assert.equal(url.searchParams.get('word'), 'art tag');
+      return response({ illust: { data: [{ id: '123' }], total: 1 } });
+    }
+    if (url.pathname.endsWith('/pages')) return response([{ urls: urls('123', 0) }, { urls: urls('123', 1) }]);
+    return response(work('123', { pageCount: 2 }));
+  });
+
+  const followed = await (await call({ mode: 'scan', url: 'https://pixiv.net/ja/tags/art%20tag/illustrations',
+    followPreview: true })).json();
+  assert.deepEqual(followed.follow, { url: 'https://www.pixiv.net/tags/art%20tag/illustrations', tag: 'art tag',
+    latestId: '123' });
+  assert.deepEqual(followed.items.map(item => item.postId), ['123', '123']);
+  const ordinary = await (await call({ mode: 'scan', url: workUrl })).json();
+  assert.deepEqual(followed.items.map(item => item.historyKey), ordinary.items.map(item => item.historyKey));
+  assert.equal(new Set(followed.items.map(item => item.historyKey)).size, 2);
+});
