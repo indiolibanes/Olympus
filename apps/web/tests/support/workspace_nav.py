@@ -85,10 +85,6 @@ def check_lazy_views(scenario, base, entry, dist):
         chunks[module] = '/_astro/' + chunk.name
 
     def check(explorer, assistant, events):
-        for module, expected in [('explorer', explorer), ('assistant-connect', assistant)]:
-            if expected:
-                page.wait_for_function("path => performance.getEntriesByName(location.origin + path).length > 0",
-                                       arg=chunks[module], timeout=6000)
         page.wait_for_load_state('networkidle')
         requests = [r['url'] for r in scenario.requests]
         assert requests.count(chunks['explorer']) == explorer, requests
@@ -101,11 +97,15 @@ def check_lazy_views(scenario, base, entry, dist):
             window.addEventListener('rhea-' + name + '-activated', () => window.activations.push(name));
         }
     """)
-    page.goto(base + entry + '#mcp-review')
+    with page.expect_request(base + chunks['assistant-connect']):
+        page.goto(base + entry + '#mcp-review')
     expect(page.locator('#assistente')).to_be_visible()
     check(0, 1, [])
+    with page.expect_request(base + chunks['explorer']):
+        page.evaluate("location.hash = '#explorador'")
+    expect(page.locator('#explorador')).to_be_visible()
+    check(1, 1, [])
     for fragment, view, events in [
-        ('#explorador', 'explorador', []),
         ('#enviar', 'explorador', []),
         ('#assistente', 'assistente', ['assistant']),
         ('#mcp-review', 'assistente', ['assistant']),
