@@ -6,13 +6,13 @@ Status: in progress. The paused shell tip is 0788bc5d0f2904317428658f826f557f487
 
 Last good commit: 54abb7fd177e066c61ce1f3bcfdfa907244d903c (verified references).
 
-Done: S4-R01 Units 0 through 2. See `docs/migration/log/S4-R01.md` for the sequential baseline, CI evidence, consumer corrections and the two Iris entry replacements from #244. #243 already updated the chunk inventory.
+Done: S4-R01 Units 0 through 3. See `docs/migration/log/S4-R01.md` for the sequential baseline, CI evidence, consumer corrections and the two Iris entry replacements from #244. #243 already updated the chunk inventory.
 
-Next action: S4-R01 Unit 3 — characterize icons and queue gaps in the existing Node suites and prove each assertion by mutation.
+Next action: S4-R01 Unit 4 — migrate file-icons to strict TypeScript and compare the three listings against main.
 
 Broken or unverified: S4 design inventory includes missing coverage. Local Chromium 141 reported an aborted status request during the mobile #telegram redirect. The pinned intent run passed the suites. S2 reservations and paused S3 N2/Q2 remain. No product change.
 
-Tests: web 642 passed, one skipped. Build and both typechecks passed. Local browser checks passed except routes after configuring Chromium. Probe classifier 56 passed, adapter 260 passed on its only attempt, MCP 1 passed. Intent push 49463079707 confirmed the main failures in chunks and screenshots. Chunks and screenshots refreshed. Candidate dispatch 49464877510 and normal push 49465939428 passed.
+Tests: web 647 passed after 11 successful mutation controls, one skipped. Build and both typechecks passed. Local browser checks passed except routes after configuring Chromium. Probe classifier 56 passed, adapter 260 passed on its only attempt, MCP 1 passed. Intent push 49463079707 confirmed the main failures in chunks and screenshots. Chunks and screenshots refreshed. Candidate dispatch 49464877510 and normal push 49465939428 passed.
 
 ## Archived S2 closure at #242
 

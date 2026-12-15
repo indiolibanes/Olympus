@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fileKind, kindLabel, shortDate } from '../src/rhea/file-icons.mjs';
+import { fileIcon, fileKind, glyph, kindLabel, shortDate } from '../src/rhea/file-icons.mjs';
 
 test('the kind follows the MIME type first and the extension second', () => {
   const kind = (mimeType, name = '') => fileKind({ mimeType, name });
@@ -28,4 +28,31 @@ test('every kind has a Portuguese label and dates stay short', () => {
   assert.match(shortDate('2026-12-04T10:05:00Z'), /2026/);
   assert.equal(shortDate(undefined), '');
   assert.equal(shortDate('not a date'), '');
+});
+
+test('decorative icons retain namespace, attribute order, fallback and nesting', t => {
+  const ns = 'http://www.w3.org/2000/svg';
+  // Record only the DOM operations used by the builders. Browser checks cover serialization.
+  function node(namespace, tag) {
+    return {
+      namespace, tag, attrs: [], children: [], dataset: {},
+      setAttribute(key, value) { this.attrs.push([key, value]); },
+      append(child) { this.children.push(child); },
+    };
+  }
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'document', previous);
+    else delete globalThis.document;
+  });
+  globalThis.document = { createElement: tag => node(null, tag), createElementNS: node };
+  const shape = element => [
+    element.namespace, element.tag, element.className, element.dataset, element.attrs, element.children.map(shape),
+  ];
+  const svg = (className, path) => [ns, 'svg', undefined, {}, [
+    ['viewBox', '0 0 24 24'], ['aria-hidden', 'true'], ['focusable', 'false'], ['class', className],
+  ], [[ns, 'path', undefined, {}, [['d', path]], []]]];
+  assert.deepEqual(shape(glyph('unknown', '')), svg('', 'M7 3h7l5 5v13H7z M14 3v5h5'));
+  assert.deepEqual(shape(fileIcon('folder')), [null, 'span', 'fx-icon', { kind: 'folder' },
+    [['aria-hidden', 'true']], [svg('fx-glyph', 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z')]]);
 });

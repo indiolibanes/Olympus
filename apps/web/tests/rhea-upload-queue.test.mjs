@@ -161,3 +161,75 @@ test('a directory selection creates its hierarchy once and restores files under 
     ['Trip/Photos/a.txt', 'drive-Photos', 'account'],
   ]);
 });
+
+test('transient retries stop after five attempts with bounded exponential waits', async () => {
+  const { store, file, error, until } = fixture();
+  const waits = [];
+  let attempts = 0;
+  const api = { reserve: async () => { attempts++; throw error(429, 'busy'); } };
+  const queue = uploadQueue({ store, api, wait: async ms => { waits.push(ms); } });
+  await queue.setContext('owner', 'account');
+  await queue.add([file('busy.txt')], 'parent');
+  await until(() => queue.snapshot()[0].state === 'failed');
+  assert.equal(attempts, 5);
+  const bases = [500, 1000, 2000, 4000];
+  assert.ok(waits.length === bases.length && waits.every((ms, i) => ms >= bases[i] && ms < bases[i] + 200));
+});
+
+test('keep both preserves the selected name, local ID and reservation across a conflict', async () => {
+  const { store, file, error, until } = fixture();
+  const starts = [];
+  let reservations = 0;
+  const api = {
+    reserve: async () => ({ reservation: 'proof-' + ++reservations }),
+    start: async item => {
+      starts.push([item.id, item.name, item.reservation, item.keepBoth]);
+      if (starts.length === 1) throw error(409, 'name_conflict');
+      return { file: { id: 'remote', size: item.size } };
+    },
+  };
+  const queue = uploadQueue({ store, api });
+  await queue.setContext('owner', 'account');
+  await queue.add([file('same.txt')], 'parent');
+  const [item] = queue.snapshot();
+  const id = item.id;
+  await until(() => item.state === 'conflict');
+  await queue.retry(item, true);
+  await until(() => item.state === 'synced');
+  assert.deepEqual(starts, [[id, 'same.txt', 'proof-1', undefined], [id, 'same.txt', 'proof-1', true]]);
+});
+
+test('active cancellation is ignored and failed cancellation clears persisted transfer material', async () => {
+  const { store, db, file, error, until } = fixture();
+  const pending = Promise.withResolvers();
+  const api = {
+    reserve: async () => ({ reservation: 'proof' }),
+    start: async () => ({ ticket: 'ticket', chunkSize: 262144 }),
+    chunk: () => pending.promise,
+  };
+  const queue = uploadQueue({ store, api });
+  await queue.setContext('owner', 'account');
+  await queue.add([file('cancel.txt')], 'parent');
+  const [item] = queue.snapshot();
+  await until(() => item.state === 'confirming');
+  await queue.cancel(item);
+  assert.equal(item.state, 'confirming');
+  pending.reject(error(403, 'refused'));
+  await until(() => item.state === 'failed');
+  await queue.cancel(item);
+  const saved = db.get(item.id);
+  assert.deepEqual([saved.state, saved.data, saved.reservation, saved.ticket],
+    ['cancelled', undefined, undefined, undefined]);
+});
+
+test('cancelling a queued directory cascades only through its descendants', async () => {
+  const { store, file } = fixture();
+  const queue = uploadQueue({ store, api: {}, online: () => false });
+  await queue.setContext('owner', 'account');
+  const nested = Object.assign(file('a.txt'), { webkitRelativePath: 'Root/Sub/a.txt' });
+  await queue.add([nested, file('outside.txt')]);
+  await queue.cancel(queue.snapshot()[0]);
+  assert.deepEqual(queue.snapshot().map(item => [item.name, item.state]), [
+    ['Root', 'cancelled'], ['Sub', 'cancelled'], ['a.txt', 'cancelled'], ['outside.txt', 'offline'],
+  ]);
+});
