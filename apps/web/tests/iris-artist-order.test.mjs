@@ -34,7 +34,7 @@ const pixiv = id => 'https://www.pixiv.net/artworks/' + id;
 
 test('a new work becomes 001 and the former 001 keeps its Drive ID and original receipt', async () => {
   const gordia = file('gordia-id', '001-Gordia [21].png', booru(21), {
-    properties: { userTag: 'favorite' }, appProperties: { rheaUpload: 'gordia-id' },
+    properties: { userTag: 'favorite' }, appProperties: { relayUpload: 'gordia-id' },
   });
   const newWork = file('new-work-id', 'Silver Palace.png', booru(22));
   const manual = file('manual-id', 'Manually named.png', booru(23), { properties: {} });

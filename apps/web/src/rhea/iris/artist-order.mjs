@@ -59,6 +59,7 @@ function plan(files, parent, branch) {
     if (!validId(file.id) || file.trashed || file.parents?.length !== 1 || file.parents[0] !== parent ||
         !/^image\//.test(file.mimeType) || typeof file.name !== 'string' || !file.name ||
         (file.properties?.irisArchive !== file.id && file.appProperties?.rheaUpload !== file.id &&
+          file.appProperties?.relayUpload !== file.id &&
           !(file.sha256Checksum && file.appProperties?.irisHash === file.sha256Checksum))) continue;
     const post = publication(file, branch);
     if (post) entries.push({ file, post: BigInt(post), base: irisOrderBase(file, branch, post) });
