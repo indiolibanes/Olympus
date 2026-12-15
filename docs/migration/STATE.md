@@ -2,17 +2,17 @@
 
 Stage: 4 — `feat/react-drive`, based on main de98f7a177835faefbb5678287a5c8c03609a381 under owner decision D7 (PLAN section 8).
 
-Status: in progress. The paused shell tip is 0788bc5d0f2904317428658f826f557f487d6bfe. Stage 3 (`feat/react-shell`) is paused unmerged at 4f7a9ce57676b7f12e24fdf10666b17820a123fb: S3-R01 (shared navigation) and S3-R02 (view selection) are accepted with reservations; the remaining shell units have not started.
+Status: in progress. Stage 3 (`feat/react-shell`) is paused unmerged; its tip 0788bc5d0f2904317428658f826f557f487d6bfe only records the pause after the last accepted content 4f7a9ce57676b7f12e24fdf10666b17820a123fb: S3-R01 (shared navigation) and S3-R02 (view selection) are accepted with reservations; the remaining shell units have not started.
 
-Last good commit: 54abb7fd177e066c61ce1f3bcfdfa907244d903c (verified references).
+Last good commit: 356de9c05b0b07282f22cf529b07531bf0662672 (audit test fixes over f1909c9; see `audit/S4-R01.md` for its CI).
 
-Done: S4-R01 Units 0 through 3. See `docs/migration/log/S4-R01.md` for the sequential baseline, CI evidence, consumer corrections and the two Iris entry replacements from #244. #243 already updated the chunk inventory.
+Done: S4-R01 Units 0 through 3, accepted with reservations by the independent audit in `docs/migration/audit/S4-R01.md`. The audit's test fixes await review by someone else. See `docs/migration/log/S4-R01.md` for the sequential baseline, CI evidence, consumer corrections and the two Iris entry replacements from #244. #243 already updated the chunk inventory.
 
-Next action: S4-R01 Unit 4 — migrate file-icons to strict TypeScript and compare the three listings against main.
+Next action: review the audit test fixes, then S4-R01 Unit 4 — migrate file-icons to strict TypeScript and compare the four listings (explorer, Drive disclosure, full Drive and Iris Acervo) against main at 390 and 1200 px.
 
-Broken or unverified: S4 design inventory includes missing coverage. Local Chromium 141 reported an aborted status request during the mobile #telegram redirect. The pinned intent run passed the suites. S2 reservations and paused S3 N2/Q2 remain. No product change.
+Broken or unverified: candidate artifact 16845120736 was not downloaded by the audit (blocked host). Local Chromium 141 reported an aborted status read during the mobile #telegram redirect. The audit could not reproduce it with Chromium 158, a 153 headless shell or CPU throttling, and pinned CI passed. Whether the initial-load case should tolerate that superseded abort is an owner or stage 3 decision. S2 reservations and paused S3 N2/Q2 remain. No product change.
 
-Tests: web 647 passed after 11 successful mutation controls, one skipped. Build and both typechecks passed. Local browser checks passed except routes after configuring Chromium. Probe classifier 56 passed, adapter 260 passed on its only attempt, MCP 1 passed. Intent push 49463079707 confirmed the main failures in chunks and screenshots. Chunks and screenshots refreshed. Candidate dispatch 49464877510 and normal push 49465939428 passed.
+Tests: web 653 passed, one skipped, after the audit fixes. All 29 mutation controls (11 original and 18 audit) are killed. Build and both typechecks passed. Local browser checks passed except routes after configuring Chromium. Probe classifier 56 passed, adapter 260 passed on its only attempt, MCP 1 passed. Intent push 49463079707 confirmed the main failures in chunks and screenshots. Chunks and screenshots refreshed. Candidate dispatch 49464877510 and normal push 49465939428 passed.
 
 ## Archived S2 closure at #242
 
