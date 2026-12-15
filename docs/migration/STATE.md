@@ -4,7 +4,7 @@ Stage: 3 — `feat/react-shell`, based on main b347cbc958a630222d3879ce1fdd431a8
 
 Status: in progress. S3-R02 isolates workspace view selection. Candidate 9e56c21072e17e11387bc9d26fe825b863c69a51 passed UI safety net run 49432860984. See log/S3-R02.md.
 
-Next action: independent S3-R02 audit and correction per audit/S3-R02-Opus.md. No further stage work, merge, hardware or production qualification in this round.
+Next action: independent review of the S3-R02 audit correction (`deb84dc`, see audit/S3-R02.md, ACCEPTED WITH RESERVATIONS), then the next stage 3 unit per design/S3-shell.md. Stage 3 is not closed. Keep D5 separate.
 
 ## Archived S2 closure at #242
 
