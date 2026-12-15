@@ -2,13 +2,13 @@
 
 Stage: 4 — `feat/react-drive`, based on main de98f7a177835faefbb5678287a5c8c03609a381 under owner decision D7 (PLAN section 8).
 
-Status: not started. Stage 3 (`feat/react-shell`) is paused unmerged at 4f7a9ce57676b7f12e24fdf10666b17820a123fb: S3-R01 (shared navigation) and S3-R02 (view selection) are accepted with reservations; the remaining shell units have not started.
+Status: in progress. The paused shell tip is 0788bc5d0f2904317428658f826f557f487d6bfe. Stage 3 (`feat/react-shell`) is paused unmerged at 4f7a9ce57676b7f12e24fdf10666b17820a123fb: S3-R01 (shared navigation) and S3-R02 (view selection) are accepted with reservations; the remaining shell units have not started.
 
 Last good commit: de98f7a177835faefbb5678287a5c8c03609a381 (main, merge of PR #244).
 
-Done: nothing in stage 4 yet.
+Done: S4-R01 intent recorded in `docs/migration/log/S4-R01.md`.
 
-Next action: S4-R01 — write `docs/migration/log/S4-R01.md` with the intent, reconcile the main reference drift above, then `docs/migration/design/S4-drive.md` (contracts and state inventory for the nine stage 4 files), then the characterization tests it lists, then the first small unit.
+Next action: S4-R01 Unit 0 — run the sequential baseline and verify the inherited Iris drift before updating references.
 
 Broken or unverified: inherited from the S2 closure below, plus S3 reservations N2 (Astro templates not type-checked) and Q2 (double replacement on a post-load #telegram; activation event before a delayed mount), both on `feat/react-shell`, not on this branch.
 
