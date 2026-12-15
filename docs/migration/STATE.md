@@ -4,15 +4,15 @@ Stage: 4 — `feat/react-drive`, based on main de98f7a177835faefbb5678287a5c8c03
 
 Status: in progress. The paused shell tip is 0788bc5d0f2904317428658f826f557f487d6bfe. Stage 3 (`feat/react-shell`) is paused unmerged at 4f7a9ce57676b7f12e24fdf10666b17820a123fb: S3-R01 (shared navigation) and S3-R02 (view selection) are accepted with reservations; the remaining shell units have not started.
 
-Last good commit: de98f7a177835faefbb5678287a5c8c03609a381 (main, merge of PR #244).
+Last good commit: 54abb7fd177e066c61ce1f3bcfdfa907244d903c (verified references).
 
-Done: S4-R01 Units 0, 1a and 1b. See `docs/migration/log/S4-R01.md` for the sequential baseline, CI evidence, consumer corrections and the two Iris entry replacements from #244. #243 already updated the chunk inventory.
+Done: S4-R01 Units 0 through 2. See `docs/migration/log/S4-R01.md` for the sequential baseline, CI evidence, consumer corrections and the two Iris entry replacements from #244. #243 already updated the chunk inventory.
 
-Next action: require a green normal push for the pinned Iris manifest, then write `docs/migration/design/S4-drive.md`.
+Next action: S4-R01 Unit 3 — characterize icons and queue gaps in the existing Node suites and prove each assertion by mutation.
 
-Broken or unverified: normal CI after the screenshot update is pending. Local Chromium 141 reported an aborted status request during the mobile #telegram redirect. The pinned intent run passed the suites. S2 reservations and paused S3 N2/Q2 remain. No product change.
+Broken or unverified: S4 design inventory includes missing coverage. Local Chromium 141 reported an aborted status request during the mobile #telegram redirect. The pinned intent run passed the suites. S2 reservations and paused S3 N2/Q2 remain. No product change.
 
-Tests: web 642 passed, one skipped. Build and both typechecks passed. Local browser checks passed except routes after configuring Chromium. Probe classifier 56 passed, adapter 260 passed on its only attempt, MCP 1 passed. Intent push 49463079707 confirmed the main failures in chunks and screenshots. Chunks and screenshots refreshed. Candidate dispatch 49464877510 passed.
+Tests: web 642 passed, one skipped. Build and both typechecks passed. Local browser checks passed except routes after configuring Chromium. Probe classifier 56 passed, adapter 260 passed on its only attempt, MCP 1 passed. Intent push 49463079707 confirmed the main failures in chunks and screenshots. Chunks and screenshots refreshed. Candidate dispatch 49464877510 and normal push 49465939428 passed.
 
 ## Archived S2 closure at #242
 
