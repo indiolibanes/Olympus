@@ -1,7 +1,7 @@
 import { recordActivity } from './activity/journal.mjs';
 import { bootstrapDriveWorkspace, driveAccount, enqueueFiles, json, openOnDrive, setUploadDestination, submitDrive } from './tools.mjs';
 import { apiPath, headerName } from './host.mjs';
-import { fileIcon, fileKind, glyph, kindLabel, shortDate } from './file-icons';
+import { fileIcon, fileKind, glyph, kindLabel, shortDate } from './file-icons.ts';
 import { formatSize } from './library/sizes.mjs';
 const folderType = 'application/vnd.google-apps.folder';
 

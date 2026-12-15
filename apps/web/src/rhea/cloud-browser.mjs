@@ -1,6 +1,6 @@
 import { recordActivity } from './activity/journal.mjs';
 import { apiPath } from './host.mjs';
-import { fileIcon, fileKind, glyph, kindLabel, shortDate } from './file-icons';
+import { fileIcon, fileKind, glyph, kindLabel, shortDate } from './file-icons.ts';
 import { formatSize } from './library/sizes.mjs';
 
 const byId = id => document.getElementById(id);
