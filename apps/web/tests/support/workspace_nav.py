@@ -74,3 +74,48 @@ def check_workspace_nav(page, viewport):
     page.set_viewport_size(size)
     expect(visible).to_be_visible()
     expect(hidden).to_be_hidden()
+
+
+def check_lazy_views(scenario, base, entry, dist):
+    """Visit the assistant first, then verify mounting and repeat activation."""
+    page = scenario.page
+    chunks = {}
+    for module in ('explorer', 'assistant-connect'):
+        chunk, = (dist / '_astro').glob(module + '.*.js')
+        chunks[module] = '/_astro/' + chunk.name
+
+    def check(explorer, assistant, events):
+        for module, expected in [('explorer', explorer), ('assistant-connect', assistant)]:
+            if expected:
+                page.wait_for_function("path => performance.getEntriesByName(location.origin + path).length > 0",
+                                       arg=chunks[module], timeout=6000)
+        page.wait_for_load_state('networkidle')
+        requests = [r['url'] for r in scenario.requests]
+        assert requests.count(chunks['explorer']) == explorer, requests
+        assert requests.count(chunks['assistant-connect']) == assistant, requests
+        assert page.evaluate('window.activations') == events, events
+
+    page.add_init_script("""
+        window.activations = [];
+        for (const name of ['explorer', 'assistant']) {
+            window.addEventListener('rhea-' + name + '-activated', () => window.activations.push(name));
+        }
+    """)
+    page.goto(base + entry + '#mcp-review')
+    expect(page.locator('#assistente')).to_be_visible()
+    check(0, 1, [])
+    for fragment, view, events in [
+        ('#explorador', 'explorador', []),
+        ('#enviar', 'explorador', []),
+        ('#assistente', 'assistente', ['assistant']),
+        ('#mcp-review', 'assistente', ['assistant']),
+        ('#explorador', 'explorador', ['assistant', 'explorer']),
+    ]:
+        page.evaluate('hash => { location.hash = hash; }', fragment)
+        page.wait_for_url(base + entry + '/' + fragment)
+        expect(page.locator('#' + view)).to_be_visible()
+        if fragment == '#enviar':
+            expect(page.locator('details#enviar')).to_have_attribute('open', '')
+        page.evaluate("window.dispatchEvent(new PopStateEvent('popstate'))")
+        check(1, 1, events)
+    scenario.assert_clean()

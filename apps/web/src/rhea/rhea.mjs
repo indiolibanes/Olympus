@@ -1,3 +1,4 @@
+import { selectWorkspaceView } from './workspace-view.ts';
 import { clearMediaPreview, enqueueFiles, openOnDrive, setUpTools, showMediaPreview } from './tools.mjs';
 
 const byId = id => document.getElementById(id);
@@ -81,16 +82,15 @@ drop.addEventListener('drop', event => {
   addFiles(event.dataTransfer.files);
 });
 
+function hasPendingRequest() {
+  try { return Boolean(sessionStorage.getItem('rhea-mcp-request')); }
+  catch { return false; }
+}
+
 function reflectView() {
   const hash = location.hash;
-  // The Telegram library has its own page; old links to #telegram land there.
-  if (hash === '#telegram') { location.replace('/rhea/library'); return; }
-  const params = new URLSearchParams(location.search);
-  let request = params.has('mcp_request');
-  if (!request && hash === '#armazenamento' && params.get('drive') === 'connected') {
-    try { request = Boolean(sessionStorage.getItem('rhea-mcp-request')); } catch { /* Storage is optional. */ }
-  }
-  const view = hash === '#assistente' || hash === '#mcp-review' || request ? 'assistente' : 'explorador';
+  const view = selectWorkspaceView(hash, location.search, hasPendingRequest);
+  if (view === 'telegram') { location.replace('/rhea/library'); return; }
   if (view === 'explorador' && hash === '#enviar') byId('enviar').open = true;
   const changed = currentView !== view;
   currentView = view;

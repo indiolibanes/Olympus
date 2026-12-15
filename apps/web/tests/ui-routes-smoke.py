@@ -27,7 +27,7 @@ from contextlib import contextmanager, nullcontext
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'support'))
 from playwright.sync_api import sync_playwright, expect  # noqa: E402
 from rhea_harness import API, DIST, Harness  # noqa: E402
-from workspace_nav import check_workspace_nav  # noqa: E402
+from workspace_nav import check_workspace_nav, check_lazy_views  # noqa: E402
 
 GOLDEN = Path(__file__).resolve().parent / 'support' / 'golden' / 'csp.json'
 OUTPUTS = ['/', '/rhea', '/rhea/arquivos', '/rhea/gdrive', '/rhea/mega', '/rhea/cloud', '/rhea/acervo',
@@ -202,6 +202,9 @@ def main():
         for viewport in ('mobile', 'desktop'):
             for output in OUTPUTS:
                 visit(harness, output, viewport)
+            for entry in ('/rhea', '/rhea/arquivos'):
+                with harness.scenario('lazy views ' + entry, viewport=viewport) as scenario:
+                    check_lazy_views(scenario, harness.base, entry, DIST)
             fragments(harness, viewport)
             cloud_redirect(harness, viewport)
     print(f'ui-routes-smoke: {len(OUTPUTS)} outputs, fragments and the Cloud redirect passed at 390 and 1200 px')

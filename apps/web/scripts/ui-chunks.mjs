@@ -72,6 +72,24 @@ if (process.env.RHEA_UPDATE_CHUNKS === '1') {
       if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) changed.push(section + ': ' + key);
     }
   }
+  // S3-R02 temporary evidence: reproduce the flagged update outside the
+  // checkout. The normal comparison below must still reject a stale reference.
+  if (changed.length && process.env.GITHUB_ACTIONS === 'true' && !values.reference && dist === resolve(process.cwd(), "dist")) {
+    const { mkdtempSync, mkdirSync, copyFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { execFileSync } = await import('node:child_process');
+    const tmp = mkdtempSync(resolve(tmpdir(), 'shell-reference-'));
+    mkdirSync(resolve(tmp, 'scripts'));
+    mkdirSync(resolve(tmp, 'tests/support/golden'), {recursive: true});
+    const script = resolve(tmp, 'scripts/ui-chunks.mjs');
+    copyFileSync(fileURLToPath(import.meta.url), script);
+    execFileSync(process.execPath, [script], {
+      env: { RHEA_DIST: dist, RHEA_UPDATE_CHUNKS: '1' },
+    });
+    const data = readFileSync(resolve(tmp, 'tests/support/golden/chunks.json'), 'utf8');
+    assert.equal(data, JSON.stringify(inventory, null, 2) + '\n');
+    for (const part of data.match(/.{1,1000}/gs)) console.log('S3-INVENTORY ' + JSON.stringify(part));
+  }
   assert.deepEqual(changed, [], 'Chunk inventory mismatch: ' + changed.join(', '));
   console.log(Object.keys(assets).length, 'assets, 11 routes, four deferred entries verified');
 }
