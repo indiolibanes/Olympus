@@ -128,3 +128,31 @@ test('a failed send closes the channel and leaves visible focus recovery availab
   assert.equal(closes, 1);
   assert.deepEqual(received, [null]);
 });
+
+test('every listed outcome crosses tabs and close variants do not', () => {
+  const outcomes = ['connected', 'oauth_state', 'oauth_consent', 'oauth_client', 'oauth_redirect', 'oauth_exchange',
+    'oauth_code', 'oauth_grant', 'oauth_request', 'oauth_token_timeout', 'oauth_token_network', 'oauth_token_response',
+    'oauth_token_rejected', 'oauth_token_redirect', 'oauth_scope', 'oauth_offline', 'oauth_link_changed', 'oauth_drive', 'erro'];
+  const delivered = [];
+  for (const code of [...outcomes, 'Connected', 'oauth_', 'erro ', 'oauth_token', 'toString']) {
+    const peers = [];
+    const makeChannel = name => new Channel(name, peers);
+    const stopOriginal = watchOAuthTabReturn({ ...context(), onReturn: value => delivered.push(value), makeChannel });
+    const stopReturned = watchOAuthTabReturn({ ...context('?drive=' + encodeURIComponent(code)), onReturn: () => {}, makeChannel });
+    stopOriginal(); stopReturned();
+  }
+  assert.deepEqual(delivered, outcomes);
+});
+
+test('the returning tab does not notify itself and cleanup closes its channel', () => {
+  const channel = new Target();
+  const sent = [];
+  let closes = 0;
+  channel.postMessage = data => sent.push(data);
+  channel.close = () => { closes++; };
+  const received = [];
+  const stop = watchOAuthTabReturn({ ...context('?drive=erro'), makeChannel: () => channel, onReturn: code => received.push(code) });
+  assert.deepEqual([sent, received, closes], [[{ type: 'oauth-return', code: 'erro' }], [], 0]);
+  stop();
+  assert.equal(closes, 1);
+});
