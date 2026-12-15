@@ -1,5 +1,5 @@
 import { declaredFilename, sourceFilename } from './archive.mjs';
-import { maxFileBytes, maxFollowRecent, maxItems, readBytes } from './limits.mjs';
+import { maxFileBytes, maxItems, readBytes } from './limits.mjs';
 import { IrisError, publicNetwork, webUrl } from './public-network.mjs';
 import { discoverPublic, pageEvidence } from './discovery.mjs';
 import { danbooruTitle, identifyOnline, otherNames, tagList } from './identify.mjs';
@@ -10,6 +10,7 @@ import { pixivId } from '../pixiv.mjs';
 const danbooru = 'https://danbooru.donmai.us';
 const boorus = new Set([danbooru, 'https://safebooru.donmai.us']);
 const booruMedia = 'https://cdn.donmai.us';
+const maxDanbooruFollowPage = 25;
 const squarespace = 'https://images.squarespace-cdn.com';
 const deng = 'https://www.ddengart.com/illustration';
 const dengHosts = new Set(['ddengart.com', 'www.ddengart.com']);
@@ -146,7 +147,7 @@ function booruTitle(post) {
   return null;
 }
 
-async function scanBooru(url, before, signal, filters, account, accountId, after = null, followPreview = false) {
+async function scanBooru(url, { before, after, followPreview, followOnly }, signal, filters, account, accountId) {
   const headers = url.origin === danbooru && account ? danbooruAuth(account) : undefined;
   if (headers) headers['User-Agent'] = danbooruAgent(accountId);
   const read = path => providerJson(url.origin + path, signal, undefined, headers);
@@ -154,7 +155,7 @@ async function scanBooru(url, before, signal, filters, account, accountId, after
   const artistId = /^\/artists\/(\d+)\/?$/.exec(url.pathname)?.[1];
   const userId = /^\/users\/(\d+)\/?$/.exec(url.pathname)?.[1];
   if (followPreview && postId) throw new IrisError(400, 'Use um perfil ou uma busca do Danbooru para acompanhar tags.');
-  const limit = followPreview ? maxFollowRecent : maxItems;
+  const limit = followOnly ? 1 : followPreview ? maxDanbooruFollowPage : maxItems;
   const query = (url.searchParams.get('tags') ?? '').trim().split(/\s+/).filter(Boolean);
   const generalOnly = query.includes('rating:g') || (filters.hideAdult && after !== null);
   const search = query.filter(tag => tag !== 'rating:g');
@@ -178,7 +179,8 @@ async function scanBooru(url, before, signal, filters, account, accountId, after
     }
     if (!tagPattern.test(tag)) throw new IrisError(400, 'Use uma etiqueta ou nome de usuário válido do Danbooru.');
     const params = new URLSearchParams({ tags: tag + (generalOnly ? ' rating:g' : ''), limit: String(limit) });
-    if (after !== null) params.set('page', 'a' + after);
+    // Follow previews walk from newest to oldest so their limit keeps the most recent works.
+    if (!followPreview && after !== null) params.set('page', 'a' + after);
     else if (validId(before)) params.set('page', 'b' + before);
     posts = await read('/posts.json?' + params);
   }
@@ -186,6 +188,9 @@ async function scanBooru(url, before, signal, filters, account, accountId, after
   if (!Array.isArray(posts)) throw new IrisError(502, 'O Danbooru retornou uma lista inválida.');
   const pagePosts = posts.slice(0, limit).filter(post => validId(post?.id) && (after === null || post.id > after));
   const latestId = Math.max(after ?? 0, ...pagePosts.map(post => post.id));
+  const label = tag ? 'Danbooru · ' + tag : 'Danbooru · #' + postId;
+  const follow = !postId ? { tag, url: url.origin + '/posts?' + new URLSearchParams({ tags: tag }), latestId } : null;
+  if (followOnly) return { label, platform: 'danbooru', follow, items: [], omissions: [], next: null };
   const items = [];
   const omissions = [];
   for (const post of pagePosts) {
@@ -239,12 +244,12 @@ async function scanBooru(url, before, signal, filters, account, accountId, after
       parentId: validId(post.parent_id) ? post.parent_id : null,
     });
   }
-  const lastId = posts[maxItems - 1]?.id;
+  const lastId = posts[limit - 1]?.id;
+  const next = !postId && validId(lastId) && (followPreview
+    ? lastId > (after ?? 0) && (!validId(before) || lastId < before)
+    : after === null && posts.length === limit) ? lastId : null;
   return {
-    label: tag ? 'Danbooru · ' + tag : 'Danbooru · #' + postId,
-    platform: 'danbooru',
-    follow: !postId ? { tag, url: url.origin + '/posts?' + new URLSearchParams({ tags: tag }), latestId } : null,
-    items, omissions, next: !followPreview && after === null && !postId && posts.length === maxItems && validId(lastId) ? lastId : null,
+    label, platform: 'danbooru', follow, items, omissions, next,
   };
 }
 
@@ -675,13 +680,17 @@ export async function irisRequest(request, {
     const after = data.after ?? null;
     const followPreview = data.followPreview === true;
     const pixivFollow = followPreview && Boolean(pixiv?.user || pixiv?.tag);
+    const before = data.before ?? null;
     if (after !== null && (pixivFollow
       ? typeof after !== 'string' || !/^(?:0|[1-9]\d{0,19})$/.test(after)
-      : gallery || !boorus.has(page.origin) || data.before != null || !Number.isSafeInteger(after) || after < 0)) {
+      : gallery || !boorus.has(page.origin) || (!followPreview && before !== null) || !Number.isSafeInteger(after) || after < 0)) {
       throw new IrisError(400, 'Marcador de novidades inválido.');
     }
-    if (followPreview && !pixivFollow && (gallery || !boorus.has(page.origin) || after !== null || data.before != null)) {
+    if (followPreview && !pixivFollow && (gallery || !boorus.has(page.origin))) {
       throw new IrisError(400, 'Use um perfil ou uma busca de uma tag do Danbooru ou do Pixiv.');
+    }
+    if (followPreview && !pixivFollow && before !== null && (!validId(before) || before <= (after ?? 0))) {
+      throw new IrisError(400, 'Marcador de página inválido.');
     }
     const filters = { hideAdult: data.hideAdult !== false, hideAi: data.hideAi === true };
     let result;
@@ -710,8 +719,10 @@ export async function irisRequest(request, {
       result = { ...collection, next };
     } else {
       result = gallery ? await scanGallery(gallery, data.before, request.signal)
-        : await scanBooru(page, data.before, request.signal, { ...filters, includeDeleted: data.includeDeleted === true },
-          danbooruAccount(danbooruRead, sub), danbooruUserId, after, followPreview);
+        : await scanBooru(page, { before, after, followPreview,
+          followOnly: followPreview && data.followOnly === true && after === null && before === null },
+          request.signal, { ...filters, includeDeleted: data.includeDeleted === true },
+          danbooruAccount(danbooruRead, sub), danbooruUserId);
     }
     const entries = await Promise.all(result.items.map(async item => {
       const { file, mediaKey, unavailable, ...metadata } = item;

@@ -208,21 +208,26 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
     let source;
     const items = new Map();
     const seen = new Set();
+    const followOnly = !collect && platform === 'danbooru';
     for (let slice = 0; ; slice++) {
-      const response = await api({ mode: 'scan', url, ...parameters, ...(before && { before }) }, signal);
+      const response = await api({ mode: 'scan', url: source?.url ?? url, followPreview: true, ...parameters,
+        ...(followOnly && { followOnly }), ...(before && { before }) }, signal);
       const data = await response.json();
       if (!validSource(data.follow, platform) || !Array.isArray(data.items) ||
           (platform === 'pixiv' && (data.platform !== platform || data.follow.url !== url)) ||
-          (parameters.followPreview && platform === 'danbooru' &&
+          (platform === 'danbooru' &&
             (data.platform !== platform || followingUrl(data.follow.url)?.url !== data.follow.url)) ||
           (source && data.follow.url !== source.url)) throw new Error('A fonte não retornou um acompanhamento válido.');
       source ??= { ...data.follow, platform };
       for (const item of data.items) {
         if (typeof item.historyKey === 'string' && !items.has(item.historyKey)) items.set(item.historyKey, item);
-        if (platform === 'pixiv' && items.size === maxFollowRecent) break;
+        if (items.size === maxFollowRecent) break;
       }
-      if (!collect || platform !== 'pixiv' || !data.next || items.size === maxFollowRecent) break;
-      if (seen.has(data.next) || slice + 1 >= maxFollowPages) throw new Error('A consulta ao Pixiv ficou incompleta. Tente novamente.');
+      if (!collect || !data.next || items.size === maxFollowRecent) break;
+      if (seen.has(data.next) || slice + 1 >= maxFollowPages) {
+        const provider = platform === 'pixiv' ? 'Pixiv' : 'Danbooru';
+        throw new Error(`A consulta ao ${provider} ficou incompleta. Tente novamente.`);
+      }
       before = data.next;
       seen.add(before);
       await pause(1000, signal);
@@ -248,7 +253,7 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
         if (pixivRefused && platform === 'pixiv') continue;
         try {
           const { source, items } = await readFollow({ url: row.url, platform }, {
-            after: row.after, hideAdult: false, hideAi: false, ...(platform === 'pixiv' && { followPreview: true }),
+            after: row.after, hideAdult: false, hideAi: false,
           }, true, signal);
           const after = source.latestId;
           if (source.url !== row.url || comparePixivIds(String(after), String(row.after)) <= 0) continue;
@@ -336,7 +341,7 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
         bundleStatus.textContent = 'Verificando link ' + (index + 1) + ' de ' + lines.length + '…';
         if (queries++) await pause(1000, signal);
         try {
-          const { source, items } = await readFollow(target, { followPreview: true, ...getFilters() }, send, signal);
+          const { source, items } = await readFollow(target, getFilters(), send, signal);
           const saved = readRows();
           if (saved.some(row => row.url === source.url)) {
             visited.add(target.url);

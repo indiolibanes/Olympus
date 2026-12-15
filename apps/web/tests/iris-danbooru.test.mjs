@@ -52,27 +52,60 @@ test('Danbooru filters apply to list and single posts, preserving source tags', 
   } finally { globalThis.fetch = old; }
 });
 
-test('a bundle preview resolves an artist and limits recent, filterable posts without minting download tokens', async t => {
+test('Danbooru bundles page through recent posts and stop at the refresh marker', async t => {
   const old = globalThis.fetch;
   const seen = [];
+  const recent = Array.from({ length: 105 }, (_, i) => makePost(105 - i, i === 0 ? 'q' : 'g'));
   globalThis.fetch = async href => {
     const url = new URL(href);
     seen.push(url);
     if (url.pathname === '/artists/13.json') return Response.json({ name: 'test_artist' });
-    const recent = Array.from({ length: 105 }, (_, i) => makePost(105 - i, i === 0 ? 'q' : 'g'));
-    return Response.json(recent);
+    const page = url.searchParams.get('page');
+    const limit = Number(url.searchParams.get('limit'));
+    return Response.json(recent.filter(post => !page || post.id < Number(page.slice(1))).slice(0, limit));
   };
   t.after(() => { globalThis.fetch = old; });
   const response = await scan({ followPreview: true, hideAdult: true }, 'https://danbooru.donmai.us/artists/13');
   assert.equal(response.status, 200);
   const result = await response.json();
   assert.deepEqual(result.follow, { tag: 'test_artist', url: 'https://danbooru.donmai.us/posts?tags=test_artist', latestId: 105 });
-  assert.equal(seen[1].searchParams.get('limit'), '100');
-  assert.equal(result.items.length, 99);
+  assert.equal(seen[1].searchParams.get('limit'), '25');
+  assert.equal(result.items.length, 24);
   assert.ok(result.items.every(item => item.historyKey && !item.token && !item.file && item.rating === 'g'));
-  assert.equal(result.next, null);
+  assert.equal(result.next, 81);
+  const following = await (await scan({ followPreview: true, before: result.next }, result.follow.url)).json();
+  assert.equal(seen[2].searchParams.get('page'), 'b81');
+  assert.deepEqual(following.items.map(item => item.postId), Array.from({ length: 25 }, (_, i) => 80 - i));
+
+  const refresh = { followPreview: true, after: 78, hideAdult: false };
+  const newest = await (await scan(refresh, result.follow.url)).json();
+  assert.equal(seen[3].searchParams.has('page'), false);
+  assert.equal(newest.follow.latestId, 105);
+  const remaining = await (await scan({ ...refresh, before: newest.next }, result.follow.url)).json();
+  assert.deepEqual(remaining.items.map(item => item.postId), [80, 79]);
+  assert.equal(remaining.next, null);
+  assert.equal((await scan({ ...refresh, before: 78 }, result.follow.url)).status, 400);
+  assert.equal((await scan({ followPreview: true, before: 'b81' }, result.follow.url)).status, 400);
   assert.equal((await scan({ followPreview: true }, 'https://example.com/posts?tags=test_artist')).status, 400);
-  assert.equal(seen.length, 2);
+  assert.equal(seen.length, 5);
+});
+
+test('adding a Danbooru follow without sending requests only the newest post ID', async t => {
+  const old = globalThis.fetch;
+  globalThis.fetch = async href => {
+    const url = new URL(href);
+    assert.equal(url.searchParams.get('limit'), '1');
+    assert.equal(url.searchParams.has('page'), false);
+    return Response.json([{ id: 42 }]);
+  };
+  t.after(() => { globalThis.fetch = old; });
+  const response = await scan({ followPreview: true, followOnly: true });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.follow.latestId, 42);
+  assert.deepEqual(result.items, []);
+  assert.deepEqual(result.omissions, []);
+  assert.equal(result.next, null);
 });
 
 test('Danbooru serves the source filename and leaves image bytes and embedded metadata intact', async () => {

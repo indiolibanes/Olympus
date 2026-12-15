@@ -174,7 +174,7 @@ def mock_iris(route):
                             "follow": {"tag": "Artista Pixiv", "url": pixiv_bundle_artist,
                                        "latestId": "9284" if after else "9283"}})
         return
-    if data.get("followPreview"):
+    if data.get("followPreview") and "after" not in data:
         bundle_calls.append(data["url"])
         assert data["hideAdult"]
         tag = data["url"].split("tags=")[-1]
@@ -182,13 +182,19 @@ def mock_iris(route):
         if tag == "bundle_missing":
             route.fulfill(status=404, json={"error": "Artista indisponível."})
             return
-        entries = {"bundle_follow": [], "bundle_ink": items(61, 63), "bundle_color": items(62, 64)}[tag]
+        if tag == "bundle_follow":
+            assert data.get("followOnly") is True
+        elif tag == "bundle_ink" and data.get("before"):
+            assert data["before"] == 63
+        entries = {"bundle_follow": [], "bundle_color": items(62, 64),
+                   "bundle_ink": items(61, 62) if data.get("before") else items(63, 64)}[tag]
         for entry in entries:
             if entry["postId"] == 63:
                 entry["adult"] = True
             entry.pop("token")
         route.fulfill(json={"platform": "danbooru",
                             "items": [entry for entry in entries if not data["hideAdult"] or not entry["adult"]],
+                            "next": 63 if tag == "bundle_ink" and not data.get("before") else None,
                             "follow": {"tag": tag, "url": f"https://danbooru.donmai.us/posts?tags={tag}",
                                        "latestId": max((entry["postId"] for entry in entries), default=0)}})
         return
@@ -258,13 +264,14 @@ def mock_iris(route):
         })
         return
     if "after" in data:
+        assert data.get("followPreview") is True
         watch_calls.append(data["after"])
         new = items(41, 43) if data["after"] == 40 else []
         if new:
             new[1]["adult"] = True
         if feed_export_ready and data["after"] == 42:
             new = items(43, 45)
-        route.fulfill(json={"items": new, "follow": {"tag": query, "url": data["url"],
+        route.fulfill(json={"platform": "danbooru", "items": new, "follow": {"tag": query, "url": data["url"],
                                                        "latestId": 44 if feed_export_ready else 42}})
         return
     before = data.get("before")
@@ -1022,7 +1029,9 @@ with sync_playwright() as playwright:
     expect(links).to_have_value("https://www.pixiv.net/artworks/999\nhttps://danbooru.donmai.us/posts?tags=bundle_missing")
     expect(bundle_page.locator("#iris-following-export-status")).to_contain_text("4 ilustrações confirmadas no Drive",
                                                                                 timeout=35_000)
-    assert len(bundle_calls) == 4, bundle_calls
+    assert len(bundle_calls) == 5, bundle_calls
+    assert bundle_calls[1:3] == ["https://danbooru.donmai.us/artists/11",
+                                 "https://danbooru.donmai.us/posts?tags=bundle_ink"]
     uploads = list(drive_uploads.values())[before:]
     assert {item["name"] for item in uploads} == {"illustration-61.png", "illustration-62.png", "9283_p0.png", "9283_p1.png"}
     assert len(uploads) == 4
