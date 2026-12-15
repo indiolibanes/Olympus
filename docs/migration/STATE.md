@@ -6,13 +6,13 @@ Status: in progress. The paused shell tip is 0788bc5d0f2904317428658f826f557f487
 
 Last good commit: de98f7a177835faefbb5678287a5c8c03609a381 (main, merge of PR #244).
 
-Done: S4-R01 intent recorded in `docs/migration/log/S4-R01.md`.
+Done: S4-R01 Unit 0 and Unit 1a. See `docs/migration/log/S4-R01.md` for the sequential baseline, CI evidence, consumer corrections and the two Iris entry replacements from #244. #243 already updated the chunk inventory.
 
-Next action: S4-R01 Unit 0 — run the sequential baseline and verify the inherited Iris drift before updating references.
+Next action: dispatch UI safety net on feat/react-drive with update_screenshots=true and probe=none. Validate the five Iris rows, all PNGs, unchanged metadata and grouping before the dedicated manifest commit. Require a green normal push before design.
 
-Broken or unverified: inherited from the S2 closure below, plus S3 reservations N2 (Astro templates not type-checked) and Q2 (double replacement on a post-load #telegram; activation event before a delayed mount), both on `feat/react-shell`, not on this branch.
+Broken or unverified: inherited Iris screenshot drift remains. Local Chromium 141 reported an aborted status request during the mobile #telegram redirect. The pinned intent run passed the suites. S2 reservations and paused S3 N2/Q2 remain. No product change.
 
-Tests: main de98f7a FAILED the UI safety net (push run 49421710237): the chunk inventory (Iris entry assets) and five Iris screenshots (rhea-iris--error--1200, --initial--1200, --initial--390, --long--1200, --offline-I1--1200) no longer match, because PRs #243 and #244 changed Iris without refreshing the references (D2). The previous main run 49417449375 on 0b5b33e passed. S4-R01 starts by reconciling these references through the controlled update path before any stage 4 change.
+Tests: web 642 passed, one skipped. Build and both typechecks passed. Local browser checks passed except routes after configuring Chromium. Probe classifier 56 passed, adapter 260 passed on its only attempt, MCP 1 passed. Intent push 49463079707 confirmed the main failures in chunks and screenshots. Only chunks have been refreshed.
 
 ## Archived S2 closure at #242
 
