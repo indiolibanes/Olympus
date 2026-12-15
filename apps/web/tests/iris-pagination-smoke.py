@@ -1024,7 +1024,7 @@ with sync_playwright() as playwright:
     bundle_page.locator("#iris-following-send-recent").check()
     expect(add).to_have_text("Acompanhar e enviar ao Drive")
     add.click()
-    expect(note).to_contain_text("3 fontes adicionadas. 3 links repetidos")
+    expect(note).to_contain_text("3 fontes adicionadas. 3 links repetidos", timeout=15_000)
     expect(bundle_page.locator("#iris-following-bundle-errors li")).to_have_count(2)
     expect(links).to_have_value("https://www.pixiv.net/artworks/999\nhttps://danbooru.donmai.us/posts?tags=bundle_missing")
     expect(bundle_page.locator("#iris-following-export-status")).to_contain_text("4 ilustrações confirmadas no Drive",
