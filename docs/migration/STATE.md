@@ -8,11 +8,11 @@ Last good commit: e6e0742c3fe3853843c7e197af582109941456bf (audit fix over b8070
 
 Done: S4-R01 Units 0–3 accepted with reservations. Owner confirmed the independent review of 356de9c. Unit 4 converted file-icons to strict TypeScript. Unit 5 recorded evidence in log/S4-R01.md. The independent audit of Units 4 and 5 accepted them with reservations and restored explicit .ts specifiers in e6e0742.
 
-Next action: independent review of e6e0742 by someone other than its author, then the owner decides the S4-R01 close and S4-R02.
+Next action: S4-R02 OAuth protocol tests and typed extraction. The owner accepted the S4-R01 follow-up and authorized this round.
 
 Broken or unverified: candidate artifact 16845120736 was not downloaded by the audit (blocked host). Local Chromium 141 reported an aborted status read during the mobile #telegram redirect. The audit could not reproduce it with Chromium 158, a 153 headless shell or CPU throttling, and pinned CI passed. Whether the initial-load case should tolerate that superseded abort is an owner or stage 3 decision. S2 F4/F5/A2 and paused S3 N2/Q2 remain open.
 
-Tests: branch web 653 passed, one skipped. Build, both typechecks, UI foundation, nine browser suites, storage, lazy 22 + 8, classifier 56, adapter 260 and MCP 1 passed. Seven icon mutants killed. 12 byte-identical HTML pairs. Pinned visual and chunk checks passed. After e6e0742 the three consumers load under Node again and the inventory is unchanged.
+Tests: branch web 653 passed, one skipped. Build, both typechecks, UI foundation, nine browser suites, storage, lazy 22 + 8, classifier 56, adapter 260 and MCP 1 passed. Seven icon mutants killed. 12 byte-identical HTML pairs. Pinned visual and chunk checks passed. After e6e0742 Node resolves all three icon imports. The workspace explorer imports directly. The other controllers require the browser DOM at startup.
 
 ## Archived S2 closure at #242
 
