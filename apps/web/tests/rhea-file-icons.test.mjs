@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fileIcon, fileKind, glyph, kindLabel, shortDate } from '../src/rhea/file-icons.mjs';
+import { fileIcon, fileKind, glyph, kindLabel, shortDate } from '../src/rhea/file-icons.ts';
 
 test('the kind follows the MIME type first and the extension second', () => {
   const kind = (mimeType, name = '') => fileKind({ mimeType, name });

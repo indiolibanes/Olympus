@@ -1,5 +1,5 @@
 import { recordActivity } from '../activity/journal.mjs';
-import { fileIcon, fileKind, glyph, kindLabel, shortDate } from '../file-icons.mjs';
+import { fileIcon, fileKind, glyph, kindLabel, shortDate } from '../file-icons';
 import { formatSize } from '../library/sizes.mjs';
 import { needsImageName } from '../iris/naming.mjs';
 import { artworkId } from '../pixiv.mjs';
