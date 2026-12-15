@@ -10,7 +10,7 @@ import { pixivId } from '../pixiv.mjs';
 const danbooru = 'https://danbooru.donmai.us';
 const boorus = new Set([danbooru, 'https://safebooru.donmai.us']);
 const booruMedia = 'https://cdn.donmai.us';
-const maxDanbooruFollowPage = 25;
+const maxDanbooruPage = 25;
 const squarespace = 'https://images.squarespace-cdn.com';
 const deng = 'https://www.ddengart.com/illustration';
 const dengHosts = new Set(['ddengart.com', 'www.ddengart.com']);
@@ -155,7 +155,7 @@ async function scanBooru(url, { before, after, followPreview, followOnly }, sign
   const artistId = /^\/artists\/(\d+)\/?$/.exec(url.pathname)?.[1];
   const userId = /^\/users\/(\d+)\/?$/.exec(url.pathname)?.[1];
   if (followPreview && postId) throw new IrisError(400, 'Use um perfil ou uma busca do Danbooru para acompanhar tags.');
-  const limit = followOnly ? 1 : followPreview ? maxDanbooruFollowPage : maxItems;
+  const limit = followOnly ? 1 : maxDanbooruPage;
   const query = (url.searchParams.get('tags') ?? '').trim().split(/\s+/).filter(Boolean);
   const generalOnly = query.includes('rating:g') || (filters.hideAdult && after !== null);
   const search = query.filter(tag => tag !== 'rating:g');
@@ -245,9 +245,8 @@ async function scanBooru(url, { before, after, followPreview, followOnly }, sign
     });
   }
   const lastId = posts[limit - 1]?.id;
-  const next = !postId && validId(lastId) && (followPreview
-    ? lastId > (after ?? 0) && (!validId(before) || lastId < before)
-    : after === null && posts.length === limit) ? lastId : null;
+  const next = !postId && validId(lastId) && (!validId(before) || lastId < before) &&
+    (followPreview ? lastId > (after ?? 0) : after === null) ? lastId : null;
   return {
     label, platform: 'danbooru', follow, items, omissions, next,
   };

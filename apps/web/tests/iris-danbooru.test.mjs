@@ -128,23 +128,39 @@ test('Danbooru serves the source filename and leaves image bytes and embedded me
 
 test('Danbooru accounts for the exact missing post when 44 of 45 originals are selectable', async () => {
   const old = globalThis.fetch;
-  const fixture = Array.from({ length: 45 }, (_, index) => makePost(index + 1, 'g'));
-  delete fixture[24].file_url;
-  globalThis.fetch = async () => Response.json(fixture);
+  const fixture = Array.from({ length: 45 }, (_, index) => makePost(index + 1, 'g')).reverse();
+  const post = id => fixture.find(entry => entry.id === id);
+  delete post(25).file_url;
+  globalThis.fetch = async href => {
+    const params = new URL(href).searchParams;
+    assert.equal(params.get('limit'), '25');
+    const page = params.get('page');
+    assert.ok(page === null || page === 'b21');
+    return Response.json(page ? fixture.slice(25) : fixture.slice(0, 25));
+  };
+  async function collect() {
+    const first = await (await scan()).json();
+    assert.equal(first.next, 21);
+    const second = await (await scan({ before: first.next })).json();
+    assert.equal(second.next, null);
+    assert.equal(first.follow.latestId, 45);
+    return { items: [...first.items, ...second.items], omissions: [...first.omissions, ...second.omissions] };
+  }
   try {
-    const body = await (await scan()).json();
+    const body = await collect();
     assert.equal(body.items.length, 44);
     assert.ok(body.items.every(item => item.token && item.postId !== 25));
+    assert.equal(new Set(body.items.map(item => item.postId)).size, 44);
     assert.deepEqual(body.omissions, [{
       postId: 25, page: 'https://danbooru.donmai.us/posts/25', reason: 'missing_original',
     }]);
 
-    fixture[0].is_deleted = true;
-    fixture[1].is_banned = true;
-    fixture[2].file_url = 'https://cdn.donmai.us/original/aa/bb/3.webm';
-    fixture[3].file_url = 'https://other.example/4.jpg';
-    fixture[4].rating = 'unknown';
-    const restricted = await (await scan()).json();
+    post(1).is_deleted = true;
+    post(2).is_banned = true;
+    post(3).file_url = 'https://cdn.donmai.us/original/aa/bb/3.webm';
+    post(4).file_url = 'https://other.example/4.jpg';
+    post(5).rating = 'unknown';
+    const restricted = await collect();
     assert.equal(restricted.items.length, 39);
     assert.deepEqual(Object.fromEntries(restricted.omissions.map(({ postId, reason }) => [postId, reason])), {
       1: 'deleted_available', 2: 'restricted', 3: 'unsupported_format', 4: 'invalid_original',
