@@ -84,7 +84,15 @@ test('Iris accepts only canonical artist folders and checks the current branch a
     portfolio: folder('portfolio', 'Portfolio', 'outerRoot'),
     portfolioArtist: folder('portfolioArtist', 'Artist', 'portfolio', editable),
   };
-  const drive = { authorize: async id => ({ file: entries[id] }) };
+  const drive = {
+    authorize: async id => ({ file: entries[id] }),
+    irisFile: async id => entries[id],
+    irisFiles: async function* (parent) {
+      yield { id: 'old-work', name: 'Title.png', parents: [parent], mimeType: 'image/png', version: '1',
+        description: 'https://danbooru.donmai.us/posts/42', properties: { irisArchive: 'old-work' } };
+    },
+    patchIrisFile: async () => assert.fail('a moved file must not be renamed'),
+  };
   const service = irisUploadDrive(drive, { root: 'shaftRoot', artists: [{ folder: 'mapped' }] });
   assert.equal((await service.authorize('danbooruArtist', true, 'image/gif')).file.id, 'danbooruArtist');
   assert.equal((await service.artistTarget('pixivArtist')).path, 'Illusts/Shaft/Illusts/Renamed Artist (42)');
@@ -95,6 +103,10 @@ test('Iris accepts only canonical artist folders and checks the current branch a
   for (const id of ['unrelated', 'danbooru', 'oldArtist', 'portfolioArtist']) {
     await assert.rejects(service.authorize(id, true), { status: 403 });
   }
+  await assert.rejects(service.orderArtist('portfolioArtist'), { status: 403 });
+  drive.irisFile = async id => ({ id, name: 'Title.png', version: '1', parents: ['unrelated'] });
+  const ordering = irisUploadDrive(drive);
+  await assert.rejects(ordering.orderArtist('danbooruArtist'), { status: 503 });
   entries.subgroup.parents = ['shaftRoot'];
   await assert.rejects(service.authorize('mapped', true), { status: 403 });
   assert.equal((await service.authorize('mapped')).file.id, 'mapped');

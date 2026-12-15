@@ -129,6 +129,23 @@ async function conflictOriginal(client, target, account, entry, names, signal) {
   }
   // Verify the bytes of a single same-name candidate. A name and size alone are
   // not a receipt, and ambiguous or different copies must stay untouched.
+  if (!candidates.size) {
+    let page;
+    const seen = new Set();
+    const aliases = new Set(names.flatMap(name => [name, name.replace(/^\d{3,}-(?=.+ \[\d+\]\.|Danbooru \d+\.)/, '')]));
+    do {
+      if (seen.has(page) || seen.size >= 200) throw new DriveApiError('A conferência dos nomes no Drive ficou incompleta.', 503);
+      seen.add(page);
+      const existing = await client.list({ folder: target.id, kind: 'image', page }, signal);
+      if (existing.account !== account) throw new DriveApiError('A conta do Drive mudou.', 403);
+      for (const file of existing.files) {
+        const rank = /^\d{3,}-/.exec(file.name);
+        if (rank && aliases.has(file.name.slice(rank[0].length)) && file.parent === target.id &&
+            file.size === entry.blob.size && file.mimeType === entry.mime) candidates.set(file.id, file);
+      }
+      page = existing.next;
+    } while (page);
+  }
   if (candidates.size !== 1) return null;
   const [candidate] = candidates.values();
   if (/^[0-9a-f]{64}$/.test(candidate.sha256 ?? '')) {
@@ -201,6 +218,7 @@ export async function saveIrisArchive(job, files, { signal, progress, onConfirme
   const execute = async () => {
     await onAccount?.(account);
     const inventory = new Map();
+    const orderedFolders = new Set();
     const { artists } = await retry(() => uploadResponse('targets', account, { signal }));
     const destination = artistDestination(client,
       id => retry(() => uploadResponse('target', account, { body: { id }, signal })), signal);
@@ -219,6 +237,8 @@ export async function saveIrisArchive(job, files, { signal, progress, onConfirme
         platform: meta.provedor_download, page: meta.pagina, title: meta.titulo,
       }, (job.indices?.[entry.index] ?? entry.index) + 1);
       if (state?.file) {
+        const parent = state.target ?? state.file.parent;
+        if (parent) orderedFolders.add(parent);
         onConfirmed?.(entry);
         await recordActivity('iris', account, action, { key: state.file.id, at: state.at,
           name: state.file.name, to: state.path, result: 'confirmed' });
@@ -226,10 +246,11 @@ export async function saveIrisArchive(job, files, { signal, progress, onConfirme
         continue;
       }
 
-      let file;
+      let file, folder;
       try {
         const route = archiveArtist(job, entry, artists, Boolean(state?.reservation && !state.target));
         const target = await destination(route, state);
+        folder = target.id;
         path = target.path;
         progress(index + 1, files.length, path, summary.confirmed + summary.prior);
         if (reconcile && !state?.reservation) {
@@ -284,10 +305,27 @@ export async function saveIrisArchive(job, files, { signal, progress, onConfirme
         continue;
       }
       const at = Date.now();
-      await transfers.save(key, { file, at, path });
+      await transfers.save(key, { file, at, path, target: folder });
+      orderedFolders.add(folder);
       onConfirmed?.(entry);
       await recordActivity('iris', account, action, { key: file.id, at, name: file.name, to: path, result: 'confirmed' });
       summary.confirmed++;
+    }
+    if (!summary.failed) {
+      for (const id of orderedFolders) {
+        onRetry?.('Atualizando a ordem das ilustrações na pasta do artista…');
+        try {
+          let result;
+          do {
+            result = await retry(() => uploadResponse('order', account, { body: { id }, signal }));
+            if (typeof result.complete !== 'boolean') throw new Error('O Drive não confirmou a ordem da pasta.');
+          } while (!result.complete);
+        } catch (error) {
+          signal.throwIfAborted();
+          summary.issue = 'A ordem da pasta ainda precisa ser atualizada. ' + error.message;
+          return { ...summary, pending: 0, orderPending: true };
+        }
+      }
     }
     return { ...summary, pending: files.length - summary.confirmed - summary.prior - summary.failed - summary.conflicts.length };
   };

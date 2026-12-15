@@ -1,6 +1,7 @@
 import { DriveError, driveRequest, folderType, publicFile, requireName, validId } from './drive-files.mjs';
 import { serveRaster } from './image-catalog-drive.mjs';
 import { readBytes } from './iris/limits.mjs';
+import { irisNameKey, reconcileIrisOrder } from './iris/artist-order.mjs';
 import { appendSourceLinks, descriptionSources, filenameSource, illustrationBranch, illustrationDestination, illustrationRootName,
   manifestSources, normalizedFolderName } from './illustration-sources.mjs';
 
@@ -8,6 +9,7 @@ const api = 'https://www.googleapis.com/drive/v3';
 const fields = 'id,name,mimeType,size,createdTime,modifiedTime,md5Checksum,parents,version,trashed,starred,ownedByMe,driveId,appProperties,' +
   'hasThumbnail,imageMediaMetadata(width,height),' +
   'capabilities(canEdit,canAddChildren,canMoveItemWithinDrive,canRename,canTrash,canUntrash,canCopy,canDownload)';
+const irisFields = 'id,name,parents,mimeType,trashed,size,md5Checksum,sha256Checksum,version,description,properties,appProperties,capabilities(canRename)';
 const shortcutType = 'application/vnd.google-apps.shortcut';
 const rasterTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
 const thumbnailLimit = 2 * 1024 ** 2;
@@ -262,6 +264,41 @@ export function mobileDrive(token, fetcher = fetch) {
     return result.files;
   }
 
+  const irisFile = fileId => read('/files/' + id(fileId), { fields: irisFields, supportsAllDrives: 'true' });
+
+  async function irisPage(q, page) {
+    const result = await read('/files', {
+      q: 'trashed = false and ' + q, fields: 'files(' + irisFields + '),nextPageToken,incompleteSearch',
+      orderBy: 'createdTime', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true', spaces: 'drive',
+      pageSize: '1000', ...(page && { pageToken: page }),
+    });
+    if (result.incompleteSearch || !Array.isArray(result.files)) throw new DriveError(503, 'A leitura da pasta da Íris ficou incompleta.');
+    return result;
+  }
+
+  async function* irisFiles(parent) {
+    const seen = new Set();
+    let page = '';
+    do {
+      if (seen.has(page) || seen.size >= 200) throw new DriveError(503, 'A leitura da pasta da Íris ficou incompleta.');
+      seen.add(page);
+      const result = await irisPage(quote(id(parent)) + ' in parents', page);
+      yield* result.files;
+      page = result.nextPageToken;
+    } while (page);
+  }
+
+  async function rankedNames(parent, key) {
+    const result = await irisPage(quote(id(parent)) + " in parents and properties has {key = 'irisNameKey' and value = " +
+      quote(key) + '}');
+    if (result.nextPageToken) throw new DriveError(503, 'A verificação do nome no Drive está incompleta.');
+    return result.files.filter(file => file.properties?.irisNameKey === key && file.parents?.length === 1 && file.parents[0] === parent);
+  }
+
+  const patchIrisFile = (fileId, data) => read('/files/' + id(fileId), { fields: irisFields, supportsAllDrives: 'true' }, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+  });
+
   async function rename({ folder, fileId, version, name }) {
     const original = await file(id(fileId));
     if (original.trashed || !original.parents?.includes(id(folder)) || !version || original.version !== version) {
@@ -490,7 +527,7 @@ export function mobileDrive(token, fetcher = fetch) {
     throw new DriveError(415, 'Prévia indisponível para esta imagem.');
   }
 
-  return { children, organize, rename, move, trash, createFolder, copy, star, info, preview, authorize, reserveId, matches, sharedDrives: true,
+  return { children, organize, rename, move, trash, createFolder, copy, star, info, preview, authorize, reserveId, matches, irisFile, irisFiles, rankedNames, patchIrisFile, sharedDrives: true,
     call: (url, options) => driveRequest(url, token, options, fetcher),
     media: idValue => driveRequest(api + '/files/' + id(idValue) + '?alt=media&supportsAllDrives=true', token, {}, fetcher),
   };
@@ -538,10 +575,33 @@ export function irisUploadDrive(service, mappings = { root: null, artists: [] })
   return {
     ...service,
     iris: true,
+    async originalMatches(parent, name, description, branch) {
+      const [exact, ranked] = await Promise.all([
+        service.matches(parent, name),
+        service.rankedNames(parent, await irisNameKey(name, description, branch)),
+      ]);
+      return [...new Map([...exact, ...ranked].map(file => [file.id, file])).values()];
+    },
+    async orderArtist(parent) {
+      const { branch, path: expectedPath } = await path(parent);
+      return reconcileIrisOrder({
+        parent, branch, list: () => service.irisFiles(parent), read: service.irisFile,
+        write: service.patchIrisFile,
+        async authorize() {
+          const current = await path(parent);
+          if (current.branch !== branch || current.path !== expectedPath) throw outside();
+        },
+      });
+    },
     async artistTarget(id) {
       const target = await path(id);
       return { id: target.file.id, name: target.file.name, path: target.path, branch: target.branch };
     },
-    authorize: (value, directory = false, mime) => directory ? path(value, mime) : service.authorize(value),
+    authorize: async (value, directory = false, mime) => {
+      if (directory) return path(value, mime);
+      const file = await service.irisFile(value);
+      if (file.trashed) throw new DriveError(404, 'Arquivo indisponível no Drive.');
+      return { file };
+    },
   };
 }

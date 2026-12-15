@@ -1,3 +1,4 @@
+import { irisArchiveProperties, reconcileIrisOrder } from '../../src/rhea/iris/artist-order.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { artistFolder, pixivId } from '../../src/rhea/pixiv.mjs';
 import { publicationFilename, declaredFilename, safeName } from '../../src/rhea/iris/archive.mjs';
@@ -7,7 +8,7 @@ export const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 export const validId = value => typeof value === 'string' && /^[\w-]+$/.test(value);
 const drive = 'https://www.googleapis.com/drive/v3/files';
 const folderType = 'application/vnd.google-apps.folder';
-const fields = 'id,name,parents,trashed,mimeType,size,md5Checksum,sha256Checksum,appProperties';
+const fields = 'id,name,parents,trashed,mimeType,size,md5Checksum,sha256Checksum,appProperties,properties,description,version,capabilities(canRename)';
 
 async function checked(url, options = {}) {
   const response = await fetch(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(90000) });
@@ -156,6 +157,9 @@ export function hyperion(env, state) {
     const hash = digest(bytes);
     if (hashes.has(hash)) return receipt(hashes.get(hash));
     const { folder, branch } = await resolveArtistFolder(hint, item, type);
+    const orderingKey = 'order:' + hint;
+    const pending = state.get(orderingKey) ?? {};
+    if (pending[folder] !== branch) state.set(orderingKey, { ...pending, [folder]: branch });
     const key = 'file:' + folder + ':' + hash;
     let id = state.get(key);
     if (!id) {
@@ -172,7 +176,7 @@ export function hyperion(env, state) {
       // Store provenance independently of the display filename.
       const origins = [item.page, item.source].filter(url => typeof url === 'string' &&
         url.length <= 2048 && /^https?:\/\/[^\s]+$/.test(url));
-      const metadata = { id, name: publicationFilename(declaredFilename(response.headers.get('content-disposition')) ?? item.name, type, item, item.position), parents: [folder], appProperties: { irisHash: hash },
+      const metadata = { id, name: publicationFilename(declaredFilename(response.headers.get('content-disposition')) ?? item.name, type, item, item.position), mimeType: type, parents: [folder], appProperties: { irisHash: hash }, properties: irisArchiveProperties(id),
         ...(origins.length ? { description: appendSourceLinks('', origins) } : {}) };
       const body = Buffer.concat([Buffer.from('--' + boundary + '\r\nContent-Type: application/json\r\n\r\n' +
         JSON.stringify(metadata) + '\r\n--' + boundary + '\r\nContent-Type: ' + type + '\r\n\r\n'),
@@ -224,5 +228,24 @@ export function hyperion(env, state) {
     folders.set(id, folder);
     return id;
   }
-  return { archive, find, folderFor };
+  async function orderArtist(hint) {
+    const key = 'order:' + hint;
+    const pending = state.get(key) ?? {};
+    for (const [parent, branch] of Object.entries(pending)) {
+      await ready();
+      let result;
+      do {
+        result = await reconcileIrisOrder({
+          parent, branch, list: () => children(parent), read: get,
+          authorize: () => validateDestination(parent, branch),
+          write: async (id, data) => (await google(drive + '/' + id + '?fields=' + fields, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+          })).json(),
+        });
+      } while (!result.complete);
+      delete pending[parent];
+      state.set(key, pending);
+    }
+  }
+  return { archive, find, folderFor, orderArtist };
 }

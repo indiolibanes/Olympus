@@ -856,7 +856,7 @@ async function exportFollowing(items) {
   let unavailable = 0;
   for (let index = 0; index < items.length; index += maxZipItems) {
     const outcome = await prepareZip([], { news: items.slice(index, index + maxZipItems) });
-    if (!outcome || outcome.summary.failed || outcome.summary.pending) return;
+    if (!outcome || outcome.summary.failed || outcome.summary.pending || outcome.summary.orderPending) return;
     confirmed += outcome.summary.confirmed + outcome.summary.prior;
     unavailable += outcome.skipped;
   }
@@ -1049,10 +1049,10 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
           + (job.unavailable ?? 0);
         const summary = result.files.length ? await sendArchive(job, result.files, signal, Boolean(resumeId))
           : { confirmed: 0, prior: 0, failed: 0, pending: 0, conflicts: [] };
-        if (summary.failed || summary.pending) {
+        if (summary.failed || summary.pending || summary.orderPending) {
           const issue = summary.issue ?? 'Há arquivos aguardando confirmação do Drive.';
           job = await noteDriveStageFailure(job, issue);
-          showSavedZip(job, 'Envio pausado. ' + issue);
+          showSavedZip(job, (summary.orderPending ? '' : 'Envio pausado. ') + issue);
           return { summary, skipped: unavailable };
         }
         const blocked = job.blocked;
@@ -1318,8 +1318,9 @@ async function sendArchive(job, files, signal, reconcile = false) {
     + (summary.prior ? ' ' + count(summary.prior, 'já confirmada neste lote', 'já confirmadas neste lote') + '.' : '')
     + (summary.failed ? ' ' + count(summary.failed, 'falha', 'falhas') + '. ' + (summary.issue || 'Confira o histórico.') : '')
     + (summary.conflicts.length ? ' ' + count(summary.conflicts.length, 'conflito de nome', 'conflitos de nome') + '.' : '')
+    + (summary.orderPending ? ' ' + summary.issue : '')
     + (summary.pending ? ' ' + count(summary.pending, 'arquivo pendente nesta parte', 'arquivos pendentes nesta parte') + '.' : '');
-  const state = summary.failed || summary.pending || summary.conflicts.length ? (summary.confirmed || summary.prior ? 'partial' : 'error') : 'success';
+  const state = summary.failed || summary.pending || summary.orderPending || summary.conflicts.length ? (summary.confirmed || summary.prior ? 'partial' : 'error') : 'success';
   reportUpload(message, state, fromFollowing);
   return summary;
 }

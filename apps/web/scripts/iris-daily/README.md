@@ -101,3 +101,25 @@ against their host configuration. Keep the callback on the old host during the
 transition as needed. The service's existing refresh grant stays with its OAuth
 client and Drive user. Origin-local follows and download history require a
 separate export or sync to appear on the new hostname.
+
+## Artist folder order
+
+After confirmed uploads, the scheduled importer, the manual Drive exporter, and
+the background Worker reconcile the affected artist folders. The highest
+Danbooru post ID or Pixiv artwork ID starts at `001`. Pixiv pages of the same
+work are ordered by their page number. Older backfills enter further down the
+same sequence. Each folder is numbered independently.
+
+Iris patches the name and ordering metadata on the existing Drive file ID.
+Only direct image children with Iris provenance and one identifiable publication
+from that branch are eligible. Older Iris files are adopted when the active
+OAuth client can read their original private upload marker. The shared marker
+added during adoption is then visible to both OAuth clients. Files without
+verifiable provenance retain their names. ZIP exports retain their own
+per-download naming.
+
+A folder update can span several requests. A fresh read verifies the final
+order, and a replay resumes from the current Drive metadata. The scheduled
+service retains folders pending reordering in the same SQLite ledger. Roll out
+the UI, authenticated Iris order action, and background Worker together. Update
+the scheduled checkout separately before the next timer run.

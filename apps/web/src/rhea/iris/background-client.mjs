@@ -42,8 +42,10 @@ export function mountBackgroundArchive(status, cancel, { onChange, saveHistory }
     cancel.disabled = Boolean(job?.cancelRequested);
     const progress = job ? 'Arquivos salvos no Drive: ' + job.confirmed + ' de ' + job.total + '.' : '';
     status.textContent = busy() ? 'Em segundo plano · ' + progress +
-      (job.cancelRequested ? ' Encerrando após o arquivo atual…' : ' O envio continua com a aba minimizada.') : '';
+      (job.cancelRequested ? ' Encerrando a operação…' : job.orderPending ? ' Atualizando a ordem das pastas dos artistas…'
+        : ' O envio continua com a aba minimizada.') : '';
     previous.querySelector('p').textContent = previous.hidden ? '' : progress + unconfirmed(job) +
+      (job.orderPending && !job.failed && job.issue ? ' ' + job.issue : '') +
       ({ canceled: ' Envio interrompido.', expired: ' Sessão do envio expirada.' }[job.state] ?? '');
     onChange();
   }

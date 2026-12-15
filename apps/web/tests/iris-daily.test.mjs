@@ -131,7 +131,11 @@ test('the daily archive separates verified Pixiv originals and motion from Danbo
     folder('still-artist', 'Renamed (42)', 'still'), folder('motion-artist', 'Renamed (42)', 'motion'),
     folder('booru-artist', 'example_tag', 'danbooru'), folder('old-artist', 'Example (42)', 'old'),
   ].map(entry => [entry.id, entry]));
+  entries.set('older-work', { id: 'older-work', name: '001-Gordia [41].png', parents: ['booru-artist'],
+    mimeType: 'image/png', version: '1', description: 'https://danbooru.donmai.us/posts/41',
+    properties: { irisArchive: 'older-work' } });
   const uploads = [];
+  let dropUpdate = true;
   let generated = 0;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     const path = new URL(url);
@@ -147,17 +151,36 @@ test('the daily archive separates verified Pixiv originals and motion from Danbo
     const query = path.searchParams.get('q');
     if (query) return Response.json({ files: [...entries.values()].filter(entry => query.includes("'" + entry.parents[0] + "'")) });
     const file = entries.get(path.pathname.split('/').at(-1));
+    if (options.method === 'PATCH') {
+      const patch = JSON.parse(options.body);
+      Object.assign(file, patch);
+      if (dropUpdate) {
+        dropUpdate = false;
+        return new Response(null, { status: 503 });
+      }
+    }
     return file ? Response.json(file) : new Response(null, { status: 404 });
   });
-  const drive = hyperion({ SHAFT_ROOT: 'shaft' }, new Map());
+  const state = new Map();
+  const drive = hyperion({ SHAFT_ROOT: 'shaft' }, state);
   const artist = { id: '42', name: 'Example' };
   const send = (platform, mime) => drive.archive('old-artist', {
     platform, name: 'work', artistTag: 'example_tag', artists: [artist],
+    page: platform === 'danbooru' ? 'https://danbooru.donmai.us/posts/42' : 'https://www.pixiv.net/artworks/70',
   }, new Response(platform + mime, { headers: { 'Content-Type': mime } }));
   await send('danbooru', 'image/png');
   await send('pixiv', 'image/png');
   await send('pixiv', 'image/gif');
   assert.deepEqual(uploads, ['booru-artist', 'still-artist', 'motion-artist']);
+  await assert.rejects(drive.orderArtist('old-artist'), /HTTP 503/);
+  const resumed = hyperion({ SHAFT_ROOT: 'shaft' }, state);
+  await resumed.orderArtist('old-artist');
+  assert.equal(entries.get('older-work').name, '002-Gordia [41].png');
+  assert.equal(entries.get('reserved-1').name, '001-work.png');
+  assert.equal(entries.get('reserved-2').name, '001-work.png');
+  assert.equal(entries.get('reserved-3').name, '001-work.gif');
+  assert.deepEqual(state.get('order:old-artist'), {});
+  assert.equal(uploads.length, 3);
 });
 
 test('saved searches require the designated label and a verified artist tag', async t => {

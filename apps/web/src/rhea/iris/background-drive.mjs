@@ -1,3 +1,4 @@
+import { irisArchiveProperties, irisReceiptName } from './artist-order.mjs';
 import { archiveFilename, publicationFilename, declaredFilename, sourceFilename } from './archive.mjs';
 import { archiveArtist, artistDestination } from './drive-destination.mjs';
 import { DriveError, publicFile, uploadEndpoint, validId } from '../drive-files.mjs';
@@ -19,16 +20,16 @@ async function confirmedFile(service, { id, size, type, name, target, md5 }) {
     if ([404, 410].includes(error.status)) return null;
     throw error;
   }
-  if (file.id !== id || Number(file.size) !== size || file.name !== name || file.mimeType !== type ||
+  if (file.id !== id || Number(file.size) !== size || !irisReceiptName(file, name) || file.mimeType !== type ||
       (md5 && file.md5Checksum !== md5) || file.parents?.length !== 1 || file.parents[0] !== target || file.appProperties?.rheaUpload !== id) {
     throw new DriveError(409, 'O Drive devolveu um arquivo divergente.');
   }
   return publicFile(file);
 }
 
-async function sendOriginal(service, reservation, body, origins, legacy) {
+async function sendOriginal(service, reservation, body, origins, legacy, branch) {
   const { id, size, type, name, target, md5 } = reservation;
-  const others = (await service.matches(target, name)).filter(file => file.id !== id);
+  const others = (await service.originalMatches(target, name, origins.join('\n'), branch)).filter(file => file.id !== id);
   if (legacy && legacy !== name) {
     others.push(...(await service.matches(target, legacy)).filter(file => file.id !== id));
   }
@@ -44,7 +45,7 @@ async function sendOriginal(service, reservation, body, origins, legacy) {
   const start = await service.call(uploadEndpoint + '?uploadType=resumable&supportsAllDrives=true', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(size) },
-    body: JSON.stringify({ id, name, mimeType: type, parents: [target], description: origins.join('\n'),
+    body: JSON.stringify({ id, name, mimeType: type, parents: [target], description: origins.join('\n'), properties: irisArchiveProperties(id),
       appProperties: { rheaWorkspace: 'asset', rheaUpload: id } }),
   });
   const location = new URL(start.headers.get('Location') ?? 'https://invalid.invalid');
@@ -82,8 +83,7 @@ async function sendOriginal(service, reservation, body, origins, legacy) {
   return file;
 }
 
-export async function archiveBackgroundItem({ links, mappings }, job, item, saveReservation, signal) {
-  const { source } = item;
+async function backgroundServices({ links, mappings }, job, signal) {
   if (!links || !mappings) throw new DriveError(503, 'O Drive da Íris está indisponível.');
   const { token } = await currentSession(links, job);
   const drive = mobileDrive(token, async (url, options) => {
@@ -94,13 +94,24 @@ export async function archiveBackgroundItem({ links, mappings }, job, item, save
     }
     return fetch(url, { ...options, signal: AbortSignal.any([signal, AbortSignal.timeout(65_000)]) });
   });
-  const service = irisUploadDrive(drive, mappings);
+  return { drive, service: irisUploadDrive(drive, mappings) };
+}
+
+export async function orderBackgroundArtist(config, job, folder, signal) {
+  const { service } = await backgroundServices(config, job, signal);
+  return service.orderArtist(folder);
+}
+
+export async function archiveBackgroundItem(config, job, item, saveReservation, signal) {
+  const { drive, service } = await backgroundServices(config, job, signal);
+  const { mappings } = config;
+  const { source } = item;
   const receipt = file => ({ file, historyKey: source.historyKey, at: Date.now() });
   if (item.reservation) {
     const { target, type } = item.reservation;
     const location = await service.authorize(target, true, type);
     const file = await confirmedFile(service, item.reservation);
-    if (file) return { ...receipt(file), path: location.path };
+    if (file) return { ...receipt(file), path: location.path, folder: target };
   }
   const original = await downloadQueuedOriginal(source, signal);
   try {
@@ -132,6 +143,8 @@ export async function archiveBackgroundItem({ links, mappings }, job, item, save
     if (!item.reservation) await saveReservation(reservation);
     const origins = [...new Set([source.page, source.source].filter(link =>
       typeof link === 'string' && link.length <= 2048 && /^https:\/\/[^\s]+$/.test(link)))];
-    return { ...receipt(await sendOriginal(service, reservation, original.body, origins, legacy)), path: folder.path };
+    const { branch } = await service.authorize(reservation.target, true, type);
+    const file = await sendOriginal(service, reservation, original.body, origins, legacy, branch);
+    return { ...receipt(file), path: folder.path, folder: reservation.target };
   } finally { await original.body?.cancel().catch(() => {}); }
 }

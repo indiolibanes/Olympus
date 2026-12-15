@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { archiveJobs } from '../src/rhea/iris/background-jobs.mjs';
-import { archiveBackgroundItem } from '../src/rhea/iris/background-drive.mjs';
+import { archiveBackgroundItem, orderBackgroundArtist } from '../src/rhea/iris/background-drive.mjs';
 import { unconfirmed } from '../src/rhea/iris/background-client.mjs';
 
 const bytes = Uint8Array.from([255, 216, 255, 225, 0, 8, 69, 120, 105, 102, 0, 0, 255, 217]);
@@ -45,6 +45,9 @@ function world(t, { upload }) {
     if (url.pathname === '/drive/v3/files/generateIds') return Response.json({ ids: ['reserved-' + ++state.ids] });
     if (url.pathname.startsWith('/drive/v3/files/')) {
       const file = files.get(url.pathname.split('/').at(-1));
+      if (file && options.method === 'PATCH') {
+        Object.assign(file, JSON.parse(options.body));
+      }
       return file ? Response.json(file) : new Response(null, { status: 404 });
     }
     if (url.pathname === '/drive/v3/files') {
@@ -67,11 +70,12 @@ function world(t, { upload }) {
   return state;
 }
 
-function queue() {
+function queue(order = false) {
   const storage = memoryStorage();
-  const jobs = archiveJobs(storage, (...args) => archiveBackgroundItem({
-    links: { session: async () => ({ session: { token: 'fixture-token' } }) }, mappings: { root: null, artists: [] },
-  }, ...args));
+  const config = { links: { session: async () => ({ session: { token: 'fixture-token' } }) },
+    mappings: { root: null, artists: [] } };
+  const jobs = archiveJobs(storage, (...args) => archiveBackgroundItem(config, ...args),
+    order ? (...args) => orderBackgroundArtist(config, ...args) : undefined);
   const source = { platform: 'danbooru', title: 'Character (Series)', page: 'https://danbooru.donmai.us/posts/42', file: fileUrl, md5,
     artist: { name: 'artist' }, historyKey: 'history-42', archiveUntil: Date.now() + 3600_000 };
   return {
@@ -164,4 +168,24 @@ test('a verified legacy hash is reused before writing a readable name', async t 
   const job = await queue().run('batch-1');
   assert.equal(job.receipts[0].file.id, 'legacy-1');
   assert.equal(drive.puts, 0);
+});
+
+test('a background job orders the artist before finishing and reuses the ranked upload on replay', async t => {
+  const drive = world(t, { upload: commit => { commit(); return Response.json({}); } });
+  drive.files.set('older-work', { id: 'older-work', name: '001-Gordia [41].jpg', parents: ['art01'], mimeType: 'image/jpeg',
+    version: '1', description: 'https://danbooru.donmai.us/posts/41', appProperties: { rheaUpload: 'older-work' } });
+  const queueWithOrder = queue(true);
+  const first = await queueWithOrder.run('batch-1');
+  assert.equal(first.state, 'finished');
+  assert.equal(first.orderPending, false);
+  assert.equal(drive.files.get('older-work').name, '002-Gordia [41].jpg');
+  // Simulate another writer introducing a more recent work before the original is requested again.
+  drive.files.set('newer-work', { id: 'newer-work', name: 'Newest.jpg', parents: ['art01'], mimeType: 'image/jpeg',
+    version: '1', description: 'https://danbooru.donmai.us/posts/43', properties: { irisArchive: 'newer-work' } });
+  const second = await queueWithOrder.run('batch-2');
+  assert.equal(second.confirmed, 1);
+  assert.equal(drive.files.get('reserved-1').name, '002-Character (Series) [42].jpg');
+  const third = await queueWithOrder.run('batch-3');
+  assert.equal(third.receipts[0].file.id, 'reserved-1');
+  assert.equal(drive.puts, 1);
 });

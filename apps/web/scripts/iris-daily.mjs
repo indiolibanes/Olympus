@@ -170,6 +170,7 @@ export async function synchronize(artist, state, api, drive, now = Date.now(), l
       else dailyPending ||= Boolean(cursor);
     }
   }
+  await drive.orderArtist?.(artist.folder);
   const { summary } = dailyProcessor;
   return { daily: summary, history: historyProcessor.summary, dailyPending, historyPending,
     manualOnly: summary.manual > 0 && !summary.iris && !summary.unavailable && !dailyPending };

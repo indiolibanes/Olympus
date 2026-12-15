@@ -2,14 +2,17 @@ import { DurableObject } from 'cloudflare:workers';
 import { archiveJobs } from '../src/rhea/iris/background-jobs.mjs';
 import { mobileDriveConfiguration } from '../src/rhea/mcp/full-drive-config.mjs';
 import { irisDriveMappings } from '../src/rhea/iris/drive-targets.mjs';
-import { archiveBackgroundItem } from '../src/rhea/iris/background-drive.mjs';
+import { archiveBackgroundItem, orderBackgroundArtist } from '../src/rhea/iris/background-drive.mjs';
 
 export class IrisArchiveJobs extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.jobs = archiveJobs(ctx.storage, (job, ...args) => archiveBackgroundItem({
+    const config = job => ({
       links: mobileDriveConfiguration(env)?.links, mappings: irisDriveMappings(env, job.sub),
-    }, job, ...args));
+    });
+    this.jobs = archiveJobs(ctx.storage,
+      (job, ...args) => archiveBackgroundItem(config(job), job, ...args),
+      (job, ...args) => orderBackgroundArtist(config(job), job, ...args));
   }
 
   async fetch(request) {

@@ -293,6 +293,9 @@ def mock_drive(route):
             name = folder["name"]
             branch = {"pixiv-folder": "Shaft/Illusts", "danbooru-folder": "Danbooru"}[parent]
         route.fulfill(json={"id": folder_id, "name": name, "branch": branch, "path": "Illusts/" + branch + "/" + name})
+    elif action == "mobile-drive-iris-order":
+        assert request.post_data_json["id"] in [upload["parent"] for upload in drive_uploads.values()]
+        route.fulfill(json={"complete": True})
     elif action == "mobile-drive-iris-reserve":
         body = request.post_data_json
         assert request.headers["x-rhea-account"] == "drive-account"

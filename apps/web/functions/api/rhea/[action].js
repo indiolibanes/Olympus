@@ -1,3 +1,4 @@
+import { irisArchiveProperties, irisReceiptName } from '../../../src/rhea/iris/artist-order.mjs';
 import { intentLifetime } from '../../../src/rhea/mcp/admission.mjs';
 import { storage } from '../../../src/rhea/mcp/storage.mjs';
 import { driveLinks, fullDriveScope } from '../../../src/rhea/mcp/drive-link.mjs';
@@ -261,25 +262,28 @@ async function verifiedUpload(service, upload) {
     if (error instanceof DriveError && [404, 410].includes(error.status)) return null;
     throw error;
   }
-  if (found.parents?.[0] !== upload.parent || found.id !== upload.id || found.name !== upload.name ||
+  if (found.parents?.[0] !== upload.parent || found.id !== upload.id || (service.iris ? !irisReceiptName(found, upload.name) : found.name !== upload.name) ||
       Number(found.size) !== upload.size || found.appProperties?.rheaUpload !== upload.id) {
     throw new RheaError(409, 'O identificador reservado pertence a um arquivo divergente.', 'verification_conflict');
   }
-  return { ...publicFile(found), ...(service.iris ? { parent: upload.parent } : {}) };
+  return { ...publicFile(found), ...(service.iris ? { parent: upload.parent, name: upload.name } : {}) };
 }
 
 async function startUpload(env, request, sub, session, service) {
   const draft = await uploadProof(env, request, sub, session, 'reserve', 'X-Rhea-Reservation');
   const { keepBoth } = await bodyJson(request) ?? {};
-  await service.authorize(draft.parent, true, draft.mimeType);
+  const target = await service.authorize(draft.parent, true, draft.mimeType);
   const finished = await verifiedUpload(service, draft);
   if (finished) return json({ file: finished });
-  const conflicts = (await service.matches(draft.parent, draft.name)).filter(file => file.id !== draft.id);
+  const matching = service.iris
+    ? await service.originalMatches(draft.parent, draft.name, draft.origins, target.branch)
+    : await service.matches(draft.parent, draft.name);
+  const conflicts = matching.filter(file => file.id !== draft.id);
   if (conflicts.length && keepBoth !== true) throw new RheaError(409,
     conflicts.some(file => Number(file.size) === draft.size) ? 'Já existe um item com o mesmo nome e tamanho.' : 'Já existe um item com este nome.',
     'name_conflict');
   const options = postJson({ id: draft.id, name: draft.name, mimeType: draft.mimeType, parents: [draft.parent],
-    ...(service.iris && draft.origins ? { description: draft.origins } : {}),
+    ...(service.iris ? { properties: irisArchiveProperties(draft.id), ...(draft.origins && { description: draft.origins }) } : {}),
     appProperties: { rheaWorkspace: 'asset', rheaUpload: draft.id } });
   options.headers['X-Upload-Content-Type'] = draft.mimeType;
   options.headers['X-Upload-Content-Length'] = String(draft.size);
@@ -391,7 +395,7 @@ const methods = { 'mobile-drive': 'GET', 'mobile-drive-connect': 'GET', 'mobile-
   'mobile-drive-rename': 'POST', 'mobile-drive-move': 'POST', 'mobile-drive-organize': 'POST', 'mobile-drive-disconnect': 'POST', 'mobile-drive-download': 'GET',
   'mobile-drive-trash': 'POST', 'mobile-drive-folder': 'POST', 'mobile-drive-copy': 'POST', 'mobile-drive-star': 'POST',
   'mobile-drive-info': 'GET', 'mobile-drive-image': 'GET', 'mobile-drive-pixiv': 'GET', 'mobile-drive-characters': 'GET', 'mobile-drive-reference': 'GET',
-  'mobile-drive-iris-targets': 'POST', 'mobile-drive-iris-target': 'POST', 'mobile-drive-iris-reserve': 'POST', 'mobile-drive-iris-start': 'POST', 'mobile-drive-iris-chunk': 'PUT',
+  'mobile-drive-iris-order': 'POST', 'mobile-drive-iris-targets': 'POST', 'mobile-drive-iris-target': 'POST', 'mobile-drive-iris-reserve': 'POST', 'mobile-drive-iris-start': 'POST', 'mobile-drive-iris-chunk': 'PUT',
   'mobile-drive-reserve': 'POST', 'mobile-drive-start': 'POST', 'mobile-drive-chunk': 'PUT', status: 'GET', connect: 'GET', callback: 'GET', disconnect: 'POST',
   'image-catalog-files': 'GET', 'image-catalog-image': 'GET', 'image-catalog-document': 'GET',
   'image-catalog-rename': 'POST', 'image-catalog-characters': 'GET', 'image-catalog-reference': 'GET',
@@ -482,6 +486,7 @@ export async function onRequest({ request, env, data, params }) {
         if (!mappings) throw new RheaError(503, 'Os vínculos de pastas do Hyperion estão inválidos.');
         const iris = irisUploadDrive(service, mappings);
         if (action === 'mobile-drive-iris-targets') return json({ artists: mappings.artists });
+        if (action === 'mobile-drive-iris-order') return json(await iris.orderArtist((await bodyJson(request))?.id));
         if (action === 'mobile-drive-iris-target') return json(await iris.artistTarget((await bodyJson(request))?.id));
         const transfer = { 'mobile-drive-iris-reserve': reserveUpload, 'mobile-drive-iris-start': startUpload,
           'mobile-drive-iris-chunk': writeChunk }[action];

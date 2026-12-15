@@ -9,7 +9,7 @@ const pendingItem = ({ source, historyKey = source?.historyKey, reservation }) =
 const isRefusal = status => status >= 400 && status < 500 && ![401, 408, 429].includes(status);
 const sameLink = (left, right) => Boolean(left) && left.sub === right.sub && left?.account === right.account && left?.linkId === right.linkId;
 
-export function archiveJobs(storage, archive) {
+export function archiveJobs(storage, archive, orderArtist) {
   async function status(job, after) {
     const receipts = [];
     for (let i = after; i < job.next && i < after + 25; i++) {
@@ -17,7 +17,7 @@ export function archiveJobs(storage, archive) {
       if (item?.receipt) receipts.push({ index: i, ...item.receipt });
     }
     return jobResponse({ available: true, job: { id: job.id, state: job.state, next: job.next, total: job.total,
-      confirmed: job.confirmed, failed: job.failed, pending: job.pending, issue: job.issue, cancelRequested: job.cancelRequested, receipts } });
+      confirmed: job.confirmed, failed: job.failed, pending: job.pending, issue: job.issue, orderPending: Boolean(job.folders?.length && job.next === job.total), cancelRequested: job.cancelRequested, receipts } });
   }
 
   async function request(action, input) {
@@ -50,6 +50,7 @@ export function archiveJobs(storage, archive) {
           await tx.delete(itemKey(i));
         }
       }
+      if (sameLink(existing, job) && existing.folders?.length) job.folders = existing.folders;
       await tx.put('job', job);
       for (let i = 0; i < items.length; i += 64) {
         await tx.put(Object.fromEntries(items.slice(i, i + 64).map((source, k) => {
@@ -89,8 +90,28 @@ export function archiveJobs(storage, archive) {
       });
       return;
     }
+    if (!job.cancelRequested && Date.now() < job.deadline && job.next === job.total && job.folders?.length && orderArtist) {
+      await storage.setAlarm(Math.min(job.deadline, Date.now() + 120_000));
+      try {
+        const result = await orderArtist(job, job.folders[0],
+          AbortSignal.timeout(Math.min(100_000, Math.max(1, job.deadline - Date.now()))));
+        const current = await storage.get('job');
+        await storage.put('job', { ...current, orderAttempts: 0, folders: result.complete ? job.folders.slice(1) : job.folders });
+        await storage.setAlarm(Date.now() + 1100);
+      } catch (error) {
+        const current = await storage.get('job');
+        if ((job.orderAttempts ?? 0) >= 2 || [401, 403].includes(error.status)) {
+          await finish({ ...current, issue: 'Os arquivos foram salvos. A ordem de uma ou mais pastas ainda precisa ser atualizada.' }, 'finished');
+        } else {
+          await storage.put('job', { ...current, orderAttempts: (job.orderAttempts ?? 0) + 1 });
+          await storage.setAlarm(Math.min(job.deadline, Date.now() + 5000));
+        }
+      }
+      return;
+    }
     if (job.cancelRequested || Date.now() >= job.deadline || job.next === job.total) {
-      await finish(job, job.cancelRequested ? 'canceled' : job.next === job.total ? 'finished' : 'expired');
+      const state = job.cancelRequested ? 'canceled' : Date.now() >= job.deadline ? 'expired' : 'finished';
+      await finish(job.folders?.length ? { ...job, issue: job.issue ?? 'A ordem das pastas ainda precisa ser atualizada.' } : job, state);
       return;
     }
     const key = itemKey(job.next);
@@ -123,7 +144,8 @@ export function archiveJobs(storage, archive) {
       const current = await tx.get('job');
       const active = await tx.get(key);
       await tx.put(key, result ? { receipt: result } : refused ? { failed: true } : pendingItem(active));
-      await tx.put('job', { ...current, next: current.next + 1, confirmed: current.confirmed + Number(Boolean(result)),
+      const folders = orderArtist && result?.folder ? [...new Set([...(current.folders ?? []), result.folder])] : current.folders;
+      await tx.put('job', { ...current, ...(folders && { folders }), next: current.next + 1, confirmed: current.confirmed + Number(Boolean(result)),
         bytes: current.bytes + (result?.file.size ?? 0), failed: current.failed + Number(!result), pending: (current.pending ?? 0) + Number(!result && !refused), issue: issue ?? current.issue, ...(stop && { cancelRequested: true }) });
       await tx.setAlarm(Date.now() + 1100);
     });
