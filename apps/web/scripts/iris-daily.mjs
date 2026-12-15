@@ -195,7 +195,8 @@ async function run(env) {
   };
   const drive = hyperion(env, state);
   const config = { sub: env.IRIS_SUB, secret: randomBytes(32).toString('hex'),
-    danbooruRead: env.DANBOORU_READ, danbooruUserId: env.DANBOORU_USER_ID, danbooruFavorites: env.DANBOORU_FAVORITES };
+    danbooruRead: env.DANBOORU_READ, danbooruUserId: env.DANBOORU_USER_ID, danbooruFavorites: env.DANBOORU_FAVORITES,
+    pixivApiShKey: env.RHEA_IRIS_PIXIV_API_SH_KEY };
   const apiFor = artist => async (data, { catalog } = {}) => {
     await pause(1100);
     const booru = data.url?.startsWith(danbooru + '/');

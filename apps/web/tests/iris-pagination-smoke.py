@@ -161,8 +161,8 @@ def mock_iris(route):
     assert data["mode"] == "scan"
     if data.get("followPreview") and data["url"] == "https://www.pixiv.net/users/9285":
         pixiv_bundle_calls.append(data)
-        route.fulfill(status=403, json={"error": "O Pixiv recusou a consulta do perfil (HTTP 403).",
-                                       "code": "pixiv_access_refused"})
+        route.fulfill(status=503, json={"error": "A API do Pixiv atingiu o limite de créditos.",
+                                       "code": "pixiv_provider_unavailable"})
         return
     if data.get("followPreview") and data["url"] == pixiv_bundle_artist:
         pixiv_bundle_calls.append(data)

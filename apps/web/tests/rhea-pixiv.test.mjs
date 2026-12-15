@@ -4,6 +4,8 @@ import { PixivPause, artistFolder, artistId, artistLink, artworkId, artworkLink,
 
 test('artwork ids come from the end of Pixiv-style names and skip camera names', () => {
   assert.equal(artworkId('12345678_p0.png'), '12345678');
+  assert.equal(artworkId('12345678-' + 'ab'.repeat(16) + '_p0.png'), '12345678');
+  assert.equal(artworkId('12345678-ab_p0.png'), null);
   assert.equal(artworkId('Título qualquer 987654321.jpg'), '987654321');
   assert.equal(artworkId('Título 987654321 p12.webp'), '987654321');
   assert.equal(artworkId('IMG_20240131.jpg'), null);

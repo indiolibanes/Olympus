@@ -19,7 +19,7 @@ from time import monotonic, sleep, time
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-WORK_ID = re.compile(r'(?:^|[ _])([1-9][0-9]{0,19})(?:[ _]p[0-9]+)?$', re.IGNORECASE)
+WORK_ID = re.compile(r'(?:^|[ _])([1-9][0-9]{0,19})(?:-[0-9a-f]{32}_p[0-9]+|[ _]p[0-9]+)?$', re.IGNORECASE)
 CAMERA_NAME = re.compile(r'(?:IMG|DSC|DSCF|PXL|MVIMG|SCREEN[ _-]?SHOT)[ _-][0-9]+(?:[ _.-][0-9]+)*', re.IGNORECASE)
 ARTIST_ID = re.compile(r'.+ \(([1-9][0-9]{0,19})\)$')
 PIXIV_ID = re.compile(r'[1-9][0-9]{0,19}')

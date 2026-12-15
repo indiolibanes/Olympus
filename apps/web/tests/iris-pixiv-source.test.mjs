@@ -10,10 +10,100 @@ const urls = (work, page) => ({ original: file(work, page) });
 const work = (id, extras = {}) => ({ id, userId: '42', userName: '画家', title: 'Public artwork', xRestrict: 0,
   aiType: 1, pageCount: 1, illustType: 0, urls: urls(id, 0), ...extras });
 const response = body => Response.json({ error: false, body });
-const call = (data, sub = 'owner') => irisRequest(new Request('https://rhea.example/api/rhea/iris', {
+const call = (data, sub = 'owner', config = {}) => irisRequest(new Request('https://rhea.example/api/rhea/iris', {
   method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://rhea.example' },
   body: JSON.stringify(data),
-}), { sub, secret });
+}), { sub, secret, ...config });
+
+test('a configured public Pixiv API registers an artist and reuses the signed listing across bundle pages', async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  const key = 'fixture-api-key';
+  const author = { id: '42', name: 'Artista sintético' };
+  const requests = [];
+  const bytes = Uint8Array.of(255, 216, 255, 217);
+  const hash = 'ab'.repeat(16);
+  const originalWithHash = file('107', 0).replace('_p0', '-' + hash + '_p0');
+  globalThis.fetch = async (href, init) => {
+    const url = new URL(href);
+    const headers = new Headers(init.headers);
+    requests.push(url.pathname);
+    assert.equal(init.credentials, 'omit');
+    assert.equal(init.redirect, 'manual');
+    if (url.origin === 'https://i.pximg.net') {
+      assert.equal(headers.has('x-api-key'), false);
+      assert.equal(headers.get('Referer'), 'https://www.pixiv.net/artworks/107');
+      assert.equal(url.href, originalWithHash);
+      return new Response(bytes, { headers: { 'Content-Type': 'image/jpeg' } });
+    }
+    assert.equal(url.origin, 'https://api.api.sh');
+    assert.equal(headers.get('x-api-key'), key);
+    assert.equal(url.searchParams.get('raw'), '0');
+    assert.equal(url.searchParams.get('include_nsfw'), 'false');
+    const id = url.searchParams.get('id');
+    if (url.pathname === '/pixiv/v1/user/works') {
+      assert.equal(id, '42');
+      assert.equal(url.searchParams.get('fresh'), '1');
+      assert.equal(url.searchParams.get('page'), '1');
+      return Response.json({ id, works: Array.from({ length: 7 }, (_, i) => ({ id: String(107 - i), user: author })),
+        next_page: null });
+    }
+    assert.equal(url.pathname, '/pixiv/v1/artwork');
+    return Response.json({ id, type: 'illust', user: author, title: 'Public artwork', page_count: id === '107' ? 2 : 1,
+      ai_generated: id === '106', image_urls: { original: file(id, 0) },
+      ...(id === '107' && { pages: [{ original: originalWithHash }, { original: file(id, 1) }] }) });
+  };
+  const options = { pixivApiShKey: key };
+  const scan = data => call({ mode: 'scan', url: 'https://www.pixiv.net/users/42', followPreview: true,
+    hideAi: true, ...data }, 'owner', options);
+  const registration = await (await scan({ followOnly: true })).json();
+  assert.deepEqual(registration.follow, { url: 'https://www.pixiv.net/users/42', tag: author.name, latestId: '107' });
+  assert.deepEqual(registration.items, []);
+  assert.deepEqual(requests, ['/pixiv/v1/user/works']);
+
+  const first = await (await scan()).json();
+  assert.equal(first.items.length, 5);
+  assert.notEqual(first.items[0].historyKey, first.items[1].historyKey);
+  assert.ok(first.next);
+  assert.equal((await call({ mode: 'scan', url: registration.follow.url, followPreview: true,
+    hideAi: true, before: first.next }, 'different-owner', options)).status, 403);
+  const second = await (await scan({ before: first.next })).json();
+  assert.deepEqual(second.items.map(item => item.postId), ['102', '101']);
+  assert.equal(second.next, null);
+  assert.equal(requests.filter(path => path === '/pixiv/v1/user/works').length, 2);
+
+  const direct = await (await call({ mode: 'scan', url: 'https://www.pixiv.net/artworks/107' }, 'owner', options)).json();
+  assert.equal(direct.items[0].historyKey, first.items[0].historyKey);
+  assert.equal(direct.items[0].name, '107-' + hash + '_p0.jpg');
+  const downloaded = await call({ mode: 'file', token: direct.items[0].token }, 'owner', options);
+  assert.equal(downloaded.status, 200);
+  assert.deepEqual(new Uint8Array(await downloaded.arrayBuffer()), bytes);
+});
+
+test('public Pixiv tag search uses exact tags and reports a credit pause without trying a different route', async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  const calls = [];
+  globalThis.fetch = async href => {
+    const url = new URL(href);
+    assert.equal(url.origin, 'https://api.api.sh');
+    assert.equal(url.pathname, '/pixiv/v1/search');
+    assert.equal(url.searchParams.get('query'), 'fixture tag');
+    assert.equal(url.searchParams.get('match'), 'tag_exact');
+    assert.equal(url.searchParams.get('type'), 'manga');
+    assert.equal(url.searchParams.get('order'), 'newest');
+    calls.push(String(url));
+    return calls.length === 1 ? Response.json({ artworks: [{ id: '245' }], next_page: null })
+      : Response.json({ success: false }, { status: 402 });
+  };
+  const input = { mode: 'scan', url: 'https://www.pixiv.net/tags/fixture%20tag/manga', followPreview: true, followOnly: true };
+  const config = { pixivApiShKey: 'fixture-api-key' };
+  assert.equal((await (await call(input, 'owner', config)).json()).follow.latestId, '245');
+  const limited = await call(input, 'owner', config);
+  assert.equal(limited.status, 503);
+  assert.equal((await limited.json()).code, 'pixiv_provider_unavailable');
+  assert.equal(calls.length, 2);
+});
 
 test('Pixiv reads adult and AI flags before fetching original pages and binds originals to the work and account', async () => {
   const original = globalThis.fetch;

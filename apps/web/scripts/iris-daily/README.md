@@ -31,8 +31,14 @@ Searches with multiple tags and local browser follows are outside this importer.
 Filters for adult content and generated images are on by default. Explicit
 Danbooru mappings can enable `includeAdult` and `includeAi` independently.
 The image reader still enforces its supported sizes and formats. Pixiv uses the
-existing public web reader, whose endpoints can change. It reads the public
-artwork catalogue of explicit artist IDs and artwork links from Danbooru.
+public web reader by default. Set `RHEA_IRIS_PIXIV_API_SH_KEY` in the server-only
+environment to use the optional [API.SH Pixiv integration](https://api.sh/catalog/pixiv)
+for public illustration listings, tag searches and artwork metadata. The Pages
+production secret with the same name controls the interactive Iris separately.
+Limit the key to `/pixiv/v1/user/works`, `/pixiv/v1/search` and
+`/pixiv/v1/artwork`, and set a monthly credit cap in API.SH. Lists request fresh
+metadata, and each list or artwork lookup consumes credits. Originals still come
+from Pixiv. A Pixiv CDN denial leaves the original unavailable.
 Account Following and Bookmarks themselves require a separate import path.
 Privately followed artists can be mapped by their public profile IDs.
 

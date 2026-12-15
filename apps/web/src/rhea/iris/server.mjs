@@ -4,7 +4,8 @@ import { IrisError, publicNetwork, webUrl } from './public-network.mjs';
 import { discoverPublic, pageEvidence } from './discovery.mjs';
 import { danbooruTitle, identifyOnline, otherNames, tagList } from './identify.mjs';
 import { artistCredits, contentMetadata, imageContent, mergeContent, visibleContent } from './content.mjs';
-import { pixivOriginal, pixivSource, scanPixiv } from './pixiv-source.mjs';
+import { pixivOriginal, pixivSource, pixivWeb, scanPixiv } from './pixiv-source.mjs';
+import { pixivApiSh, pixivApiShOrigin } from './pixiv-api-sh.mjs';
 import { pixivId } from '../pixiv.mjs';
 
 const danbooru = 'https://danbooru.donmai.us';
@@ -115,6 +116,14 @@ async function upstream(url, accept, signal, limit = 18_000, init = {}) {
   }
   if (response.ok) return response;
   await response.body?.cancel();
+  if (new URL(url).origin === pixivApiShOrigin && [401, 402, 403, 429, 502, 503].includes(response.status)) {
+    const message = response.status === 402 ? 'A API do Pixiv atingiu o limite de créditos.'
+      : [401, 403].includes(response.status) ? 'A API do Pixiv recusou a chave ou as permissões configuradas.'
+        : 'A API do Pixiv está indisponível no momento.';
+    const error = new IrisError(503, message);
+    error.code = 'pixiv_provider_unavailable';
+    throw error;
+  }
   if (response.status === 429) throw new IrisError(429, 'A fonte pediu uma pausa. Aguarde antes de tentar novamente.');
   if ([401, 403].includes(response.status)) throw refusal(response, url, init.headers);
   if (response.status === 404) throw new IrisError(404, 'A fonte não encontrou esta página ou arquivo.');
@@ -527,7 +536,7 @@ const pixivWork = href => {
   return source?.work ? source : null;
 };
 
-async function lookupPixiv(item, { filters, search, signal, account, accountId, sauceKey }) {
+async function lookupPixiv(item, { filters, search, signal, account, accountId, sauceKey, provider }) {
   let source = pixivWork(item.source);
   let proof = source?.original ? 'original_link' : 'work_link';
   if (!source && item.parentId) {
@@ -554,8 +563,7 @@ async function lookupPixiv(item, { filters, search, signal, account, accountId, 
     proof = 'reverse_search';
   }
   if (!source) return { candidates: [], reason: 'sem_obra_pixiv' };
-  const result = await scanPixiv(source, null, filters,
-    (path, referer) => providerJson('https://www.pixiv.net' + path, signal, undefined, { Referer: referer }));
+  const result = await scanPixiv(source, null, filters, provider);
   if (result.cursor || result.items.length > 8 || result.skipped) return { candidates: [], reason: 'paginas_sem_confirmacao' };
   return { candidates: result.items, proof, reason: result.filtered ? 'filtro_pixiv' : 'sem_original_pixiv' };
 }
@@ -572,6 +580,7 @@ async function pixivItem(sub, item) {
 
 export async function irisRequest(request, {
   sub, secret, galleries, protectedDomains = '', sauceKey = '', danbooruRead, danbooruUserId = '', danbooruFavorites, pixivCatalog,
+  pixivApiShKey,
 } = {}) {
   if (!sub) return json({ error: 'Entre na RHEA para usar a Íris.' }, 401);
   if (request.method !== 'POST') return json({ error: 'Método não permitido.' }, 405);
@@ -604,6 +613,10 @@ export async function irisRequest(request, {
     catch { throw new IrisError(400, 'Dados da operação inválidos.'); }
     const key = await signingKey(secret);
     const account = danbooruAccount(danbooruFavorites, sub);
+    const apiShKey = typeof pixivApiShKey === 'string' ? pixivApiShKey.trim() : '';
+    const pixivProvider = () => apiShKey
+      ? pixivApiSh(url => providerJson(url, request.signal, undefined, { 'x-api-key': apiShKey }))
+      : pixivWeb((path, referer) => providerJson('https://www.pixiv.net' + path, request.signal, undefined, { Referer: referer }));
     if (data?.mode === 'favorite') {
       const item = await verify(key, sub, data.token);
       const page = webUrl(item?.page);
@@ -623,6 +636,7 @@ export async function irisRequest(request, {
       const result = await lookupPixiv(item, {
         filters: { hideAdult: item.hideAdult, hideAi: item.hideAi }, search: data.search === true,
         signal: request.signal, account: danbooruAccount(danbooruRead, sub), accountId: danbooruUserId, sauceKey,
+        provider: pixivProvider(),
       });
       const candidates = await Promise.all(result.candidates.map(async ({ file, mediaKey, ...metadata }) => ({
         ...metadata, mediaKey, pixiv: await pixivItem(sub, metadata),
@@ -694,15 +708,18 @@ export async function irisRequest(request, {
     const filters = { hideAdult: data.hideAdult !== false, hideAi: data.hideAi === true };
     let result;
     if (pixiv) {
-      const purpose = JSON.stringify(pixivFollow ? ['rhea-iris-pixiv-follow', pixiv.url, filters, after]
-        : ['rhea-iris-pixiv-cursor', page.href, filters]);
+      const purposeParts = pixivFollow ? ['rhea-iris-pixiv-follow', pixiv.url, filters, after]
+        : ['rhea-iris-pixiv-cursor', page.href, filters];
+      if (apiShKey) purposeParts.push('api-sh');
+      const purpose = JSON.stringify(purposeParts);
       const catalog = !pixivFollow && pixivCatalog && pixiv.user;
       const state = catalog ? { cursor: pixivCatalog.cursor && { ...pixivCatalog.cursor, catalog: true } }
         : data.before ? await verify(key, sub, data.before, purpose) : null;
       if (!catalog && data.before && !state?.cursor) throw new IrisError(403, 'A busca anterior expirou. Analise o endereço novamente.');
-      const { cursor, ...collection } = await scanPixiv(pixiv, state?.cursor, filters, (path, referer) =>
-        providerJson('https://www.pixiv.net' + path, request.signal, undefined, { Referer: referer }),
-        pixivFollow ? after ?? '0' : null);
+      const { cursor, ...collection } = await scanPixiv(pixiv, state?.cursor, filters, pixivProvider(), {
+        followAfter: pixivFollow ? after ?? '0' : null,
+        followOnly: pixivFollow && data.followOnly === true && after === null && before === null,
+      });
       result = { ...collection, ...(pixivFollow && { platform: 'pixiv' }),
         next: catalog ? cursor : cursor ? await sign(key, sub, { cursor }, purpose) : null };
     } else if (general) {

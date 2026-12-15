@@ -7,10 +7,11 @@ const origin = 'https://www.pixiv.net';
 const hosts = new Set(['www.pixiv.net', 'pixiv.net']);
 const worksPerScan = 5;
 const searchPageSize = 60;
+const originalName = /\/([1-9]\d{0,19})(?:-[0-9a-f]{32})?(_p\d+)\.(?:avif|gif|jpe?g|png|webp)$/i;
 
 export function pixivSource(url) {
   if (url.hostname === 'i.pximg.net') {
-    const id = /\/([1-9]\d{0,19})_p\d+\.[a-z]+$/i.exec(url.pathname)?.[1];
+    const id = originalName.exec(url.pathname)?.[1];
     return id && pixivOriginal(url.href, id) ? { work: id, original: url.href } : null;
   }
   if (!hosts.has(url.hostname)) return null;
@@ -24,8 +25,8 @@ export function pixivSource(url) {
 export function pixivOriginal(value, work) {
   const url = webUrl(value);
   if (url?.origin !== 'https://i.pximg.net' || !pixivId.test(work ?? '') || url.search) return null;
-  const path = /^\/img-original\/img\/(?:\d+\/){6}([1-9]\d{0,19})_p\d+\.(?:avif|gif|jpe?g|png|webp)$/i.exec(url.pathname);
-  return path?.[1] === work ? url : null;
+  if (!/^\/img-original\/img\/(?:\d+\/){6}[^/]+$/.test(url.pathname)) return null;
+  return originalName.exec(url.pathname)?.[1] === work ? url : null;
 }
 
 function body(payload) {
@@ -56,38 +57,54 @@ function workItems(record, work, filters) {
 
 const byNewest = (a, b) => comparePixivIds(b, a);
 
-export async function scanPixiv(source, cursor, filters, read, followAfter = null) {
+export function pixivWeb(read) {
+  return {
+    async list(source, batch) {
+      if (source.user) {
+        const profile = body(await read('/ajax/user/' + source.user + '/profile/all', artistLink(source.user)));
+        return { ids: [...Object.keys(profile.illusts ?? {}), ...Object.keys(profile.manga ?? {})] };
+      }
+      const tag = encodeURIComponent(source.tag);
+      const section = source.section;
+      const types = { artworks: 'all', illustrations: 'illust_and_ugoira', manga: 'manga' };
+      const groups = { artworks: 'illustManga', illustrations: 'illust', manga: 'manga' };
+      const params = new URLSearchParams({ word: source.tag, type: types[section], order: 'date_d',
+        mode: 'all', s_mode: 's_tag_full', p: String(batch) });
+      const query = body(await read('/ajax/search/' + section + '/' + tag + '?' + params, source.url));
+      const results = query[groups[section]];
+      if (!Array.isArray(results?.data)) throw new IrisError(502, 'O Pixiv retornou uma busca inválida.');
+      const lastPage = results.lastPage ?? Math.ceil(results.total / searchPageSize);
+      return { ids: results.data.map(entry => String(entry?.id ?? '')),
+        nextBatch: results.data.length && Number.isSafeInteger(lastPage) && batch < lastPage ? batch + 1 : null };
+    },
+    work: async id => body(await read('/ajax/illust/' + id, artworkLink(id))),
+    pages: async id => body(await read('/ajax/illust/' + id + '/pages', artworkLink(id))),
+  };
+}
+
+export async function scanPixiv(source, cursor, filters, provider, { followAfter = null, followOnly = false } = {}) {
   const following = followAfter !== null;
   const limit = following ? maxFollowRecent : maxItems;
-  let ids = source.work ? [source.work] : [];
-  let nextBatch = null;
-  let label = 'Pixiv';
   const batch = cursor?.batch ?? 1;
-  if (source.user) {
-    const profile = body(await read('/ajax/user/' + source.user + '/profile/all', artistLink(source.user)));
-    ids = [...new Set([...Object.keys(profile.illusts ?? {}), ...Object.keys(profile.manga ?? {})])]
-      .filter(id => pixivId.test(id)).sort(byNewest);
-    label += ' · ' + source.user;
-  }
-  if (source.tag) {
-    const tag = encodeURIComponent(source.tag);
-    const section = source.section;
-    const types = { artworks: 'all', illustrations: 'illust_and_ugoira', manga: 'manga' };
-    const groups = { artworks: 'illustManga', illustrations: 'illust', manga: 'manga' };
-    const params = new URLSearchParams({ word: source.tag, type: types[section], order: 'date_d',
-      mode: 'all', s_mode: 's_tag_full', p: String(batch) });
-    const query = body(await read('/ajax/search/' + section + '/' + tag + '?' + params, origin + '/tags/' + tag + '/' + section));
-    const results = query[groups[section]];
-    if (!Array.isArray(results?.data)) throw new IrisError(502, 'O Pixiv retornou uma busca inválida.');
-    ids = [...new Set(results.data.map(entry => String(entry?.id ?? '')).filter(id => pixivId.test(id)))];
-    const lastPage = results.lastPage ?? Math.ceil(results.total / searchPageSize);
-    if (results.data.length && Number.isSafeInteger(lastPage) && batch < lastPage) nextBatch = batch + 1;
-    label += ' · ' + source.tag;
-  }
+  const list = source.work ? { ids: [source.work] }
+    : cursor?.list ?? await provider.list(source, batch, filters);
+  let ids = [...new Set(list.ids.filter(id => pixivId.test(id)))].sort(byNewest);
+  let nextBatch = list.nextBatch;
+  let label = source.work ? 'Pixiv' : 'Pixiv · ' + (source.tag ?? list.artist ?? source.user);
   let follow;
   if (following) {
     const latestId = ids.reduce((latest, id) => comparePixivIds(id, latest) > 0 ? id : latest, followAfter);
-    follow = { url: source.url, tag: source.tag ?? 'Pixiv · ' + source.user, latestId };
+    follow = { url: source.url, tag: source.tag ?? list.artist ?? label, latestId };
+    if (followOnly) {
+      if (source.user && !list.artist && ids.length) {
+        const record = await provider.work(ids[0], filters);
+        const metadata = workItems(record, ids[0], { hideAdult: false, hideAi: false });
+        if (String(record.userId) !== source.user) throw new IrisError(502, 'O Pixiv retornou uma obra de outro artista.');
+        follow.tag = metadata.credit;
+        label = 'Pixiv · ' + follow.tag;
+      }
+      return { label, items: [], skipped: 0, filtered: 0, cursor: null, follow };
+    }
     const newer = ids.filter(id => comparePixivIds(id, followAfter) > 0);
     if (newer.length !== ids.length) nextBatch = null;
     ids = newer;
@@ -103,14 +120,15 @@ export async function scanPixiv(source, cursor, filters, read, followAfter = nul
   let refusal;
   let filtered = 0;
   let nextState = nextBatch ? { batch: nextBatch } : null;
+  const continueWork = (work, offset) => ({ work, batch, ...(offset && { offset }),
+    ...(provider.reuseList && !source.work && { list }) });
   for (const [index, work] of ids.slice(resumed).entries()) {
     if (index >= worksPerScan || items.length === limit) {
-      nextState = { work, batch };
+      nextState = continueWork(work);
       break;
     }
-    const page = artworkLink(work);
     let record;
-    try { record = body(await read('/ajax/illust/' + work, page)); }
+    try { record = await provider.work(work, filters); }
     catch (error) {
       if (source.work || ![403, 404].includes(error.status)) throw error;
       if (error.status === 403) refusal ??= error;
@@ -118,7 +136,7 @@ export async function scanPixiv(source, cursor, filters, read, followAfter = nul
       continue;
     }
     const metadata = workItems(record, work, filters);
-    if (following && source.user && String(record.userId) !== source.user) {
+    if (source.user && String(record.userId) !== source.user) {
       throw new IrisError(502, 'O Pixiv retornou uma obra de outro artista.');
     }
     if (!metadata) {
@@ -131,7 +149,7 @@ export async function scanPixiv(source, cursor, filters, read, followAfter = nul
     if (record.illustType === 2) { skipped++; continue; }
     let pages = [{ urls: record.urls }];
     if (record.pageCount > 1) {
-      try { pages = body(await read('/ajax/illust/' + work + '/pages', page)); }
+      try { pages = await provider.pages(work, record); }
       catch (error) {
         if (source.work || ![403, 404].includes(error.status)) throw error;
         if (error.status === 403) refusal ??= error;
@@ -143,7 +161,7 @@ export async function scanPixiv(source, cursor, filters, read, followAfter = nul
     const offset = cursor?.work === work ? cursor.offset ?? 0 : 0;
     for (const [i, entry] of pages.slice(offset).entries()) {
       if (items.length === limit) {
-        nextState = { work, batch, offset: offset + i };
+        nextState = continueWork(work, offset + i);
         return { label, items, skipped, filtered, cursor: nextState, ...(follow && { follow }) };
       }
       const file = pixivOriginal(entry?.urls?.original, work);
@@ -152,7 +170,8 @@ export async function scanPixiv(source, cursor, filters, read, followAfter = nul
       const name = file.pathname.split('/').at(-1);
       const width = entry.width ?? record.width;
       const height = entry.height ?? record.height;
-      items.push({ ...metadata, ...(following && { postId: work }), mediaKey: 'pixiv:' + name.replace(/\.[a-z]+$/i, ''), file: file.href, name,
+      const part = originalName.exec(file.pathname)[2].toLowerCase();
+      items.push({ ...metadata, ...(following && { postId: work }), mediaKey: 'pixiv:' + work + part, file: file.href, name,
         width: Number.isSafeInteger(width) && width > 0 ? width : null,
         height: Number.isSafeInteger(height) && height > 0 ? height : null });
     }

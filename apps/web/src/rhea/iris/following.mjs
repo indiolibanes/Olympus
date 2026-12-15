@@ -10,6 +10,7 @@ const cursored = n => Number.isSafeInteger(n) && n >= 0;
 const newestFirst = (a, b) => (b.postedAt ?? 0) - (a.postedAt ?? 0) || comparePixivIds(String(b.postId), String(a.postId));
 const pixivCursor = value => typeof value === 'string' && /^(?:0|[1-9]\d{0,19})$/.test(value);
 const cursorFor = (value, platform) => platform === 'pixiv' ? pixivCursor(value) : cursored(value);
+const pixivUnavailable = error => ['pixiv_access_refused', 'pixiv_provider_unavailable'].includes(error.code);
 
 
 function publicationPage(item, platform) {
@@ -208,7 +209,7 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
     let source;
     const items = new Map();
     const seen = new Set();
-    const followOnly = !collect && platform === 'danbooru';
+    const followOnly = !collect;
     for (let slice = 0; ; slice++) {
       const response = await api({ mode: 'scan', url: source?.url ?? url, followPreview: true, ...parameters,
         ...(followOnly && { followOnly }), ...(before && { before }) }, signal);
@@ -268,14 +269,14 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
         } catch (error) {
           signal.throwIfAborted();
           failed = true;
-          if (error.code === 'pixiv_access_refused') pixivRefused = true;
+          if (pixivUnavailable(error)) pixivRefused = true;
           else if ([401, 403, 429].includes(error.status)) break;
         }
       }
       await syncHistory();
       const items = visibleItems();
       const found = items.filter(item => item.batch === batch).length;
-      status.textContent = pixivRefused ? 'O Pixiv recusou a consulta. As novidades das outras fontes foram mantidas.'
+      status.textContent = pixivRefused ? 'A consulta ao Pixiv ficou pendente. As novidades das outras fontes foram mantidas.'
         : failed ? 'A consulta ficou incompleta. Tente atualizar novamente.'
           : found ? found + (found === 1 ? ' nova ilustração encontrada.' : ' novas ilustrações encontradas.')
             : items.length ? 'Nenhuma novidade nesta consulta. Há ilustrações aguardando envio.'
@@ -335,7 +336,7 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
           continue;
         }
         if (pixivRefused && target.platform === 'pixiv') {
-          unresolvedLine(entry, 'A consulta ao Pixiv ficou pendente após a recusa de acesso.');
+          unresolvedLine(entry, 'A consulta ao Pixiv ficou pendente após a falha no link anterior.');
           continue;
         }
         bundleStatus.textContent = 'Verificando link ' + (index + 1) + ' de ' + lines.length + '…';
@@ -363,7 +364,7 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
         } catch (error) {
           signal.throwIfAborted();
           unresolvedLine(entry, error.message || 'Não foi possível consultar este link.');
-          if (error.code === 'pixiv_access_refused') pixivRefused = true;
+          if (pixivUnavailable(error)) pixivRefused = true;
           else if ([401, 403, 429].includes(error.status)) stopped = 'A Íris interrompeu a consulta. Tente novamente mais tarde.';
         }
       }

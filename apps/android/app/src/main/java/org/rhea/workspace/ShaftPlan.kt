@@ -3,7 +3,7 @@ package org.rhea.workspace
 import java.util.Locale
 
 internal val shaftPixivId = Regex("[1-9][0-9]{0,19}")
-private val artworkSuffix = Regex("(?:^|[ _])([1-9][0-9]{0,19})(?:[ _]p[0-9]+)?$", RegexOption.IGNORE_CASE)
+private val artworkSuffix = Regex("(?:^|[ _])([1-9][0-9]{0,19})(?:-[0-9a-f]{32}_p[0-9]+|[ _]p[0-9]+)?$", RegexOption.IGNORE_CASE)
 private val cameraName = Regex(
     "(?:IMG|DSC|DSCF|PXL|MVIMG|SCREEN[ _-]?SHOT)[ _-][0-9]+(?:[ _.-][0-9]+)*",
     RegexOption.IGNORE_CASE,

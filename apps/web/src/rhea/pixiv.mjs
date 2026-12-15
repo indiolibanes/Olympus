@@ -1,6 +1,6 @@
 // Pixiv conventions of the RHEA library, shared by the Drive browser and the server route that looks up authors.
 // The same rules run in apps/android (ShaftPlan.kt) and tools/shaft_migrate.py: keep the three in step.
-const workSuffix = /(?:^|[ _])([1-9][0-9]{0,19})(?:[ _]p[0-9]+)?$/i;
+const workSuffix = /(?:^|[ _])([1-9][0-9]{0,19})(?:-[0-9a-f]{32}_p[0-9]+|[ _]p[0-9]+)?$/i;
 const ugoiraSuffix = /(?:^|[ _])([1-9][0-9]{0,19})[ _]ugoira(?:[0-9]+(?:x[0-9]+)?)?$/i;
 const cameraName = /^(?:IMG|DSC|DSCF|PXL|MVIMG|SCREEN[ _-]?SHOT)[ _-][0-9]+(?:[ _.-][0-9]+)*$/i;
 const artistFolderName = /^.+ \(([1-9][0-9]{0,19})\)$/;

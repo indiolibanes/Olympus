@@ -16,4 +16,5 @@ export const onRequest = ({ request, data, env }) => new URL(request.url).search
   danbooruUserId: env.RHEA_IRIS_DANBOORU_USER_ID,
   danbooruFavorites: env.RHEA_IRIS_DANBOORU_FAVORITES,
   sauceKey: env.RHEA_SAUCENAO_KEY,
+  pixivApiShKey: env.RHEA_IRIS_PIXIV_API_SH_KEY,
 });
