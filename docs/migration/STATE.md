@@ -2,9 +2,9 @@
 
 Stage: 3 — `feat/react-shell`, based on main b347cbc958a630222d3879ce1fdd431a8efbf5b7.
 
-Status: in progress. S3-R02 isolates workspace view selection. Candidate 9e56c21072e17e11387bc9d26fe825b863c69a51 passed UI safety net run 49432860984. See log/S3-R02.md.
+Status: paused under owner decision D7 (15 December 2026) at 4f7a9ce57676b7f12e24fdf10666b17820a123fb while stage 4 proceeds on `feat/react-drive` from main. S3-R01 and S3-R02 are accepted with reservations; the remaining shell units have not started. A defect that makes the shell inoperative is fixed here first.
 
-Next action: independent review of the S3-R02 audit correction (`deb84dc`, see audit/S3-R02.md, ACCEPTED WITH RESERVATIONS), then the next stage 3 unit per design/S3-shell.md. Stage 3 is not closed. Keep D5 separate.
+Next action: when the owner resumes stage 3, independent review of the S3-R02 audit correction (`deb84dc`, see audit/S3-R02.md), then the next unit per design/S3-shell.md. D7 and the stage 4 state are on `feat/react-drive`.
 
 ## Archived S2 closure at #242
 
