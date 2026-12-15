@@ -92,6 +92,17 @@ pixiv_fixture = {
 }
 
 
+pixiv_bundle_artist = "https://www.pixiv.net/users/120812414"
+pixiv_bundle_works = [
+    {**pixiv_fixture, "name": f"{work}_p{part}.png", "page": f"https://www.pixiv.net/artworks/{work}",
+     "postId": str(work), "token": f"bundle-pixiv-{work}-{part}", "historyKey": f"pixiv-{work}-{part}",
+     "pixiv": {"work": str(work), "key": f"bundle-curation-{work}"}}
+    for work, part in [(9283, 0), (9283, 1), (9284, 0)]
+]
+pixiv_bundle_calls = []
+pixiv_artwork_reads = []
+
+
 def mock_iris(route):
     global drive_original_stalled
     data = route.request.post_data_json
@@ -105,6 +116,9 @@ def mock_iris(route):
             route.fulfill(json={"proof": "related_post", "candidates": [pixiv_fixture]})
         else:
             route.fulfill(status=404, json={"error": "Original indisponível no Pixiv"})
+        return
+    if data["mode"] == "file" and data["token"].startswith("bundle-pixiv-"):
+        route.fulfill(content_type="image/png", body=png + data["token"].encode())
         return
     if data["mode"] == "file" and data["token"].startswith("teine-"):
         body = png + (b"fallback" if data["token"] == "teine-12683413" else b"same")
@@ -145,6 +159,16 @@ def mock_iris(route):
         route.fulfill(status=403, json={"error": "Desafio no servidor de mídia", "code": "danbooru_media_challenge"})
         return
     assert data["mode"] == "scan"
+    if data.get("followPreview") and data["url"] == pixiv_bundle_artist:
+        pixiv_bundle_calls.append(data)
+        after = data.get("after")
+        entries = pixiv_bundle_works[2:] if after == "9283" else [] if after == "9284" else (
+            pixiv_bundle_works[1:2] if data.get("before") else pixiv_bundle_works[:1])
+        route.fulfill(json={"platform": "pixiv", "items": [{k: v for k, v in item.items() if k != "token"} for item in entries],
+                            "next": "pixiv-page-2" if after is None and not data.get("before") else None,
+                            "follow": {"tag": "Artista Pixiv", "url": pixiv_bundle_artist,
+                                       "latestId": "9284" if after else "9283"}})
+        return
     if data.get("followPreview"):
         bundle_calls.append(data["url"])
         assert data["hideAdult"]
@@ -169,6 +193,12 @@ def mock_iris(route):
         entry.update({"token": f"news-{post}", "platform": "danbooru", "credit": f"artist_{post}",
                       "artists": [{"name": f"artist_{post}"}]})
         route.fulfill(json={"platform": "danbooru", "items": [entry]})
+        return
+    if any(item["page"] == data["url"] for item in pixiv_bundle_works):
+        pixiv_artwork_reads.append(data["url"])
+        entries = [{k: v for k, v in item.items() if k != "postId"}
+                   for item in pixiv_bundle_works if item["page"] == data["url"]]
+        route.fulfill(json={"platform": "pixiv", "items": entries})
         return
     if data["url"] == pixiv_page:
         route.fulfill(json={"platform": "pixiv", "label": "Pixiv · fixture", "items": [pixiv_fixture], "next": None})
@@ -966,13 +996,15 @@ with sync_playwright() as playwright:
     toggle.click()
     expect(links).to_have_value(link)
     add.click()
-    expect(note).to_have_text("1 tag adicionada.")
+    expect(note).to_have_text("1 fonte adicionada.")
     assert len(drive_uploads) == before
     expect(links).to_have_value("")
     links.fill("\n".join([
         "https://danbooru.donmai.us/artists/11/",
         "https://danbooru.donmai.us/posts?tags=bundle_ink",
-        "https://pixiv.net/users/33",
+        "https://pixiv.net/en/users/120812414/artworks",
+        "https://www.pixiv.net/users/120812414",
+        "https://www.pixiv.net/artworks/999",
         "https://danbooru.donmai.us/posts?tags=bundle_follow&z=1",
         "https://danbooru.donmai.us/posts?tags=bundle_missing",
         "https://danbooru.donmai.us/posts?tags=bundle_color",
@@ -980,24 +1012,30 @@ with sync_playwright() as playwright:
     bundle_page.locator("#iris-following-send-recent").check()
     expect(add).to_have_text("Acompanhar e enviar ao Drive")
     add.click()
-    expect(note).to_contain_text("2 tags adicionadas. 2 links repetidos")
+    expect(note).to_contain_text("3 fontes adicionadas. 3 links repetidos")
     expect(bundle_page.locator("#iris-following-bundle-errors li")).to_have_count(2)
-    expect(links).to_have_value("https://pixiv.net/users/33\nhttps://danbooru.donmai.us/posts?tags=bundle_missing")
-    expect(bundle_page.locator("#iris-following-export-status")).to_contain_text("2 ilustrações confirmadas no Drive",
-                                                                                timeout=25_000)
+    expect(links).to_have_value("https://www.pixiv.net/artworks/999\nhttps://danbooru.donmai.us/posts?tags=bundle_missing")
+    expect(bundle_page.locator("#iris-following-export-status")).to_contain_text("4 ilustrações confirmadas no Drive",
+                                                                                timeout=35_000)
     assert len(bundle_calls) == 4, bundle_calls
     uploads = list(drive_uploads.values())[before:]
-    assert {item["name"] for item in uploads} == {"illustration-61.png", "illustration-62.png"}
-    assert len(uploads) == 2
+    assert {item["name"] for item in uploads} == {"illustration-61.png", "illustration-62.png", "9283_p0.png", "9283_p1.png"}
+    assert len(uploads) == 4
     for item in uploads:
-        post = item["name"].split("-")[1].split(".")[0]
-        assert item["parent"] == next(folder["id"] for folder in folders["danbooru-folder"]
-                                      if folder["name"] == f"artist_{post}")
+        if item["name"].startswith("9283_"):
+            assert item["parent"] == "mapped-artist-folder"
+        else:
+            post = item["name"].split("-")[1].split(".")[0]
+            assert item["parent"] == next(folder["id"] for folder in folders["danbooru-folder"]
+                                          if folder["name"] == f"artist_{post}")
+    assert len(pixiv_bundle_calls) == 2 and pixiv_bundle_calls[1]["before"] == "pixiv-page-2"
+    assert pixiv_artwork_reads == ["https://www.pixiv.net/artworks/9283"], pixiv_artwork_reads
     bundle_page.reload()
     bundle_page.locator("#iris-following-title").click()
-    expect(bundle_page.locator("#iris-following-tags > li")).to_have_count(3)
-    expect(bundle_page.locator("#iris-following-grid li")).to_have_count(0)
-    assert len(drive_uploads) == before + 2
+    expect(bundle_page.locator("#iris-following-tags > li")).to_have_count(4)
+    expect(bundle_page.locator("#iris-following-grid li")).to_have_count(1)
+    assert pixiv_bundle_calls[-1]["after"] == "9283"
+    assert len(drive_uploads) == before + 4
     browser.close()
 
 server.shutdown()

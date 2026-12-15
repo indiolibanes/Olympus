@@ -33,6 +33,24 @@ export const artistId = folder => artistFolderName.exec(String(folder ?? ''))?.[
 export const artworkLink = id => pixivId.test(id) ? 'https://www.pixiv.net/artworks/' + id : null;
 export const artistLink = id => pixivId.test(id) ? 'https://www.pixiv.net/users/' + id : null;
 
+export function pixivCollection(url) {
+  if (!['https://www.pixiv.net', 'https://pixiv.net'].includes(url.origin) || url.username || url.password) return null;
+  const path = url.pathname.replace(/^\/[a-z]{2}(?:-[a-z]{2})?(?=\/)/i, '');
+  const user = /^\/users\/(\d+)(?:\/(?:artworks|illustrations|manga))?\/?$/.exec(path)?.[1] ??
+    (path === '/member.php' ? url.searchParams.get('id') : null);
+  if (pixivId.test(user ?? '')) return { user, url: artistLink(user) };
+  const search = /^\/tags\/([^/]+)\/(artworks|illustrations|manga)\/?$/.exec(path);
+  if (!search) return null;
+  try {
+    const tag = decodeURIComponent(search[1]);
+    const section = search[2];
+    return tag && tag.length <= 120
+      ? { tag, section, url: 'https://www.pixiv.net/tags/' + encodeURIComponent(tag) + '/' + section } : null;
+  } catch { return null; }
+}
+
+export const comparePixivIds = (a, b) => a.length - b.length || (a === b ? 0 : a < b ? -1 : 1);
+
 // Folder name for an artist: unsafe characters become "_", one path component stays short.
 export function artistFolder(name, id) {
   if (!pixivId.test(id)) throw new Error('ID de artista inválido.');

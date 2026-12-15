@@ -1,6 +1,7 @@
 // Danbooru serves at most 200 posts per page; subsequent pages retain the selection.
 export const maxItems = 200;
-export const maxFollowRecent = 60;
+export const maxFollowSources = 40;
+export const maxFollowRecent = 100;
 export const maxFileBytes = 60_000_000;
 export const maxBundleBytes = 2 * 1024 ** 3;
 export const driveBufferBytes = 256 * 1024 ** 2;
