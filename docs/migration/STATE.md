@@ -12,7 +12,7 @@ Next action: review the audit test fixes, then S4-R01 Unit 4 — migrate file-ic
 
 Broken or unverified: candidate artifact 16845120736 was not downloaded by the audit (blocked host). Local Chromium 141 reported an aborted status read during the mobile #telegram redirect. The audit could not reproduce it with Chromium 158, a 153 headless shell or CPU throttling, and pinned CI passed. Whether the initial-load case should tolerate that superseded abort is an owner or stage 3 decision. S2 reservations and paused S3 N2/Q2 remain. No product change.
 
-Tests: web 653 passed, one skipped, after the audit fixes. All 29 mutation controls (11 original and 18 audit) are killed. Build and both typechecks passed. Local browser checks passed except routes after configuring Chromium. Probe classifier 56 passed, adapter 260 passed on its only attempt, MCP 1 passed. Intent push 49463079707 confirmed the main failures in chunks and screenshots. Chunks and screenshots refreshed. Candidate dispatch 49464877510 and normal push 49465939428 passed.
+Tests: web 653 passed, one skipped, after the audit fixes. All 31 mutation controls (11 original and 20 audit) are killed. Build and both typechecks passed. Local browser checks passed except routes after configuring Chromium. Probe classifier 56 passed, adapter 260 passed on its only attempt, MCP 1 passed. Intent push 49463079707 confirmed the main failures in chunks and screenshots. Chunks and screenshots refreshed. Candidate dispatch 49464877510 and normal push 49465939428 passed.
 
 ## Archived S2 closure at #242
 
