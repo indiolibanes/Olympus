@@ -4,15 +4,15 @@ Stage: 4 — `feat/react-drive`, based on main de98f7a177835faefbb5678287a5c8c03
 
 Status: in progress. Stage 3 (`feat/react-shell`) is paused unmerged; its tip 0788bc5d0f2904317428658f826f557f487d6bfe only records the pause after the last accepted content 4f7a9ce57676b7f12e24fdf10666b17820a123fb: S3-R01 (shared navigation) and S3-R02 (view selection) are accepted with reservations; the remaining shell units have not started.
 
-Last good commit: c87077caf1bf62e8437f009505e74bf258ca99f6 (Unit 4 reference, green run 49611051679).
+Last good commit: e6e0742c3fe3853843c7e197af582109941456bf (audit fix over b807073, green run 49628467184).
 
-Done: S4-R01 Units 0–3 accepted with reservations. Owner confirmed the independent review of 356de9c. Unit 4 converted file-icons to strict TypeScript. Unit 5 recorded evidence in log/S4-R01.md.
+Done: S4-R01 Units 0–3 accepted with reservations. Owner confirmed the independent review of 356de9c. Unit 4 converted file-icons to strict TypeScript. Unit 5 recorded evidence in log/S4-R01.md. The independent audit of Units 4 and 5 accepted them with reservations and restored explicit .ts specifiers in e6e0742.
 
-Next action: independent audit of S4-R01 Unit 4 and the round close, including all listing digests and chunk edges.
+Next action: independent review of e6e0742 by someone other than its author, then the owner decides the S4-R01 close and S4-R02.
 
 Broken or unverified: candidate artifact 16845120736 was not downloaded by the audit (blocked host). Local Chromium 141 reported an aborted status read during the mobile #telegram redirect. The audit could not reproduce it with Chromium 158, a 153 headless shell or CPU throttling, and pinned CI passed. Whether the initial-load case should tolerate that superseded abort is an owner or stage 3 decision. S2 F4/F5/A2 and paused S3 N2/Q2 remain open.
 
-Tests: branch web 653 passed, one skipped. Build, both typechecks, UI foundation, nine browser suites, storage, lazy 22 + 8, classifier 56, adapter 260 and MCP 1 passed. Seven icon mutants killed. 12 byte-identical HTML pairs. Pinned visual and chunk checks passed.
+Tests: branch web 653 passed, one skipped. Build, both typechecks, UI foundation, nine browser suites, storage, lazy 22 + 8, classifier 56, adapter 260 and MCP 1 passed. Seven icon mutants killed. 12 byte-identical HTML pairs. Pinned visual and chunk checks passed. After e6e0742 the three consumers load under Node again and the inventory is unchanged.
 
 ## Archived S2 closure at #242
 
