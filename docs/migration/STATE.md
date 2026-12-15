@@ -6,13 +6,13 @@ Status: in progress. The paused shell tip is 0788bc5d0f2904317428658f826f557f487
 
 Last good commit: de98f7a177835faefbb5678287a5c8c03609a381 (main, merge of PR #244).
 
-Done: S4-R01 Unit 0 and Unit 1a. See `docs/migration/log/S4-R01.md` for the sequential baseline, CI evidence, consumer corrections and the two Iris entry replacements from #244. #243 already updated the chunk inventory.
+Done: S4-R01 Units 0, 1a and 1b. See `docs/migration/log/S4-R01.md` for the sequential baseline, CI evidence, consumer corrections and the two Iris entry replacements from #244. #243 already updated the chunk inventory.
 
-Next action: dispatch UI safety net on feat/react-drive with update_screenshots=true and probe=none. Validate the five Iris rows, all PNGs, unchanged metadata and grouping before the dedicated manifest commit. Require a green normal push before design.
+Next action: require a green normal push for the pinned Iris manifest, then write `docs/migration/design/S4-drive.md`.
 
-Broken or unverified: inherited Iris screenshot drift remains. Local Chromium 141 reported an aborted status request during the mobile #telegram redirect. The pinned intent run passed the suites. S2 reservations and paused S3 N2/Q2 remain. No product change.
+Broken or unverified: normal CI after the screenshot update is pending. Local Chromium 141 reported an aborted status request during the mobile #telegram redirect. The pinned intent run passed the suites. S2 reservations and paused S3 N2/Q2 remain. No product change.
 
-Tests: web 642 passed, one skipped. Build and both typechecks passed. Local browser checks passed except routes after configuring Chromium. Probe classifier 56 passed, adapter 260 passed on its only attempt, MCP 1 passed. Intent push 49463079707 confirmed the main failures in chunks and screenshots. Only chunks have been refreshed.
+Tests: web 642 passed, one skipped. Build and both typechecks passed. Local browser checks passed except routes after configuring Chromium. Probe classifier 56 passed, adapter 260 passed on its only attempt, MCP 1 passed. Intent push 49463079707 confirmed the main failures in chunks and screenshots. Chunks and screenshots refreshed. Candidate dispatch 49464877510 passed.
 
 ## Archived S2 closure at #242
 
