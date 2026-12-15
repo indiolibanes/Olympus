@@ -1,5 +1,21 @@
 # Migration state
 
+Stage: 4 — `feat/react-drive`, based on main de98f7a177835faefbb5678287a5c8c03609a381 under owner decision D7 (PLAN section 8).
+
+Status: not started. Stage 3 (`feat/react-shell`) is paused unmerged at 4f7a9ce57676b7f12e24fdf10666b17820a123fb: S3-R01 (shared navigation) and S3-R02 (view selection) are accepted with reservations; the remaining shell units have not started.
+
+Last good commit: de98f7a177835faefbb5678287a5c8c03609a381 (main, merge of PR #244).
+
+Done: nothing in stage 4 yet.
+
+Next action: S4-R01 — write `docs/migration/log/S4-R01.md` with the intent, then `docs/migration/design/S4-drive.md` (contracts and state inventory for the nine stage 4 files), then the characterization tests it lists, then the first small unit.
+
+Broken or unverified: inherited from the S2 closure below, plus S3 reservations N2 (Astro templates not type-checked) and Q2 (double replacement on a post-load #telegram; activation event before a delayed mount), both on `feat/react-shell`, not on this branch.
+
+Tests: main de98f7a passed the UI safety net on push; run the full baseline at the start of S4-R01.
+
+## Archived S2 closure at #242
+
 Stage: 2 — `feat/react-foundation`, merged in PR #241. Stage 3 has not started.
 
 Status: implementation, independent code review, main reconciliation, formal reference refresh, pre-merge CI and actual post-merge workflow qualification are complete. This closing change updates documentation only.
