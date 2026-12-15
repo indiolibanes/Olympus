@@ -34,9 +34,13 @@ test('decorative icons retain namespace, attribute order, fallback and nesting',
   const ns = 'http://www.w3.org/2000/svg';
   // Record only the DOM operations used by the builders. Browser checks cover serialization.
   function node(namespace, tag) {
+    // Property writes join the same log so their serialized order is checked too.
+    const attrs = [];
     return {
-      namespace, tag, attrs: [], children: [], dataset: {},
-      setAttribute(key, value) { this.attrs.push([key, value]); },
+      namespace, tag, attrs, children: [],
+      set className(value) { attrs.push(['class', value]); },
+      dataset: new Proxy({}, { set: (_, key, value) => attrs.push(['data-' + key, value]) }),
+      setAttribute(key, value) { attrs.push([key, value]); },
       append(child) { this.children.push(child); },
     };
   }
@@ -46,13 +50,11 @@ test('decorative icons retain namespace, attribute order, fallback and nesting',
     else delete globalThis.document;
   });
   globalThis.document = { createElement: tag => node(null, tag), createElementNS: node };
-  const shape = element => [
-    element.namespace, element.tag, element.className, element.dataset, element.attrs, element.children.map(shape),
-  ];
-  const svg = (className, path) => [ns, 'svg', undefined, {}, [
+  const shape = element => [element.namespace, element.tag, element.attrs, element.children.map(shape)];
+  const svg = (className, path) => [ns, 'svg', [
     ['viewBox', '0 0 24 24'], ['aria-hidden', 'true'], ['focusable', 'false'], ['class', className],
-  ], [[ns, 'path', undefined, {}, [['d', path]], []]]];
+  ], [[ns, 'path', [['d', path]], []]]];
   assert.deepEqual(shape(glyph('unknown', '')), svg('', 'M7 3h7l5 5v13H7z M14 3v5h5'));
-  assert.deepEqual(shape(fileIcon('folder')), [null, 'span', 'fx-icon', { kind: 'folder' },
-    [['aria-hidden', 'true']], [svg('fx-glyph', 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z')]]);
+  assert.deepEqual(shape(fileIcon('folder')), [null, 'span',
+    [['class', 'fx-icon'], ['data-kind', 'folder'], ['aria-hidden', 'true']], [svg('fx-glyph', 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z')]]);
 });

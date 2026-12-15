@@ -233,3 +233,100 @@ test('cancelling a queued directory cascades only through its descendants', asyn
     ['Root', 'cancelled'], ['Sub', 'cancelled'], ['a.txt', 'cancelled'], ['outside.txt', 'offline'],
   ]);
 });
+
+test('missing-status and 5xx failures share the transient retry ceiling', async () => {
+  const { store, file, error, until } = fixture();
+  const failures = [new Error('network'), error(503, 'unavailable'), error(500, 'server'), error(429, 'busy'), new Error('network')];
+  let attempts = 0;
+  const api = { reserve: async () => { throw failures[attempts++]; } };
+  const queue = uploadQueue({ store, api, wait: async () => {} });
+  await queue.setContext('owner', 'account');
+  await queue.add([file('mixed.txt')], 'parent');
+  await until(() => queue.snapshot()[0].state === 'failed');
+  assert.equal(attempts, 5);
+});
+
+test('each transient wait adds jitter below 200 ms to its exponential base', async () => {
+  const { store, file, error, until } = fixture();
+  const random = Math.random;
+  const waits = [];
+  Math.random = () => 0.999;
+  try {
+    const api = { reserve: async () => { throw error(429, 'busy'); } };
+    const queue = uploadQueue({ store, api, wait: async ms => { waits.push(ms); } });
+    await queue.setContext('owner', 'account');
+    await queue.add([file('jitter.txt')], 'parent');
+    await until(() => queue.snapshot()[0].state === 'failed');
+  } finally {
+    Math.random = random;
+  }
+  assert.deepEqual(waits.map(ms => Math.round(ms * 10) / 10), [699.8, 1199.8, 2199.8, 4199.8]);
+});
+
+test('losing connectivity stops retries and waits offline', async () => {
+  const { store, file, until } = fixture();
+  let up = true;
+  let attempts = 0;
+  const waits = [];
+  const api = { reserve: async () => { attempts++; up = false; throw new Error('network'); } };
+  const queue = uploadQueue({ store, api, online: () => up, wait: async ms => { waits.push(ms); } });
+  await queue.setContext('owner', 'account');
+  await queue.add([file('offline.txt')], 'parent');
+  await until(() => queue.snapshot()[0].state === 'offline');
+  assert.deepEqual([attempts, waits], [1, []]);
+});
+
+test('an expired session releases the account before other queued work starts', async () => {
+  const { store, file, error, until } = fixture();
+  let reserves = 0;
+  const api = { reserve: async () => { reserves++; throw error(401, 'session'); } };
+  const queue = uploadQueue({ store, api, concurrency: 1 });
+  await queue.setContext('owner', 'account');
+  await queue.add([file('first.txt'), file('second.txt')], 'parent');
+  await until(() => queue.snapshot()[0].state === 'login');
+  await delay(50);
+  assert.deepEqual([reserves, queue.snapshot()[1].state], [1, 'waiting']);
+});
+
+test('keep both stays selected for a later manual retry', async () => {
+  const { store, file, error, until } = fixture();
+  const starts = [];
+  const api = {
+    reserve: async () => ({ reservation: 'proof' }),
+    start: async item => {
+      starts.push(item.keepBoth);
+      if (starts.length === 1) throw error(409, 'name_conflict');
+      if (starts.length === 2) throw error(403, 'refused');
+      return { file: { id: 'remote', size: item.size } };
+    },
+  };
+  const queue = uploadQueue({ store, api });
+  await queue.setContext('owner', 'account');
+  await queue.add([file('same.txt')], 'parent');
+  const [item] = queue.snapshot();
+  await until(() => item.state === 'conflict');
+  await queue.retry(item, true);
+  await until(() => item.state === 'failed');
+  await queue.retry(item);
+  await until(() => item.state === 'synced');
+  assert.deepEqual(starts, [undefined, true, true]);
+});
+
+test('cancellation drops local bytes and leaves terminal records untouched', async () => {
+  const { store, db, file } = fixture();
+  const created = Date.now();
+  const base = { owner: 'owner', account: 'account', parent: 'parent', batch: 'batch', created, offset: 0 };
+  db.set('folder', { ...base, id: 'folder', name: 'Root', folder: true, size: 0, state: 'failed' });
+  db.set('done', { ...base, id: 'done', folderId: 'folder', name: 'done.txt', size: 1, state: 'synced' });
+  db.set('open', { ...base, id: 'open', folderId: 'folder', name: 'open.txt', size: 1, state: 'failed' });
+  const queue = uploadQueue({ store, api: {}, online: () => false });
+  await queue.setContext('owner', 'account');
+  await queue.add([file('local.txt')], 'parent');
+  const byName = name => queue.snapshot().find(item => item.name === name);
+  await queue.cancel(byName('done.txt'));
+  await queue.cancel(byName('Root'));
+  await queue.cancel(byName('local.txt'));
+  assert.deepEqual(['Root', 'done.txt', 'open.txt', 'local.txt'].map(name => byName(name).state),
+    ['cancelled', 'synced', 'cancelled', 'cancelled']);
+  assert.equal(byName('local.txt').data, undefined);
+});
