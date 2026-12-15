@@ -159,6 +159,11 @@ def mock_iris(route):
         route.fulfill(status=403, json={"error": "Desafio no servidor de mídia", "code": "danbooru_media_challenge"})
         return
     assert data["mode"] == "scan"
+    if data.get("followPreview") and data["url"] == "https://www.pixiv.net/users/9285":
+        pixiv_bundle_calls.append(data)
+        route.fulfill(status=403, json={"error": "O Pixiv recusou a consulta do perfil (HTTP 403).",
+                                       "code": "pixiv_access_refused"})
+        return
     if data.get("followPreview") and data["url"] == pixiv_bundle_artist:
         pixiv_bundle_calls.append(data)
         after = data.get("after")
@@ -1036,6 +1041,26 @@ with sync_playwright() as playwright:
     expect(bundle_page.locator("#iris-following-grid li")).to_have_count(1)
     assert pixiv_bundle_calls[-1]["after"] == "9283"
     assert len(drive_uploads) == before + 4
+    refusal_page = browser.new_page(viewport={"width": 390, "height": 844})
+    refusal_page.route("**/api/rhea/iris", mock_iris)
+    refusal_page.route("**/api/rhea/mobile-drive*", mock_drive)
+    refusal_page.goto(base + "/rhea/iris/")
+    refusal_page.locator("#iris-hide-adult").check()
+    refusal_page.locator("#iris-bundle-toggle").click()
+    refusal_links = refusal_page.locator("#iris-following-links")
+    refused = ["https://www.pixiv.net/users/9285", pixiv_bundle_artist]
+    refusal_links.fill("\n".join([*refused, "https://danbooru.donmai.us/posts?tags=bundle_color"]))
+    refusal_page.locator("#iris-following-send-recent").check()
+    previous_uploads = len(drive_uploads)
+    pixiv_checks = len(pixiv_bundle_calls)
+    refusal_page.locator("#iris-following-add").click()
+    expect(refusal_page.locator("#iris-following-bundle-status")).to_contain_text("1 fonte adicionada.")
+    expect(refusal_links).to_have_value("\n".join(refused))
+    expect(refusal_page.locator("#iris-following-bundle-errors li")).to_have_count(2)
+    expect(refusal_page.locator("#iris-following-export-status")).to_contain_text("1 ilustração confirmada no Drive")
+    assert len(pixiv_bundle_calls) == pixiv_checks + 1
+    assert len(drive_uploads) == previous_uploads + 1
+    assert list(drive_uploads.values())[-1]["name"] == "illustration-62.png"
     browser.close()
 
 server.shutdown()

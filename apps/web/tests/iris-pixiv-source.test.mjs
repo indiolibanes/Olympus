@@ -250,3 +250,30 @@ test('Pixiv tag follow keeps canonical search links and distinct history keys fo
   assert.deepEqual(followed.items.map(item => item.historyKey), ordinary.items.map(item => item.historyKey));
   assert.equal(new Set(followed.items.map(item => item.historyKey)).size, 2);
 });
+
+test('an upstream Pixiv profile refusal is identified without treating it as a challenge', async t => {
+  t.mock.method(globalThis, 'fetch', async href => {
+    assert.equal(new URL(href).pathname, '/ajax/user/42/profile/all');
+    return new Response('Forbidden', { status: 403 });
+  });
+
+  const response = await call({ mode: 'scan', url: 'https://www.pixiv.net/users/42', followPreview: true });
+  assert.equal(response.status, 403);
+  const error = await response.json();
+  assert.equal(error.code, 'pixiv_access_refused');
+  assert.match(error.error, /Pixiv recusou a consulta do perfil \(HTTP 403\)/);
+  assert.doesNotMatch(error.error, /verificação de acesso/);
+});
+
+test('a Pixiv bundle cannot save a watermark when the provider refuses all recent works', async t => {
+  t.mock.method(globalThis, 'fetch', async href => {
+    const url = new URL(href);
+    if (url.pathname.endsWith('/profile/all')) return response({ illusts: { 123: null } });
+    assert.equal(url.pathname, '/ajax/illust/123');
+    return new Response('Forbidden', { status: 403 });
+  });
+
+  const result = await call({ mode: 'scan', url: 'https://www.pixiv.net/users/42', followPreview: true });
+  assert.equal(result.status, 403);
+  assert.equal((await result.json()).code, 'pixiv_access_refused');
+});

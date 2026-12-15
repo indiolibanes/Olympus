@@ -100,6 +100,7 @@ export async function scanPixiv(source, cursor, filters, read, followAfter = nul
   if (resumed < 0) throw new IrisError(409, 'A lista de obras do Pixiv mudou. Analise o endereço novamente.');
   const items = [];
   let skipped = 0;
+  let refusal;
   let filtered = 0;
   let nextState = nextBatch ? { batch: nextBatch } : null;
   for (const [index, work] of ids.slice(resumed).entries()) {
@@ -112,6 +113,7 @@ export async function scanPixiv(source, cursor, filters, read, followAfter = nul
     try { record = body(await read('/ajax/illust/' + work, page)); }
     catch (error) {
       if (source.work || ![403, 404].includes(error.status)) throw error;
+      if (error.status === 403) refusal ??= error;
       skipped++;
       continue;
     }
@@ -132,6 +134,7 @@ export async function scanPixiv(source, cursor, filters, read, followAfter = nul
       try { pages = body(await read('/ajax/illust/' + work + '/pages', page)); }
       catch (error) {
         if (source.work || ![403, 404].includes(error.status)) throw error;
+        if (error.status === 403) refusal ??= error;
         skipped++;
         continue;
       }
@@ -154,5 +157,6 @@ export async function scanPixiv(source, cursor, filters, read, followAfter = nul
         height: Number.isSafeInteger(height) && height > 0 ? height : null });
     }
   }
+  if (refusal && !items.length && !filtered) throw refusal;
   return { label, items, skipped, filtered, cursor: nextState, ...(follow && { follow }) };
 }

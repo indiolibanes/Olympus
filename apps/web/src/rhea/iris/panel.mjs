@@ -835,8 +835,10 @@ function reportUpload(message, state, fromFollowing = false) {
 async function loadNews(items, signal) {
   const rows = [];
   const artworks = new Map();
+  const deniedArtworks = new Set();
   let issue = '';
   for (const [index, item] of items.entries()) {
+    if (deniedArtworks.has(item.page)) continue;
     reportUpload('Conferindo novidade ' + (index + 1) + ' de ' + items.length + '…', 'working', true);
     try {
       const pixiv = item.platform === 'pixiv';
@@ -849,7 +851,8 @@ async function loadNews(items, signal) {
     } catch (error) {
       signal.throwIfAborted();
       issue ||= error.message;
-      if ([401, 403, 429, 503].includes(error.status)) break;
+      if (error.code === 'pixiv_access_refused') deniedArtworks.add(item.page);
+      else if ([401, 403, 429, 503].includes(error.status)) break;
     }
   }
   return { rows, unavailable: items.length - rows.length, issue };

@@ -72,6 +72,16 @@ function refusal(response, url, requestHeaders) {
   const source = new URL(url);
   const host = source.hostname.replace(/^www\./, '');
   const challenge = response.headers.get('cf-mitigated') === 'challenge';
+  if (source.origin === 'https://www.pixiv.net' || source.origin === 'https://i.pximg.net') {
+    const path = source.pathname;
+    const detail = source.hostname === 'i.pximg.net' ? 'do original'
+      : path.startsWith('/ajax/user/') ? 'do perfil'
+        : path.startsWith('/ajax/search/') ? 'da busca' : 'da obra';
+    const error = new IrisError(403, 'O Pixiv recusou a consulta ' + detail + ' (HTTP ' + response.status + ').' +
+      (challenge ? ' O Pixiv solicitou verificação de acesso.' : ' Confira a disponibilidade no próprio Pixiv.'));
+    error.code = 'pixiv_access_refused';
+    return error;
+  }
   let action = '';
   if (source.origin === danbooru) {
     if (!requestHeaders?.Authorization) {

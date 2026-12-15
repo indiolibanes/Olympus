@@ -11,6 +11,7 @@ const newestFirst = (a, b) => (b.postedAt ?? 0) - (a.postedAt ?? 0) || comparePi
 const pixivCursor = value => typeof value === 'string' && /^(?:0|[1-9]\d{0,19})$/.test(value);
 const cursorFor = (value, platform) => platform === 'pixiv' ? pixivCursor(value) : cursored(value);
 
+
 function publicationPage(item, platform) {
   if (platform !== 'pixiv') return allowedUrl(item.page, /^\/posts\/\d+$/);
   return pixivCursor(item.postId) && item.postId !== '0' && item.page === 'https://www.pixiv.net/artworks/' + item.postId;
@@ -237,14 +238,15 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
     const batch = lastCheck = Date.now();
     status.textContent = 'Consultando as fontes acompanhadas…';
     render();
-    let paused = false;
+    let pixivRefused = false;
     let failed = false;
     try {
       for (const [index, row] of [...rows].entries()) {
         if (index) await pause(1000, signal);
         if (isBusy() || document.hidden) { failed = true; break; }
+        const platform = row.platform ?? 'danbooru';
+        if (pixivRefused && platform === 'pixiv') continue;
         try {
-          const platform = row.platform ?? 'danbooru';
           const { source, items } = await readFollow({ url: row.url, platform }, {
             after: row.after, hideAdult: false, hideAi: false, ...(platform === 'pixiv' && { followPreview: true }),
           }, true, signal);
@@ -261,13 +263,14 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
         } catch (error) {
           signal.throwIfAborted();
           failed = true;
-          if ([401, 403, 429].includes(error.status)) { paused = true; break; }
+          if (error.code === 'pixiv_access_refused') pixivRefused = true;
+          else if ([401, 403, 429].includes(error.status)) break;
         }
       }
       await syncHistory();
       const items = visibleItems();
       const found = items.filter(item => item.batch === batch).length;
-      status.textContent = paused ? 'Uma fonte interrompeu a consulta. As novidades já encontradas foram mantidas.'
+      status.textContent = pixivRefused ? 'O Pixiv recusou a consulta. As novidades das outras fontes foram mantidas.'
         : failed ? 'A consulta ficou incompleta. Tente atualizar novamente.'
           : found ? found + (found === 1 ? ' nova ilustração encontrada.' : ' novas ilustrações encontradas.')
             : items.length ? 'Nenhuma novidade nesta consulta. Há ilustrações aguardando envio.'
@@ -298,6 +301,7 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
     const send = sendRecent.checked;
     const { signal } = job = new AbortController();
     const added = new Set(), visited = new Set();
+    let pixivRefused = false;
     const unresolved = [];
     let duplicates = 0, queries = 0, stopped = '';
     function unresolvedLine(entry, message) {
@@ -325,6 +329,10 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
           unresolvedLine(entry, stopped || `O limite de ${maxFollowSources} fontes acompanhadas foi atingido.`);
           continue;
         }
+        if (pixivRefused && target.platform === 'pixiv') {
+          unresolvedLine(entry, 'A consulta ao Pixiv ficou pendente após a recusa de acesso.');
+          continue;
+        }
         bundleStatus.textContent = 'Verificando link ' + (index + 1) + ' de ' + lines.length + '…';
         if (queries++) await pause(1000, signal);
         try {
@@ -350,7 +358,8 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
         } catch (error) {
           signal.throwIfAborted();
           unresolvedLine(entry, error.message || 'Não foi possível consultar este link.');
-          if ([401, 403, 429].includes(error.status)) stopped = 'A fonte interrompeu a consulta. Tente novamente mais tarde.';
+          if (error.code === 'pixiv_access_refused') pixivRefused = true;
+          else if ([401, 403, 429].includes(error.status)) stopped = 'A Íris interrompeu a consulta. Tente novamente mais tarde.';
         }
       }
       links.value = unresolved.join('\n');
