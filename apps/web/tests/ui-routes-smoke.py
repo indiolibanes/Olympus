@@ -27,7 +27,7 @@ from contextlib import contextmanager, nullcontext
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'support'))
 from playwright.sync_api import sync_playwright, expect  # noqa: E402
 from rhea_harness import API, DIST, Harness  # noqa: E402
-from workspace_nav import check_workspace_nav, check_lazy_views  # noqa: E402
+from workspace_nav import check_workspace_nav, check_lazy_views, check_selection_entries  # noqa: E402
 
 GOLDEN = Path(__file__).resolve().parent / 'support' / 'golden' / 'csp.json'
 OUTPUTS = ['/', '/rhea', '/rhea/arquivos', '/rhea/gdrive', '/rhea/mega', '/rhea/cloud', '/rhea/acervo',
@@ -144,12 +144,39 @@ def fragments(harness, viewport):
                 expect(page.locator('details#enviar')).to_have_attribute('open', '')
             page.wait_for_timeout(SETTLE_MS)
             scenario.assert_clean()
-    # Old links to the Telegram tab land on the Library page.
-    with harness.scenario('fragment /rhea#telegram', viewport=viewport) as scenario:
+    # Old links to the Telegram tab land on the Library page, even with an MCP request.
+    for link in ('/rhea#telegram', '/rhea/arquivos?mcp_request=synthetic#telegram'):
+        with harness.scenario('fragment ' + link, viewport=viewport) as scenario:
+            with library_observer(scenario):
+                scenario.page.goto(harness.base + link, wait_until='load')
+                scenario.page.wait_for_url(re.compile(re.escape(harness.base) + r'/rhea/library/?$'))
+                scenario.page.wait_for_timeout(SETTLE_MS)
+            scenario.assert_clean()
+    # After load, #telegram replaces its own history entry. A navigation during load is
+    # already a replacement in the browser, so only this case shows replace semantics.
+    with harness.scenario('fragment change to #telegram', viewport=viewport) as scenario:
+        page = scenario.page
+        page.goto(harness.base + '/rhea', wait_until='load')
+        page.wait_for_load_state('networkidle')
+        before = page.evaluate('history.length')
+        library = re.compile(re.escape(harness.base) + r'/rhea/library/?$')
+        # The superseded replacement may abort; allow it without requiring it.
+        superseded = (re.escape(harness.base + '/rhea/library'), 'net::ERR_ABORTED')
+        scenario.expected_failures.append(superseded)
         with library_observer(scenario):
-            scenario.page.goto(harness.base + '/rhea#telegram', wait_until='load')
-            scenario.page.wait_for_url(re.compile(re.escape(harness.base) + r'/rhea/library/?$'))
-            scenario.page.wait_for_timeout(SETTLE_MS)
+            # hashchange and popstate both reach reflectView, so the first replacement is
+            # superseded by the second; follow the URL instead of one navigation.
+            page.evaluate("setTimeout(() => { location.hash = '#telegram'; }, 0)")
+            for _ in range(100):
+                if library.match(page.url):
+                    break
+                page.wait_for_timeout(100)
+            assert library.match(page.url), page.url
+            page.wait_for_load_state('load')
+            page.wait_for_timeout(SETTLE_MS)
+        if superseded in scenario.expected_failures:
+            scenario.expected_failures.remove(superseded)
+        assert page.evaluate('history.length') == before + 1, (before, page.evaluate('history.length'))
         scenario.assert_clean()
 
 
@@ -205,6 +232,8 @@ def main():
             for entry in ('/rhea', '/rhea/arquivos'):
                 with harness.scenario('lazy views ' + entry, viewport=viewport) as scenario:
                     check_lazy_views(scenario, harness.base, entry, DIST)
+                with harness.scenario('selection entries ' + entry, viewport=viewport) as scenario:
+                    check_selection_entries(scenario, harness.base, entry, DIST)
             fragments(harness, viewport)
             cloud_redirect(harness, viewport)
     print(f'ui-routes-smoke: {len(OUTPUTS)} outputs, fragments and the Cloud redirect passed at 390 and 1200 px')

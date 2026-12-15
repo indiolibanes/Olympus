@@ -119,3 +119,60 @@ def check_lazy_views(scenario, base, entry, dist):
         page.evaluate("window.dispatchEvent(new PopStateEvent('popstate'))")
         check(1, 1, events)
     scenario.assert_clean()
+
+
+def check_selection_entries(scenario, base, entry, dist):
+    """Enter through the explorer and the Drive return; count session reads and module fetches.
+
+    Session reads of rhea-mcp-request are counted only where the explorer stays selected, so
+    reads by a mounted assistant panel never enter the count.
+    """
+    page = scenario.page
+    chunks = {}
+    for module in ('explorer', 'assistant-connect'):
+        chunk, = (dist / '_astro').glob(module + '.*.js')
+        chunks[module] = '/_astro/' + chunk.name
+    page.add_init_script("""
+        window.sessionReads = 0;
+        const deny = window.name === 'rhea-test-deny-storage';
+        const getItem = Storage.prototype.getItem;
+        Storage.prototype.getItem = function (key) {
+            if (key === 'rhea-mcp-request') {
+                window.sessionReads++;
+                if (deny) throw new DOMException('Storage denied by the test', 'SecurityError');
+            }
+            return getItem.call(this, key);
+        };
+    """)
+
+    def fetched(module):
+        return sum(1 for r in scenario.requests if r['url'] == chunks[module])
+
+    def visit(suffix, view, reads=None):
+        page.goto(base + entry + suffix, wait_until='load')
+        page.wait_for_load_state('networkidle')
+        expect(page.locator('#' + view)).to_be_visible()
+        expect(page.locator('#' + ('assistente' if view == 'explorador' else 'explorador'))).to_be_hidden()
+        if reads is not None:
+            assert page.evaluate('window.sessionReads') == reads, (suffix, page.evaluate('window.sessionReads'))
+
+    # Explorer first with a clean cache: no assistant module and no session read.
+    visit('', 'explorador', reads=0)
+    assert (fetched('explorer'), fetched('assistant-connect')) == (1, 0), scenario.requests
+    page.evaluate("sessionStorage.setItem('rhea-mcp-request', 'synthetic')")
+    visit('#explorador', 'explorador', reads=0)
+    visit('#enviar', 'explorador', reads=0)
+    expect(page.locator('details#enviar')).to_have_attribute('open', '')
+    assert fetched('assistant-connect') == 0, scenario.requests
+    # A connected Drive return reads the pending request exactly once.
+    page.evaluate("sessionStorage.removeItem('rhea-mcp-request')")
+    visit('?drive=connected#armazenamento', 'explorador', reads=1)
+    visit('?drive=failed&drive=connected#armazenamento', 'explorador', reads=0)
+    # Denied storage leaves the explorer selected without a page error.
+    page.evaluate("window.name = 'rhea-test-deny-storage'")
+    visit('?drive=connected#armazenamento', 'explorador', reads=1)
+    page.evaluate("window.name = ''")
+    page.evaluate("sessionStorage.setItem('rhea-mcp-request', 'synthetic')")
+    visit('?drive=connected#armazenamento', 'assistente')
+    page.evaluate("sessionStorage.removeItem('rhea-mcp-request')")
+    scenario.assert_clean()
