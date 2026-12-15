@@ -8,11 +8,11 @@ Last good commit: de98f7a177835faefbb5678287a5c8c03609a381 (main, merge of PR #2
 
 Done: nothing in stage 4 yet.
 
-Next action: S4-R01 — write `docs/migration/log/S4-R01.md` with the intent, then `docs/migration/design/S4-drive.md` (contracts and state inventory for the nine stage 4 files), then the characterization tests it lists, then the first small unit.
+Next action: S4-R01 — write `docs/migration/log/S4-R01.md` with the intent, reconcile the main reference drift above, then `docs/migration/design/S4-drive.md` (contracts and state inventory for the nine stage 4 files), then the characterization tests it lists, then the first small unit.
 
 Broken or unverified: inherited from the S2 closure below, plus S3 reservations N2 (Astro templates not type-checked) and Q2 (double replacement on a post-load #telegram; activation event before a delayed mount), both on `feat/react-shell`, not on this branch.
 
-Tests: main de98f7a passed the UI safety net on push; run the full baseline at the start of S4-R01.
+Tests: main de98f7a FAILED the UI safety net (push run 49421710237): the chunk inventory (Iris entry assets) and five Iris screenshots (rhea-iris--error--1200, --initial--1200, --initial--390, --long--1200, --offline-I1--1200) no longer match, because PRs #243 and #244 changed Iris without refreshing the references (D2). The previous main run 49417449375 on 0b5b33e passed. S4-R01 starts by reconciling these references through the controlled update path before any stage 4 change.
 
 ## Archived S2 closure at #242
 
