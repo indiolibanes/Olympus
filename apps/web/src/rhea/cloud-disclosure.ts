@@ -228,7 +228,8 @@ export function startDisclosure({ apiPath, fileKind, kindLabel, shortDate, forma
         return;
       }
       if (!connected(data)) throw new Error(unavailable);
-      const { mountListing } = await import('./CloudListing');
+      // A renderer that fails to load is a read failure, not a browser message for the status line.
+      const { mountListing } = await import('./CloudListing').catch(() => { throw new Error(unavailable); });
       if (pending !== generation) return;
       current = { data, trail, search, page };
       const activeTrail = search ? [root] : trail;

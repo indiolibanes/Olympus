@@ -329,17 +329,38 @@ def guards(scenario, api, path):
     assert not api.writes
 
 
+def renderer(scenario, api, path):
+    """A renderer that fails to load reports the Portuguese read failure and recovers on retry."""
+    harness, p = scenario.harness, scenario.page
+    l = p.locator
+    attempts = []
+
+    def chunk(route):
+        attempts.append(route.request.url)
+        return route.abort('failed') if len(attempts) == 1 else route.continue_()
+
+    p.route(CHUNK, chunk)
+    scenario.expected_failures.append((CHUNK.pattern, 'net::ERR_FAILED'))
+    p.goto(harness.base + path + '?cloud-drive=connected#explorador')
+    expect(l('#cloud-status')).to_have_text('Não foi possível consultar o Meu Drive.')
+    expect(l('#cloud-retry')).to_be_visible()
+    expect(l('#cloud-items .fx-row')).to_have_count(0)
+    l('#cloud-retry').click()
+    expect(l('#cloud-items [data-pick]')).to_have_count(1)
+    assert len(attempts) == 2 and not api.writes
+
+
 def check_disclosure(harness):
     for width in VIEWPORTS:
         for path in ('/rhea/', '/rhea/arquivos/'):
-            for flow in ('states', 'dialogs', 'races', 'retry', 'guards'):
+            for flow in ('states', 'dialogs', 'races', 'retry', 'guards', 'renderer'):
                 name = f'{path} cloud {flow}'
                 print(width, name, flush=True)
                 api = FullDrive()
                 with harness.scenario(name, width, api=api) as s:
                     p = s.page
-                    if flow == 'guards':
-                        guards(s, api, path)
+                    if flow in ('guards', 'renderer'):
+                        (guards if flow == 'guards' else renderer)(s, api, path)
                         s.assert_clean()
                         continue
                     suffix = {'states': '', 'dialogs': '&cloud-drive=connected',
