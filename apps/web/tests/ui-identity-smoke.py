@@ -367,6 +367,82 @@ def explorer_back_selection(h, width):
         s.assert_clean()
 
 
+def explorer_guards(h, width):
+    """Each Explorer guard alone: a superseded listing, a superseded destination list and a write after an account change."""
+
+    root = dict(id='root', name='RHEA')
+    kind = 'application/vnd.google-apps.folder'
+    folder = dict(id='folder-x', name='Pasta X', mimeType=kind)
+    workspace = Workspace()
+    held = Held()
+    plan = dict(hold=None, pickers=0)
+
+    def api(action, route, request):
+        if action != 'files':
+            return workspace(action, route, request)
+        query = parse_qs(urlsplit(request.url).query)
+        if query.get('kind') == ['folder']:
+            plan['pickers'] += 1
+            name = 'Antiga' if plan['pickers'] == 1 else 'Atual'
+            body = dict(files=[dict(id='dest-' + name, name=name, mimeType=kind)], breadcrumbs=[root], page='')
+        else:
+            account = request.headers.get(HEADER + '-account')
+            inside = query.get('id') == [folder['id']]
+            name = account + (' dentro.txt' if inside else ' raiz.txt')
+            files = [dict(id=name, name=name, mimeType='text/plain', size=3)] + ([] if inside else [folder])
+            body = dict(files=files, breadcrumbs=[root, folder] if inside else [root], folderId=root['id'], page='')
+        if plan['hold'] and plan['hold'](query):
+            plan['hold'] = None
+            return held.hold(route, json=body)
+        route.fulfill(json=body)
+        return True
+
+    with h.scenario('workspace Explorer guards', width, api=api) as s:
+        p = s.page
+        p.goto(h.base + '/rhea/arquivos/#explorador')
+        rows = p.locator('#explorer-files .fx-name')
+        expect(rows).to_have_text([A + ' raiz.txt', 'Pasta X'])
+
+        # A folder listing superseded by Back is not applied over the newer root listing.
+        plan['hold'] = lambda query: query.get('id') == [folder['id']]
+        with p.expect_request(lambda r: 'id=folder-x' in r.url):
+            rows.get_by_text('Pasta X').click()
+        p.go_back()
+        expect(rows).to_have_text([A + ' raiz.txt', 'Pasta X'])
+        with p.expect_event('requestfinished', predicate=lambda r: 'id=folder-x' in r.url):
+            held.release()
+        p.wait_for_timeout(150)
+        expect(rows).to_have_text([A + ' raiz.txt', 'Pasta X'])
+        expect(p.locator('#explorer-breadcrumbs [aria-current]')).to_have_text('RHEA')
+
+        # A destination list from a closed dialog does not reach the reopened one.
+        p.locator('#explorer-files li', has_text='raiz.txt').locator('input').check()
+        plan['hold'] = lambda query: query.get('kind') == ['folder']
+        move = p.locator('#explorer-move')
+        move.click()
+        picker = p.locator('#explorer-destination')
+        expect(p.locator('#explorer-action-note')).to_have_text('Carregando destinos…')
+        p.locator('#explorer-close').click()
+        move.click()
+        visible_text(picker, 'Atual')
+        with p.expect_event('requestfinished', predicate=lambda r: 'kind=folder' in r.url):
+            held.release()
+        p.wait_for_timeout(150)
+        expect(picker).not_to_contain_text('Antiga')
+        expect(picker.get_by_role('button')).to_have_count(1)
+
+        # The server changes the account while the dialog is open: confirming must not write.
+        workspace.reply = status(B)
+        p.evaluate("name => new BroadcastChannel(name).postMessage({ type: 'oauth-return', code: 'connected' })",
+                   STORAGE + '-oauth')
+        visible_text(p.locator('#drive-status'), 'Conta conectada automaticamente · ' + B)
+        p.locator('#explorer-apply').click()
+        expect(p.locator('#explorer-action-note')).to_have_text('A conta Google mudou. Feche e abra a operação novamente.')
+        p.wait_for_timeout(150)
+        assert not workspace.writes, workspace.writes
+        s.assert_clean()
+
+
 def tabs(h, v):
     with h.scenario('workspace OAuth return', v, api=Workspace(None)) as s:
         p = upload.workspace(s)
@@ -411,6 +487,7 @@ if __name__ == '__main__':
             tabs(harness, width)
             explorer_history(harness, width)
             explorer_back_selection(harness, width)
+            explorer_guards(harness, width)
             for path in ('/rhea/gdrive/', '/rhea/iris/acervo/'):
                 with harness.scenario(path, width, api=Explorer()) as scenario:
                     for identity in (A, B, None):
