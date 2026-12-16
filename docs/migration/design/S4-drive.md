@@ -236,3 +236,13 @@ entering the back-forward cache. Otherwise invalidate reads and dispose the
 root on pagehide. The shell's activity log remains a separate owner. The
 service returns string IDs, versions and names. An invalid connected listing
 cannot supply action targets. Keep the local recovery button on a failed read.
+
+## S4-R10 notifications
+
+Mount a single React root inside the existing polite #gd-toasts region.
+Keep insertion order, keyed sibling identity, data-tone, literal text and
+the optional Desfazer button. Schedule one timer per notification (default
+8000 ms, caller overrides preserved). Remove the entry synchronously before
+calling undo and report a rejected undo as a yellow notice. Keep callbacks
+and account-bound requests in browser.mjs. Retain timers on persisted
+pagehide, clear timers and unmount on disposal. Ignore subsequent notices.

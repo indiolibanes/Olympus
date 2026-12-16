@@ -305,9 +305,10 @@ def track_images(p):
     p.add_init_script("""
       const make = URL.createObjectURL.bind(URL), revoke = URL.revokeObjectURL.bind(URL)
       window.liveImages = new Set()
+      window.createdImages = 0
       URL.createObjectURL = blob => {
         const url = make(blob)
-        if (blob.type === 'image/png') liveImages.add(url)
+        if (blob.type === 'image/png') { window.createdImages++; liveImages.add(url) }
         return url
       }
       URL.revokeObjectURL = url => { liveImages.delete(url); revoke(url) }
@@ -442,7 +443,8 @@ def detail_case(h, width, path, case):
                 assert p.evaluate('liveImages.size') == 0
             assert p.evaluate('heldSignal.aborted')
             snapshot = """() => [document.querySelector('#gd-detail').outerHTML,
-                document.activeElement.id, Array.from(liveImages)]"""
+                document.querySelector('#gd-toasts').textContent,
+                document.activeElement.id, createdImages, Array.from(liveImages)]"""
             before = p.evaluate(snapshot)
             calls = api.calls.copy()
             release()
@@ -509,6 +511,37 @@ DETAIL_CASES = ('origins', 'refresh', 'image-401', 'info-401', 'image-302', 'inf
                 'late-image-401', 'late-info-401', 'image-503', 'info-503',
                 'switch-image-ok', 'switch-info-ok', 'switch-image-401', 'switch-info-401',
                 'dispose-image-ok', 'dispose-info-ok', 'dispose-image-401', 'dispose-info-401')
+
+
+def notification_undo(h, width, path):
+    class StarDrive(DetailDrive):
+        def __call__(self, action, route, request):
+            if action != 'mobile-drive-star' or request.method != 'POST':
+                return super().__call__(action, route, request)
+            self.writes.append(request.post_data_json)
+            if len(self.writes) == 1:
+                route.fulfill(json=dict(id='photo', starred=True))
+            else:
+                route.fulfill(status=409, json=dict(error='Synthetic <b>conflict</b>'))
+            return True
+
+    api = StarDrive()
+    with h.scenario('notification undo ' + path, width, api=api) as s:
+        p = s.page
+        drive(s, path, A)
+        p.locator('#gd-files .gd-name button').click()
+        p.locator('#gd-actions button').filter(has_text='Adicionar aos favoritos').click()
+        notices = p.locator('#gd-toasts')
+        expect(notices).to_have_attribute('aria-live', 'polite')
+        expect(notices.locator('.gd-toast[data-tone=yellow] span')).to_have_text('Adicionado aos favoritos.')
+        assert api.writes == [dict(fileId='photo', starred=True, account=A)]
+        undo = notices.get_by_role('button', name='Desfazer')
+        undo.press('Enter')
+        expect(undo).to_have_count(0)
+        expect(notices).to_have_text('Synthetic <b>conflict</b>')
+        expect(notices.locator('b')).to_have_count(0)
+        assert api.writes == [dict(fileId='photo', starred=value, account=A) for value in (True, False)]
+        s.assert_clean()
 
 
 def preview_lifetime(h, width, path):
@@ -981,6 +1014,7 @@ if __name__ == '__main__':
             collection_trail(harness, width)
             row_filter(harness, width)
             for path in ('/rhea/gdrive/', '/rhea/iris/acervo/'):
+                notification_undo(harness, width, path)
                 preview_lifetime(harness, width, path)
                 for case in DETAIL_CASES:
                     detail_case(harness, width, path, case)
