@@ -1,5 +1,6 @@
 """Workspace full Drive disclosure, distinct from the standalone Drive explorer."""
 
+import re
 from urllib.parse import parse_qsl, urlsplit
 
 from playwright.sync_api import expect
@@ -54,6 +55,23 @@ class FullDrive:
             return self.pending.hold(route, **answer)
         route.fulfill(**answer)
         return True
+
+
+RECEIPTS = """async name => {
+  const db = await new Promise((resolve, reject) => {
+    const open = indexedDB.open(name)
+    open.onsuccess = () => resolve(open.result)
+    open.onerror = () => reject(open.error)
+  })
+  try {
+    return await new Promise((resolve, reject) => {
+      const read = db.transaction('journal').objectStore('journal').get(['drive', 'alpha'])
+      read.onsuccess = () => resolve(read.result?.actions.map(a => a.receipts))
+      read.onerror = () => reject(read.error)
+    })
+  } finally { db.close() }
+}"""
+CHUNK = re.compile(r'.*/_astro/CloudListing\.[\w-]+\.js$')
 
 
 def settle(page):
@@ -173,20 +191,7 @@ def dialogs(page, api):
     assert api.writes[1:] == [('mobile-drive-move', dict(TARGET, name=NAME, destination='sub'))] * 2
     activity = l('[data-activity=drive]')
     expect(activity.get_by_role('button', name='Movimentação no Meu Drive', exact=True)).to_have_count(2)
-    receipts = page.evaluate("""async name => {
-      const db = await new Promise((resolve, reject) => {
-        const open = indexedDB.open(name)
-        open.onsuccess = () => resolve(open.result)
-        open.onerror = () => reject(open.error)
-      })
-      try {
-        return await new Promise((resolve, reject) => {
-          const read = db.transaction('journal').objectStore('journal').get(['drive', 'alpha'])
-          read.onsuccess = () => resolve(read.result?.actions.map(a => a.receipts))
-          read.onerror = () => reject(read.error)
-        })
-      } finally { db.close() }
-    }""", STORAGE + '-activity')
+    receipts = page.evaluate(RECEIPTS, STORAGE + '-activity')
     assert len(receipts) == 2
     for group in receipts:
         receipt, = group
@@ -245,15 +250,98 @@ def races(page, api):
     assert api.writes == [('mobile-drive-rename', dict(TARGET, name='Test'))]
 
 
+def guards(scenario, api, path):
+    """Each generation check on its own: a superseded read, import or error must not reach the newer page."""
+    harness, p = scenario.harness, scenario.page
+    l = p.locator
+    status = l('#cloud-status')
+    held = Held()
+
+    def chunk(route):
+        if held.route is None and not hasattr(held, 'done'):
+            held.done = True
+            return held.hold(route)
+        return route.continue_()
+
+    # A listing whose renderer arrives after a newer denied read must not mount over it.
+    p.route(CHUNK, chunk)
+    p.goto(harness.base + path + '?cloud-drive=connected#explorador')
+    expect(l('#cloud-explorer')).to_be_visible()
+    expect(status).to_have_text('Consultando o Meu Drive…')
+    api.fault = dict(status=403, json={})
+    search = l('#cloud-search input')
+    search.fill('q')
+    search.press('Enter')
+    expect(status).to_have_text('Esta sessão não tem acesso ao Meu Drive.')
+    route, held.route = held.route, None
+    with p.expect_response(CHUNK):
+        route.continue_()
+    settle(p)
+    expect(l('#cloud-items .fx-row')).to_have_count(0)
+    expect(status).to_have_text('Esta sessão não tem acesso ao Meu Drive.')
+    l('#cloud-retry').click()
+    expect(l('#cloud-items [data-pick]')).to_have_count(1)
+
+    # A late error after a newer result.
+    api.fault, api.hold = dict(status=500, json=dict(error='Erro tardio')), True
+    with p.expect_request('**/mobile-drive?*folder=sub*'):
+        l('#cloud-items button.fx-name').click()
+    search.fill('novo')
+    search.press('Enter')
+    done = 'Busca por “novo” · Test Drive · Nenhum item nesta página'
+    expect(status).to_have_text(done)
+    with p.expect_event('requestfinished', predicate=lambda r: 'folder=sub' in r.url):
+        api.pending.release()
+    settle(p)
+    expect(status).to_have_text(done)
+    expect(l('#cloud-retry')).to_be_hidden()
+
+    # A late disconnected read after a newer connected result.
+    l('#cloud-trail button').click()
+    expect(l('#cloud-items [data-pick]')).to_have_count(1)
+    accounts = []
+    p.expose_function('cloudAccount', lambda account: accounts.append(account))
+    p.evaluate("document.addEventListener('rhea:activity-account', e => cloudAccount(e.detail.account))")
+    api.account, api.hold = '', True
+    with p.expect_request('**/mobile-drive?*folder=sub*'):
+        l('#cloud-items button.fx-name').click()
+    api.account = 'alpha'
+    search.fill('novo')
+    search.press('Enter')
+    expect(status).to_have_text(done)
+    with p.expect_event('requestfinished', predicate=lambda r: 'folder=sub' in r.url):
+        api.pending.release()
+    settle(p)
+    expect(status).to_have_text(done)
+    expect(l('#cloud-items')).to_have_text('Nenhum resultado para “novo”.')
+    expect(l('#cloud-explorer')).to_be_visible()
+    expect(l('#cloud-connect')).to_be_hidden()
+    assert accounts == ['alpha'], accounts
+
+    # Teardown closes an open dialog without sending it.
+    p.goto(harness.base + path + '?cloud-drive=connected#explorador')
+    rename = l('[data-file-id=x] button').first
+    rename.click()
+    l('#cloud-dialog-name').fill('Nunca enviado')
+    p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted: false}))")
+    expect(l('#cloud-dialog')).to_be_hidden()
+    settle(p)
+    assert not api.writes
+
+
 def check_disclosure(harness):
     for width in VIEWPORTS:
         for path in ('/rhea/', '/rhea/arquivos/'):
-            for flow in ('states', 'dialogs', 'races', 'retry'):
+            for flow in ('states', 'dialogs', 'races', 'retry', 'guards'):
                 name = f'{path} cloud {flow}'
                 print(width, name, flush=True)
                 api = FullDrive()
                 with harness.scenario(name, width, api=api) as s:
                     p = s.page
+                    if flow == 'guards':
+                        guards(s, api, path)
+                        s.assert_clean()
+                        continue
                     suffix = {'states': '', 'dialogs': '&cloud-drive=connected',
                               'races': '&cloud-drive=connected', 'retry': '&cloud-drive=denied'}[flow]
                     p.goto(harness.base + path + '?keep=a' + suffix + '#explorador')
