@@ -327,6 +327,46 @@ def explorer_history(h, width):
         s.assert_clean()
 
 
+def explorer_back_selection(h, width):
+    """Back to another folder drops a selection made in the folder left behind, so writes act on visible rows only."""
+
+    root = dict(id='root', name='RHEA')
+    folder = dict(id='folder-a', name='Pasta A', mimeType='application/vnd.google-apps.folder')
+    inner = dict(id='inner', name='dentro.txt', mimeType='text/plain', size=3)
+    workspace = Workspace()
+
+    def api(action, route, request):
+        if action != 'files':
+            return workspace(action, route, request)
+        current = parse_qs(urlsplit(request.url).query).get('id', [None])[0]
+        chain = [root, folder] if current == folder['id'] else [root]
+        files = [inner] if current == folder['id'] else [folder]
+        route.fulfill(json=dict(files=files, breadcrumbs=chain, folderId=root['id'], page=''))
+        return True
+
+    with h.scenario('workspace back selection', width, api=api) as s:
+        p = s.page
+        p.goto(h.base + '/rhea/arquivos/#explorador')
+        rows = p.locator('#explorer-files')
+        title = rows.locator('.fx-name')
+        visible_text(title, folder['name'])
+        title.click()
+        visible_text(title, inner['name'])
+        p.locator('#explorer-select').click()
+        expect(p.locator('#explorer-trash')).to_be_enabled()
+        p.go_back()
+        visible_text(title, folder['name'])
+        expect(p.locator('#explorer-selection')).to_have_text('0 selecionado(s)')
+        expect(p.locator('#explorer-move')).to_be_disabled()
+        expect(p.locator('#explorer-trash')).to_be_disabled()
+        p.go_forward()
+        visible_text(title, inner['name'])
+        expect(rows.locator('input')).not_to_be_checked()
+        expect(p.locator('#explorer-selection')).to_have_text('0 selecionado(s)')
+        assert not workspace.writes
+        s.assert_clean()
+
+
 def tabs(h, v):
     with h.scenario('workspace OAuth return', v, api=Workspace(None)) as s:
         p = upload.workspace(s)
@@ -370,6 +410,7 @@ if __name__ == '__main__':
             shared_browser_exposure(harness, width)
             tabs(harness, width)
             explorer_history(harness, width)
+            explorer_back_selection(harness, width)
             for path in ('/rhea/gdrive/', '/rhea/iris/acervo/'):
                 with harness.scenario(path, width, api=Explorer()) as scenario:
                     for identity in (A, B, None):

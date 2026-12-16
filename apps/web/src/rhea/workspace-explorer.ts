@@ -517,7 +517,10 @@ export function startExplorer({
   window.addEventListener('rhea-explorer-reload', refreshVisible);
   window.addEventListener('rhea-drive-changed', refreshVisible);
   window.addEventListener('popstate', () => {
-    id = workspacePath().endsWith('/arquivos') ? inputParams().get('folder') : null;
+    const next = workspacePath().endsWith('/arquivos') ? inputParams().get('folder') : null;
+    // A selection belongs to the folder it was made in; history must not carry it into another one.
+    if (next !== id) clearSelection();
+    id = next;
     refreshVisible();
   });
   if (path.endsWith('/arquivos') && !location.hash) requestAnimationFrame(() => panel.scrollIntoView());
