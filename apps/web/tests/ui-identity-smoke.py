@@ -260,6 +260,8 @@ def drive(s, path, account):
 
 
 class PreviewDrive(Explorer):
+    second_photo = False
+
     def listing(self, route, body):
         body['files'] = [dict(id='photo', name=A + '.jpg', mimeType='image/jpeg', image=True,
                               preview=True, version='1', size=42, parent=body['folder']['id'])]
@@ -268,7 +270,8 @@ class PreviewDrive(Explorer):
 
     def __call__(self, action, route, request):
         if action in ('mobile-drive-image', 'mobile-drive-info') and request.method == 'GET':
-            assert parse_qs(urlsplit(request.url).query)['id'] == ['photo']
+            ids = parse_qs(urlsplit(request.url).query)['id']
+            assert ids == ['photo'] or (self.second_photo and ids == ['second'])
             if action == 'mobile-drive-image':
                 from base64 import b64decode
                 route.fulfill(content_type='image/png', body=b64decode(
@@ -286,6 +289,7 @@ def delay_preview_response(p, endpoint, expired=False):
       window.fetch = async (...args) => {
         if (!String(args[0]).includes(endpoint)) return original(...args)
         window.fetch = original
+        window.heldSignal = args[1].signal
         const response = await original(...args)
         const blob = await response.blob()
         return new Promise(resolve => {
@@ -327,6 +331,9 @@ class DetailDrive(PreviewDrive):
         body['files'] = [dict(id='photo', name=self.name, mimeType='image/jpeg', image=True,
                               preview=self.preview, version=self.version, parent=body['folder']['id'],
                               can=dict(trash=self.trash, rename=True))]
+        if self.second_photo:
+            body['files'].append(dict(body['files'][0], id='second', name='second.jpg',
+                                      can=dict(trash=False)))
         route.fulfill(json=body)
         return True
 
@@ -345,13 +352,18 @@ class DetailDrive(PreviewDrive):
                     route.fulfill(status=status_code, json=dict(error='Synthetic refusal'))
                 return True
             if action == 'mobile-drive-info':
-                route.fulfill(json=dict(owner='Test owner', originLinks=self.origins))
+                ids = parse_qs(urlsplit(request.url).query)['id']
+                assert ids == ['photo'] or (self.second_photo and ids == ['second'])
+                owner = 'Second owner' if ids == ['second'] else 'Test owner'
+                route.fulfill(json=dict(owner=owner, originLinks=self.origins))
                 return True
         return super().__call__(action, route, request)
 
 
 def detail_case(h, width, path, case):
     api = DetailDrive()
+    if case.startswith('switch-'):
+        api.second_photo = True
     with h.scenario('detail ' + case + ' ' + path, width, api=api) as s:
         p = s.page
         track_images(p)
@@ -408,6 +420,35 @@ def detail_case(h, width, path, case):
             with p.expect_response('**/mobile-drive-rename'):
                 l('#gd-dialog-confirm').click()
             assert len(api.writes) == 1 and api.writes[0]['version'] == '2'
+        elif case.startswith(('switch-', 'dispose-')):
+            endpoint = 'mobile-drive-' + case.split('-')[1]
+            delay_preview_response(p, endpoint, expired=case.endswith('401'))
+            show.filter(has_text=A).click()
+            expect(l('html')).to_have_attribute('data-delayed', endpoint)
+            if case.startswith('switch-'):
+                # Use the keyboard even when the mobile sheet covers the row.
+                show.filter(has_text='second.jpg').press('Enter')
+                expect(l('#gd-detail-name')).to_have_text('second.jpg')
+                visible_text(facts, 'Second owner')
+                expect(l('#gd-preview img')).to_have_attribute('alt', 'Prévia de second.jpg')
+                expect(trash).to_be_disabled()
+                expect(l('#gd-detail-name')).to_be_focused()
+                assert p.evaluate('liveImages.size') == 1
+            else:
+                p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:false}))")
+                expect(l('#gd-detail')).to_be_hidden()
+                expect(facts).to_be_empty()
+                expect(l('#gd-actions')).to_be_empty()
+                assert p.evaluate('liveImages.size') == 0
+            assert p.evaluate('heldSignal.aborted')
+            snapshot = """() => [document.querySelector('#gd-detail').outerHTML,
+                document.activeElement.id, Array.from(liveImages)]"""
+            before = p.evaluate(snapshot)
+            calls = api.calls.copy()
+            release()
+            assert p.evaluate(snapshot) == before
+            assert api.calls == calls
+            expect(l('#gd-consent')).to_be_hidden()
         elif case.startswith('late-'):
             endpoint = 'mobile-drive-' + case.split('-')[1]
             delay_preview_response(p, endpoint, expired=case.endswith('401'))
@@ -465,7 +506,9 @@ def detail_case(h, width, path, case):
 
 DETAIL_CASES = ('origins', 'refresh', 'image-401', 'info-401', 'image-302', 'info-302',
                 'late-info-same', 'late-info-changed', 'late-image-changed',
-                'late-image-401', 'late-info-401', 'image-503', 'info-503')
+                'late-image-401', 'late-info-401', 'image-503', 'info-503',
+                'switch-image-ok', 'switch-info-ok', 'switch-image-401', 'switch-info-401',
+                'dispose-image-ok', 'dispose-info-ok', 'dispose-image-401', 'dispose-info-401')
 
 
 def preview_lifetime(h, width, path):
