@@ -2,9 +2,9 @@
 
 Stage: 4 — `feat/react-drive`, based on main de98f7a177835faefbb5678287a5c8c03609a381 under owner decision D7 (PLAN section 8).
 
-Status: S4-R04 through R06 reviewed with reservations. Follow-up fixes, S4-R07 and S4-R08 ready for review. Stage 4 remains in progress. Stage 3 (`feat/react-shell`) is paused unmerged; its tip 0788bc5d0f2904317428658f826f557f487d6bfe only records the pause after the last accepted content 4f7a9ce57676b7f12e24fdf10666b17820a123fb: S3-R01 (shared navigation) and S3-R02 (view selection) are accepted with reservations; the remaining shell units have not started.
+Status: S4-R04 through R06 reviewed with reservations. Follow-up fixes, S4-R07 through S4-R09 ready for review. Stage 4 remains in progress. Stage 3 (`feat/react-shell`) is paused unmerged; its tip 0788bc5d0f2904317428658f826f557f487d6bfe only records the pause after the last accepted content 4f7a9ce57676b7f12e24fdf10666b17820a123fb: S3-R01 (shared navigation) and S3-R02 (view selection) are accepted with reservations; the remaining shell units have not started.
 
-Last good commit before S4-R08: 01d8eb9ac3d5b3ccaea2ea875e142131307ff1a9 (push run 49888696699 passed).
+Last good commit before S4-R09: 94f6ce5914149694fc1046ae961d963f216dd9e3 (push run 49892457133 passed).
 
 Done: S4-R01 accepted with reservations. S4-R02 added Node resolution coverage for the three icon consumers, typed the OAuth signal protocol and verified server authority in the browser. The independent audit accepted S4-R02 with reservations and added OAuth tests in 37a9a04. See log/S4-R02.md.
 
@@ -32,7 +32,9 @@ S4-R07: shared Drive and collection display controls in a663786. See log/S4-R07.
 
 S4-R08: selection, visible entries and file actions in 9611c47. See log/S4-R08.md.
 
-Next action: check the S4-R09 inventory and regression gates. See log/S4-R09.md.
+S4-R09: React rows, details and preview lifetime in 1ed9c76. See log/S4-R09.md.
+
+Next action: verify closing CI and independently review the follow-up fixes and S4-R07 through S4-R09 before stage exit. No stage merge.
 
 Broken or unverified: candidate artifact 16845120736 was not downloaded by the audit (blocked host). Local Chromium 141 reported an aborted status read during the mobile #telegram redirect. The audit could not reproduce it with Chromium 158, a 153 headless shell or CPU throttling, and pinned CI passed. Whether the initial-load case should tolerate that superseded abort is an owner or stage 3 decision. S2 F4/F5/A2 and paused S3 N2/Q2 remain open.
 
