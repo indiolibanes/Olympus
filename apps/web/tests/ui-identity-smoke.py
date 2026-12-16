@@ -258,6 +258,48 @@ def drive(s, path, account):
         expect(p.locator('#gd-files')).to_be_empty()
 
 
+def display_matrix(h, width, path):
+    collection = 'acervo' in path
+    scope, other = ('iris-acervo', 'gdrive') if collection else ('gdrive', 'iris-acervo')
+    for tone in ('floresta', 'marfim', 'terra'):
+        for motion in ('reduce', 'no-preference'):
+            with h.scenario(f'{path} {tone} {motion}', width, motion, api=Explorer()) as s:
+                p = s.page
+                p.add_init_script(f"""localStorage.setItem('rhea.appearance.v2', JSON.stringify({{tone: '{tone}'}}))
+                    localStorage.setItem('rhea-{other}-layout', 'grid')
+                    localStorage.setItem('rhea-{other}-order', 'created')""")
+                drive(s, path, A)
+                root = p.locator('html')
+                expect(root).to_have_attribute('data-tone', tone)
+                expect(root).to_have_attribute('data-theme', 'light' if tone == 'marfim' else 'dark')
+                expect(root).to_have_attribute('data-drive-explorer', 'illustrations' if collection else 'drive')
+                files = p.locator('#gd-files')
+                expect(files).to_have_attribute('data-layout', 'list')
+                expect(p.locator('#gd-order')).to_have_value('name')
+                grid = p.locator('#gd-layout-grid')
+                grid.press('Enter')
+                expect(grid).to_be_focused()
+                expect(grid).to_have_attribute('aria-pressed', 'true')
+                expect(p.locator('#gd-layout-list')).to_have_attribute('aria-pressed', 'false')
+                expect(files).to_have_attribute('data-layout', 'grid')
+                expect(files.locator('.gd-row-item')).to_have_css('animation-name', 'none' if motion == 'reduce' else 'gd-rise')
+                if tone == 'floresta' and motion == 'reduce':
+                    with p.expect_request(lambda r: 'order=size' in r.url):
+                        p.locator('#gd-order').select_option('size')
+                    with p.expect_request(lambda r: 'direction=asc' in r.url):
+                        p.locator('#gd-direction').click()
+                    expect(p.locator('#gd-direction')).to_have_attribute('aria-pressed', 'false')
+                    drive(s, path, A)
+                    expect(grid).to_have_attribute('aria-pressed', 'true')
+                    expect(p.locator('#gd-order')).to_have_value('size')
+                p.locator('#gd-layout-list').press('Space')
+                expect(files).to_have_attribute('data-layout', 'list')
+                assert p.evaluate("key => localStorage.getItem(key)", f'rhea-{scope}-layout') == 'list'
+                assert p.evaluate("key => localStorage.getItem(key)", f'rhea-{other}-layout') == 'grid'
+                assert p.evaluate("key => localStorage.getItem(key)", f'rhea-{other}-order') == 'created'
+                s.assert_clean()
+
+
 def explorer_history(h, width):
     """Returning to a trailing-slash URL restores the folder and clears the selection."""
 
@@ -520,6 +562,7 @@ if __name__ == '__main__':
             explorer_guards(harness, width)
             collection_trail(harness, width)
             for path in ('/rhea/gdrive/', '/rhea/iris/acervo/'):
+                display_matrix(harness, width, path)
                 with harness.scenario(path, width, api=Explorer()) as scenario:
                     for identity in (A, B, None):
                         drive(scenario, path, identity)
