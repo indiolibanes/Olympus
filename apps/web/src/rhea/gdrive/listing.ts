@@ -7,6 +7,14 @@ export interface Entry {
   image?: boolean;
   preview?: boolean;
   starred?: boolean;
+  shared?: boolean;
+  trashed?: boolean;
+  version?: string | null;
+  size?: number | null;
+  width?: number | null;
+  height?: number | null;
+  modifiedAt?: string | null;
+  createdAt?: string | null;
   source?: string;
 }
 

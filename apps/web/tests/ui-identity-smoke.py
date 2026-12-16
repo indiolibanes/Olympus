@@ -258,6 +258,111 @@ def drive(s, path, account):
         expect(p.locator('#gd-files')).to_be_empty()
 
 
+class PreviewDrive(Explorer):
+    def listing(self, route, body):
+        body['files'] = [dict(id='photo', name=A + '.jpg', mimeType='image/jpeg', image=True,
+                              preview=True, version='1', size=42, parent=body['folder']['id'])]
+        route.fulfill(json=body)
+        return True
+
+    def __call__(self, action, route, request):
+        if action in ('mobile-drive-image', 'mobile-drive-info') and request.method == 'GET':
+            assert parse_qs(urlsplit(request.url).query)['id'] == ['photo']
+            if action == 'mobile-drive-image':
+                from base64 import b64decode
+                route.fulfill(content_type='image/png', body=b64decode(
+                    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='))
+            else:
+                route.fulfill(json=dict(owner='Synthetic owner', description='<b>literal</b>'))
+            return True
+        return super().__call__(action, route, request)
+
+
+def delay_preview_response(p, endpoint):
+    # Consume the real fixture response first. Only its delivery ignores cancellation.
+    p.evaluate("""endpoint => {
+      const original = window.fetch
+      window.fetch = async (...args) => {
+        if (!String(args[0]).includes(endpoint)) return original(...args)
+        window.fetch = original
+        const response = await original(...args)
+        const blob = await response.blob()
+        return new Promise(resolve => {
+          window.finishDelayed = () => resolve(endpoint.endsWith('-info')
+            ? Response.json({owner: 'Stale owner'}) : new Response(blob))
+          document.documentElement.dataset.delayed = endpoint
+        })
+      }
+    }""", endpoint)
+
+
+def preview_lifetime(h, width, path):
+    with h.scenario('preview lifetime ' + path, width, api=PreviewDrive()) as s:
+        p = s.page
+        p.add_init_script("""
+          const make = URL.createObjectURL.bind(URL), revoke = URL.revokeObjectURL.bind(URL)
+          window.liveImages = new Set()
+          URL.createObjectURL = blob => {
+            const url = make(blob)
+            if (blob.type === 'image/png') liveImages.add(url)
+            return url
+          }
+          URL.revokeObjectURL = url => { liveImages.delete(url); revoke(url) }
+        """)
+        drive(s, path, A)
+        row = p.locator('#gd-files .gd-row-item')
+        assert not any('mobile-drive-image' in r['url'] for r in s.requests)
+        p.locator('#gd-layout-grid').click()
+        row.scroll_into_view_if_needed()
+        expect(row.locator('.gd-thumb img')).to_have_js_property('naturalWidth', 1)
+        row.locator('.gd-name button').click()
+        visible_text(p.locator('#gd-facts'), 'Synthetic owner')
+        visible_text(p.locator('#gd-facts'), '<b>literal</b>')
+        expect(p.locator('#gd-facts b')).to_have_count(0)
+        expect(p.locator('#gd-preview img')).to_have_js_property('naturalWidth', 1)
+        assert p.evaluate('liveImages.size') == 2
+        p.locator('#gd-detail-close').click()
+        assert p.evaluate('liveImages.size') == 1
+        p.locator('#gd-layout-list').click()
+        expect(row.locator('.gd-thumb img')).to_have_count(0)
+        assert p.evaluate('liveImages.size') == 0, 'thumbnail retained after switching to list'
+        # A delayed thumbnail from a discarded grid cannot allocate a new URL.
+        delay_preview_response(p, 'mobile-drive-image')
+        p.locator('#gd-layout-grid').click()
+        row.scroll_into_view_if_needed()
+        expect(p.locator('html')).to_have_attribute('data-delayed', 'mobile-drive-image')
+        p.locator('#gd-layout-list').click()
+        p.evaluate('finishDelayed()')
+        p.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
+        assert p.evaluate('liveImages.size') == 0
+        # Delay a completed read past close and reopen of the same ID, even if aborted.
+        delay_preview_response(p, 'mobile-drive-info')
+        row.locator('.gd-name button').click()
+        expect(p.locator('html')).to_have_attribute('data-delayed', 'mobile-drive-info')
+        expect(p.locator('#gd-detail-name')).to_be_focused()
+        p.locator('#gd-detail-close').click()
+        row.locator('.gd-name button').click()
+        visible_text(p.locator('#gd-facts'), 'Synthetic owner')
+        p.locator('#gd-detail-close').focus()
+        p.evaluate('finishDelayed()')
+        p.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
+        expect(p.locator('#gd-facts')).not_to_contain_text('Stale owner')
+        expect(p.locator('#gd-detail-close')).to_be_focused()
+        p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}))")
+        assert p.evaluate('liveImages.size') == 1
+        if width == 'desktop':
+            p.route('**/mobile-drive?*', lambda route: route.fulfill(status=401, json=dict(error='expired')))
+            p.locator('#gd-refresh').click()
+            expect(p.locator('#gd-consent')).to_be_visible()
+            expect(p.locator('#gd-facts')).to_be_empty()
+            expect(p.locator('#gd-detail-name')).to_be_empty()
+            expect(p.locator('#gd-files')).to_be_empty()
+            assert p.evaluate('liveImages.size') == 0
+        p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:false}))")
+        assert p.evaluate('liveImages.size') == 0
+        s.assert_clean()
+
+
 class RowDrive(Explorer):
     show_shared = False
 
@@ -670,6 +775,7 @@ if __name__ == '__main__':
             collection_trail(harness, width)
             row_filter(harness, width)
             for path in ('/rhea/gdrive/', '/rhea/iris/acervo/'):
+                preview_lifetime(harness, width, path)
                 row_selection(harness, width, path)
                 row_shared(harness, width, path)
                 display_matrix(harness, width, path)

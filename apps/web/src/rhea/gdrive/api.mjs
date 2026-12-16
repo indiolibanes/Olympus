@@ -58,7 +58,7 @@ export function driveClient() {
       const response = await send('', { query: params, signal });
       return data(response, 'Não foi possível listar o Drive.');
     },
-    info: id => send('-info', { query: { id } }).then(r => data(r, 'Não foi possível ler os detalhes.')),
+    info: (id, signal) => send('-info', { query: { id }, signal }).then(r => data(r, 'Não foi possível ler os detalhes.')),
     rename: (file, name) => write('-rename', { folder: file.parent ?? 'root', fileId: file.id, version: file.version, name }),
     move: (file, destination, folder = file.parent) => write('-move', { folder, fileId: file.id, version: file.version, destination }),
     trash: (file, trashed = true) => write('-trash', { fileId: file.id, version: file.version, trashed }),
