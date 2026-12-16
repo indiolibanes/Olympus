@@ -1,10 +1,11 @@
+import { mountDisplay, preferences } from './display.ts';
 import { mountReact } from '../foundation/mount.ts';
 import { createLoader, isFolder } from './listing.ts';
 import { createDialogs } from './dialogs.ts';
 import { runRecognition } from './recognition.ts';
 import { createTrail } from './trail.ts';
 import { recordActivity } from '../activity/journal.mjs';
-import { fileIcon, fileKind, glyph, kindLabel, shortDate } from '../file-icons.ts';
+import { fileIcon, fileKind, glyph, glyphPath, kindLabel, shortDate } from '../file-icons.ts';
 import { formatSize } from '../library/sizes.mjs';
 import { needsImageName } from '../iris/naming.mjs';
 import { artworkId } from '../pixiv.mjs';
@@ -29,8 +30,9 @@ const returnMessages = {
 const client = driveClient();
 const recognizer = createRecognizer(client);
 
+const settings = preferences(collectionMode);
 const state = {
-  view: '', kind: '', order: 'name', direction: '', layout: 'list', search: '', lens: '',
+  view: '', kind: '', ...settings.initial(), search: '', lens: '',
   collection: null, trail: [root], folder: root, items: [], next: '', selected: new Set(), detail: null, loading: 0, painted: new Set(),
 };
 let task;
@@ -42,10 +44,6 @@ const find = id => state.items.find(file => file.id === id);
 const inTrash = () => state.view === 'trash';
 const atCollectionRoot = () => state.collection?.root.id === state.folder.id;
 const collectionEntry = file => Boolean(state.collection) && file.parent === state.collection.root.id && isFolder(file);
-const storageKey = key => 'rhea-' + (collectionMode ? 'iris-acervo' : 'gdrive') + '-' + key;
-
-function remember(key, value) { try { localStorage.setItem(storageKey(key), value); } catch { /* optional */ } }
-function recall(key) { try { return localStorage.getItem(storageKey(key)); } catch { return null; } }
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -105,9 +103,16 @@ const { ask, pickFolder } = createDialogs({
   root, state, client, byId, element, button, fileIcon, isFolder, collectionFiles,
 });
 const trail = createTrail(byId('gd-trail'), mountReact);
+const disposeDisplay = mountDisplay({
+  state, settings, mount: mountReact, glyphPath, container: byId('gd-layout'),
+  order: byId('gd-order'), direction: byId('gd-direction'),
+  repaint() { state.painted.clear(); paint(); },
+  reload: () => void load(),
+});
 window.addEventListener('pagehide', event => {
   if (event.persisted) return;
   cancel();
+  disposeDisplay();
   trail.dispose();
 });
 
@@ -1005,22 +1010,6 @@ function bind() {
     for (const chip of byId('gd-kinds').children) chip.setAttribute('aria-pressed', String(chip === target));
     load();
   });
-  byId('gd-order').addEventListener('change', event => { state.order = event.target.value; remember('order', state.order); load(); });
-  byId('gd-direction').addEventListener('click', event => {
-    const descending = (state.direction || (state.order === 'name' ? 'asc' : 'desc')) === 'desc';
-    state.direction = descending ? 'asc' : 'desc';
-    event.currentTarget.setAttribute('aria-pressed', String(state.direction === 'desc'));
-    load();
-  });
-  for (const id of ['gd-layout-list', 'gd-layout-grid']) {
-    byId(id).addEventListener('click', event => {
-      state.layout = event.currentTarget.dataset.layout;
-      remember('layout', state.layout);
-      layoutButtons();
-      state.painted.clear();
-      paint();
-    });
-  }
   byId('gd-refresh').addEventListener('click', () => load());
   byId('gd-new').addEventListener('click', createFolder);
   byId('gd-more').addEventListener('click', () => load({ append: true }));
@@ -1070,23 +1059,14 @@ function bindRecognition() {
   });
 }
 
-function layoutButtons() {
-  byId('gd-layout-list').setAttribute('aria-pressed', String(state.layout === 'list'));
-  byId('gd-layout-grid').setAttribute('aria-pressed', String(state.layout === 'grid'));
-}
-
 function decorate() {
-  for (const [id, icon] of [['gd-direction', 'sort'], ['gd-layout-list', 'list'], ['gd-layout-grid', 'grid'], ['gd-refresh', 'refresh'], ['gd-detail-close', 'close']]) {
+  for (const [id, icon] of [['gd-direction', 'sort'], ['gd-refresh', 'refresh'], ['gd-detail-close', 'close']]) {
     byId(id).replaceChildren(glyph(icon, ''));
   }
 }
 
 async function start() {
   decorate();
-  state.layout = recall('layout') === 'grid' ? 'grid' : 'list';
-  state.order = ['name', 'modified', 'created', 'size'].includes(recall('order')) ? recall('order') : 'name';
-  byId('gd-order').value = state.order;
-  layoutButtons();
   bind();
   const params = new URLSearchParams(location.search);
   if (!collectionMode && location.hash === duplicateHash) {

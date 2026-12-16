@@ -297,6 +297,17 @@ def display_matrix(h, width, path):
                 assert p.evaluate("key => localStorage.getItem(key)", f'rhea-{scope}-layout') == 'list'
                 assert p.evaluate("key => localStorage.getItem(key)", f'rhea-{other}-layout') == 'grid'
                 assert p.evaluate("key => localStorage.getItem(key)", f'rhea-{other}-order') == 'created'
+                if tone == 'floresta' and motion == 'reduce':
+                    p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}))")
+                    grid.click()
+                    expect(files).to_have_attribute('data-layout', 'grid')
+                    p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:false}))")
+                    expect(p.locator('#gd-layout')).to_be_empty()
+                    before = len(s.requests)
+                    p.locator('#gd-direction').click()
+                    p.locator('#gd-order').select_option('name')
+                    p.wait_for_timeout(150)
+                    assert not [r for r in s.requests[before:] if '/api/' in r['url']]
                 s.assert_clean()
 
 
