@@ -2,9 +2,9 @@
 
 Stage: 4 — `feat/react-drive`, based on main de98f7a177835faefbb5678287a5c8c03609a381 under owner decision D7 (PLAN section 8).
 
-Status: in progress. Stage 3 (`feat/react-shell`) is paused unmerged; its tip 0788bc5d0f2904317428658f826f557f487d6bfe only records the pause after the last accepted content 4f7a9ce57676b7f12e24fdf10666b17820a123fb: S3-R01 (shared navigation) and S3-R02 (view selection) are accepted with reservations; the remaining shell units have not started.
+Status: S4-R04 ready for independent audit. Stage 4 remains in progress. Stage 3 (`feat/react-shell`) is paused unmerged; its tip 0788bc5d0f2904317428658f826f557f487d6bfe only records the pause after the last accepted content 4f7a9ce57676b7f12e24fdf10666b17820a123fb: S3-R01 (shared navigation) and S3-R02 (view selection) are accepted with reservations; the remaining shell units have not started.
 
-Last good commit: 37a9a04fcb43106f7027b50d26bf0ef86404281a (audit test fix over 0c967eb, push run 49673462673 passed).
+Last good commit: cd389d82c7452d4127d637431e6efc3e0f9bedb3 (typed tools and upload batches, push run 49709889279 passed).
 
 Done: S4-R01 accepted with reservations. S4-R02 added Node resolution coverage for the three icon consumers, typed the OAuth signal protocol and verified server authority in the browser. The independent audit accepted S4-R02 with reservations and added OAuth tests in 37a9a04. See log/S4-R02.md.
 
@@ -20,7 +20,9 @@ S4-R04 entry: independently reviewed the audit corrections on fa0b8df (green pus
 
 S4-R04 identity: closed each OAuth test return tab after the message and status request. Last verified entry b849e11 passed push 49699496086. See log/S4-R04.md for the delayed listing reproduction and mutation results.
 
-Next action: characterize tools.mjs and upload-panel.mjs before the typed panel migration.
+S4-R04 tools and panel: typed HTTP policy and Drive links, deferred React batches, lifecycle and conflict coverage. See log/S4-R04.md for local results, the inherited main inventory mismatch and push history.
+
+Next action: independently audit S4-R04 against fa0b8df, using c61fced as the pre-port control. Review account transitions, lifecycle guards, queue parity and deferred assets before the next unit.
 
 Broken or unverified: candidate artifact 16845120736 was not downloaded by the audit (blocked host). Local Chromium 141 reported an aborted status read during the mobile #telegram redirect. The audit could not reproduce it with Chromium 158, a 153 headless shell or CPU throttling, and pinned CI passed. Whether the initial-load case should tolerate that superseded abort is an owner or stage 3 decision. S2 F4/F5/A2 and paused S3 N2/Q2 remain open.
 
