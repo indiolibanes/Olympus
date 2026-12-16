@@ -2,7 +2,7 @@
 
 Stage: 4 — `feat/react-drive`, based on main de98f7a177835faefbb5678287a5c8c03609a381 under owner decision D7 (PLAN section 8).
 
-Status: S4-R04 through R06 reviewed with reservations. Follow-up fixes in progress. Stage 4 remains in progress. Stage 3 (`feat/react-shell`) is paused unmerged; its tip 0788bc5d0f2904317428658f826f557f487d6bfe only records the pause after the last accepted content 4f7a9ce57676b7f12e24fdf10666b17820a123fb: S3-R01 (shared navigation) and S3-R02 (view selection) are accepted with reservations; the remaining shell units have not started.
+Status: S4-R04 through R06 reviewed with reservations. Follow-up fixes ready for review. Stage 4 remains in progress. Stage 3 (`feat/react-shell`) is paused unmerged; its tip 0788bc5d0f2904317428658f826f557f487d6bfe only records the pause after the last accepted content 4f7a9ce57676b7f12e24fdf10666b17820a123fb: S3-R01 (shared navigation) and S3-R02 (view selection) are accepted with reservations; the remaining shell units have not started.
 
 Last good commit before S4-R06: 24ff79a443536419d1f0dbfbfa7ad5e2ab52c295 (push run 49804333219 passed).
 
@@ -28,7 +28,7 @@ S4-R06: typed shared listing, dialogs and recognition with React breadcrumbs in 
 
 S4-R04–R06 audit: accepted with reservations (audit/S4-R04-R06.md). Last good commit: a576f2a874434cd4056bc8dfc4e6d3d084c64c0b (push run 49851430436). Tests: web 670 passed, one native skip.
 
-Next action: verify the combined follow-up gates and inventory. See log/S4-R04-R06-A2.md.
+Next action: check the closing push and review the S4-R04–R06 follow-up (log/S4-R04-R06-A2.md). No stage merge.
 
 Broken or unverified: candidate artifact 16845120736 was not downloaded by the audit (blocked host). Local Chromium 141 reported an aborted status read during the mobile #telegram redirect. The audit could not reproduce it with Chromium 158, a 153 headless shell or CPU throttling, and pinned CI passed. Whether the initial-load case should tolerate that superseded abort is an owner or stage 3 decision. S2 F4/F5/A2 and paused S3 N2/Q2 remain open.
 
