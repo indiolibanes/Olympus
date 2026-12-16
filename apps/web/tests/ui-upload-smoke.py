@@ -205,11 +205,44 @@ class ConflictDrive(Drive):
         return True
 
 
-def conflict(h, width, keep):
+def block_batches(s, p):
+    chunk = re.compile(r'.*/_astro/UploadBatches\.[\w-]+\.js$')
+    s.expected_failures.append((chunk.pattern, 'net::ERR_FAILED'))
+    p.route(chunk, lambda route: route.abort('failed'))
+
+
+def basic_retry(h, width):
+    api = Drive()
+    with h.scenario('basic upload controls during another transfer', width, api=api) as s:
+        p = workspace(s)
+        block_batches(s, p)
+        with p.expect_request(lambda r: r.headers.get('content-range') == 'bytes 262144-524287/524288'):
+            select(p, 'progress.txt', 'retry.txt')
+        rows = p.locator('.rhea-upload-row')
+        progress = rows.filter(has_text='progress.txt')
+        retry = rows.filter(has_text='retry.txt')
+        visible_text(progress, 'CONFIRMANDO · 50%')
+        button = retry.get_by_role('button', name='Tentar novamente')
+        button.focus()
+        original = button.element_handle()
+        api.held.release()
+        visible_text(progress, 'SINCRONIZADO · 100%')
+        assert original.evaluate('node => node === document.activeElement')
+        button.click()
+        visible_text(retry, 'SINCRONIZADO · 100%')
+        assert api.calls['retry.txt'] == ['reserve', 'start', 'bytes 0-14/15', 'bytes */15', 'bytes 0-14/15']
+        s.assert_clean()
+
+
+def conflict(h, width, keep, fallback=False):
     api = ConflictDrive()
     with h.scenario('upload name decision', width, api=api) as s:
         p = workspace(s)
+        if fallback:
+            block_batches(s, p)
         select(p, 'retry.txt')
+        if fallback:
+            visible_text(p.locator('#upload-summary'), 'Modo simplificado')
         row = p.locator('#upload-batches section ul.file-list > li.rhea-upload-row')
         visible_text(row, 'CONFLITO DE NOME')
         visible_text(row.locator('bdi'), 'retry.txt')
@@ -221,7 +254,22 @@ def conflict(h, width, keep):
         assert api.calls['retry.txt'] == ['reserve']
         if keep:
             expect(row.get_by_role('link')).to_have_attribute('href', 'https://drive.google.com/open?id=copy')
-        row.get_by_role('button', name='Remover do histórico').click()
+        remove = row.get_by_role('button', name='Remover do histórico')
+        p.evaluate("""() => {
+            const original = IDBObjectStore.prototype.delete
+            IDBObjectStore.prototype.delete = function(key) {
+                if (this.name !== 'uploads') return original.call(this, key)
+                IDBObjectStore.prototype.delete = original
+                throw new Error('synthetic removal failure')
+            }
+        }""")
+        remove.click()
+        visible_text(row, 'Não foi possível remover o registro.')
+        assert saved_upload(p)['id'] == original['id']
+        p.evaluate("dispatchEvent(new Event('online'))")
+        p.wait_for_timeout(150)
+        visible_text(row, 'Não foi possível remover o registro.')
+        remove.click()
         expect(row).to_have_count(0)
         expect(p.locator('#upload-panel')).to_be_hidden()
         s.assert_clean()
@@ -347,10 +395,14 @@ def deferred_panel(h, fail, transition):
             with p.expect_response(chunk):
                 pending.route.continue_()
         p.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
-        expect(p.locator('#upload-batches')).to_be_empty()
         if transition == 'current':
-            visible_text(p.locator('#upload-summary'), 'Não foi possível exibir a fila.')
+            visible_text(p.locator('#upload-summary'), 'Modo simplificado')
+            p.locator('#upload-batches').get_by_role('button', name='Cancelar').click()
+            visible_text(p.locator('#upload-batches'), 'CANCELADO')
+            p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:false}))")
+            expect(p.locator('#upload-batches')).to_be_empty()
         else:
+            expect(p.locator('#upload-batches')).to_be_empty()
             expect(p.locator('#upload-summary')).to_have_text('0 sincronizados · 0 pendentes · 0 falhas')
         s.assert_clean()
 
@@ -391,10 +443,13 @@ if __name__ == '__main__':
     with sync_playwright() as pw, Harness(pw) as harness:
         for width in ('mobile', 'desktop'):
             batch(harness, width)
+            basic_retry(harness, width)
             availability(harness, width)
             account_change(harness, width)
             conflict(harness, width, True)
             conflict(harness, width, False)
+            conflict(harness, width, True, fallback=True)
+            conflict(harness, width, False, fallback=True)
         recovery(harness)
         deferred_panel(harness, False, 'expired')
         deferred_panel(harness, True, 'expired')

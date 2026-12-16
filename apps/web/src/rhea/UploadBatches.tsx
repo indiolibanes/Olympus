@@ -3,11 +3,6 @@ import { flushSync } from 'react-dom';
 import { mountReact } from './foundation/mount';
 import type { Actions, Upload } from './upload-panel';
 
-const labels = {
-  waiting: 'AGUARDANDO', uploading: 'ENVIANDO', confirming: 'CONFIRMANDO', synced: 'SINCRONIZADO',
-  paused: 'PAUSADO', offline: 'SEM CONEXÃO', failed: 'FALHOU', login: 'REQUER LOGIN', cancelled: 'CANCELADO',
-  conflict: 'CONFLITO DE NOME',
-} satisfies Record<Upload['state'], string>;
 const size = new Intl.NumberFormat('pt-BR', { style: 'unit', unit: 'byte' });
 
 function progress(confirmed: boolean, bytes: number, total: number) {
@@ -34,30 +29,22 @@ interface RowProps {
 }
 
 function UploadRow({ item, parent, actions }: RowProps) {
-  const { queue, openOnDrive } = actions;
+  const { queue, openOnDrive, labels, buttons, removalError } = actions;
   const [removeFailed, setRemoveFailed] = useState(false);
   const synced = item.state === 'synced';
   const percent = progress(synced, item.offset || 0, item.size);
   const removable = queue.canRemove(item);
   const stateKey = item.state + ':' + Boolean(item.data) + ':' + removable;
-  const cancel = () => void queue.cancel(item);
-  const remove = () => void queue.remove(item).catch(() => setRemoveFailed(true));
+  const controls = buttons(item, () => setRemoveFailed(true));
   return <li className="rhea-upload-row">
     <bdi>{item.path ?? item.name}</bdi>
     <p className="meta">{item.folder ? 'Pasta' : size.format(item.size)} · {labels[item.state]} · {percent}%</p>
     <progress max={100} aria-label={'Progresso de ' + item.name} value={percent} />
-    <p className="meta">{removeFailed ? 'Não foi possível remover o registro. Tente novamente.' : detail(item, parent)}</p>
+    <p className="meta" role={removeFailed ? 'alert' : undefined}>{removeFailed ? removalError : detail(item, parent)}</p>
     <div className="rhea-controls" key={stateKey}>
       {synced && item.remote && <DriveLink remote={item.remote} openOnDrive={openOnDrive} />}
-      {removable && <button type="button" className="editorial-action" onClick={remove}>Remover do histórico</button>}
-      {item.state === 'conflict' && <>
-        <button type="button" className="editorial-action" onClick={() => void queue.retry(item, true)}>Manter ambos</button>
-        <button type="button" className="editorial-action" onClick={cancel}>Ignorar</button>
-      </>}
-      {item.state === 'failed' && (item.data || item.folder) &&
-        <button type="button" className="editorial-action" onClick={() => void queue.retry(item)}>Tentar novamente</button>}
-      {['waiting', 'login', 'offline', 'paused', 'failed'].includes(item.state) &&
-        <button type="button" className="editorial-action" onClick={cancel}>Cancelar</button>}
+      {controls.map(({ label, run }) =>
+        <button key={label} type="button" className="editorial-action" onClick={run}>{label}</button>)}
     </div>
   </li>;
 }
