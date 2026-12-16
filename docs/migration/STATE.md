@@ -2,9 +2,9 @@
 
 Stage: 4 — `feat/react-drive`, based on main de98f7a177835faefbb5678287a5c8c03609a381 under owner decision D7 (PLAN section 8).
 
-Status: S4-R04 and S4-R05 ready for independent audit. Stage 4 remains in progress. Stage 3 (`feat/react-shell`) is paused unmerged; its tip 0788bc5d0f2904317428658f826f557f487d6bfe only records the pause after the last accepted content 4f7a9ce57676b7f12e24fdf10666b17820a123fb: S3-R01 (shared navigation) and S3-R02 (view selection) are accepted with reservations; the remaining shell units have not started.
+Status: S4-R04, S4-R05 and S4-R06 ready for independent audit. Stage 4 remains in progress. Stage 3 (`feat/react-shell`) is paused unmerged; its tip 0788bc5d0f2904317428658f826f557f487d6bfe only records the pause after the last accepted content 4f7a9ce57676b7f12e24fdf10666b17820a123fb: S3-R01 (shared navigation) and S3-R02 (view selection) are accepted with reservations; the remaining shell units have not started.
 
-Last good commit before S4-R05: fe20926580153236366484a345bc229318e78a1e (push run 49710949412 passed).
+Last good commit before S4-R06: 24ff79a443536419d1f0dbfbfa7ad5e2ab52c295 (push run 49804333219 passed).
 
 Done: S4-R01 accepted with reservations. S4-R02 added Node resolution coverage for the three icon consumers, typed the OAuth signal protocol and verified server authority in the browser. The independent audit accepted S4-R02 with reservations and added OAuth tests in 37a9a04. See log/S4-R02.md.
 
@@ -24,7 +24,9 @@ S4-R04 tools and panel: typed HTTP policy and Drive links, deferred React batche
 
 S4-R05: typed workspace Explorer and React folder controls in f4ba945, inventory b4a5af2. See log/S4-R05.md.
 
-Next action: verify the closing run and independently review S4-R04 (fa0b8df to fe20926) and S4-R05 (from fe20926), including folder history and account transitions.
+S4-R06: typed shared listing, dialogs and recognition with React breadcrumbs in 9e012eb, inventory d9a168c. See log/S4-R06.md.
+
+Next action: check the closing run and independently review S4-R04 (fa0b8df to fe20926), S4-R05 (fe20926 to 24ff79a) and S4-R06 (from 24ff79a), including folder history, account transitions and stale responses.
 
 Broken or unverified: candidate artifact 16845120736 was not downloaded by the audit (blocked host). Local Chromium 141 reported an aborted status read during the mobile #telegram redirect. The audit could not reproduce it with Chromium 158, a 153 headless shell or CPU throttling, and pinned CI passed. Whether the initial-load case should tolerate that superseded abort is an owner or stage 3 decision. S2 F4/F5/A2 and paused S3 N2/Q2 remain open.
 
