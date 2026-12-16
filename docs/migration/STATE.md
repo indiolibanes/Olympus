@@ -18,7 +18,9 @@ S4-R03 audit: accepted with reservations after corrections 875c26e, 9b3cdaf, a0c
 
 S4-R04 entry: independently reviewed the audit corrections on fa0b8df (green push 49696241825). The owner chose a reload hint. Implemented in 4206230 with inventory 0f7fcf8. See log/S4-R04.md.
 
-Next action: verify the latest push, then reproduce the inherited OAuth identity test flake before the tools and upload panel work.
+S4-R04 identity: closed each OAuth test return tab after the message and status request. Last verified entry b849e11 passed push 49699496086. See log/S4-R04.md for the delayed listing reproduction and mutation results.
+
+Next action: characterize tools.mjs and upload-panel.mjs before the typed panel migration.
 
 Broken or unverified: candidate artifact 16845120736 was not downloaded by the audit (blocked host). Local Chromium 141 reported an aborted status read during the mobile #telegram redirect. The audit could not reproduce it with Chromium 158, a 153 headless shell or CPU throttling, and pinned CI passed. Whether the initial-load case should tolerate that superseded abort is an owner or stage 3 decision. S2 F4/F5/A2 and paused S3 N2/Q2 remain open.
 

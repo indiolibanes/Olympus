@@ -266,14 +266,18 @@ def tabs(h, v):
 
         def callback(code):
             sender = s.context.new_page()
-            sender.on('console', s._console)
-            sender.on('response', s._response)
-            sender.on('pageerror', lambda e: s.page_errors.append(str(e)))
-            p.evaluate('window.received = null')
-            with p.expect_request(h.base + API + '/status'):
-                sender.goto(h.base + '/rhea/?drive=' + code + '#explorador')
-            p.wait_for_function('window.received !== null')
-            assert p.evaluate('window.received') == dict(type='oauth-return', code=code)
+            try:
+                sender.on('console', s._console)
+                sender.on('response', s._response)
+                sender.on('pageerror', lambda e: s.page_errors.append(str(e)))
+                p.evaluate('window.received = null')
+                with p.expect_request(h.base + API + '/status'):
+                    sender.goto(h.base + '/rhea/?drive=' + code + '#explorador')
+                p.wait_for_function('window.received !== null')
+                assert p.evaluate('window.received') == dict(type='oauth-return', code=code)
+            finally:
+                # A previous return tab must not request files after the mock switches accounts.
+                sender.close()
 
         # The callback prompts a read. Only the server can establish the account.
         callback('connected')
