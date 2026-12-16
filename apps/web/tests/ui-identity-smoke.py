@@ -530,6 +530,7 @@ def notification_undo(h, width, path):
         p = s.page
         drive(s, path, A)
         p.locator('#gd-files .gd-name button').click()
+        p.clock.install()
         p.locator('#gd-actions button').filter(has_text='Adicionar aos favoritos').click()
         notices = p.locator('#gd-toasts')
         expect(notices).to_have_attribute('aria-live', 'polite')
@@ -540,6 +541,11 @@ def notification_undo(h, width, path):
         expect(undo).to_have_count(0)
         expect(notices).to_have_text('Synthetic <b>conflict</b>')
         expect(notices.locator('b')).to_have_count(0)
+        p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}))")
+        p.clock.fast_forward(4000)
+        expect(notices).to_have_text('Synthetic <b>conflict</b>')
+        p.clock.fast_forward(4100)
+        expect(notices).to_be_empty()
         assert api.writes == [dict(fileId='photo', starred=value, account=A) for value in (True, False)]
         s.assert_clean()
 

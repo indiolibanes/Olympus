@@ -42,7 +42,7 @@ S4-R09-A2: Neon accepted A1 statically after receiving the complete material. Te
 
 S4-R10: A2 accepted statically, push 49925729567 passed. Notification tests and late-read probes added.
 
-Next action: port Drive notifications in gdrive/browser.mjs. S4 open, S3 paused. No merge.
+Next action: verify the new Explorer inventory and closing checks. S4 open, S3 paused. No merge.
 
 Broken or unverified: candidate artifact 16845120736 was not downloaded by the audit (blocked host). Local Chromium 141 reported an aborted status read during the mobile #telegram redirect. The audit could not reproduce it with Chromium 158, a 153 headless shell or CPU throttling, and pinned CI passed. Whether the initial-load case should tolerate that superseded abort is an owner or stage 3 decision. S2 F4/F5/A2 and paused S3 N2/Q2 remain open.
 

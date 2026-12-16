@@ -1,3 +1,4 @@
+import { mountNotifications } from './notifications.ts';
 import { mountRows } from './row-view.ts';
 import { mountDetails } from './details.ts';
 import { createActions, projectRows } from './rows.ts';
@@ -64,20 +65,7 @@ function button(label, handler, className = 'gd-btn') {
 }
 
 // ── feedback ────────────────────────────────────────────────────────────────────────────────────────────────────
-function toast(text, { undo, tone = 'blue', time = 8000 } = {}) {
-  const node = element('div', 'gd-toast');
-  node.dataset.tone = tone;
-  node.append(element('span', '', text));
-  const close = () => node.remove();
-  if (undo) {
-    node.append(button('Desfazer', async () => {
-      close();
-      try { await undo(); } catch (error) { toast(error.message, { tone: 'yellow' }); }
-    }, ''));
-  }
-  byId('gd-toasts').append(node);
-  setTimeout(close, time);
-}
+const { toast, dispose: disposeNotifications } = mountNotifications(byId('gd-toasts'), mountReact);
 
 function failure(error) {
   if (error?.name === 'AbortError') return;
@@ -124,6 +112,7 @@ window.addEventListener('pagehide', event => {
   cancel();
   rows.dispose();
   details.dispose();
+  disposeNotifications();
   selection.dispose();
   disposeDisplay();
   trail.dispose();
