@@ -6,6 +6,7 @@ export interface Entry {
   mimeType?: string;
   image?: boolean;
   preview?: boolean;
+  starred?: boolean;
   source?: string;
 }
 

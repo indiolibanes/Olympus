@@ -1,3 +1,5 @@
+import { createActions, projectRows } from './rows.ts';
+import { allowed, mountSelection } from './selection.ts';
 import { mountDisplay, preferences } from './display.ts';
 import { mountReact } from '../foundation/mount.ts';
 import { createLoader, isFolder } from './listing.ts';
@@ -102,6 +104,11 @@ const { load, collectionFiles, cancel } = createLoader({
 const { ask, pickFolder } = createDialogs({
   root, state, client, byId, element, button, fileIcon, isFolder, collectionFiles,
 });
+const selectedItems = () => state.items.filter(file => state.selected.has(file.id) && !collectionEntry(file));
+const selection = mountSelection(byId('gd-selection'), mountReact, {
+  selected: selectedItems, inTrash, move: moveWithPicker, trash: trashMany, star,
+  clear() { state.selected.clear(); paintSelection(); },
+});
 const trail = createTrail(byId('gd-trail'), mountReact);
 const disposeDisplay = mountDisplay({
   state, settings, mount: mountReact, glyphPath, container: byId('gd-layout'),
@@ -112,6 +119,7 @@ const disposeDisplay = mountDisplay({
 window.addEventListener('pagehide', event => {
   if (event.persisted) return;
   cancel();
+  selection.dispose();
   disposeDisplay();
   trail.dispose();
 });
@@ -119,6 +127,8 @@ window.addEventListener('pagehide', event => {
 // ── list and views ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 function skeleton() {
+  selection.render();
+  dragging = null;
   const rows = Array.from({ length: 6 }, () => element('li', 'gd-skeleton'));
   byId('gd-files').replaceChildren(...rows);
   byId('gd-folders-section').hidden = true;
@@ -159,9 +169,9 @@ function parentName() { return state.view || (state.search && !state.collection)
 function paint() {
   paintTrail();
   const all = state.items;
-  const folders = all.filter(isFolder);
-  let files = all.filter(file => !isFolder(file) && visible(file));
-  if (state.lens === 'similar') files = files.sort((a, b) => (similarity.get(b.id) ?? -1) - (similarity.get(a.id) ?? -1));
+  const { folders, files } = projectRows(all, state.selected, isFolder, collectionEntry, visible,
+    state.lens === 'similar' ? similarity : undefined);
+  dragging = null;
   const foldersList = byId('gd-folders');
   const filesList = byId('gd-files');
   const settled = new Set(state.painted);
@@ -217,24 +227,10 @@ function checkbox(file) {
   return box;
 }
 
-function menuItem(label, run, disabled = false) { return { label, run, disabled }; }
-
-function actionsFor(file) {
-  const folder = isFolder(file);
-  const can = file.can ?? {};
-  if (collectionEntry(file)) return [menuItem('Abrir pasta', () => enter(file)), menuItem('Abrir no Drive', () => openInDrive(file))];
-  if (inTrash()) return [menuItem('Restaurar', () => trashMany([file], false), !can.restore), menuItem('Abrir no Drive', () => openInDrive(file))];
-  return [
-    menuItem(folder ? 'Abrir pasta' : 'Ver detalhes', () => folder ? enter(file) : openDetail(file)),
-    menuItem('Renomear', () => rename(file), !can.rename),
-    menuItem('Mover para…', () => moveWithPicker([file]), !can.move),
-    ...(folder ? [] : [menuItem('Fazer uma cópia', () => copy(file), !can.copy)]),
-    menuItem(file.starred ? 'Remover dos favoritos' : 'Adicionar aos favoritos', () => star([file], !file.starred)),
-    ...(folder ? [] : [menuItem('Baixar', () => download(file), !can.download)]),
-    menuItem('Abrir no Drive', () => openInDrive(file)),
-    menuItem('Enviar à lixeira', () => trashMany([file], true), !can.trash),
-  ];
-}
+const actionsFor = createActions({
+  isFolder, collectionEntry, inTrash, enter, openDetail, openInDrive, rename,
+  moveWithPicker, copy, download, star, trashMany,
+});
 
 function menu(file) {
   const details = element('details', 'gd-menu');
@@ -258,7 +254,11 @@ function menu(file) {
 function badges(file) {
   const holder = element('span', 'gd-badges');
   if (file.starred) holder.append(Object.assign(element('span', 'gd-star', '★'), { title: 'Favorito' }));
-  if (file.shared) holder.append(Object.assign(element('span', 'gd-badge', 'Compartilhado'), { dataset: { tone: 'blue' } }));
+  if (file.shared) {
+    const shared = element('span', 'gd-badge', 'Compartilhado');
+    shared.dataset.tone = 'blue';
+    holder.append(shared);
+  }
   for (const fact of recognizer.describe(file, parentName(file), similarity).facts.slice(0, 3)) {
     const badge = element('span', 'gd-badge', fact.text);
     badge.dataset.tone = fact.tone;
@@ -276,9 +276,11 @@ function baseItem(file, index, settled, className) {
   if (settled.has(file.id)) row.dataset.settled = 'true';
   row.style.setProperty('--i', String(Math.min(index, 14)));
   if (!collectionEntry(file) && !inTrash() && !state.view?.startsWith('drives')) {
-    row.draggable = file.can?.move !== false;
+    row.draggable = file.can?.move === true;
     row.addEventListener('dragstart', event => {
-      dragging = state.selected.has(file.id) ? state.items.filter(item => state.selected.has(item.id)) : [file];
+      const items = state.selected.has(file.id) ? selectedItems() : [file];
+      if (!allowed(items, 'move', inTrash())) { event.preventDefault(); return; }
+      dragging = items;
       event.dataTransfer.effectAllowed = 'move';
       event.dataTransfer.setData('text/plain', dragging.map(item => item.name).join('\n'));
     });
@@ -348,21 +350,14 @@ function lazyThumb(holder, file) {
 
 // ── selection ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 function paintSelection() {
-  const count = state.selected.size;
-  const bar = byId('gd-selection');
-  bar.hidden = !count;
-  byId('gd-selection-count').textContent = count === 1 ? '1 item selecionado' : count + ' itens selecionados';
-  byId('gd-bulk-trash').hidden = inTrash();
-  byId('gd-bulk-move').hidden = inTrash();
-  byId('gd-bulk-star').hidden = inTrash();
-  byId('gd-bulk-restore').hidden = !inTrash();
+  selection.render();
   for (const node of document.querySelectorAll('[data-file-id]')) {
     node.dataset.selected = String(state.selected.has(node.dataset.fileId));
     const box = node.querySelector('.gd-check');
     if (box) box.checked = state.selected.has(node.dataset.fileId);
   }
 }
-const selectedItems = () => state.items.filter(file => state.selected.has(file.id));
+
 
 // ── navigation ────────────────────────────────────────────────────────────────────────────────────────────────────────
 function enter(file) {
@@ -964,6 +959,9 @@ async function reviewIllustrationDuplicates() {
 
 // ── connection ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 function showConsent(message, retry = false) {
+  state.selected.clear();
+  dragging = null;
+  selection.render();
   document.dispatchEvent(new CustomEvent('rhea:activity-account', { detail: { account: '' } }));
   byId('gd-app').hidden = true;
   byId('gd-consent').hidden = false;
@@ -1014,18 +1012,13 @@ function bind() {
   byId('gd-new').addEventListener('click', createFolder);
   byId('gd-more').addEventListener('click', () => load({ append: true }));
   byId('gd-detail-close').addEventListener('click', closeDetail);
-  byId('gd-bulk-clear').addEventListener('click', () => { state.selected.clear(); paintSelection(); });
-  byId('gd-bulk-move').addEventListener('click', () => moveWithPicker(selectedItems()));
-  byId('gd-bulk-star').addEventListener('click', () => star(selectedItems(), true));
-  byId('gd-bulk-trash').addEventListener('click', () => trashMany(selectedItems(), true));
-  byId('gd-bulk-restore').addEventListener('click', () => trashMany(selectedItems(), false));
   if (collectionMode) bindRecognition();
   document.addEventListener('keydown', event => {
     if (byId('gd-dialog').open || /^(input|textarea|select)$/i.test(event.target.tagName)) return;
     if (event.key === 'Escape') {
       const open = document.querySelector('.gd-menu[open]');
       if (open) { open.open = false; open.querySelector('summary').focus(); } else if (state.selected.size) { state.selected.clear(); paintSelection(); } else if (state.detail) closeDetail();
-    } else if (event.key === 'Delete' && state.selected.size && !inTrash()) trashMany(selectedItems(), true);
+    } else if (event.key === 'Delete' && state.selected.size && !inTrash()) selection.run('trash');
     else if (event.key === '/') { event.preventDefault(); byId('gd-q').focus(); }
   });
   document.addEventListener('click', event => {

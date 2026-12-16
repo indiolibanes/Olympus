@@ -223,7 +223,7 @@ class Explorer(states.MobileDrive):
 
     def listing(self, route, body):
         body['files'] = [dict(id='synthetic-image', name=self.reply['account'] + '.jpg',
-                              mimeType='image/jpeg', image=True, size=5, parent=body['folder']['id'])]
+                              mimeType='image/jpeg', image=True, size=5, can=dict(move=True), parent=body['folder']['id'])]
         route.fulfill(json=body)
         return True
 
@@ -256,6 +256,102 @@ def drive(s, path, account):
         expect(p.locator('#gd-connect')).to_be_visible()
         expect(p.locator('#gd-app')).to_be_hidden()
         expect(p.locator('#gd-files')).to_be_empty()
+
+
+class RowDrive(Explorer):
+    show_shared = False
+
+    def __call__(self, action, route, request):
+        if action == 'mobile-drive' and request.method == 'GET' and parse_qs(urlsplit(request.url).query).get('view') == ['trash']:
+            route.fulfill(json=dict(files=[
+                dict(id='trash-a', name='A.txt', trashed=True, can=dict(restore=True)),
+                dict(id='trash-b', name='B.txt', trashed=True, can=dict(restore=False)),
+            ], next=''))
+            return True
+        return super().__call__(action, route, request)
+
+    def listing(self, route, body):
+        def file(key, name, allowed):
+            return dict(id=key, name=name, mimeType='image/jpeg', image=True, size=5,
+                        parent=body['folder']['id'], shared=self.show_shared and not allowed,
+                        can=dict(move=allowed, trash=allowed, rename=allowed, download=allowed))
+        body['files'] = [file('first', A + '.jpg', True), file('second', 'Leitura.jpg', False)]
+        route.fulfill(json=body)
+        return True
+
+
+def row_selection(h, width, path):
+    with h.scenario('row selection ' + path, width, api=RowDrive()) as s:
+        drive(s, path, A)
+        p = s.page
+        rows = p.locator('#gd-files .gd-row-item')
+        boxes = rows.locator('.gd-check')
+        boxes.first.check()
+        expect(p.locator('#gd-selection-count')).to_have_text('1 item selecionado')
+        expect(p.locator('#gd-bulk-move')).to_be_enabled()
+        p.locator('#gd-layout-grid').click()
+        expect(boxes.first).to_be_checked()
+        boxes.last.check()
+        expect(p.locator('#gd-selection-count')).to_have_text('2 itens selecionados')
+        expect(p.locator('#gd-bulk-move')).to_be_disabled()
+        expect(p.locator('#gd-bulk-trash')).to_be_disabled()
+        assert rows.first.evaluate("""node => {
+            const drag = new DragEvent('dragstart', {cancelable: true, dataTransfer: new DataTransfer()})
+            node.dispatchEvent(drag)
+            return drag.defaultPrevented
+        }""")
+        p.locator('#gd-layout-grid').focus()
+        p.keyboard.press('Delete')
+        expect(p.locator('#gd-dialog')).not_to_be_visible()
+        expect(rows).to_have_count(2)
+        rows.last.locator('summary').click()
+        expect(rows.last.get_by_role('button', name='Renomear')).to_be_disabled()
+        p.keyboard.press('Escape')
+        expect(rows.last.locator('summary')).to_be_focused()
+        p.keyboard.press('Escape')
+        expect(p.locator('#gd-selection')).to_be_hidden()
+        expect(boxes.last).not_to_be_checked()
+        boxes.first.check()
+        p.locator('#gd-bulk-clear').click()
+        expect(boxes.first).not_to_be_checked()
+        if path == '/rhea/gdrive/':
+            p.locator('[data-view="trash"]').click()
+            visible_text(rows.first, 'A.txt')
+            boxes.first.check()
+            expect(p.locator('#gd-bulk-trash')).to_be_hidden()
+            expect(p.locator('#gd-bulk-restore')).to_be_enabled()
+            boxes.last.check()
+            expect(p.locator('#gd-bulk-restore')).to_be_disabled()
+        s.assert_clean()
+
+
+def row_shared(h, width, path):
+    api = RowDrive()
+    api.show_shared = True
+    with h.scenario('shared row ' + path, width, api=api) as s:
+        drive(s, path, A)
+        badge = s.page.locator('#gd-files .gd-badge', has_text='Compartilhado')
+        expect(badge).to_have_attribute('data-tone', 'blue')
+        if width == 'desktop':
+            expect(badge).to_be_visible()
+        s.assert_clean()
+
+
+def row_filter(h, width):
+    with h.scenario('selection after filtering', width, api=RowDrive()) as s:
+        p = s.page
+        p.goto(h.base + '/rhea/iris/acervo/')
+        expect(p.locator('#gd-folders .gd-check').first).to_be_disabled()
+        states.open_collection(p)
+        box = p.locator('#gd-files .gd-check').first
+        box.check()
+        # Exercise the lens without loading an external recognition model.
+        p.locator('[data-lens="similar"]').evaluate('button => button.click()')
+        visible_text(p.locator('#gd-files'), 'Nenhum arquivo corresponde')
+        expect(p.locator('#gd-selection')).to_be_hidden()
+        p.locator('[data-lens=""]').evaluate('button => button.click()')
+        expect(box).not_to_be_checked()
+        s.assert_clean()
 
 
 def display_matrix(h, width, path):
@@ -572,7 +668,10 @@ if __name__ == '__main__':
             explorer_back_selection(harness, width)
             explorer_guards(harness, width)
             collection_trail(harness, width)
+            row_filter(harness, width)
             for path in ('/rhea/gdrive/', '/rhea/iris/acervo/'):
+                row_selection(harness, width, path)
+                row_shared(harness, width, path)
                 display_matrix(harness, width, path)
                 with harness.scenario(path, width, api=Explorer()) as scenario:
                     for identity in (A, B, None):

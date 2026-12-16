@@ -30,7 +30,7 @@ S4-R04–R06 audit: accepted with reservations (audit/S4-R04-R06.md). Last good 
 
 S4-R07: shared Drive and collection display controls in a663786. See log/S4-R07.md.
 
-Next action: review the closing push, display controls and prior follow-up fixes before stage exit. No stage merge.
+Next action: inspect the S4-R08 inventory and verify the final gates. See log/S4-R08.md.
 
 Broken or unverified: candidate artifact 16845120736 was not downloaded by the audit (blocked host). Local Chromium 141 reported an aborted status read during the mobile #telegram redirect. The audit could not reproduce it with Chromium 158, a 153 headless shell or CPU throttling, and pinned CI passed. Whether the initial-load case should tolerate that superseded abort is an owner or stage 3 decision. S2 F4/F5/A2 and paused S3 N2/Q2 remain open.
 
