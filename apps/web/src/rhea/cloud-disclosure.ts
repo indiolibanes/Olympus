@@ -229,8 +229,10 @@ export function startDisclosure({ apiPath, fileKind, kindLabel, shortDate, forma
         return;
       }
       if (!connected(data)) throw new Error(unavailable);
-      // A renderer that fails to load is a read failure, not a browser message for the status line.
-      const { mountListing } = await import('./CloudListing').catch(() => { throw new Error(unavailable); });
+      // Some browsers cache a failed module import until the next page load.
+      const { mountListing } = await import('./CloudListing').catch(() => {
+        throw new Error('Não foi possível exibir os arquivos do Meu Drive. Tente novamente. Se o problema persistir, recarregue a página.');
+      });
       if (pending !== generation) return;
       current = { data, trail, search, page };
       const activeTrail = search ? [root] : trail;

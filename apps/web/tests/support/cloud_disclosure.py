@@ -330,8 +330,8 @@ def guards(scenario, api, path):
 
 
 def renderer(scenario, api, path):
-    """A renderer that fails to load reports the Portuguese read failure. Retry recovers only where the
-    browser fetches a failed module again: Chromium 153 keeps the failure in its module map."""
+    """Retry may reuse a cached failure. A fresh document can request the listing again."""
+    hint = 'Não foi possível exibir os arquivos do Meu Drive. Tente novamente. Se o problema persistir, recarregue a página.'
     harness, p = scenario.harness, scenario.page
     l = p.locator
     attempts = []
@@ -343,7 +343,7 @@ def renderer(scenario, api, path):
     p.route(CHUNK, chunk)
     scenario.expected_failures.append((CHUNK.pattern, 'net::ERR_FAILED'))
     p.goto(harness.base + path + '?cloud-drive=connected#explorador')
-    expect(l('#cloud-status')).to_have_text('Não foi possível consultar o Meu Drive.')
+    expect(l('#cloud-status')).to_have_text(hint)
     expect(l('#cloud-retry')).to_be_visible()
     expect(l('#cloud-items .fx-row')).to_have_count(0)
     l('#cloud-retry').click()
@@ -354,8 +354,15 @@ def renderer(scenario, api, path):
         expect(picks).to_have_count(1)
     else:
         assert len(attempts) == 1, attempts
-        expect(l('#cloud-status')).to_have_text('Não foi possível consultar o Meu Drive.')
+        expect(l('#cloud-status')).to_have_text(hint)
         expect(l('#cloud-items .fx-row')).to_have_count(0)
+        p.reload()
+        if not l('#cloud-browser').evaluate('panel => panel.open'):
+            l('#cloud-browser > summary').click()
+        expect(picks).to_have_count(1)
+        assert len(attempts) == 2, attempts
+    expect(l('#cloud-retry')).to_be_hidden()
+    expect(l('#cloud-status')).not_to_have_text(hint)
     assert not api.writes
 
 
