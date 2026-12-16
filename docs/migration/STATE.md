@@ -38,7 +38,9 @@ S4-R09-A1: owner requested Neon F1–F3 and stale-response protection on 64b1719
 
 S4-R09-A1: source 27a5e9d and inventory 8b17cdd ready for review. 52 focused cases, 12 mutation detections with restored controls, 12 matching PNG pairs. Inventory verified.
 
-Next action: independently verify S4-R09-A1, including the closing push workflow and superseded reads. S4 stays open and S3 paused. No merge.
+S4-R09-A2: Neon accepted A1 statically after receiving the complete material. Test commit c33dcc8 covers direct file switching and disposal during pending reads. See log/S4-R09-A2.md.
+
+Next action: review A2 and confirm the closing workflow. Independent runtime review remains outstanding. S4 stays open and S3 paused. No merge.
 
 Broken or unverified: candidate artifact 16845120736 was not downloaded by the audit (blocked host). Local Chromium 141 reported an aborted status read during the mobile #telegram redirect. The audit could not reproduce it with Chromium 158, a 153 headless shell or CPU throttling, and pinned CI passed. Whether the initial-load case should tolerate that superseded abort is an owner or stage 3 decision. S2 F4/F5/A2 and paused S3 N2/Q2 remain open.
 
