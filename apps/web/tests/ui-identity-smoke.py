@@ -278,9 +278,9 @@ class PreviewDrive(Explorer):
         return super().__call__(action, route, request)
 
 
-def delay_preview_response(p, endpoint):
+def delay_preview_response(p, endpoint, expired=False):
     # Consume the real fixture response first. Only its delivery ignores cancellation.
-    p.evaluate("""endpoint => {
+    p.evaluate("""([endpoint, expired]) => {
       const original = window.fetch
       window.fetch = async (...args) => {
         if (!String(args[0]).includes(endpoint)) return original(...args)
@@ -288,27 +288,185 @@ def delay_preview_response(p, endpoint):
         const response = await original(...args)
         const blob = await response.blob()
         return new Promise(resolve => {
-          window.finishDelayed = () => resolve(endpoint.endsWith('-info')
+          window.finishDelayed = () => resolve(expired ? Response.json({}, {status: 401}) : endpoint.endsWith('-info')
             ? Response.json({owner: 'Stale owner'}) : new Response(blob))
           document.documentElement.dataset.delayed = endpoint
         })
       }
-    }""", endpoint)
+    }""", [endpoint, expired])
+
+
+def track_images(p):
+    p.add_init_script("""
+      const make = URL.createObjectURL.bind(URL), revoke = URL.revokeObjectURL.bind(URL)
+      window.liveImages = new Set()
+      URL.createObjectURL = blob => {
+        const url = make(blob)
+        if (blob.type === 'image/png') liveImages.add(url)
+        return url
+      }
+      URL.revokeObjectURL = url => { liveImages.delete(url); revoke(url) }
+    """)
+
+
+class DetailDrive(PreviewDrive):
+    version = '1'
+    name = A + '.jpg'
+    trash = True
+    preview = True
+    origins = None
+    fault = None
+
+    def __init__(self):
+        super().__init__()
+        self.calls = []
+        self.writes = []
+
+    def listing(self, route, body):
+        body['files'] = [dict(id='photo', name=self.name, mimeType='image/jpeg', image=True,
+                              preview=self.preview, version=self.version, parent=body['folder']['id'],
+                              can=dict(trash=self.trash, rename=True))]
+        route.fulfill(json=body)
+        return True
+
+    def __call__(self, action, route, request):
+        if action == 'mobile-drive-rename' and request.method == 'POST':
+            self.writes.append(request.post_data_json)
+            route.fulfill(status=409, json=dict(error='Synthetic conflict'))
+            return True
+        if action in ('mobile-drive-info', 'mobile-drive-image'):
+            self.calls.append(action)
+            if self.fault and self.fault[0] == action:
+                status_code = self.fault[1]
+                if status_code == 302:
+                    route.fulfill(status=302, headers={'Location': '/synthetic-sign-in'})
+                else:
+                    route.fulfill(status=status_code, json=dict(error='Synthetic refusal'))
+                return True
+            if action == 'mobile-drive-info':
+                route.fulfill(json=dict(owner='Test owner', originLinks=self.origins))
+                return True
+        return super().__call__(action, route, request)
+
+
+def detail_case(h, width, path, case):
+    api = DetailDrive()
+    with h.scenario('detail ' + case + ' ' + path, width, api=api) as s:
+        p = s.page
+        track_images(p)
+        drive(s, path, A)
+        l = p.locator
+        show = l('#gd-files .gd-name button')
+        trash = l('#gd-actions button').filter(has_text='Enviar à lixeira')
+        facts = l('#gd-facts')
+
+        def refresh():
+            # The mobile bottom sheet can cover the refresh button.
+            with p.expect_request('**/mobile-drive?*'):
+                l('#gd-refresh').press('Enter')
+            expect(l('#gd-files')).not_to_have_attribute('aria-busy', 'true')
+            expect(l('#gd-refresh')).to_be_focused()
+
+        def release():
+            p.evaluate('finishDelayed()')
+            p.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+
+        if case == 'origins':
+            valid = ['https://example.test/ok', 'http://example.test/two']
+            api.origins = [valid[0], 'data:text/plain,test', None, '/relative', 'javascript:void(0)',
+                           'https://invalid host/', 'https://user@example.test/', valid[1]]
+            show.click()
+            visible_text(facts, 'Test owner')
+            links = facts.locator('a')
+            assert links.evaluate_all('xs => xs.map(a => a.href)') == valid
+            for a in links.all():
+                expect(a).to_have_attribute('rel', 'noopener noreferrer')
+                expect(a).to_have_attribute('target', '_blank')
+            api.origins = 'invalid'
+            l('#gd-detail-close').click()
+            show.click()
+            visible_text(facts, 'Test owner')
+            expect(facts).not_to_contain_text('Links de origem')
+        elif case == 'refresh':
+            show.click()
+            visible_text(facts, 'Test owner')
+            expect(trash).to_be_enabled()
+            api.trash = False
+            refresh()
+            expect(trash).to_be_disabled()
+            visible_text(facts, 'Test owner')
+            api.name, api.version, api.preview = 'Updated.jpg', '2', False
+            refresh()
+            expect(l('#gd-detail-name')).to_have_text(api.name)
+            expect(l('#gd-preview')).to_be_hidden()
+            assert p.evaluate('liveImages.size') == 0
+            assert api.calls == ['mobile-drive-image', 'mobile-drive-info']
+            l('#gd-actions button').filter(has_text='Renomear').click()
+            expect(l('#gd-dialog-field')).to_have_value(api.name)
+            l('#gd-dialog-field').fill('New.jpg')
+            with p.expect_response('**/mobile-drive-rename'):
+                l('#gd-dialog-confirm').click()
+            assert len(api.writes) == 1 and api.writes[0]['version'] == '2'
+        elif case.startswith('late-'):
+            endpoint = 'mobile-drive-' + case.split('-')[1]
+            delay_preview_response(p, endpoint, expired=case.endswith('401'))
+            show.click()
+            expect(l('html')).to_have_attribute('data-delayed', endpoint)
+            api.trash = False
+            if case.endswith('401'):
+                l('#gd-detail-close').click()
+                show.click()
+                visible_text(facts, 'Test owner')
+            else:
+                if case.endswith('changed'):
+                    api.version = '2'
+                refresh()
+            release()
+            expect(l('#gd-consent')).to_be_hidden()
+            expect(l('#gd-detail')).to_be_visible()
+            if case.endswith('401'):
+                visible_text(facts, 'Test owner')
+            else:
+                expect(trash).to_be_disabled()
+                if case.endswith('changed'):
+                    expect(facts).not_to_contain_text('Stale owner')
+                    assert p.evaluate('liveImages.size') == 0
+                else:
+                    visible_text(facts, 'Stale owner')
+        else:
+            target, code = case.split('-')
+            api.fault = ('mobile-drive-' + target, int(code))
+            with p.expect_request('**/mobile-drive-' + target + '?*'):
+                show.click()
+            if code == '503':
+                if target == 'image':
+                    visible_text(l('#gd-preview'), 'Prévia indisponível.')
+                    visible_text(facts, 'Test owner')
+                expect(l('#gd-detail')).to_be_visible()
+                expect(l('#gd-consent')).to_be_hidden()
+            else:
+                expect(l('#gd-consent')).to_be_visible()
+                expect(l('#gd-detail')).to_be_hidden()
+                expect(l('#gd-setup')).to_have_text('A sessão do Drive expirou. Autorize de novo.')
+                expect(facts).to_be_empty()
+                expect(l('#gd-actions')).to_be_empty()
+                assert p.evaluate('liveImages.size') == 0
+                if target == 'image':
+                    assert api.calls == ['mobile-drive-image']
+        if case != 'refresh':
+            assert not api.writes
+        s.assert_clean()
+
+
+DETAIL_CASES = ('origins', 'refresh', 'image-401', 'info-401', 'image-302', 'info-302',
+                'late-info-same', 'late-info-changed', 'late-image-changed',
+                'late-image-401', 'late-info-401', 'image-503', 'info-503')
 
 
 def preview_lifetime(h, width, path):
     with h.scenario('preview lifetime ' + path, width, api=PreviewDrive()) as s:
         p = s.page
-        p.add_init_script("""
-          const make = URL.createObjectURL.bind(URL), revoke = URL.revokeObjectURL.bind(URL)
-          window.liveImages = new Set()
-          URL.createObjectURL = blob => {
-            const url = make(blob)
-            if (blob.type === 'image/png') liveImages.add(url)
-            return url
-          }
-          URL.revokeObjectURL = url => { liveImages.delete(url); revoke(url) }
-        """)
+        track_images(p)
         drive(s, path, A)
         row = p.locator('#gd-files .gd-row-item')
         assert not any('mobile-drive-image' in r['url'] for r in s.requests)
@@ -776,6 +934,8 @@ if __name__ == '__main__':
             row_filter(harness, width)
             for path in ('/rhea/gdrive/', '/rhea/iris/acervo/'):
                 preview_lifetime(harness, width, path)
+                for case in DETAIL_CASES:
+                    detail_case(harness, width, path, case)
                 row_selection(harness, width, path)
                 row_shared(harness, width, path)
                 display_matrix(harness, width, path)
