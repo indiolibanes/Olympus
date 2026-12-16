@@ -4,7 +4,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 from playwright.sync_api import expect
 
-from .rhea_harness import VIEWPORTS
+from .rhea_harness import STORAGE, VIEWPORTS
 from .ui_helpers import Held, offline_listing, no_horizontal_overflow
 
 NAME = 'Teste <b> & β.png'
@@ -56,6 +56,11 @@ class FullDrive:
         return True
 
 
+def settle(page):
+    # Let native close events and their queued request callbacks run.
+    page.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done())))')
+
+
 def lifecycle(page, api):
     l = page.locator
     status = l('#cloud-status')
@@ -93,7 +98,7 @@ def lifecycle(page, api):
     expect(l('#cloud-items')).to_have_text('Nenhum resultado para “β & <>”.')
     with page.expect_event('requestfinished', predicate=lambda r: 'search=lento' in r.url):
         api.pending.release()
-    page.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done())))')
+    settle(page)
     expect(status).to_have_text('Busca por “β & <>” · Test Drive · Nenhum item nesta página')
     assert api.reads[-2:] == [('root', 'lento', ''), ('root', 'β & <>', '')]
     expect(l('#cloud-trail [aria-current]')).to_have_count(0)
@@ -128,6 +133,8 @@ def dialogs(page, api):
         else:
             confirm.click()
         expect(rename).to_be_focused()
+        settle(page)
+        assert not api.writes
     rename.click()
     field.fill('   Nova β  ')
     api.hold = True
@@ -150,6 +157,8 @@ def dialogs(page, api):
     expect(field).to_be_hidden()
     l('#cloud-dialog-cancel').click()
     expect(move).to_be_focused()
+    settle(page)
+    assert api.writes == [('mobile-drive-rename', dict(TARGET, name='Nova β'))]
     move.click()
     expect(l('#cloud-dialog-note')).to_have_text(f'Mover “{NAME}” para “Pasta í”?')
     api.fault = dict(status=409, json=dict(error='Versão antiga'))
@@ -164,6 +173,26 @@ def dialogs(page, api):
     assert api.writes[1:] == [('mobile-drive-move', dict(TARGET, name=NAME, destination='sub'))] * 2
     activity = l('[data-activity=drive]')
     expect(activity.get_by_role('button', name='Movimentação no Meu Drive', exact=True)).to_have_count(2)
+    receipts = page.evaluate("""async name => {
+      const db = await new Promise((resolve, reject) => {
+        const open = indexedDB.open(name)
+        open.onsuccess = () => resolve(open.result)
+        open.onerror = () => reject(open.error)
+      })
+      try {
+        return await new Promise((resolve, reject) => {
+          const read = db.transaction('journal').objectStore('journal').get(['drive', 'alpha'])
+          read.onsuccess = () => resolve(read.result?.actions.map(a => a.receipts))
+          read.onerror = () => reject(read.error)
+        })
+      } finally { db.close() }
+    }""", STORAGE + '-activity')
+    assert len(receipts) == 2
+    for group in receipts:
+        receipt, = group
+        assert (receipt['key'], receipt['name'], receipt['fromId'], receipt['toId']) == ('x', NAME, 'root', 'sub')
+    assert sorted(group[0]['result'] for group in receipts) == ['confirmed', 'failed']
+    assert next(group[0] for group in receipts if group[0]['result'] == 'failed')['note'] == 'Versão antiga'
     api.account = ''
     l('#cloud-disconnect').click()
     expect(l('#cloud-connect')).to_be_visible()
@@ -171,22 +200,70 @@ def dialogs(page, api):
     assert api.reads[-1] == ('root', '', '')
 
 
+def races(page, api):
+    """Change the state behind a modal synthetically to exercise close-time guards."""
+    l = page.locator
+    confirm = l('#cloud-dialog-confirm')
+    for change in ('cancel', 'navigate'):
+        l('#cloud-items [data-pick]').click()
+        l('#cloud-items button.fx-name').click()
+        l('#cloud-move').click()
+        expect(confirm).to_be_visible()
+        if change == 'cancel':
+            l('#cloud-cancel').dispatch_event('click')
+        else:
+            l('#cloud-trail button').first.dispatch_event('click')
+            expect(l('#cloud-trail [aria-current]')).to_have_text('Meu Drive')
+        confirm.click()
+        expect(l('#cloud-dialog')).to_be_hidden()
+        settle(page)
+        assert not api.writes
+        if change == 'cancel':
+            l('#cloud-trail button').first.click()
+        else:
+            l('#cloud-cancel').click()
+        expect(l('#cloud-items [data-pick]')).to_have_attribute('aria-pressed', 'false')
+        assert not api.writes
+
+    # A rename may complete after the user has opened another folder.
+    l('[data-file-id=x] button').first.click()
+    l('#cloud-dialog-name').fill('Test')
+    api.hold = True
+    with page.expect_request('**/mobile-drive-rename'):
+        confirm.click()
+    l('#cloud-items button.fx-name').click()
+    expect(l('#cloud-trail [aria-current]')).to_have_text('Pasta í')
+    before = api.reads.copy()
+    with page.expect_event('requestfinished', predicate=lambda r: 'mobile-drive-rename' in r.url):
+        api.pending.release()
+    settle(page)
+    # The post-write lock has to clear, without reloading a different location.
+    l('#cloud-trail button').first.click()
+    l('#cloud-items [data-pick]').click()
+    expect(l('#cloud-bar')).to_be_visible()
+    assert api.reads == before + [('root', '', '')]
+    assert api.writes == [('mobile-drive-rename', dict(TARGET, name='Test'))]
+
+
 def check_disclosure(harness):
     for width in VIEWPORTS:
         for path in ('/rhea/', '/rhea/arquivos/'):
-            for flow in ('states', 'dialogs', 'retry'):
+            for flow in ('states', 'dialogs', 'races', 'retry'):
                 name = f'{path} cloud {flow}'
                 print(width, name, flush=True)
                 api = FullDrive()
                 with harness.scenario(name, width, api=api) as s:
                     p = s.page
-                    suffix = {'states': '', 'dialogs': '&cloud-drive=connected', 'retry': '&cloud-drive=denied'}[flow]
+                    suffix = {'states': '', 'dialogs': '&cloud-drive=connected',
+                              'races': '&cloud-drive=connected', 'retry': '&cloud-drive=denied'}[flow]
                     p.goto(harness.base + path + '?keep=a' + suffix + '#explorador')
                     expect(p).to_have_url(harness.base + path + '?keep=a#explorador')
                     if flow == 'states':
                         lifecycle(p, api)
                     elif flow == 'dialogs':
                         dialogs(p, api)
+                    elif flow == 'races':
+                        races(p, api)
                     else:
                         status = p.locator('#cloud-status')
                         expect(status).to_contain_text('não foi concluída')

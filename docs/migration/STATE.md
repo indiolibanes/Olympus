@@ -12,7 +12,9 @@ S4-R03: Astra reviewed 37a9a04 independently and reproduced all 20 mutation dete
 
 S4-R03 checkpoint: disclosure port built. The chunk inventory is stale.
 
-Next action: verify the emitted graph and refresh only chunks.json after observing the mismatch.
+S4-R03 verification: 16 disclosure cases, 15 mutation detections with restored controls and 40 matching local PNGs per tree.
+
+Next action: reconcile the stale chunk inventory for 57e3783.
 
 Broken or unverified: candidate artifact 16845120736 was not downloaded by the audit (blocked host). Local Chromium 141 reported an aborted status read during the mobile #telegram redirect. The audit could not reproduce it with Chromium 158, a 153 headless shell or CPU throttling, and pinned CI passed. Whether the initial-load case should tolerate that superseded abort is an owner or stage 3 decision. S2 F4/F5/A2 and paused S3 N2/Q2 remain open.
 
