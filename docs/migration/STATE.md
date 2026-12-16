@@ -26,7 +26,9 @@ S4-R05: typed workspace Explorer and React folder controls in f4ba945, inventory
 
 S4-R06: typed shared listing, dialogs and recognition with React breadcrumbs in 9e012eb, inventory d9a168c. See log/S4-R06.md.
 
-Next action: S4-R04–R06 audit corrections in progress (log/S4-R04-R06-A1.md), then review of those corrections by someone other than the auditor. No stage merge.
+S4-R04–R06 audit: accepted with reservations (audit/S4-R04-R06.md). Last good commit: a576f2a874434cd4056bc8dfc4e6d3d084c64c0b (push run 49851430436). Tests: web 670 passed, one native skip.
+
+Next action: review of the audit commits e02d54e..a576f2a by someone other than the auditor; owner decides acceptance and the next unit. No stage merge.
 
 Broken or unverified: candidate artifact 16845120736 was not downloaded by the audit (blocked host). Local Chromium 141 reported an aborted status read during the mobile #telegram redirect. The audit could not reproduce it with Chromium 158, a 153 headless shell or CPU throttling, and pinned CI passed. Whether the initial-load case should tolerate that superseded abort is an owner or stage 3 decision. S2 F4/F5/A2 and paused S3 N2/Q2 remain open.
 
