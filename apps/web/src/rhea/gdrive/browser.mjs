@@ -1,3 +1,8 @@
+import { mountReact } from '../foundation/mount.ts';
+import { createLoader, isFolder } from './listing.ts';
+import { createDialogs } from './dialogs.ts';
+import { runRecognition } from './recognition.ts';
+import { createTrail } from './trail.ts';
 import { recordActivity } from '../activity/journal.mjs';
 import { fileIcon, fileKind, glyph, kindLabel, shortDate } from '../file-icons.ts';
 import { formatSize } from '../library/sizes.mjs';
@@ -11,7 +16,6 @@ import { findIllustrationLibrary } from './illustration-library.mjs';
 import { scanIllustrationDuplicates, trashIllustrationDuplicates } from './illustration-duplicates.mjs';
 
 const byId = id => document.getElementById(id);
-const folderType = 'application/vnd.google-apps.folder';
 const root = { id: 'root', name: 'Meu Drive' };
 const collectionMode = document.documentElement.dataset.driveExplorer === 'illustrations';
 const duplicateHash = '#gd-illustration-duplicates';
@@ -29,32 +33,16 @@ const state = {
   view: '', kind: '', order: 'name', direction: '', layout: 'list', search: '', lens: '',
   collection: null, trail: [root], folder: root, items: [], next: '', selected: new Set(), detail: null, loading: 0, painted: new Set(),
 };
-let controller;
 let task;
 let dragging = null;
 let previewUrl;
 let similarity = new Map();
 
-const isFolder = file => file.mimeType === folderType;
 const find = id => state.items.find(file => file.id === id);
 const inTrash = () => state.view === 'trash';
 const atCollectionRoot = () => state.collection?.root.id === state.folder.id;
 const collectionEntry = file => Boolean(state.collection) && file.parent === state.collection.root.id && isFolder(file);
 const storageKey = key => 'rhea-' + (collectionMode ? 'iris-acervo' : 'gdrive') + '-' + key;
-
-function collectionFiles(files, parent) {
-  if (!state.collection) return files;
-  const { root, children, branches } = state.collection;
-  if (parent === root.id) {
-    const entries = new Set([...children.values()].map(folder => folder.id));
-    return files.filter(file => file.parent === parent && entries.has(file.id));
-  }
-  if (parent === children.get('Shaft')?.id) {
-    const sections = new Set([...branches.values()].filter(folder => folder.source === 'Shaft').map(folder => folder.id));
-    return files.filter(file => file.parent === parent && sections.has(file.id));
-  }
-  return files.filter(file => file.parent === parent && (isFolder(file) || file.image || file.mimeType?.startsWith('video/')));
-}
 
 function remember(key, value) { try { localStorage.setItem(storageKey(key), value); } catch { /* optional */ } }
 function recall(key) { try { return localStorage.getItem(storageKey(key)); } catch { return null; } }
@@ -109,142 +97,21 @@ const movementAction = type => ({
   id: crypto.randomUUID(), at: Date.now(), type, ...(collectionMode && { area: 'iris-collection' }),
 });
 
-// ── dialog: one promise-based dialog for names, confirmations, folder picking and plans ───────────────────────────────
-function ask({ title, note = '', name, confirm = 'Confirmar', body, danger = false }) {
-  const dialog = byId('gd-dialog');
-  const field = byId('gd-dialog-field');
-  const slot = byId('gd-dialog-body');
-  const ok = byId('gd-dialog-confirm');
-  byId('gd-dialog-title').textContent = title;
-  byId('gd-dialog-note').textContent = note;
-  byId('gd-dialog-note').hidden = !note;
-  field.hidden = name === undefined;
-  field.value = name ?? '';
-  slot.replaceChildren(...(body ? [body] : []));
-  ok.textContent = confirm;
-  ok.classList.toggle('gd-yellow', danger);
-  const opener = document.activeElement;
-  return new Promise(resolve => {
-    const finish = value => {
-      dialog.removeEventListener('close', closed);
-      byId('gd-dialog-cancel').removeEventListener('click', cancel);
-      byId('gd-dialog-form').removeEventListener('submit', submit);
-      if (dialog.open) dialog.close();
-      opener?.focus?.();
-      resolve(value);
-    };
-    const closed = () => finish(null);
-    const cancel = () => finish(null);
-    const submit = event => {
-      event.preventDefault();
-      const value = name === undefined ? true : field.value.trim();
-      if (name !== undefined && !value) { field.focus(); return; }
-      finish(value);
-    };
-    dialog.addEventListener('close', closed);
-    byId('gd-dialog-cancel').addEventListener('click', cancel);
-    byId('gd-dialog-form').addEventListener('submit', submit);
-    dialog.showModal();
-    if (name !== undefined) { field.focus(); field.select(); } else ok.focus();
-  });
-}
 
-// A small folder navigator: pick where files go. Resolves to { id, name } or null.
-async function pickFolder(title, hidden = new Set()) {
-  const list = element('div', 'gd-picker');
-  const here = element('p', 'meta');
-  const start = state.collection?.root ?? root;
-  const trail = [start];
-  let location = start;
-  let chosen = null;
-  const body = element('div');
-  const more = button('Mostrar mais pastas', () => void render(true));
-  const confirmButton = byId('gd-dialog-confirm');
-  let next = '';
-  let listingId = 0;
-  body.append(here, list, more);
-  const render = async (append = false) => {
-    const current = ++listingId;
-    chosen = null;
-    confirmButton.disabled = true;
-    more.hidden = true;
-    if (!append) list.replaceChildren(element('p', 'meta muted', 'Carregando pastas…'));
-    try {
-      const listing = await client.list({ folder: location.id, kind: 'folder', ...(append && { page: next }) });
-      if (current !== listingId) return;
-      location = { ...location, ...listing.folder };
-      if (!state.collection || location.id !== start.id) chosen = location;
-      confirmButton.disabled = !chosen;
-      here.textContent = 'Destino: ' + location.name;
-      if (!append) {
-        list.replaceChildren();
-        if (state.collection ? trail.length > 1 : location.parent) {
-          list.append(button('↑ Subir um nível', () => {
-            if (state.collection) { trail.pop(); location = trail.at(-1); }
-            else location = { id: location.parent, name: '…' };
-            void render();
-          }, ''));
-        }
-      }
-      for (const folder of collectionFiles(listing.files, location.id).filter(item => isFolder(item) && !hidden.has(item.id))) {
-        const row = button(folder.name, () => { trail.push(folder); location = folder; void render(); }, '');
-        row.prepend(fileIcon('folder'));
-        list.append(row);
-      }
-      next = listing.next;
-      more.hidden = !next;
-      if (!list.children.length) list.append(element('p', 'meta muted', 'Nenhuma subpasta aqui.'));
-    } catch (error) {
-      if (current === listingId) list.replaceChildren(element('p', 'meta', error.message));
-    }
-  };
-  const answer = ask({ title, note: 'Escolha a pasta e confirme.', confirm: 'Mover para cá', body });
-  void render();
-  const accepted = await answer;
-  ++listingId;
-  confirmButton.disabled = false;
-  return accepted ? chosen : null;
-}
+const { load, collectionFiles, cancel } = createLoader({
+  state, root, client, byId, skeleton, paint, failure, setStatus,
+});
+const { ask, pickFolder } = createDialogs({
+  root, state, client, byId, element, button, fileIcon, isFolder, collectionFiles,
+});
+const trail = createTrail(byId('gd-trail'), mountReact);
+window.addEventListener('pagehide', event => {
+  if (event.persisted) return;
+  cancel();
+  trail.dispose();
+});
 
 // ── list and views ──────────────────────────────────────────────────────────────────────────────────────────────────
-function query(extra = {}) {
-  const base = { order: state.order, direction: state.direction, kind: state.kind, ...extra };
-  if (state.search) return { ...base, search: state.search, ...(state.collection && { within: state.folder.id }) };
-  if (state.view) return { ...base, view: state.view };
-  return { ...base, folder: state.folder.id };
-}
-
-async function load({ append = false } = {}) {
-  controller?.abort();
-  const mine = controller = new AbortController();
-  const busy = ++state.loading;
-  byId('gd-files').setAttribute('aria-busy', 'true');
-  if (!append) {
-    state.selected.clear();
-    skeleton();
-  }
-  try {
-    const listing = await client.list(query(append ? { page: state.next } : {}), mine.signal);
-    if (controller !== mine) return;
-    if (!append && !state.view && !state.search && listing.folder) {
-      state.folder = { id: listing.folder.id, name: listing.folder.name, can: listing.folder.can, parent: listing.folder.parent };
-      if (state.trail.at(-1)?.id === state.folder.id) state.trail[state.trail.length - 1] = { ...state.trail.at(-1), name: state.trail.length === 1 ? (state.collection?.root ?? root).name : state.folder.name };
-    }
-    const files = collectionFiles(listing.files, state.folder.id);
-    state.items = append ? [...state.items, ...files] : files;
-    state.next = listing.next || '';
-    paint();
-  } catch (error) {
-    if (controller === mine) {
-      state.items = append ? state.items : [];
-      paint();
-      setStatus(error.message);
-    }
-    failure(error);
-  } finally {
-    if (busy === state.loading) byId('gd-files').removeAttribute('aria-busy');
-  }
-}
 
 function skeleton() {
   const rows = Array.from({ length: 6 }, () => element('li', 'gd-skeleton'));
@@ -263,24 +130,16 @@ function trailLabel() {
 }
 
 function paintTrail() {
-  const trail = byId('gd-trail');
-  const parts = trailLabel();
-  trail.replaceChildren();
-  parts.forEach((part, index) => {
-    const last = index === parts.length - 1;
-    const crumb = button(part.name, () => {
-      if (!part.id || last) return;
+  trail.paint({
+    parts: trailLabel(), protectedRoot: state.collection?.root.id, wireDrop,
+    navigate(index) {
       state.trail = state.trail.slice(0, index + 1);
       state.folder = state.trail.at(-1);
       state.search = '';
       byId('gd-q').value = '';
       closeDetail();
       load();
-    }, '');
-    if (last) crumb.setAttribute('aria-current', 'location');
-    if (part.id && !last && part.id !== state.collection?.root.id) wireDrop(crumb, part.id);
-    if (index) trail.append(element('span', 'gd-sep', '›'));
-    trail.append(crumb);
+    },
   });
 }
 
@@ -860,26 +719,10 @@ function refreshBadges() {
 async function recognize(images) {
   if (task) return;
   const mine = task = new AbortController();
-  byId('gd-recognize').disabled = true;
-  byId('gd-recognize-stop').hidden = false;
-  const progress = byId('gd-progress');
-  progress.hidden = false;
   try {
-    const verdict = await recognizer.run(images, {
-      signal: mine.signal,
-      onProgress: (done, total) => { progress.max = Math.max(total, 1); progress.value = done; recogStatus('Analisando ' + Math.min(done + 1, total) + ' de ' + total + '…'); },
-      onItem: () => {},
-    });
-    refreshBadges();
-    recogStatus(verdict.analyzed + ' imagens analisadas' + (verdict.failed ? ', ' + verdict.failed + ' com falha' : '') + (verdict.skipped ? ', ' + verdict.skipped + ' sem prévia' : '') + '.');
-  } catch (error) {
-    recogStatus(error.name === 'AbortError' ? 'Análise cancelada.' : (error.message || 'A análise foi interrompida.'));
-    refreshBadges();
+    await runRecognition({ images, state, signal: mine.signal, byId, refreshBadges, recogStatus, recognizer });
   } finally {
-    task = null;
-    progress.hidden = true;
-    byId('gd-recognize-stop').hidden = true;
-    byId('gd-recognize').disabled = !state.items.some(file => file.image && file.preview);
+    if (task === mine) task = null;
   }
 }
 
