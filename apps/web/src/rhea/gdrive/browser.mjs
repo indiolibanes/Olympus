@@ -202,7 +202,11 @@ function paint() {
     }
   }
   paintSelection();
-  if (state.detail && !files.some(file => file.id === state.detail)) closeDetail();
+  if (state.detail) {
+    const entry = files.find(file => file.id === state.detail);
+    if (entry) details.sync(entry);
+    else closeDetail();
+  }
 }
 
 const actionsFor = createActions({
@@ -456,7 +460,7 @@ function wireDrop(node, id, signal) {
 
 // ── detail panel ────────────────────────────────────────────────────────────────────────────────────────────────────────
 const details = mountDetails({
-  mount: mountReact, byId, state, client, collectionMode, isFolder, inTrash, shortDate, actionsFor,
+  mount: mountReact, byId, state, client, collectionMode, isFolder, inTrash, shortDate, actionsFor, failure,
   kind: file => kindLabel(fileKind(file)),
   size: bytes => formatSize(bytes, { exact: true }),
   paintInsight, recognize: file => recognizeOne(file), recognized: file => Boolean(recognizer.result(file.id)?.sample),

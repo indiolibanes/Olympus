@@ -9,7 +9,7 @@ interface Metadata {
   owner?: string;
   modifiedBy?: string;
   description?: string;
-  originLinks?: string[];
+  originLinks?: unknown;
 }
 
 interface Options {
@@ -30,7 +30,24 @@ interface Options {
   paintInsight(file: Entry): void;
   recognize(file: Entry): void;
   recognized(file: Entry): boolean;
+  failure(error: unknown): void;
   actionsFor: ReturnType<typeof createActions>;
+}
+
+function safeHref(raw: unknown): string | null {
+  if (typeof raw !== 'string' || raw.length > 2048) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    // Chromium can serialize a space in a malformed host as %20.
+    return !url.hostname || url.hostname.includes('%') || url.username || url.password ? null : url.href;
+  } catch {
+    return null;
+  }
+}
+
+function expired(error: unknown) {
+  return error instanceof Error && 'status' in error && error.status === 401;
 }
 
 function link(text: string, href: string) {
@@ -53,12 +70,16 @@ export function mountDetails(options: Options) {
   const root = options.mount(byId('gd-facts'), null);
   const actions = byId('gd-actions');
   let active: AbortController | undefined;
+  let current: Entry | undefined;
+  let metadata: Metadata = {};
   let url: string | undefined;
   let disposed = false;
 
   function reset() {
     active?.abort();
     active = undefined;
+    current = undefined;
+    metadata = {};
     figure.hidden = true;
     image?.removeAttribute('src');
     if (image) image.alt = '';
@@ -79,14 +100,18 @@ export function mountDetails(options: Options) {
     flushSync(() => root.render(null));
   }
 
-  function render(file: Entry, extra: Metadata = {}) {
+  function render(file: Entry) {
+    const extra = metadata;
     const buttons = options.actionsFor(file)
       .filter(item => !['Ver detalhes', 'Abrir pasta'].includes(item.label))
       .map(action => h('button', { key: action.label, type: 'button', className: 'gd-btn',
         disabled: action.disabled, onClick: () => action.run() }, action.label));
     const recognize = collectionMode && file.image && file.preview && !options.inTrash();
-    const origins = extra.originLinks?.length ? h('ul', null,
-      extra.originLinks.map((href, index) => h('li', { key: index }, link(href, href)))) : null;
+    const links = Array.isArray(extra.originLinks)
+      ? extra.originLinks.map(safeHref).filter((href): href is string => href !== null)
+      : [];
+    const origins = links.length ? h('ul', null,
+      links.map((href, index) => h('li', { key: index }, link(href, href)))) : null;
     flushSync(() => root.render([
       fact('Tipo', options.kind(file)),
       fact('Tamanho', file.size == null ? '' : options.size(file.size)),
@@ -107,11 +132,32 @@ export function mountDetails(options: Options) {
     ]));
   }
 
+  // A listing can replace the open entry without changing its ID. Rebind
+  // actions even when the revision is unchanged. Never focus or fetch here.
+  function sync(file: Entry) {
+    if (disposed || !current || current.id !== file.id || current === file) return;
+    if (file.version !== current.version || (current.image && current.preview && !(file.image && file.preview))) {
+      reset();
+    } else {
+      // Keep completed facts for this revision, but a replaced entry no
+      // longer owns pending reads, even if the provider reused its version.
+      active?.abort();
+      active = undefined;
+      if (!url) figure.hidden = true;
+    }
+    current = file;
+    name.textContent = file.name;
+    if (url && image) image.alt = 'Prévia de ' + file.name;
+    render(file);
+    if (collectionMode) options.paintInsight(file);
+  }
+
   // A file ID can be opened twice. Only the current opening owns the DOM.
   async function open(file: Entry) {
     if (disposed || !image || !caption) return;
     reset();
     const { signal } = active = new AbortController();
+    current = file;
     state.detail = file.id;
     panel.hidden = false;
     byId('gd-app').dataset.detail = 'open';
@@ -124,25 +170,31 @@ export function mountDetails(options: Options) {
       caption.textContent = 'Carregando prévia…';
       try {
         const blob = await client.image(file.id, false, signal);
-        if (signal.aborted) return;
+        if (signal.aborted || !current) return;
         url = URL.createObjectURL(blob);
         image.src = url;
-        image.alt = 'Prévia de ' + file.name;
+        image.alt = 'Prévia de ' + current.name;
         caption.textContent = 'Prévia gerada pelo Drive.';
-      } catch {
+      } catch (error) {
         if (signal.aborted) return;
+        if (expired(error)) return options.failure(error);
         caption.textContent = 'Prévia indisponível.';
       }
     }
     if (options.isFolder(file) || signal.aborted) return;
     let more: Metadata;
     try { more = await client.info(file.id, signal); }
-    catch { return; } // The basic facts remain available.
-    if (!signal.aborted) render(file, more);
+    catch (error) {
+      if (!signal.aborted && expired(error)) options.failure(error);
+      return; // Non-auth errors leave basic facts available.
+    }
+    if (signal.aborted || !current) return;
+    metadata = more;
+    render(current);
   }
 
   return {
-    open, close,
+    open, close, sync,
     dispose() {
       if (disposed) return;
       close();

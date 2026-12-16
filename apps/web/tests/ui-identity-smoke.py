@@ -1,4 +1,5 @@
 """Characterize identity transitions, including shared browser state reserved for D5."""
+import re
 from contextlib import contextmanager
 from pathlib import Path
 from runpy import run_path
@@ -428,14 +429,18 @@ def detail_case(h, width, path, case):
                 visible_text(facts, 'Test owner')
             else:
                 expect(trash).to_be_disabled()
+                expect(facts).not_to_contain_text('Stale owner')
                 if case.endswith('changed'):
-                    expect(facts).not_to_contain_text('Stale owner')
                     assert p.evaluate('liveImages.size') == 0
                 else:
-                    visible_text(facts, 'Stale owner')
+                    assert p.evaluate('liveImages.size') == 1
         else:
             target, code = case.split('-')
             api.fault = ('mobile-drive-' + target, int(code))
+            if code == '302':
+                # Chromium terminates the exact manual redirect without following it.
+                url = h.base + API + '/mobile-drive-' + target + '?id=photo'
+                s.expected_failures.append((re.escape(url), 'net::ERR_ABORTED'))
             with p.expect_request('**/mobile-drive-' + target + '?*'):
                 show.click()
             if code == '503':
