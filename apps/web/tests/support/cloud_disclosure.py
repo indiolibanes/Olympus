@@ -350,17 +350,42 @@ def renderer(scenario, api, path):
     assert len(attempts) == 2 and not api.writes
 
 
+def abort(scenario, api, path):
+    """Ending the page lifetime during a sent move leaves the outcome unknown: record no receipt.
+    A page kept for the back-forward cache keeps its lifetime and records the confirmed move."""
+    harness, p = scenario.harness, scenario.page
+    l = p.locator
+    scenario.expected_failures.append((r'.*/mobile-drive-move', 'net::ERR_ABORTED'))
+    for persisted in ('false', 'true'):
+        p.goto(harness.base + path + '?cloud-drive=connected&lifetime=' + persisted + '#explorador')
+        l('#cloud-items [data-pick]').click()
+        l('#cloud-items button.fx-name').click()
+        expect(l('#cloud-trail [aria-current]')).to_have_text('Pasta í')
+        l('#cloud-move').click()
+        api.hold = True
+        with p.expect_request('**/mobile-drive-move'):
+            l('#cloud-dialog-confirm').click()
+        p.evaluate('persisted => dispatchEvent(new PageTransitionEvent(\'pagehide\', {persisted}))', persisted == 'true')
+        settle(p)
+        api.pending.release()
+        settle(p)
+        if persisted == 'true':
+            expect(l('#cloud-bar')).to_be_hidden()
+    receipts = p.evaluate(RECEIPTS, STORAGE + '-activity')
+    assert [[receipt['result'] for receipt in group] for group in receipts] == [['confirmed']], receipts
+
+
 def check_disclosure(harness):
     for width in VIEWPORTS:
         for path in ('/rhea/', '/rhea/arquivos/'):
-            for flow in ('states', 'dialogs', 'races', 'retry', 'guards', 'renderer'):
+            for flow in ('states', 'dialogs', 'races', 'retry', 'guards', 'renderer', 'abort'):
                 name = f'{path} cloud {flow}'
                 print(width, name, flush=True)
                 api = FullDrive()
                 with harness.scenario(name, width, api=api) as s:
                     p = s.page
-                    if flow in ('guards', 'renderer'):
-                        (guards if flow == 'guards' else renderer)(s, api, path)
+                    if flow in ('guards', 'renderer', 'abort'):
+                        dict(guards=guards, renderer=renderer, abort=abort)[flow](s, api, path)
                         s.assert_clean()
                         continue
                     suffix = {'states': '', 'dialogs': '&cloud-drive=connected',

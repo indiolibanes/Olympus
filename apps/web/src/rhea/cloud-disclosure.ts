@@ -144,7 +144,8 @@ export function startDisclosure({ apiPath, fileKind, kindLabel, shortDate, forma
       failure = message(error);
       if (generationAtStart === generation) status.textContent = failure;
     } finally {
-      if (command.action === '-move') {
+      // An abort ends the page lifetime with the server outcome unknown: record no receipt.
+      if (command.action === '-move' && !(failure !== undefined && signal.aborted)) {
         const at = Date.now();
         await recordActivity('drive', body.account, { id: crypto.randomUUID(), at, type: 'move' }, {
           key: body.fileId, at, name: body.name, fromId: body.folder, toId: command.body.destination,
