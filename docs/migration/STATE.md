@@ -36,9 +36,9 @@ S4-R09: React rows, details and preview lifetime in 1ed9c76. See log/S4-R09.md.
 
 S4-R09-A1: owner requested Neon F1–F3 and stale-response protection on 64b1719. See log/S4-R09-A1.md.
 
-S4-R09-A1: shared panel corrected. All 52 focused cases passed. Old Explorer chunk reference is stale.
+S4-R09-A1: source 27a5e9d and inventory 8b17cdd ready for review. 52 focused cases, 12 mutation detections with restored controls, 12 matching PNG pairs. Inventory verified.
 
-Next action: verify the asset graph and refresh the dedicated chunks inventory. No merge.
+Next action: independently verify S4-R09-A1, including the closing push workflow and superseded reads. S4 stays open and S3 paused. No merge.
 
 Broken or unverified: candidate artifact 16845120736 was not downloaded by the audit (blocked host). Local Chromium 141 reported an aborted status read during the mobile #telegram redirect. The audit could not reproduce it with Chromium 158, a 153 headless shell or CPU throttling, and pinned CI passed. Whether the initial-load case should tolerate that superseded abort is an owner or stage 3 decision. S2 F4/F5/A2 and paused S3 N2/Q2 remain open.
 
