@@ -3,7 +3,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from runpy import run_path
 from types import SimpleNamespace
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -258,6 +258,75 @@ def drive(s, path, account):
         expect(p.locator('#gd-files')).to_be_empty()
 
 
+def explorer_history(h, width):
+    """Returning to a trailing-slash URL restores the folder and clears the selection."""
+
+    root = dict(id='root', name='RHEA')
+    folder = dict(id='folder-a', name='Pasta A', mimeType='application/vnd.google-apps.folder')
+    child = dict(id='child', name='Pasta B', mimeType=folder['mimeType'])
+    workspace = Workspace()
+
+    def listing_api(action, route, request):
+        if action != 'files':
+            return workspace(action, route, request)
+        assert request.method == 'GET' and request.headers.get(HEADER + '-account') == A
+        query = parse_qs(urlsplit(request.url).query)
+        current = query.get('id', [None])[0]
+        if query.get('kind') == ['folder'] and current == root['id']:
+            second = query.get('page') == ['next']
+            files = [folder] if second else [child]
+            route.fulfill(json=dict(files=files, breadcrumbs=[root], page='' if second else 'next'))
+            return True
+        chain = [root]
+        if current:
+            chain.append(folder)
+        if current == child['id']:
+            chain.append(child)
+        contents = {None: [folder], folder['id']: [child], child['id']: []}
+        route.fulfill(json=dict(files=contents[current], breadcrumbs=chain, folderId=root['id'], page=''))
+        return True
+
+    with h.scenario('workspace folder history', width, api=listing_api) as s:
+        p = s.page
+        p.goto(h.base + '/rhea/arquivos/?folder=folder-a#explorador')
+        rows = p.locator('#explorer-files')
+        title = rows.locator('.fx-name')
+        visible_text(title, child['name'])
+        p.locator('#explorer-select').click()
+        expect(rows.locator('input')).to_be_checked()
+        expect(p.locator('#explorer-move')).to_be_enabled()
+        move = p.locator('#explorer-move')
+        move.click()
+        picker = p.locator('#explorer-destination')
+        expect(picker.get_by_text(child['name'])).to_have_count(0)
+        picker.get_by_text('Mais pastas').click()
+        picker.get_by_text(folder['name']).click()
+        visible_text(p.locator('#explorer-action-note'), 'Destino · RHEA/Pasta A')
+        picker.get_by_text('Subir uma pasta').click()
+        expect(picker.get_by_text('Mais pastas')).to_be_visible()
+        p.locator('#explorer-close').click()
+        expect(move).to_be_focused()
+        menu = rows.locator('summary')
+        menu.click()
+        p.keyboard.press('Escape')
+        expect(menu).to_be_focused()
+        expect(rows.locator('details')).not_to_have_attribute('open', '')
+        title.click()
+        visible_text(rows, 'Esta pasta está vazia.')
+        expect(p.locator('#explorer-move')).to_be_disabled()
+        p.go_back()
+        visible_text(title, child['name'])
+        expect(rows.locator('input')).not_to_be_checked()
+        expect(p.locator('#explorer-breadcrumbs [aria-current]')).to_have_text(folder['name'])
+        p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}))")
+        p.locator('#explorer-breadcrumbs').get_by_text('RHEA').click()
+        visible_text(title, folder['name'])
+        p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:false}))")
+        expect(p.locator('#explorer-breadcrumbs')).to_be_empty()
+        assert not workspace.writes
+        s.assert_clean()
+
+
 def tabs(h, v):
     with h.scenario('workspace OAuth return', v, api=Workspace(None)) as s:
         p = upload.workspace(s)
@@ -300,6 +369,7 @@ if __name__ == '__main__':
             late(harness, width)
             shared_browser_exposure(harness, width)
             tabs(harness, width)
+            explorer_history(harness, width)
             for path in ('/rhea/gdrive/', '/rhea/iris/acervo/'):
                 with harness.scenario(path, width, api=Explorer()) as scenario:
                     for identity in (A, B, None):
