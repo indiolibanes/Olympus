@@ -1,3 +1,4 @@
+import { createDrag } from './drag.ts';
 import { mountNotifications } from './notifications.ts';
 import { mountRows } from './row-view.ts';
 import { mountDetails } from './details.ts';
@@ -42,7 +43,7 @@ const state = {
 };
 let disposed = false;
 let task;
-let dragging = null;
+const { start: startDrag, reset: resetDrag, wireDrop } = createDrag(moveMany, allowed);
 let similarity = new Map();
 
 const find = id => state.items.find(file => file.id === id);
@@ -110,6 +111,7 @@ window.addEventListener('pagehide', event => {
   if (event.persisted || disposed) return;
   disposed = true;
   cancel();
+  resetDrag();
   rows.dispose();
   details.dispose();
   disposeNotifications();
@@ -123,7 +125,7 @@ window.addEventListener('pagehide', event => {
 function skeleton() {
   if (disposed) return;
   selection.render();
-  dragging = null;
+  resetDrag();
   rows.loading();
   byId('gd-folders-section').hidden = true;
   setStatus('Carregando…');
@@ -166,7 +168,7 @@ function paint() {
   const all = state.items;
   const { folders, files } = projectRows(all, state.selected, isFolder, collectionEntry, visible,
     state.lens === 'similar' ? similarity : undefined);
-  dragging = null;
+  resetDrag();
   const settled = state.painted;
   state.painted = new Set(all.map(file => file.id));
   const empty = !all.length
@@ -218,12 +220,9 @@ const rows = mountRows({
     row.draggable = file.can?.move === true;
     row.addEventListener('dragstart', event => {
       const items = state.selected.has(file.id) ? selectedItems() : [file];
-      if (!allowed(items, 'move', inTrash())) { event.preventDefault(); return; }
-      dragging = items;
-      event.dataTransfer.effectAllowed = 'move';
-      event.dataTransfer.setData('text/plain', dragging.map(item => item.name).join('\n'));
+      startDrag(event, items, inTrash());
     }, { signal });
-    row.addEventListener('dragend', () => { dragging = null; clearDrops(); }, { signal });
+    row.addEventListener('dragend', resetDrag, { signal });
   },
 });
 
@@ -426,25 +425,6 @@ async function download(file) {
 
 function openInDrive(file) {
   window.open('https://drive.google.com/open?id=' + encodeURIComponent(file.id), '_blank', 'noopener,noreferrer');
-}
-
-// ── drag and drop ───────────────────────────────────────────────────────────────────────────────────────────────────────
-function clearDrops() { for (const node of document.querySelectorAll('[data-drop]')) node.removeAttribute('data-drop'); }
-function wireDrop(node, id, signal) {
-  node.addEventListener('dragover', event => {
-    if (!dragging || dragging.some(file => file.id === id)) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
-    node.dataset.drop = 'true';
-  }, { signal });
-  node.addEventListener('dragleave', () => node.removeAttribute('data-drop'), { signal });
-  node.addEventListener('drop', event => {
-    event.preventDefault();
-    node.removeAttribute('data-drop');
-    const items = dragging;
-    dragging = null;
-    if (items?.length) moveMany(items, { id, name: node.textContent.trim() || 'a pasta' });
-  }, { signal });
 }
 
 // ── detail panel ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -776,7 +756,7 @@ function showConsent(message, retry = false) {
   closeDetail();
   rows.clear();
   state.selected.clear();
-  dragging = null;
+  resetDrag();
   selection.render();
   document.dispatchEvent(new CustomEvent('rhea:activity-account', { detail: { account: '' } }));
   byId('gd-app').hidden = true;
