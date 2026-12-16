@@ -10,11 +10,11 @@ Done: S4-R01 accepted with reservations. S4-R02 added Node resolution coverage f
 
 S4-R03: Astra reviewed 37a9a04 independently and reproduced all 20 mutation detections. The owner requested continuation. See log/S4-R03.md.
 
-S4-R03 checkpoint: disclosure port built. The chunk inventory is stale.
+S4-R03 candidate: 7cdc38904c0aafe744ea6cc7c2946e21eec11f78 (inventory), source 57e3783, race tests d906cae. Local inventory passed with 66 assets. The pinned workflow on the closing push remains authoritative.
 
 S4-R03 verification: 16 disclosure cases, 15 mutation detections with restored controls and 40 matching local PNGs per tree.
 
-Next action: reconcile the stale chunk inventory for 57e3783.
+Next action: independent review and correction of S4-R03 on feat/react-drive. Review log/S4-R03.md and design/S4-drive.md before planning the tools and upload panel unit. No stage merge.
 
 Broken or unverified: candidate artifact 16845120736 was not downloaded by the audit (blocked host). Local Chromium 141 reported an aborted status read during the mobile #telegram redirect. The audit could not reproduce it with Chromium 158, a 153 headless shell or CPU throttling, and pinned CI passed. Whether the initial-load case should tolerate that superseded abort is an owner or stage 3 decision. S2 F4/F5/A2 and paused S3 N2/Q2 remain open.
 
