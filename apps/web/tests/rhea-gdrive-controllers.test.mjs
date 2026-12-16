@@ -18,6 +18,9 @@ test('only the collection scopes search and filters children, branches and media
   assert.equal(filterFiles(null, files, 'r'), files);
   assert.deepEqual(filterFiles(collection, files, 'r'), [shaft]);
   assert.deepEqual(filterFiles(collection, files, 's'), [branch]);
+  // A registered folder listed under another parent stays out of the collection root and of Shaft.
+  assert.deepEqual(filterFiles(collection, [{ ...shaft, parent: 'elsewhere' }, shaft], 'r'), [shaft]);
+  assert.deepEqual(filterFiles(collection, [{ ...branch, parent: 'elsewhere' }, branch], 's'), [branch]);
   const art = { id: 'art', image: true, parent: 'b' };
   assert.deepEqual(filterFiles(collection, [art, { ...art, parent: 's' }, { ...other, parent: 'b' }], 'b'), [art]);
 });

@@ -443,6 +443,36 @@ def explorer_guards(h, width):
         s.assert_clean()
 
 
+def collection_trail(h, width):
+    """In the Iris collection the protected root takes no drop, an ancestor does, and the current segment is inert."""
+    with h.scenario('collection trail', width, api=Explorer()) as s:
+        p = s.page
+        drive(s, '/rhea/iris/acervo/', A)
+        crumbs = p.locator('#gd-trail button')
+        expect(crumbs).to_have_count(3)
+        drag = """([row, crumb]) => {
+            const data = new DataTransfer()
+            row.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: data }))
+            const over = new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: data })
+            crumb.dispatchEvent(over)
+            const accepted = over.defaultPrevented && crumb.dataset.drop === 'true'
+            crumb.dispatchEvent(new DragEvent('dragleave', { bubbles: true, dataTransfer: data }))
+            row.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: data }))
+            return accepted
+        }"""
+        row = p.locator('#gd-files li', has_text=A + '.jpg').first
+        handles = [row.element_handle(), crumbs.nth(0).element_handle()]
+        assert p.evaluate(drag, handles) is False, 'the protected collection root accepted a drop'
+        handles[1] = crumbs.nth(1).element_handle()
+        assert p.evaluate(drag, handles) is True, 'an ancestor folder refused a drop'
+        before = len(s.requests)
+        crumbs.nth(2).click()
+        p.wait_for_timeout(150)
+        expect(crumbs.nth(2)).to_have_attribute('aria-current', 'location')
+        assert not [r for r in s.requests[before:] if '/api/' in r['url']], s.requests[before:]
+        s.assert_clean()
+
+
 def tabs(h, v):
     with h.scenario('workspace OAuth return', v, api=Workspace(None)) as s:
         p = upload.workspace(s)
@@ -488,6 +518,7 @@ if __name__ == '__main__':
             explorer_history(harness, width)
             explorer_back_selection(harness, width)
             explorer_guards(harness, width)
+            collection_trail(harness, width)
             for path in ('/rhea/gdrive/', '/rhea/iris/acervo/'):
                 with harness.scenario(path, width, api=Explorer()) as scenario:
                     for identity in (A, B, None):
