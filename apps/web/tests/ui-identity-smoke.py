@@ -331,7 +331,7 @@ class DetailDrive(PreviewDrive):
     def listing(self, route, body):
         body['files'] = [dict(id='photo', name=self.name, mimeType='image/jpeg', image=True,
                               preview=self.preview, version=self.version, parent=body['folder']['id'],
-                              can=dict(trash=self.trash, rename=True))]
+                              can=dict(trash=self.trash, rename=True, download=True))]
         if self.second_photo:
             body['files'].append(dict(body['files'][0], id='second', name='second.jpg',
                                       can=dict(trash=False)))
@@ -511,6 +511,58 @@ DETAIL_CASES = ('origins', 'refresh', 'image-401', 'info-401', 'image-302', 'inf
                 'late-image-401', 'late-info-401', 'image-503', 'info-503',
                 'switch-image-ok', 'switch-info-ok', 'switch-image-401', 'switch-info-401',
                 'dispose-image-ok', 'dispose-info-ok', 'dispose-image-401', 'dispose-info-401')
+
+
+def notice_timers(h, width, path):
+    class Downloads(DetailDrive):
+        def __call__(self, action, route, request):
+            if action == 'mobile-drive-download':
+                route.fulfill(status=503, json=dict(error='Synthetic download error'))
+                return True
+            if action == 'mobile-drive-star':
+                route.fulfill(json=dict(id='photo', starred=True))
+                return True
+            return super().__call__(action, route, request)
+
+    with h.scenario('notification timers ' + path, width, api=Downloads()) as s:
+        p = s.page
+        drive(s, path, A)
+        p.locator('#gd-files .gd-name button').dispatch_event("click")
+        p.clock.install(time=1700000000)
+        p.clock.pause_at(1700000001)
+        p.evaluate("""() => {
+            const schedule = window.setTimeout, cancel = window.clearTimeout
+            window.pendingNotices = new Map()
+            window.setTimeout = (fn, ms, ...args) => {
+                const id = schedule(() => { pendingNotices.delete(id); fn(...args) }, ms)
+                if ([3000, 8000, 10000].includes(ms)) pendingNotices.set(id, ms)
+                return id
+            }
+            window.clearTimeout = id => { pendingNotices.delete(id); cancel(id) }
+        }""")
+        download = p.locator('#gd-actions button').filter(has_text='Baixar')
+        texts = p.locator('#gd-toasts .gd-toast span')
+        pair = ['Preparando “' + A + '.jpg”…', 'Synthetic download error']
+        download.dispatch_event("click")
+        expect(texts).to_have_text(pair)
+        p.locator('#gd-actions button').filter(has_text='Adicionar aos favoritos').dispatch_event("click")
+        expect(texts).to_have_text(pair + ['Adicionado aos favoritos.'])
+        undo = p.locator('#gd-toasts button')
+        undo.focus()
+        p.clock.fast_forward(3200)
+        expect(texts).to_have_text(pair[1:] + ['Adicionado aos favoritos.'])
+        expect(undo).to_be_focused()
+        p.clock.fast_forward(5100)
+        expect(texts).to_have_text(pair[1:])
+        p.clock.fast_forward(2000)
+        expect(texts).to_have_count(0)
+        download.dispatch_event("click")
+        expect(texts).to_have_text(pair)
+        assert p.evaluate('Array.from(pendingNotices.values())') == [3000, 10000]
+        p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:false}))")
+        assert p.evaluate('pendingNotices.size') == 0
+        expect(p.locator('#gd-toasts')).to_be_empty()
+        s.assert_clean()
 
 
 def notification_undo(h, width, path):
@@ -1020,6 +1072,7 @@ if __name__ == '__main__':
             collection_trail(harness, width)
             row_filter(harness, width)
             for path in ('/rhea/gdrive/', '/rhea/iris/acervo/'):
+                notice_timers(harness, width, path)
                 notification_undo(harness, width, path)
                 preview_lifetime(harness, width, path)
                 for case in DETAIL_CASES:
