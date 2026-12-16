@@ -33,6 +33,8 @@ test('Drive failures preserve provider diagnostics and localize transport errors
   await assert.rejects(tools.request('status'), { status: 401, message: 'Entre novamente na RHEA.' });
   fetch.mock.mockImplementation(async () => Response.json({ error: 'Conflito', code: 'name_conflict' }, { status: 409 }));
   await assert.rejects(tools.json('start'), { status: 409, code: 'name_conflict', message: 'Conflito' });
+  fetch.mock.mockImplementation(async () => Response.json(null, { status: 403 }));
+  await assert.rejects(tools.request('status'), { status: 403, message: /HTTP 403/ });
   fetch.mock.mockImplementation(async () => new Response('unavailable', { status: 503 }));
   await assert.rejects(tools.request('status'), { status: 503, message: /HTTP 503 no Cloudflare/ });
 });

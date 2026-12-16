@@ -322,6 +322,71 @@ def recovery(h):
         print('desktop recovery without duplicate upload')
 
 
+def deferred_panel(h, fail, transition):
+    """A late module or import error cannot replace the cleared account's summary."""
+    with h.scenario(f'late upload module {transition} failure={fail}', 'mobile', api=SwitchingDrive()) as s:
+        p = workspace(s)
+        chunk = re.compile(r'.*/_astro/UploadBatches\.[\w-]+\.js$')
+        pending = Held()
+        p.route(chunk, lambda route: pending.hold(route))
+        p.evaluate("Object.defineProperty(navigator, 'onLine', {configurable: true, value: false})")
+        with p.expect_request(chunk):
+            select(p, 'retry.txt')
+        expect(p.locator('#upload-scene')).to_have_attribute('data-phase', 'paused')
+        if transition == 'expired':
+            s.api.expired = True
+            p.locator('#drive-refresh').evaluate('button => button.click()')
+            visible_text(p.locator('#drive-status'), 'Sessão encerrada')
+        elif transition == 'disposed':
+            p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:false}))")
+        if fail:
+            s.expected_failures.append((chunk.pattern, 'net::ERR_FAILED'))
+            with p.expect_event('requestfailed', predicate=lambda request: request == pending.route.request):
+                pending.route.abort('failed')
+        else:
+            with p.expect_response(chunk):
+                pending.route.continue_()
+        p.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
+        expect(p.locator('#upload-batches')).to_be_empty()
+        if transition == 'current':
+            visible_text(p.locator('#upload-summary'), 'Não foi possível exibir a fila.')
+        else:
+            expect(p.locator('#upload-summary')).to_have_text('0 sincronizados · 0 pendentes · 0 falhas')
+        s.assert_clean()
+
+
+def panel_lifetime(h):
+    with h.scenario('upload panel lifetime', 'desktop', api=Drive()) as s:
+        p = workspace(s)
+        with p.expect_request(lambda r: r.headers.get('content-range') == 'bytes 262144-524287/524288'):
+            select(p, 'progress.txt')
+        row = p.locator('.rhea-upload-row')
+        visible_text(row, 'CONFIRMANDO')
+        p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}))")
+        expect(row).to_have_count(1)
+        p.evaluate("""() => {
+            window.reloads = 0
+            addEventListener('rhea-explorer-reload', () => window.reloads++)
+            dispatchEvent(new PageTransitionEvent('pagehide', {persisted:false}))
+        }""")
+        expect(row).to_have_count(0)
+        s.api.held.release()
+        p.wait_for_function("""async name => {
+            const request = indexedDB.open(name)
+            return new Promise(resolve => {
+                request.onsuccess = () => {
+                    const db = request.result
+                    const read = db.transaction('uploads').objectStore('uploads').getAll()
+                    read.onsuccess = () => { db.close(); resolve(read.result[0]?.state === 'synced') }
+                }
+            })
+        }""", arg=STORAGE + '-uploads')
+        p.clock.run_for(500)
+        expect(p.locator('#upload-scene')).to_have_attribute('data-phase', 'confirming')
+        assert p.evaluate('window.reloads') == 0
+        s.assert_clean()
+
+
 if __name__ == '__main__':
     with sync_playwright() as pw, Harness(pw) as harness:
         for width in ('mobile', 'desktop'):
@@ -331,3 +396,8 @@ if __name__ == '__main__':
             conflict(harness, width, True)
             conflict(harness, width, False)
         recovery(harness)
+        deferred_panel(harness, False, 'expired')
+        deferred_panel(harness, True, 'expired')
+        deferred_panel(harness, False, 'disposed')
+        deferred_panel(harness, True, 'current')
+        panel_lifetime(harness)

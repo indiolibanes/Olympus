@@ -1,3 +1,4 @@
+import { openOnDrive, requestDrive } from './drive-tools.ts';
 import { workspaceStatus, destinationKey, readDestination, writeDestination } from './foundation/workspace.ts';
 import { previewType } from './preview-types.mjs';
 import { driveStatusMessage } from './oauth-status.mjs';
@@ -7,8 +8,9 @@ import { withWorkspaceBootstrapLock } from './upload-queue.mjs';
 import { watchOAuthTabReturn } from './oauth-tab-sync.mjs';
 import { apiPath, headerName, host } from './host.mjs';
 
+export { openOnDrive };
+
 const byId = id => document.getElementById(id);
-const driveUrl = 'https://drive.google.com';
 let account;
 let accountId;
 let uploadPanel;
@@ -20,36 +22,10 @@ const driveMessage = text => { byId('drive-status').textContent = text; };
 const submit = data => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
 
 export async function request(endpoint, options) {
-  let response;
-  try {
-    response = await fetch(apiPath(endpoint), {
-      ...options, headers: { Accept: 'application/json', ...options?.headers }, redirect: 'manual', cache: 'no-store',
-    });
-  } catch {
-    throw new Error('Não foi possível alcançar a API da RHEA. Confira a conexão ou entre novamente na RHEA.');
-  }
-  if (response.type === 'opaqueredirect') throw Object.assign(new Error('Entre novamente na RHEA.'), { status: 401 });
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({}));
-    const fallback = response.status === 503
-      ? 'HTTP 503 no Cloudflare. Confira o deploy e os logs das Functions.'
-      : 'A API da RHEA respondeu com HTTP ' + response.status + '.';
-    throw Object.assign(new Error(data.error || fallback), { status: response.status, code: data.code });
-  }
-  return response;
+  return requestDrive(apiPath(endpoint), options);
 }
 export async function json(endpoint, options) {
   return (await request(endpoint, options)).json();
-}
-
-export function openOnDrive(file) {
-  const link = document.createElement('a');
-  link.className = 'editorial-action';
-  link.textContent = 'Abrir no Drive ↗';
-  link.href = driveUrl + '/open?id=' + encodeURIComponent(file.id);
-  link.target = '_blank';
-  link.rel = 'noopener noreferrer';
-  return link;
 }
 
 let statusRequest;
