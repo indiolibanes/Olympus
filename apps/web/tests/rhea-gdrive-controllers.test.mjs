@@ -111,3 +111,33 @@ test('closing the folder picker invalidates a delayed response and restores focu
   assert.equal(opener.focused, true);
   assert.equal(byId('gd-dialog-confirm').disabled, false);
 });
+
+for (const outcome of ['returned', 'thrown', 'completed']) {
+  test('recognition keeps partial counts and respects cancellation: ' + outcome, async () => {
+    const abort = new AbortController();
+    const nodes = {};
+    const messages = [];
+    let refreshed = 0;
+    await runRecognition({
+      images: [], state: { items: [] }, signal: abort.signal,
+      byId: id => nodes[id] ??= {}, recogStatus: text => messages.push(text),
+      refreshBadges() { refreshed++; },
+      recognizer: { async run(_, { onItem, onProgress, signal }) {
+        onItem('one');
+        onItem('two');
+        if (outcome !== 'completed') abort.abort();
+        onProgress(2, 4);
+        if (outcome === 'thrown') signal.throwIfAborted();
+        return { analyzed: 1, failed: 1, skipped: 2 };
+      } },
+    });
+    const counts = '1 imagem analisada, 1 com falha, 2 sem prévia.';
+    assert.equal(messages.at(-1), outcome === 'completed' ? counts :
+      outcome === 'returned' ? 'Análise cancelada. ' + counts : 'Análise cancelada. 2 itens processados.');
+    if (outcome !== 'completed') assert.equal(messages.length, 1);
+    assert.equal(refreshed, 1);
+    assert.equal(nodes['gd-progress'].hidden, true);
+    assert.equal(nodes['gd-recognize-stop'].hidden, true);
+    assert.equal(nodes['gd-recognize'].disabled, true);
+  });
+}
