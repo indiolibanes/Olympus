@@ -16,7 +16,9 @@ S4-R03 verification: 16 disclosure cases, 15 mutation detections with restored c
 
 S4-R03 audit: accepted with reservations after corrections 875c26e, 9b3cdaf, a0cbeee, 66d29c4 and a88d152 (audit/S4-R03.md). Last good commit: a88d152ea1c57ffb0fd015340fd6830989728362 (push run 49693655851, attempt 2).
 
-Next action: review of the audit commits by someone other than the auditor, fix the inherited identity-suite flake, owner decision on renderer recovery, then S4-R04 (tools and upload panel). No stage merge.
+S4-R04 entry: independently reviewed the audit corrections on fa0b8df (green push 49696241825). The owner chose a reload hint. Implemented in 4206230 with inventory 0f7fcf8. See log/S4-R04.md.
+
+Next action: verify the latest push, then reproduce the inherited OAuth identity test flake before the tools and upload panel work.
 
 Broken or unverified: candidate artifact 16845120736 was not downloaded by the audit (blocked host). Local Chromium 141 reported an aborted status read during the mobile #telegram redirect. The audit could not reproduce it with Chromium 158, a 153 headless shell or CPU throttling, and pinned CI passed. Whether the initial-load case should tolerate that superseded abort is an owner or stage 3 decision. S2 F4/F5/A2 and paused S3 N2/Q2 remain open.
 
