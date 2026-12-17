@@ -217,8 +217,10 @@ export function mountActivityPanel(panel: HTMLElement, readSession: ReadDriveSes
 
   function setAccount(nextAccount: string) {
     if (account !== nextAccount) {
+      const previousAccount = account;
       account = nextAccount;
-      clearProjection();
+      // The first connection has no account projection to discard.
+      if (previousAccount) clearProjection();
     }
     void refresh();
   }
