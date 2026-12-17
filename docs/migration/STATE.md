@@ -2,7 +2,7 @@
 
 Stage: 7 — `feat/react-library-catalog`.
 
-Status: in progress (S7-R05). The owner authorized continuing Stage 7
+Status: in progress (S7-R06). The owner authorized continuing Stage 7
 and integration once the stage is consolidated.
 Stage 3 stays paused under D7 at `0788bc5d0f2904317428658f826f557f487d6bfe`.
 
@@ -34,7 +34,8 @@ S7-R05 migrated forum topic posts and series evidence. Built Library
 flows and the standalone letter rebuild smoke passed. All eight local
 Library screenshot hashes matched R02. See [S7-R05](log/S7-R05.md).
 
-Next action: verify the Telegram reference channel check and consolidate Stage 7.
+Next action: type the Telegram test channel status view and consolidate
+the stage. See [S7-R06](log/S7-R06.md).
 See [design](design/S7-library-catalog.md) and [round log](log/S7-R01.md).
 
 ## Archived S6 closure at #253
