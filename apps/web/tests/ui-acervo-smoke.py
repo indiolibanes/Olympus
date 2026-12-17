@@ -220,8 +220,11 @@ def organized_search(harness, base, viewport):
         with p.expect_request('**/telegram-cloud?*q=Atual*'):
             p.evaluate("window.releaseOrganizedSearch()")
         p.evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
-        expect(results).to_be_empty()
-        api.held.release()
+        try:
+            expect(results).not_to_contain_text('Antiga')
+            expect(results).to_be_empty()
+        finally:
+            api.held.release()
         expect(results).to_contain_text('Atual')
         expect(results).not_to_contain_text('Antiga')
         expect(p.locator('#tc-catalog-filters')).not_to_have_attribute('aria-busy', 'true')

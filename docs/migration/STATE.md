@@ -18,8 +18,13 @@ requests in flight, and made unavailable pagination retryable.
 See [the round log](log/S5-R02.md). Further MEGA work is deferred at
 the owner's request.
 
-Next action: verify and improve cancellation in the shared Cloud
-transport under S5-R03.
+S5-R03 made the shared Cloud transport skip cancelled work before
+fetch and retry, and release completed delay listeners. The web suite
+passed 706 tests with one skip. All 97 local PNG pairs and 99 route and
+state records matched R01. See [the round log](log/S5-R03.md).
+
+Next action: independent review of the Cloud changes in S5-R02 and
+S5-R03. Further MEGA work remains deferred.
 
 ## Archived S4 closure at #251
 
