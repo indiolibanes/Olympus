@@ -33,7 +33,7 @@ const provider = label => label === 'MEGA' ? 'mega' : label === 'Íris' ? 'iris'
   <link rel="stylesheet" href="/rhea-ui/combo.css" />
   <script defer src="/rhea-ui/combo.js"></script>
   <script>
-    import { mountPublishedCollection } from '../../../rhea/cloud/published-collection.mjs';
+    import { mountPublishedCollection } from '../../../rhea/cloud/published-collection';
     import { mountOrganizedCatalog } from '../../../rhea/cloud/catalog-browser.mjs';
 
     const root = document.getElementById('tc-catalog');

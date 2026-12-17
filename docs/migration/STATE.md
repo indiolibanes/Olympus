@@ -1,10 +1,65 @@
 # Migration state
 
-Stage: 5 — `feat/react-mega-cloud`, from Stage 4 merge e72a010c1a63f4819c235f914f9f449c298cc939.
+Stage: 6 — `feat/react-image-catalog`, from Stage 5 merge
+`b942563e064a5c929e9cb4e1b3bd57cf822459df`.
 
-Status: ready for review. Stage 3 stays paused under D7 at
+Status: ready for integration (S6-R04-A1 corrections verified locally). Stage 3 stays paused under D7 at
 0788bc5d0f2904317428658f826f557f487d6bfe. S3-R01 and S3-R02 remain
 accepted with reservations.
+
+S6-R01 moved the published Acervo result hierarchy to a typed React
+view loaded on demand. The browser checks covered both viewports,
+disclosure state on append and pagehide during renderer loading.
+See [the Stage 6 design](design/S6-image-catalog.md) and
+[the round log](log/S6-R01.md).
+
+S6-R02 typed the published Acervo controller and the host contract
+it uses. The browser checks covered clearing prior results on a 403
+and restarting without a cursor on a 409. See [the round log](log/S6-R02.md).
+
+S6-R03: typed public character references with deferred React results,
+validated links and query lifetime checks. Final focused browser tests,
+local catalog screenshots, lazy loading and refreshed inventory passed.
+The pinned push run 50103508965 passed. Neon reviewed it as part of S6.
+See [round log](log/S6-R03.md).
+
+S6-R04 typed the Image Catalog controller, fingerprints and ONNX
+tagging in product commit `fceb96361be991aaa81d6d165b37ac2b64c8c12a`.
+The closing checkpoint refreshes the bundle inventory and covers
+rejection of an incompatible model and CSV pair followed by successful
+retry. Local web, adapter, MCP, typechecks and browser validation
+passed. The synthetic host mirror and its rollback verified. See
+[round log](log/S6-R04.md) for results and known gaps.
+
+Last good commit: `6472015c8fd9df7b819e9b44e6f63c1584b6d547`. The
+[pinned UI workflow](https://github.com/indiolibanes/RHEA/actions/runs/50115448647)
+passed on this commit.
+
+Neon accepted S6 statically with reservations. The owner authorized F1,
+F2 and H1 corrections before integrating PR #253.
+See [the audit](audit/S6.md) and [the correction round](log/S6-R04-A1.md).
+
+S6-R04-A1 closes F1, F2 and H1. Both focused browser suites and three
+negative controls verified the corrections. The updated bundle reference,
+both typechecks and local web, adapter and MCP checks passed. The local
+comparison matched all 97 screenshot hashes and 99 route/state records.
+
+Next action: qualify and integrate PR #253. Once merged, S7 starts
+from the actual main head with the Telegram Library design and intent log.
+Further MEGA work remains deferred.
+
+## Archived S5 closure at #252
+
+Stage 5 merged into main with the owner's authorization in
+[#252](https://github.com/indiolibanes/RHEA/pull/252).
+[Web and MCP](https://github.com/indiolibanes/RHEA/actions/runs/50091318146),
+[PR UI](https://github.com/indiolibanes/RHEA/actions/runs/50091318070)
+and [push UI](https://github.com/indiolibanes/RHEA/actions/runs/50090970144)
+passed on the integration head. The merge tree matches that head.
+A [post-merge UI run](https://github.com/indiolibanes/RHEA/actions/runs/50093667056)
+checks the same tree on main.
+A local mirror and rollback rehearsal verified the 239-file mirror
+and preserved the synthetic host files. Private deployment is separate.
 
 The MEGA explorer is typed and renders results and breadcrumbs with
 React. The organized Cloud results also render with React and load
@@ -33,9 +88,6 @@ Neon approved S5-R03-A1 statically with F1 and L1 resolved and
 no new defects. See [the verdict and runtime evidence](audit/S5-R02-R03.md).
 
 Last good product commit: `da16c5c0e011ec9bc2008ee24c329ac25676ccdb`.
-
-Next action: owner decision on Stage 5 integration. The branch includes
-the R01 MEGA migration. Further MEGA work remains deferred.
 
 ## Archived S4 closure at #251
 
