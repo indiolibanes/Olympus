@@ -126,5 +126,5 @@ export function mountPublishedResults(list: Element, origins: Readonly<Record<Pu
     flushSync(() => react.render(null));
   }
 
-  return { append, clear };
+  return { append, clear, unmount: react.unmount };
 }

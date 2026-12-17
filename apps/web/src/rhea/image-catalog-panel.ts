@@ -604,7 +604,11 @@ async function analyzeImages() {
     if (model && tags && !tagger) {
       const pendingTagger = import('./image-catalog-tagger.mjs').then(module => module.createTagger(model, tags));
       tagger = pendingTagger;
-      pendingTagger.catch(() => { if (tagger === pendingTagger) tagger = undefined; });
+      pendingTagger.catch(() => {
+        if (tagger !== pendingTagger) return;
+        tagger = undefined;
+        if (!disposed) controls();
+      });
     }
     const classifier = withModel ? await tagger : null;
     if (search !== task) return;
@@ -754,6 +758,7 @@ const online = mountCharacterReferences(byId, candidate => {
 collectionSelect.addEventListener('change', () => {
   collection = collectionSelect.value;
   collectionMode = 'read';
+  byId('access').textContent = '';
   void openFolder();
 });
 dialog.addEventListener('close', () => {

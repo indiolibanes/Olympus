@@ -67,6 +67,7 @@ export async function mountPublishedCollection(container: HTMLElement, legacy: (
   let serial = 0;
   let count = 0;
   let letter = '';
+  let disposed = false;
   const reset = () => { results?.clear(); count = 0; next = null; };
   const clearPrivateView = () => {
     reset();
@@ -88,6 +89,7 @@ export async function mountPublishedCollection(container: HTMLElement, legacy: (
   };
 
   const load = async (append = false, initial = false) => {
+    if (disposed) return;
     controller?.abort();
     controller = new AbortController();
     const id = ++serial;
@@ -206,9 +208,15 @@ export async function mountPublishedCollection(container: HTMLElement, legacy: (
   restart.addEventListener('click', () => { q.focus(); void load(); });
   operationsButton.addEventListener('click', () =>
     document.querySelector<HTMLButtonElement>('[data-operations-center] [data-open]')?.click());
-  window.addEventListener('pagehide', () => {
+  window.addEventListener('pagehide', event => {
     serial++;
     controller?.abort();
+    controller = undefined;
+    if (!event.persisted) {
+      disposed = true;
+      results?.unmount();
+      results = undefined;
+    }
     clearPrivateView();
     more.hidden = true;
     status.textContent = '';

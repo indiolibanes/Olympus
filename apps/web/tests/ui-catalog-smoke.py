@@ -187,6 +187,18 @@ def synthetic_onnx():
     return field(1, 8) + field(7, graph) + field(8, field(2, 13))
 
 
+TAGS = (b'tag_id,name,category,count\n1,general,9,1\n2,sensitive,9,1\n3,questionable,9,1'
+        b'\n4,explicit,9,1\n5,example_character,4,1')
+MISMATCHED_TAGS = TAGS + b'\n6,extra_character,4,1'
+
+
+def ignore_virtual_cpu_warning(scenario):
+    # WASM reports this warning on some virtualized CPU vendors.
+    cpu_warning = re.compile(r'\x1b\[0;93m[0-9. :\-]+ \[W:onnxruntime:Default, cpuid_info\.cc:91 LogEarlyWarning\] '
+                             r'Unknown CPU vendor\. cpuinfo_vendor value: 0\x1b\[m')
+    scenario.console_errors[:] = [error for error in scenario.console_errors if not cpu_warning.fullmatch(error)]
+
+
 def model_inference(h, viewport):
     api = Catalog(False)
     with h.scenario('catalog-synthetic-onnx', viewport, api=api) as s:
@@ -198,18 +210,17 @@ def model_inference(h, viewport):
         expect(ui('grid li')).to_have_count(2)
         ui('recognize').uncheck()
         ui('model').locator('xpath=..').locator('summary').click()
-        csv = b'tag_id,name,category,count\n1,general,9,1\n2,sensitive,9,1\n3,questionable,9,1\n4,explicit,9,1\n5,example_character,4,1'
         ui('model').set_input_files(dict(name='synthetic.onnx', mimeType='application/octet-stream',
                                          buffer=synthetic_onnx()))
         ui('tags').set_input_files(dict(name='mismatch.csv', mimeType='text/csv',
-                                        buffer=csv + b'\n6,extra_character,4,1'))
+                                        buffer=MISMATCHED_TAGS))
         assert not any('image-catalog-tagger' in request['url'] for request in s.requests)
         ui('analyze').click()
         expect(ui('analysis-status')).to_have_text(
             'Use um modelo WD Tagger compatível e o CSV da mesma versão.', timeout=15000)
         expect(ui('count')).to_contain_text('0 classificadas')
         expect(ui('tags')).to_be_enabled()
-        ui('tags').set_input_files(dict(name='synthetic.csv', mimeType='text/csv', buffer=csv))
+        ui('tags').set_input_files(dict(name='synthetic.csv', mimeType='text/csv', buffer=TAGS))
         ui('analyze').click()
         expect(ui('analysis-status')).to_have_text('Lote concluído.', timeout=15000)
         expect(ui('count')).to_contain_text('2 classificadas')
@@ -221,10 +232,47 @@ def model_inference(h, viewport):
         expect(ui('grid li')).to_have_count(2)
         assert sum('image-catalog-tagger' in request['url'] for request in s.requests) == 1
         assert not any('image-catalog-embedding' in request['url'] for request in s.requests)
-        # WASM reports this warning on some virtualized CPU vendors.
-        cpu_warning = re.compile(r'\x1b\[0;93m[0-9. :\-]+ \[W:onnxruntime:Default, cpuid_info\.cc:91 LogEarlyWarning\] '
-                                 r'Unknown CPU vendor\. cpuinfo_vendor value: 0\x1b\[m')
-        s.console_errors[:] = [message for message in s.console_errors if not cpu_warning.fullmatch(message)]
+        ignore_virtual_cpu_warning(s)
+        s.assert_clean()
+
+
+def initialization_rejects_after_navigation(h, viewport):
+    api = Catalog(False)
+    with h.scenario('model initialization rejects after folder change', viewport, api=api) as s:
+        p = s.page
+        ui = lambda suffix: p.locator(PREFIX + suffix)
+        p.goto(h.base + '/rhea/image-catalog/')
+        visible_text(ui('status'), 'Abrindo a pasta do catálogo…')
+        api.held.release()
+        expect(ui('grid li')).to_have_count(2)
+        ui('recognize').uncheck()
+        ui('model').locator('xpath=..').locator('summary').click()
+        # Hold only the model read. The real ONNX runtime still rejects the mismatched tag count.
+        p.evaluate("""() => {
+          const read = File.prototype.arrayBuffer;
+          File.prototype.arrayBuffer = function() {
+            if (this.name !== 'synthetic.onnx') return read.call(this);
+            return new Promise(resolve => {
+              window.releaseCatalogModel = () => resolve(read.call(this));
+              document.documentElement.dataset.modelHeld = 'yes';
+            });
+          };
+        }""")
+        ui('model').set_input_files(dict(name='synthetic.onnx', mimeType='application/octet-stream',
+                                         buffer=synthetic_onnx()))
+        ui('tags').set_input_files(dict(name='mismatch.csv', mimeType='text/csv', buffer=MISMATCHED_TAGS))
+        ui('analyze').click()
+        expect(p.locator('html')).to_have_attribute('data-model-held', 'yes')
+        ui('folders').get_by_role('button', name='Abrir ' + FOLDER).click()
+        expect(ui('breadcrumbs')).to_contain_text(FOLDER)
+        expect(ui('empty')).to_be_visible()
+        expect(ui('model')).to_be_disabled()
+        expect(ui('tags')).to_be_disabled()
+        p.evaluate('releaseCatalogModel()')
+        expect(ui('model')).to_be_enabled(timeout=15000)
+        expect(ui('tags')).to_be_enabled()
+        expect(ui('analysis-status')).to_be_empty()
+        ignore_virtual_cpu_warning(s)
         s.assert_clean()
 
 
@@ -237,6 +285,8 @@ def catalog_boundaries(h, viewport):
         def __init__(self):
             self.pages = 0
             self.writes = []
+            self.read_attempts = 0
+            self.read_held = Held()
 
         def __call__(self, action, route, request):
             query = parse_qs(urlsplit(request.url).query)
@@ -249,6 +299,9 @@ def catalog_boundaries(h, viewport):
                     self.pages += 1
                     files, page = ([second, None] if self.pages == 1 else [second]), ''
                 if collection == read:
+                    self.read_attempts += 1
+                    if self.read_attempts == 1:
+                        return self.read_held.hold(route, status=503, json=dict(error='Falha temporária'))
                     files, page = [second], ''
                 route.fulfill(json=dict(files=files, page=page, breadcrumbs=[dict(id='root', name='Root')],
                                         collection=collection, collections=[
@@ -330,7 +383,17 @@ def catalog_boundaries(h, viewport):
             expect(ui('status')).to_have_text(message)
         expect(documents.get_by_role('link', name='Corrigido.txt')).to_be_visible()
         assert len(api.writes) == 2
-        ui('collection').select_option(read)
+        expect(ui('access')).to_have_text('Renomear habilitado')
+        with p.expect_request('**/image-catalog-files?*'):
+            ui('collection').select_option(read)
+        try:
+            expect(ui('status')).to_have_text('Abrindo a pasta do catálogo…')
+            expect(ui('access')).to_be_empty()
+        finally:
+            api.read_held.release()
+        expect(ui('status')).to_have_text('Falha temporária')
+        expect(ui('access')).to_be_empty()
+        ui('retry').click()
         expect(ui('access')).to_have_text('Somente leitura')
         expect(documents.get_by_role('button', name='Renomear')).to_have_count(0)
         s.assert_clean()
@@ -490,4 +553,6 @@ if __name__ == '__main__':
             print(size, 'synthetic ONNX inference')
             catalog_boundaries(harness, size)
             print(size, 'catalog boundaries')
+            initialization_rejects_after_navigation(harness, size)
+            print(size, 'model initialization after navigation')
     print('Catalog passed')

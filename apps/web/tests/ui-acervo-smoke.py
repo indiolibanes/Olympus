@@ -374,6 +374,29 @@ def published_results_after_pagehide(harness, base, viewport):
         s.assert_clean()
 
 
+def published_root_lifetime(harness, base, viewport):
+    api = Collection(base, 'catalog')
+    with harness.scenario('Acervo retains a persisted React root and disposes a final one', viewport, api=api) as s:
+        p = s.page
+        p.goto(harness.base + '/rhea/acervo/')
+        results = p.locator('[data-catalog-results]')
+        expect(results).to_contain_text('Amber Observatory')
+        # An empty DOM alone cannot distinguish render(null) from root.unmount().
+        mounted = """el => Object.keys(el).some(key => key.startsWith('__reactContainer$') && el[key])"""
+        assert results.evaluate(mounted) is True
+        p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))")
+        expect(results).to_be_empty()
+        assert results.evaluate(mounted) is True
+
+        p.evaluate("dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))")
+        expect(results).to_contain_text('Amber Observatory')
+        assert api.queries == [{}, {}]
+        p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }))")
+        expect(results).to_be_empty()
+        assert results.evaluate(mounted) is False, 'React root survived final pagehide'
+        s.assert_clean()
+
+
 def published_pagination_rejected(harness, base, viewport, status_code):
     api = Collection(base, 'volume')
     with harness.scenario(f'Acervo clears published results after pagination returns {status_code}',
@@ -451,6 +474,7 @@ if __name__ == '__main__':
             organized_search(harness, base, viewport)
             organized_search_replaces_pagination(harness, base, viewport)
             published_results_after_pagehide(harness, base, viewport)
+            published_root_lifetime(harness, base, viewport)
             for status_code in (403, 409):
                 published_pagination_rejected(harness, base, viewport, status_code)
     print('Acervo passed')
