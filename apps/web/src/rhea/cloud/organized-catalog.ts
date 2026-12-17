@@ -94,7 +94,7 @@ export async function mountOrganizedCatalog(root: HTMLElement) {
   async function readEntries(scope: Scope, current: AbortController, previous?: Listing) {
     const { signal } = current;
     const { topic, q } = scope;
-    pendingScope = scope;
+    pendingScope = previous ? undefined : scope;
     empty.hidden = true;
     if (!previous) {
       listing = undefined;

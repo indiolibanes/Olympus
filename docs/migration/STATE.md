@@ -23,8 +23,14 @@ fetch and retry, and release completed delay listeners. The web suite
 passed 706 tests with one skip. All 97 local PNG pairs and 99 route and
 state records matched R01. See [the round log](log/S5-R03.md).
 
-Next action: independent review of the Cloud changes in S5-R02 and
-S5-R03. Further MEGA work remains deferred.
+Neon accepted R02 and R03 statically with reservations. S5-R03-A1
+fixes F1 so a fresh organized search supersedes pagination, and
+covers the late binary response in L1. The browser regression and
+the isolated negative control verified both cases.
+See [the round log](log/S5-R03-A1.md).
+
+Next action: independent revalidation of S5-R03-A1 for the owner's
+integration decision. Further MEGA work remains deferred.
 
 ## Archived S4 closure at #251
 

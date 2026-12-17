@@ -58,6 +58,21 @@ test('cancelling as a busy reply is decoded does not trigger a retry', async t =
   assert.equal(fetch.mock.callCount(), 1);
 });
 
+test('a cancelled Cloud download does not deliver a late binary response', async t => {
+  const controller = new AbortController();
+  const onChunk = t.mock.fn();
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    controller.abort();
+    return new Response(Uint8Array.of(1, 2, 3), {
+      headers: { 'Content-Type': 'application/octet-stream', 'X-Cloud-Size': '3' },
+    });
+  });
+
+  await assert.rejects(cloud.download({ id: 42, size: 3, signal: controller.signal, onChunk }), { name: 'AbortError' });
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(onChunk.mock.callCount(), 0);
+});
+
 test('a completed Cloud backoff releases its abort listener', async t => {
   const controller = new AbortController();
   let calls = 0;

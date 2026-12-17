@@ -84,9 +84,10 @@ class Collection:
 
 
 class OrganizedResults(Collection):
-    def __init__(self, base):
+    def __init__(self, base, *, unavailable_page=True):
         super().__init__(base, 'cloud_catalog')
         self.pages = []
+        self.unavailable_page = unavailable_page
 
     def __call__(self, action, route, request):
         params = parse_qs(urlsplit(request.url).query)
@@ -97,7 +98,7 @@ class OrganizedResults(Collection):
         assert params == {'op': ['entries'], 'folder': ['7'], 'source': ['archive'], 'role': ['organized']}
         assert before in (None, '20', '9')
         self.pages.append(before)
-        if before == '20' and self.pages.count(before) == 1:
+        if self.unavailable_page and before == '20' and self.pages.count(before) == 1:
             route.fulfill(json=dict(state='cloud_entries', source='archive', status='unavailable', files=[], next=None))
             return True
         key, episode = {None: (21, 1), '20': (18, 2), '9': (8, 3)}[before]
@@ -155,6 +156,51 @@ def organized_results(harness, base, viewport):
         assert api.pages == [None, '20', '20', '9', None]
         assert any('/organized-view.' in r['url'] for r in s.requests)
         assert all(r['method'] == 'GET' for r in s.requests if r['url'].startswith(API + '/'))
+        s.assert_clean()
+
+
+def organized_search_replaces_pagination(harness, base, viewport):
+    api = OrganizedResults(base, unavailable_page=False)
+    with harness.scenario('Acervo fresh search replaces in-flight pagination', viewport, api=api) as s:
+        p = s.page
+        p.goto(harness.base + '/rhea/acervo/')
+        folder = p.locator('#tc-catalog-folder')
+        expect(folder).to_be_enabled()
+        folder.select_option('7')
+
+        form = p.locator('#tc-catalog-filters')
+        more = p.locator('#tc-catalog-more')
+        results = p.locator('#tc-catalog-list')
+        status = p.locator('#tc-catalog-status')
+        expect(status).to_have_text('1 arquivo encontrado.')
+        p.evaluate("""() => {
+            const fetchOriginal = window.fetch;
+            window.fetch = async (input, options) => {
+                const response = await fetchOriginal(input, options);
+                if (new URL(input, location.href).searchParams.get('before') !== '20') return response;
+                const body = await response.text();
+                window.organizedPageSignal = options.signal;
+                return new Promise(resolve => {
+                    window.releaseOrganizedPage = () => resolve(new Response(body, response));
+                    document.documentElement.dataset.organizedPageHeld = 'true';
+                });
+            };
+        }""")
+        more.click()
+        expect(p.locator('html')).to_have_attribute('data-organized-page-held', 'true')
+        try:
+            form.locator('button[type=submit]').click()
+            assert p.evaluate('window.organizedPageSignal.aborted'), 'Fresh search must abort pagination'
+            expect(results).to_be_empty()
+        finally:
+            p.evaluate('window.releaseOrganizedPage()')
+
+        expect(status).to_have_text('1 arquivo encontrado.')
+        expect(results.locator('.tc-file-name')).to_have_text('<b>Fixture 1</b>.mp4')
+        expect(more).to_be_visible()
+        expect(more).to_be_enabled()
+        expect(form).not_to_have_attribute('aria-busy', 'true')
+        assert api.pages == [None, '20', None]
         s.assert_clean()
 
 
@@ -321,4 +367,5 @@ if __name__ == '__main__':
                 run(harness, base, viewport, mode)
             organized_results(harness, base, viewport)
             organized_search(harness, base, viewport)
+            organized_search_replaces_pagination(harness, base, viewport)
     print('Acervo passed')
