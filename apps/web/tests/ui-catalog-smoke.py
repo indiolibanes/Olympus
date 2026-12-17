@@ -201,8 +201,15 @@ def model_inference(h, viewport):
         csv = b'tag_id,name,category,count\n1,general,9,1\n2,sensitive,9,1\n3,questionable,9,1\n4,explicit,9,1\n5,example_character,4,1'
         ui('model').set_input_files(dict(name='synthetic.onnx', mimeType='application/octet-stream',
                                          buffer=synthetic_onnx()))
-        ui('tags').set_input_files(dict(name='synthetic.csv', mimeType='text/csv', buffer=csv))
+        ui('tags').set_input_files(dict(name='mismatch.csv', mimeType='text/csv',
+                                        buffer=csv + b'\n6,extra_character,4,1'))
         assert not any('image-catalog-tagger' in request['url'] for request in s.requests)
+        ui('analyze').click()
+        expect(ui('analysis-status')).to_have_text(
+            'Use um modelo WD Tagger compatível e o CSV da mesma versão.', timeout=15000)
+        expect(ui('count')).to_contain_text('0 classificadas')
+        expect(ui('tags')).to_be_enabled()
+        ui('tags').set_input_files(dict(name='synthetic.csv', mimeType='text/csv', buffer=csv))
         ui('analyze').click()
         expect(ui('analysis-status')).to_have_text('Lote concluído.', timeout=15000)
         expect(ui('count')).to_contain_text('2 classificadas')
