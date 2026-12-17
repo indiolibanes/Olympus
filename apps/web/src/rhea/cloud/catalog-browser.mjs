@@ -1,8 +1,7 @@
 import { cloud, cloudMessages } from './api.mjs';
-import { catalogLetter, catalogMedia, catalogQueries, catalogTopicLabel, roleLabels, sourceLabels } from './catalog.mjs';
+import { catalogLetter, catalogMedia, catalogQueries, catalogTopicLabel, catalogWorks, roleLabels, sourceLabels } from './catalog.mjs';
 import { cloudFormatSize } from './contract.mjs';
 import { el } from './view.mjs';
-import { renderOrganizedWorks } from './organized-view.mjs';
 
 const statusText = { ready: 'Consultado', partial: 'Parcial', unavailable: 'Indisponível', blocked: 'Protegido' };
 const sortByTitle = (a, b) => a.title.localeCompare(b.title, 'pt-BR', { numeric: true, sensitivity: 'base' });
@@ -174,7 +173,7 @@ export function mountCatalog(root, inventory, { initialQuery = '' } = {}) {
   }
 }
 
-export function mountOrganizedCatalog(root) {
+export async function mountOrganizedCatalog(root) {
   const get = id => root.querySelector('#tc-catalog-' + id);
   const form = get('filters');
   const folder = get('folder');
@@ -186,6 +185,16 @@ export function mountOrganizedCatalog(root) {
   const empty = get('empty');
   const topicLink = get('topic-link');
   const list = get('list');
+  submit.disabled = true;
+  refresh.disabled = true;
+  let works;
+  try {
+    const { mountOrganizedWorks } = await import('./organized-view');
+    works = mountOrganizedWorks(list);
+  } catch {
+    status.textContent = 'Não foi possível carregar a consulta. Recarregue a página para tentar novamente.';
+    return;
+  }
   let topics = [];
   let request;
   let cursors = new Map();
@@ -212,7 +221,7 @@ export function mountOrganizedCatalog(root) {
 
   function render() {
     const items = catalogMedia([...files.values()]);
-    renderOrganizedWorks(list, items);
+    works.render(catalogWorks(items));
     more.hidden = !cursors.size;
     return items.length;
   }
@@ -236,7 +245,7 @@ export function mountOrganizedCatalog(root) {
         render();
         return;
       }
-      list.replaceChildren();
+      works.clear();
       more.hidden = true;
     }
     const signal = start(append ? 'Carregando mais arquivos…' : 'Consultando o acervo…');

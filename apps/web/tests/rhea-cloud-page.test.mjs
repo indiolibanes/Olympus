@@ -6,11 +6,12 @@ const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 const page = await read('src/pages/rhea/acervo/[...entry].astro');
 const css = await read('src/rhea/cloud/cloud.css');
 const modules = Object.fromEntries(await Promise.all((await readdir(new URL('../src/rhea/cloud/', import.meta.url)))
-  .filter(name => name.endsWith('.mjs')).map(async name => [name, await read('src/rhea/cloud/' + name)])));
+  .filter(name => /\.(?:mjs|tsx?)$/.test(name)).map(async name => [name, await read('src/rhea/cloud/' + name)])));
 
 test('the catalog exposes only the organized browsing controls', () => {
   const ids = new Set([...page.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]));
-  const controller = modules['catalog-browser.mjs'].split('export function mountOrganizedCatalog')[1];
+  const controller = modules['catalog-browser.mjs'].split(/export (?:async )?function mountOrganizedCatalog\b/)[1];
+  assert.ok(controller, 'missing organized catalog controller');
   for (const [, id] of controller.matchAll(/(?<![.\w])get\('([^']+)'\)/g)) assert.ok(ids.has('tc-catalog-' + id), id);
   assert.doesNotMatch(page, /tc-catalog-(?:source|origins)|tc-tab-(?:down|up)/);
   assert.match(page, /<h1[^>]*>.*Nuvem<\/h1>/);
@@ -25,7 +26,7 @@ test('legacy Nuvem links preserve the query string and fragment', async () => {
 test('the page and its modules stay CSP-clean: no inline styles, markup strings, eval or foreign hosts', () => {
   assert.doesNotMatch(page, /\sstyle=/);
   for (const [name, source] of Object.entries(modules)) {
-    assert.doesNotMatch(source, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/, name);
+    assert.doesNotMatch(source, /innerHTML|outerHTML|dangerouslySetInnerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/, name);
     assert.doesNotMatch(source.replace(/\/\/.*$/gm, '').replace(/'http:\/\/www\.w3\.org\/2000\/svg'/g, ''), /https?:\/\//, name);
   }
   assert.match(page, /name="referrer" content="no-referrer"/);

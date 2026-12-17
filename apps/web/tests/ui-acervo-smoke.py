@@ -83,6 +83,70 @@ class Collection:
         return True
 
 
+class OrganizedResults(Collection):
+    def __init__(self, base):
+        super().__init__(base, 'cloud_catalog')
+        self.pages = []
+
+    def __call__(self, action, route, request):
+        params = parse_qs(urlsplit(request.url).query)
+        if action != 'telegram-cloud' or params.get('op') != ['entries']:
+            return super().__call__(action, route, request)
+        assert request.method == 'GET'
+        before = params.pop('before', [None])[0]
+        assert params == {'op': ['entries'], 'folder': ['7'], 'source': ['archive'], 'role': ['organized']}
+        assert before in (None, '20')
+        self.pages.append(before)
+        key, episode = (21, 1) if before is None else (18, 2)
+        file = dict(id=key, source='archive', media=f'fixture-{key}', title='Synthetic series', entryType='episode',
+                    name=f'<b>Fixture {episode}</b>.mp4', season=1, episode=episode, mime='video/mp4',
+                    size=4096, role='organized', link=f'https://example.invalid/entry/{key}')
+        other = dict(file, id=99, role='original', title='Outside the organized topic')
+        route.fulfill(json=dict(state='cloud_entries', source='archive', status='ready',
+                                files=[file, other], next='20' if before is None else None))
+        return True
+
+
+def organized_results(harness, base, viewport):
+    api = OrganizedResults(base)
+    with harness.scenario('Acervo organized results with pagination', viewport, api=api) as s:
+        p = s.page
+        p.goto(harness.base + '/rhea/acervo/')
+        folder = p.locator('#tc-catalog-folder')
+        expect(folder).to_be_enabled()
+        folder.select_option('7')
+        assert parse_qs(urlsplit(p.url).query) == {'topico': ['7']}
+
+        results = p.locator('#tc-catalog-list')
+        work = results.locator('details').filter(has=p.get_by_text('Synthetic series', exact=True))
+        work.locator('summary').first.press('Enter')
+        expect(work).to_have_js_property('open', True)
+        season = work.locator('details')
+        season.locator('summary').press('Enter')
+        expect(season).to_have_js_property('open', True)
+        expect(season.locator('.tc-file-name')).to_have_text('<b>Fixture 1</b>.mp4')
+        expect(season.locator('b')).to_have_count(0)
+        expect(results).not_to_contain_text('Outside the organized topic')
+
+        more = p.locator('#tc-catalog-more')
+        more.click()
+        expect(work).to_have_js_property('open', True)
+        expect(season).to_have_js_property('open', True)
+        expect(season.locator('.tc-file-name')).to_have_text(['<b>Fixture 1</b>.mp4', '<b>Fixture 2</b>.mp4'])
+        second_link = season.get_by_role('link', name='Abrir episódio no Telegram · <b>Fixture 2</b>.mp4')
+        expect(second_link).to_have_attribute('href', 'https://example.invalid/entry/18')
+        expect(more).to_be_hidden()
+
+        p.locator('#tc-catalog-filters button[type=submit]').click()
+        expect(work).to_have_js_property('open', False)
+        expect(season).to_have_js_property('open', False)
+        expect(p.locator('#tc-catalog-status')).to_have_text('1 arquivo encontrado.')
+        assert api.pages == [None, '20', None]
+        assert any('/organized-view.' in r['url'] for r in s.requests)
+        assert all(r['method'] == 'GET' for r in s.requests if r['url'].startswith(API + '/'))
+        s.assert_clean()
+
+
 LEGACY = {'unconfigured': 'A nuvem do Telegram ainda não foi configurada',
           'disconnected': 'O Telegram não está conectado', 'cloud_catalog': 'Escolha um tópico'}
 MESSAGES = {401: 'Collection access is unavailable.', 403: 'Collection access is unavailable.',
@@ -158,6 +222,7 @@ def run(harness, base, viewport, mode):
             expect(p.locator('[data-published-collection]')).to_be_hidden()
         else:
             published(s, api)
+            assert not any('/organized-view.' in r['url'] for r in s.requests)
         assert api.queries and api.fallback == (mode in LEGACY)
         assert all(r['method'] == 'GET' for r in s.requests if r['url'].startswith(API + '/'))
         s.assert_clean()
@@ -169,4 +234,5 @@ if __name__ == '__main__':
             for mode in ('catalog', 'volume', *MESSAGES, *LEGACY):
                 print(viewport, mode, flush=True)
                 run(harness, base, viewport, mode)
+            organized_results(harness, base, viewport)
     print('Acervo passed')

@@ -6,11 +6,15 @@ Status: in progress. Stage 3 stays paused under D7 at
 0788bc5d0f2904317428658f826f557f487d6bfe. S3-R01 and S3-R02 remain
 accepted with reservations.
 
-The MEGA explorer is now typed and renders results and breadcrumbs
-with React. Its synthetic browser and visual checks passed at both
-widths. See [round S5-R01](log/S5-R01.md) and the [design](design/S5-mega-cloud.md).
+The MEGA explorer is typed and renders results and breadcrumbs with
+React. The organized Cloud results also render with React and load
+only when the fallback is active. The redirect to Acervo preserves
+the query and fragment. The synthetic browser and visual checks passed
+at both widths. See [round S5-R01](log/S5-R01.md) and the
+[design](design/S5-mega-cloud.md).
 
-Next action: migrate the organized Cloud results in S5-R01.
+Next action: type the organized search and pagination controller in
+`apps/web/src/rhea/cloud/catalog-browser.mjs` under S5-R02.
 
 ## Archived S4 closure at #251
 
@@ -21,6 +25,8 @@ and [push UI](https://github.com/indiolibanes/RHEA/actions/runs/50070675077).
 The only CI repair changed the dependency installation order. The
 runtime evidence was reproduced by the executor. Neon reviewed it
 statically and accepted it with its provenance reservation.
+The [post-merge UI workflow](https://github.com/indiolibanes/RHEA/actions/runs/50073168677)
+passed on main.
 
 Last verified Stage 4 product commit: 5f037c716f463f15361d436405cb46262de56d24.
 
