@@ -17,16 +17,6 @@ import UploadAbyss from '../../rhea/UploadAbyss.astro';
 import { apiPath, host, pageTitle } from '../../rhea/host.mjs';
 import { rheaPages } from '../../rhea/host-site';
 
-const workspaceLinks = [
-  ['#explorador', 'Google Drive', 'drive'],
-  ['#assistente', 'Assistente', ['gpt', 'claude', 'gemini']],
-  ['/rhea/mega', 'MEGA', 'mega'],
-  ['/rhea/iris', 'Íris', 'iris'],
-  ['/rhea/library', 'Telegram', 'telegram'],
-  ['/rhea/acervo', 'Nuvem', 'telegram'],
-  ['/rhea/gdrive', 'Meu Drive', 'drive'],
-] as const;
-
 export function getStaticPaths() {
   return rheaPages ? [{ params: { preview: undefined } }, { params: { preview: 'arquivos' } }] : [];
 }
@@ -69,7 +59,7 @@ Astro.csp?.insertDirective("media-src 'self' blob:");
   <div class="shell">
     <aside class="sidebar prism-surface">
       <a class="brand" href={host.home} aria-label={host.homeLabel}><RheaFace rows={7} /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
-      <WorkspaceNav class="side-nav" links={workspaceLinks} />
+      <WorkspaceNav class="side-nav" />
       <div class="side-bottom">
         <p class="overline">Aparência</p>
         <div class="view-options"></div>
@@ -84,7 +74,7 @@ Astro.csp?.insertDirective("media-src 'self' blob:");
             <div class="view-options prism-surface"></div>
           </details>
         </div>
-        <WorkspaceNav class="section-nav" links={workspaceLinks} />
+        <WorkspaceNav class="section-nav" />
       </header>
       <main id="conteudo" tabindex="-1">
         <header class="intro">

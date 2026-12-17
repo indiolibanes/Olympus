@@ -1,9 +1,10 @@
 ---
+import type { GetStaticPaths } from 'astro';
 import Explorer from '../../../rhea/gdrive/Explorer.astro';
 import { rheaPages } from '../../../rhea/host-site';
 
-export function getStaticPaths() {
+export const getStaticPaths = (() => {
   return rheaPages ? [{ params: { entry: undefined } }] : [];
-}
+}) satisfies GetStaticPaths;
 ---
 <Explorer />

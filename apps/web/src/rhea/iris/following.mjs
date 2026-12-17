@@ -1,9 +1,8 @@
 import { visibleContent } from './content.mjs';
-import { maxZipItems } from './limits.mjs';
+import { maxFollowRecent, maxZipItems } from './limits.mjs';
 
 const interval = 15 * 60_000;
 const maxFollows = 20;
-const recentPerTag = 60;
 const danbooru = new Set(['https://danbooru.donmai.us', 'https://safebooru.donmai.us']);
 const historyKeys = rows => rows.flatMap(row => row.items.map(item => item.historyKey));
 const cursored = n => Number.isSafeInteger(n) && n >= 0;
@@ -16,11 +15,25 @@ function allowedUrl(value, path) {
   } catch { return false; }
 }
 
-function recentItems(items, row, batch) {
+function followingUrl(value) {
+  if (!allowedUrl(value, /^\/(?:posts\/?|(?:artists|users)\/\d+\/?)?$/)) return null;
+  const url = new URL(value);
+  const profile = /^\/(artists|users)\/(\d+)/.exec(url.pathname);
+  if (profile) return url.origin + '/' + profile[1] + '/' + profile[2];
+  const tag = url.searchParams.get('tags')?.trim();
+  return /^(?:user:)?[\p{L}\p{N}_.()'-]{1,120}$/u.test(tag ?? '')
+    ? url.origin + '/posts?' + new URLSearchParams({ tags: tag }) : null;
+}
+
+function followRow(source, items = []) {
+  return { ...source, after: source.latestId, items, followedAt: Math.floor(Date.now() / 1000) * 1000 };
+}
+
+function recentItems(items, row, batch, initial = false) {
   return items.filter(item => cursored(item.postId) && item.postId > row.after &&
-    item.postedAt >= row.followedAt && typeof item.historyKey === 'string' &&
+    (initial || item.postedAt >= row.followedAt) && typeof item.historyKey === 'string' &&
     allowedUrl(item.page, /^\/posts\/\d+$/)).map(item => ({
-    postId: item.postId, historyKey: item.historyKey, page: item.page, batch,
+    postId: item.postId, historyKey: item.historyKey, page: item.page, batch, ...(initial && { initial: true }),
     title: item.title || 'Publicação #' + item.postId, adult: item.adult, rating: item.rating, ai: item.ai,
     preview: /^https:\/\/cdn\.donmai\.us\//.test(item.preview ?? '') ? item.preview : null,
   }));
@@ -34,6 +47,9 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
   const photos = get('following-photos'), photosTitle = get('following-photos-title');
   const manage = get('following-manage'), save = get('following-export'), cancel = get('following-cancel');
   const rights = get('following-rights'), rightsLabel = get('following-rights-label');
+  const field = get('url'), bundleToggle = get('bundle-toggle'), bundlePanel = get('bundle-panel');
+  const bundle = get('following-bundle'), links = get('following-links'), sendRecent = get('following-send-recent');
+  const add = get('following-add'), bundleStatus = get('following-bundle-status'), bundleErrors = get('following-bundle-errors');
   const key = storage + '-iris-following-v1';
   let current = null, job = null, lastCheck = 0, downloaded = new Set();
   let rows = [];
@@ -75,7 +91,7 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
     const newestBatch = Math.max(0, ...rows.map(row => cursored(row.lastBatch) ? row.lastBatch : 0));
     for (const row of rows) {
       for (const item of row.items) {
-        if (item && (!newestBatch || item.batch === newestBatch) && !downloaded.has(item.historyKey) && !items.has(item.historyKey) &&
+        if (item && (item.initial || !newestBatch || item.batch === newestBatch) && !downloaded.has(item.historyKey) && !items.has(item.historyKey) &&
             visibleContent(item, filters) && allowedUrl(item.page, /^\/posts\/\d+$/)) {
           items.set(item.historyKey, { ...item, tag: row.tag });
         }
@@ -89,7 +105,11 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
     follow.hidden = !current;
     const followed = rows.some(row => row.url === current?.url);
     follow.textContent = followed ? 'Tag acompanhada' : 'Acompanhar esta tag';
-    follow.disabled = isBusy() || followed;
+    follow.disabled = Boolean(job) || isBusy() || followed;
+    add.disabled = Boolean(job) || isBusy() || !links.value.trim();
+    add.textContent = sendRecent.checked ? 'Acompanhar e enviar ao Drive' : 'Acompanhar links';
+    links.readOnly = Boolean(job);
+    sendRecent.disabled = Boolean(job) || isBusy();
     update.disabled = Boolean(job) || isBusy() || !rows.length;
     seen.disabled = Boolean(job) || isBusy() || !items.length;
     save.hidden = !items.length && !resumable;
@@ -185,7 +205,7 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
           const fresh = recentItems(data.items, row, batch);
           if (!writeRows(saved.map(entry => entry === latest ? { ...entry, after,
             ...(fresh.length && { lastBatch: batch }),
-            items: [...fresh, ...entry.items].sort(newestFirst).slice(0, recentPerTag),
+            items: [...fresh, ...entry.items].sort(newestFirst).slice(0, maxFollowRecent),
           } : entry))) { failed = true; break; }
         } catch (error) {
           signal.throwIfAborted();
@@ -209,13 +229,130 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
     }
   }
 
+  bundle.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (job || isBusy()) return;
+    const lines = links.value.split(/\r?\n/).flatMap((line, index) => {
+      const value = line.trim();
+      return value ? [{ value, line: index + 1, url: followingUrl(value) }] : [];
+    });
+    if (!lines.length) return;
+    bundleErrors.replaceChildren();
+    bundleErrors.hidden = true;
+    if (lines.length > maxFollows) {
+      bundleStatus.textContent = 'Cole até 20 links por vez.';
+      return;
+    }
+
+    const send = sendRecent.checked;
+    const { signal } = job = new AbortController();
+    const added = new Set(), visited = new Set();
+    const unresolved = [];
+    let duplicates = 0, queries = 0, stopped = '';
+    function unresolvedLine(entry, message) {
+      unresolved.push(entry.value);
+      const li = document.createElement('li');
+      li.textContent = 'Linha ' + entry.line + '. ' + message;
+      bundleErrors.append(li);
+    }
+
+    render();
+    try {
+      for (const [index, entry] of lines.entries()) {
+        signal.throwIfAborted();
+        if (!entry.url) {
+          unresolvedLine(entry, 'Use um perfil ou uma busca de uma tag do Danbooru.');
+          continue;
+        }
+        if (visited.has(entry.url) || readRows().some(row => row.url === entry.url)) {
+          duplicates++;
+          continue;
+        }
+        if (!stopped && (isBusy() || document.hidden)) stopped = 'A consulta foi interrompida. Tente novamente.';
+        if (stopped || rows.length >= maxFollows) {
+          unresolvedLine(entry, stopped || 'O limite de 20 tags acompanhadas foi atingido.');
+          continue;
+        }
+        bundleStatus.textContent = 'Verificando link ' + (index + 1) + ' de ' + lines.length + '…';
+        if (queries++) await pause(1000, signal);
+        try {
+          const response = await api({ mode: 'scan', url: entry.url, followPreview: true, ...getFilters() }, signal);
+          const data = await response.json();
+          const source = data.follow;
+          if (data.platform !== 'danbooru' || !source || followingUrl(source.url) !== source.url ||
+              typeof source.tag !== 'string' || !cursored(source.latestId) || !Array.isArray(data.items)) {
+            throw new Error('A fonte não retornou uma tag válida para acompanhar.');
+          }
+          const saved = readRows();
+          if (saved.some(row => row.url === source.url)) {
+            visited.add(entry.url);
+            duplicates++;
+            continue;
+          }
+          if (saved.length >= maxFollows) {
+            unresolvedLine(entry, 'O limite de 20 tags acompanhadas foi atingido.');
+            continue;
+          }
+          const latest = send ? recentItems(data.items, { after: 0 }, 0, true).sort(newestFirst).slice(0, maxFollowRecent) : [];
+          if (!writeRows([...saved, followRow(source, latest)])) {
+            stopped = 'O navegador não conseguiu salvar o acompanhamento.';
+            unresolvedLine(entry, stopped);
+            continue;
+          }
+          visited.add(entry.url);
+          added.add(source.url);
+        } catch (error) {
+          signal.throwIfAborted();
+          unresolvedLine(entry, error.message || 'Não foi possível consultar este link.');
+          if ([401, 403, 429].includes(error.status)) stopped = 'A fonte interrompeu a consulta. Tente novamente mais tarde.';
+        }
+      }
+      links.value = unresolved.join('\n');
+      bundleErrors.hidden = !unresolved.length;
+      await syncHistory();
+      bundleStatus.textContent = added.size + (added.size === 1 ? ' tag adicionada.' : ' tags adicionadas.') +
+        (duplicates ? ' ' + duplicates + (duplicates === 1 ? ' link repetido ou já acompanhado.' : ' links repetidos ou já acompanhados.') : '') +
+        (unresolved.length ? ' Revise os links que ficaram no campo.' : '');
+    } catch (error) {
+      if (!signal.aborted) bundleStatus.textContent = error.message || 'A consulta foi interrompida.';
+      return;
+    } finally {
+      job = null;
+      render();
+    }
+
+    if (send && added.size && !isBusy() && !document.hidden) {
+      const keys = new Set(readRows().filter(row => added.has(row.url)).flatMap(row => row.items.filter(item => item.initial)
+        .map(item => item.historyKey)));
+      const items = visibleItems().filter(item => keys.has(item.historyKey));
+      if (items.length && !exportBatch.state().resumable) {
+        get('following').open = true;
+        await exportBatch.start(items);
+      } else {
+        bundleStatus.textContent += items.length ? ' Retome o envio guardado antes de iniciar outro.'
+          : ' Nenhuma ilustração recente para enviar com os filtros atuais.';
+      }
+    }
+  });
+  bundleToggle.addEventListener('click', () => {
+    const opening = bundlePanel.hidden;
+    bundlePanel.hidden = !opening;
+    bundleToggle.setAttribute('aria-expanded', String(opening));
+    if (!opening) return;
+    if (!links.value.trim() && followingUrl(field.value)) links.value = field.value.trim();
+    syncControls();
+    links.focus();
+  });
+  bundleToggle.disabled = false;
+  links.addEventListener('input', () => syncControls());
+  sendRecent.addEventListener('change', () => syncControls());
+
   follow.addEventListener('click', () => {
-    if (!current || isBusy()) return;
+    if (!current || job || isBusy()) return;
     const saved = readRows();
     if (saved.some(row => row.url === current.url)) { render(); return; }
     if (saved.length >= maxFollows) { status.textContent = 'Você já acompanha 20 tags.'; return; }
-    if (!writeRows([...saved, { ...current, after: current.latestId, items: [],
-      followedAt: Math.floor(Date.now() / 1000) * 1000 }])) return;
+    if (!writeRows([...saved, followRow(current)])) return;
     status.textContent = 'Agora acompanhando ' + current.tag + '.';
     get('following').open = true;
   });

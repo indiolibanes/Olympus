@@ -4,7 +4,7 @@ import { imageFingerprint } from '../image-fingerprint.mjs';
 import { describeFingerprint, qualityFlags, reviewDuplicates, reviewRating } from '../image-review.mjs';
 import { namingViews, suggestedImageName } from '../iris/naming.mjs';
 import { characterScore } from '../image-catalog-analysis.mjs';
-import { deleteValue, getValue, putValue } from './store.mjs';
+import { readStoredModel, storeModel, removeStoredModel } from './store.mjs';
 
 export const ratingLabels = { general: 'Geral', sensitive: 'Sensível', questionable: 'Limítrofe', explicit: 'Explícita provável', uncertain: 'Classificação incerta' };
 const percent = value => Math.round(value * 100) + '%';
@@ -31,34 +31,69 @@ export function createRecognizer(client) {
     return results.get(id);
   };
 
-  async function useModel(model, tags) {
-    const { createTagger } = await import('../image-catalog-tagger.mjs');
-    tagger = await createTagger(model, tags);
+  function release(engine) {
+    void engine.release().catch(() => {});
+  }
+
+  function setModel(engine) {
+    const previous = tagger;
+    tagger = engine ? { engine, users: 0 } : null;
+    if (previous && !previous.users) release(previous.engine);
     for (const value of results.values()) delete value.analysis;
-    return true;
   }
 
-  async function rememberModel(model, tags) {
-    await Promise.all([putValue('models', 'model', model), putValue('models', 'tags', tags)]);
+  async function prepareModel(model, tags, signal) {
+    signal.throwIfAborted();
+    const { createTagger } = await import('../image-catalog-tagger.mjs');
+    signal.throwIfAborted();
+    return createTagger(model, tags);
   }
 
-  // The model chosen once in this browser comes back on the next visit.
-  async function restoreModel() {
-    const [model, tags] = await Promise.all([getValue('models', 'model'), getValue('models', 'tags')]);
-    if (!(model instanceof Blob) || !(tags instanceof Blob)) return false;
-    try { return await useModel(model, tags); } catch { return false; }
+  async function useModel(model, tags, signal) {
+    const engine = await prepareModel(model, tags, signal);
+    try {
+      signal.throwIfAborted();
+      const saved = await storeModel(model, tags);
+      signal.throwIfAborted();
+      setModel(engine);
+      return Boolean(saved);
+    } catch (error) {
+      release(engine);
+      throw error;
+    }
+  }
+
+  async function restoreModel(signal) {
+    const stored = await readStoredModel();
+    if (signal.aborted || !stored || (stored.model === undefined && stored.tags === undefined)) return 'missing';
+    if (!(stored.model instanceof Blob) || !(stored.tags instanceof Blob)) return 'unreadable';
+    try {
+      const engine = await prepareModel(stored.model, stored.tags, signal);
+      if (signal.aborted) {
+        release(engine);
+        return 'missing';
+      }
+      setModel(engine);
+      return 'ready';
+    } catch {
+      return 'unreadable';
+    }
   }
 
   async function forgetModel() {
-    tagger = null;
-    for (const value of results.values()) delete value.analysis;
-    await Promise.all([deleteValue('models', 'model'), deleteValue('models', 'tags')]);
+    if (!await removeStoredModel()) return false;
+    setModel(null);
+    return true;
   }
 
-  async function setReference(blob, label) {
+  async function setReference(blob, label, signal) {
+    signal?.throwIfAborted();
     const { visualEmbedder } = await import('../image-catalog-embedding.mjs');
     embed ??= await visualEmbedder();
-    references = [await embed(blob)];
+    signal?.throwIfAborted();
+    const vector = await embed(blob);
+    signal?.throwIfAborted();
+    references = [vector];
     referenceLabel = label;
     for (const value of results.values()) delete value.vector;
   }
@@ -71,12 +106,28 @@ export function createRecognizer(client) {
 
   async function analyze(file, blob, signal) {
     const value = entry(file.id);
-    if (!value.sample) value.sample = describeFingerprint(await imageFingerprint(blob));
-    if (tagger && !value.analysis) {
-      const views = await tagger.analyzeViews(blob, namingViews, signal);
-      value.analysis = { ...views[0], rating: reviewRating(views), suggestion: suggestedImageName(views) };
+    if (!value.sample) {
+      const fingerprint = await imageFingerprint(blob);
+      signal.throwIfAborted();
+      value.sample = describeFingerprint(fingerprint);
     }
-    if (references && !value.vector) value.vector = await embed(blob);
+    const model = tagger;
+    if (model && !value.analysis) {
+      model.users++;
+      try {
+        const views = await model.engine.analyzeViews(blob, namingViews, signal);
+        signal.throwIfAborted();
+        if (tagger === model) value.analysis = { ...views[0], rating: reviewRating(views), suggestion: suggestedImageName(views) };
+      } finally {
+        model.users--;
+        if (tagger !== model && !model.users) release(model.engine);
+      }
+    }
+    if (references && !value.vector) {
+      const vector = await embed(blob);
+      signal.throwIfAborted();
+      value.vector = vector;
+    }
     value.failed = false;
   }
 
@@ -95,6 +146,7 @@ export function createRecognizer(client) {
       signal.throwIfAborted();
       onProgress(index, queue.length);
       const current = await next;
+      signal.throwIfAborted();
       next = queue[index + 1] ? load(queue[index + 1]) : null;
       try {
         if (current.error) throw current.error;
@@ -145,7 +197,7 @@ export function createRecognizer(client) {
     get hasReference() { return Boolean(references); },
     get referenceLabel() { return referenceLabel; },
     set character(text) { character = text; },
-    useModel, rememberModel, restoreModel, forgetModel, setReference, clearReference,
+    useModel, restoreModel, forgetModel, disposeModel: () => setModel(null), setReference, clearReference,
     run, refresh, describe, scores, result: id => results.get(id),
     forget: () => results.clear(),
   };

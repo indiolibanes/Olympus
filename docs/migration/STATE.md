@@ -1,10 +1,268 @@
 # Migration state
 
-Stage: 3 — `feat/react-shell`, based on main b347cbc958a630222d3879ce1fdd431a8efbf5b7.
+Stage: 3 — `feat/react-shell`.
 
-Status: paused under owner decision D7 (15 December 2026) at 4f7a9ce57676b7f12e24fdf10666b17820a123fb while stage 4 proceeds on `feat/react-drive` from main. S3-R01 and S3-R02 are accepted with reservations; the remaining shell units have not started. A defect that makes the shell inoperative is fixed here first.
+Status: in progress. The owner resumed Stage 3. S3-R03 reconciles the
+R01 and R02 work with main at `ffd5ae536998e9cc578ac566a4402aa0a9e0e1e1`
+and addresses the workspace navigation observations N2 and Q2.
+See [the correction log](log/S3-R03.md).
 
-Next action: when the owner resumes stage 3, independent review of the S3-R02 audit correction (`deb84dc`, see audit/S3-R02.md), then the next unit per design/S3-shell.md. D7 and the stage 4 state are on `feat/react-drive`.
+Stage 8 is paused at `c522df8f253ab6dd247d7fd59055498db1324668`.
+Next action: independent review of S3-R03 before the remaining shell
+units described in [the design](design/S3-shell.md). The face and
+settings, upload markup, operations, activity and assistant/MCP units
+remain in scope.
+
+## Archived S7 closure at #254
+
+Stage 7 merged into main through [PR #254](https://github.com/indiolibanes/RHEA/pull/254).
+The [post-merge UI check](https://github.com/indiolibanes/RHEA/actions/runs/50160317692)
+passed. Neon approved the candidate statically with an environment
+reservation.
+
+Last good commit: `8c02ac907eaade895be13d915c455f392c24e3e9` (PR #253 merge).
+The [post-merge UI check](https://github.com/indiolibanes/RHEA/actions/runs/50130366260) passed.
+
+S7-R01 migrated read-only duplicate suggestions to TypeScript and a
+deferred React view. The three standalone mirrored smokes and the bundled Library flows
+passed. The stale-snapshot negative control, build, typechecks, web,
+adapter, MCP and lazy checks also passed. The one
+desktop approval screenshot discrepancy matched on three isolated
+rechecks per tree. Canonical screenshots were preserved.
+
+The S7-R01 [pinned UI workflow](https://github.com/indiolibanes/RHEA/actions/runs/50134148541)
+passed on `9b6887acc3a849728fd18aa4bd83378e1504e3de` on its second attempt.
+
+S7-R02 migrated the read-only catalog results and preserved the correction
+form, its browser storage and the shared episode audit entry point. Local
+flows and the 99-record visual comparison passed. See [S7-R02](log/S7-R02.md).
+
+S7-R03 migrated text lists for reader and mirror approval, receipts,
+imports and forum volume. Approval details stay visible during deferred
+loading. See [S7-R03](log/S7-R03.md).
+
+S7-R04 migrated provider and recorded-audit results, including clearing
+across provider and topic changes. See [S7-R04](log/S7-R04.md).
+
+S7-R05 migrated forum topic posts and series evidence. Built Library
+flows and the standalone letter rebuild smoke passed. All eight local
+Library screenshot hashes matched R02. See [S7-R05](log/S7-R05.md).
+
+S7-R06 typed the test bot status boundary. Its scenarios and the full
+Library suite passed. See [S7-R06](log/S7-R06.md).
+
+Verified Stage 7 product candidate: `ccbc86024423da9d5f555ecef56f80d2fb3a77a8`.
+The two-tree comparison, synthetic mirror rehearsal and executor review
+passed. Neon reviewed the exact candidate and requested no patch.
+See [the verdict and verification record](audit/S7.md).
+
+The owner authorized integration. [S7-R06-A1](log/S7-R06-A1.md)
+aligns the mobile smoke fixture with the metadata endpoint.
+
+## Archived S6 closure at #253
+
+[PR #253](https://github.com/indiolibanes/RHEA/pull/253) is merged. F1, F2
+and H1 were fixed with regression coverage at both widths.
+The historical entry below predates integration.
+
+Stage: 6 — `feat/react-image-catalog`, from Stage 5 merge
+`b942563e064a5c929e9cb4e1b3bd57cf822459df`.
+
+Status: ready for integration (S6-R04-A1 corrections verified locally). Stage 3 stays paused under D7 at
+0788bc5d0f2904317428658f826f557f487d6bfe. S3-R01 and S3-R02 remain
+accepted with reservations.
+
+S6-R01 moved the published Acervo result hierarchy to a typed React
+view loaded on demand. The browser checks covered both viewports,
+disclosure state on append and pagehide during renderer loading.
+See [the Stage 6 design](design/S6-image-catalog.md) and
+[the round log](log/S6-R01.md).
+
+S6-R02 typed the published Acervo controller and the host contract
+it uses. The browser checks covered clearing prior results on a 403
+and restarting without a cursor on a 409. See [the round log](log/S6-R02.md).
+
+S6-R03: typed public character references with deferred React results,
+validated links and query lifetime checks. Final focused browser tests,
+local catalog screenshots, lazy loading and refreshed inventory passed.
+The pinned push run 50103508965 passed. Neon reviewed it as part of S6.
+See [round log](log/S6-R03.md).
+
+S6-R04 typed the Image Catalog controller, fingerprints and ONNX
+tagging in product commit `fceb96361be991aaa81d6d165b37ac2b64c8c12a`.
+The closing checkpoint refreshes the bundle inventory and covers
+rejection of an incompatible model and CSV pair followed by successful
+retry. Local web, adapter, MCP, typechecks and browser validation
+passed. The synthetic host mirror and its rollback verified. See
+[round log](log/S6-R04.md) for results and known gaps.
+
+Last good commit: `6472015c8fd9df7b819e9b44e6f63c1584b6d547`. The
+[pinned UI workflow](https://github.com/indiolibanes/RHEA/actions/runs/50115448647)
+passed on this commit.
+
+Neon accepted S6 statically with reservations. The owner authorized F1,
+F2 and H1 corrections before integrating PR #253.
+See [the audit](audit/S6.md) and [the correction round](log/S6-R04-A1.md).
+
+S6-R04-A1 closes F1, F2 and H1. Both focused browser suites and three
+negative controls verified the corrections. The updated bundle reference,
+both typechecks and local web, adapter and MCP checks passed. The local
+comparison matched all 97 screenshot hashes and 99 route/state records.
+
+Next action: qualify and integrate PR #253. Once merged, S7 starts
+from the actual main head with the Telegram Library design and intent log.
+Further MEGA work remains deferred.
+
+## Archived S5 closure at #252
+
+Stage 5 merged into main with the owner's authorization in
+[#252](https://github.com/indiolibanes/RHEA/pull/252).
+[Web and MCP](https://github.com/indiolibanes/RHEA/actions/runs/50091318146),
+[PR UI](https://github.com/indiolibanes/RHEA/actions/runs/50091318070)
+and [push UI](https://github.com/indiolibanes/RHEA/actions/runs/50090970144)
+passed on the integration head. The merge tree matches that head.
+A [post-merge UI run](https://github.com/indiolibanes/RHEA/actions/runs/50093667056)
+checks the same tree on main.
+A local mirror and rollback rehearsal verified the 239-file mirror
+and preserved the synthetic host files. Private deployment is separate.
+
+The MEGA explorer is typed and renders results and breadcrumbs with
+React. The organized Cloud results also render with React and load
+only when the fallback is active. The redirect to Acervo preserves
+the query and fragment. The synthetic browser and visual checks passed
+at both widths. See [round S5-R01](log/S5-R01.md) and the
+[design](design/S5-mega-cloud.md).
+
+S5-R02 typed the organized search controller, coalesced identical
+requests in flight, and made unavailable pagination retryable.
+See [the round log](log/S5-R02.md). Further MEGA work is deferred at
+the owner's request.
+
+S5-R03 made the shared Cloud transport skip cancelled work before
+fetch and retry, and release completed delay listeners. The web suite
+passed 706 tests with one skip. All 97 local PNG pairs and 99 route and
+state records matched R01. See [the round log](log/S5-R03.md).
+
+Neon accepted R02 and R03 statically with reservations. S5-R03-A1
+fixes F1 so a fresh organized search supersedes pagination, and
+covers the late binary response in L1. The browser regression and
+the isolated negative control verified both cases.
+See [the round log](log/S5-R03-A1.md).
+
+Neon approved S5-R03-A1 statically with F1 and L1 resolved and
+no new defects. See [the verdict and runtime evidence](audit/S5-R02-R03.md).
+
+Last good product commit: `da16c5c0e011ec9bc2008ee24c329ac25676ccdb`.
+
+## Archived S4 closure at #251
+
+Stage 4 merged into main with the owner's authorization. All three
+checks completed successfully on the merge head: [web and MCP](https://github.com/indiolibanes/RHEA/actions/runs/50070690865),
+[PR UI](https://github.com/indiolibanes/RHEA/actions/runs/50070690873)
+and [push UI](https://github.com/indiolibanes/RHEA/actions/runs/50070675077).
+The only CI repair changed the dependency installation order. The
+runtime evidence was reproduced by the executor. Neon reviewed it
+statically and accepted it with its provenance reservation.
+The [post-merge UI workflow](https://github.com/indiolibanes/RHEA/actions/runs/50073168677)
+passed on main.
+
+Last verified Stage 4 product commit: 5f037c716f463f15361d436405cb46262de56d24.
+
+Last good commit before S4-R09: 94f6ce5914149694fc1046ae961d963f216dd9e3 (push run 49892457133 passed).
+
+Done: S4-R01 accepted with reservations. S4-R02 added Node resolution coverage for the three icon consumers, typed the OAuth signal protocol and verified server authority in the browser. The independent audit accepted S4-R02 with reservations and added OAuth tests in 37a9a04. See log/S4-R02.md.
+
+S4-R03: Astra reviewed 37a9a04 independently and reproduced all 20 mutation detections. The owner requested continuation. See log/S4-R03.md.
+
+S4-R03 candidate: 7cdc38904c0aafe744ea6cc7c2946e21eec11f78 (inventory), source 57e3783, race tests d906cae. Local inventory passed with 66 assets. The pinned workflow on the closing push remains authoritative.
+
+S4-R03 verification: 16 disclosure cases, 15 mutation detections with restored controls and 40 matching local PNGs per tree.
+
+S4-R03 audit: accepted with reservations after corrections 875c26e, 9b3cdaf, a0cbeee, 66d29c4 and a88d152 (audit/S4-R03.md). Last good commit: a88d152ea1c57ffb0fd015340fd6830989728362 (push run 49693655851, attempt 2).
+
+S4-R04 entry: independently reviewed the audit corrections on fa0b8df (green push 49696241825). The owner chose a reload hint. Implemented in 4206230 with inventory 0f7fcf8. See log/S4-R04.md.
+
+S4-R04 identity: closed each OAuth test return tab after the message and status request. Last verified entry b849e11 passed push 49699496086. See log/S4-R04.md for the delayed listing reproduction and mutation results.
+
+S4-R04 tools and panel: typed HTTP policy and Drive links, deferred React batches, lifecycle and conflict coverage. See log/S4-R04.md for local results, the inherited main inventory mismatch and push history.
+
+S4-R05: typed workspace Explorer and React folder controls in f4ba945, inventory b4a5af2. See log/S4-R05.md.
+
+S4-R06: typed shared listing, dialogs and recognition with React breadcrumbs in 9e012eb, inventory d9a168c. See log/S4-R06.md.
+
+S4-R04–R06 audit: accepted with reservations (audit/S4-R04-R06.md). Last good commit: a576f2a874434cd4056bc8dfc4e6d3d084c64c0b (push run 49851430436). Tests: web 670 passed, one native skip.
+
+S4-R07: shared Drive and collection display controls in a663786. See log/S4-R07.md.
+
+S4-R08: selection, visible entries and file actions in 9611c47. See log/S4-R08.md.
+
+S4-R09: React rows, details and preview lifetime in 1ed9c76. See log/S4-R09.md.
+
+S4-R09-A1: owner requested Neon F1–F3 and stale-response protection on 64b1719. See log/S4-R09-A1.md.
+
+S4-R09-A1: source 27a5e9d and inventory 8b17cdd ready for review. 52 focused cases, 12 mutation detections with restored controls, 12 matching PNG pairs. Inventory verified.
+
+S4-R09-A2: Neon accepted A1 statically after receiving the complete material. Test commit c33dcc8 covers direct file switching and disposal during pending reads. See log/S4-R09-A2.md.
+
+S4-R10: A2 accepted statically, push 49925729567 passed. Notification tests and late-read probes added.
+
+S4-R12: the Drive details root owns recognition results. The synthetic
+fingerprint view matched the previous DOM and screenshot at both widths.
+The Explorer asset grew from 56,091 to 56,522 bytes. No other asset changed.
+
+S4-R13: typed public and local references with React candidate results
+and cancellation for stale lookups and embeddings. See log/S4-R13.md.
+
+S4-R14: React model controls, atomic model and CSV persistence, and
+superseded restore protection. See log/S4-R14.md.
+
+S4-R15: typed artist organization, a React plan preview, and cancellation
+between write batches with completed receipts preserved. See log/S4-R15.md.
+
+S4-R16: the duplicate review now uses typed controls and a React preview.
+Scope is verified at the library lock and during writes and undo.
+See log/S4-R16.md.
+
+S4-R17: typed shared writes with session and view validation across
+confirmation, batches and undo. See log/S4-R17.md.
+
+S4-R17-A1: Neon confirmed two findings. Late write responses now respect
+the listing generation. Duplicate review and undo respect the session
+generation even when the same account reconnects. See log/S4-R17-A1.md.
+
+S4-R18: typed connection and navigation with superseded session protection
+in both the UI and the API account cache. See log/S4-R18.md.
+
+S4-R18-A1: Neon F1 through F3 fixed. Disconnect settlement and recognition
+results respect their originating generation, and workspace boundaries
+clear the recognition lens. Pinned push run 49953413145 passed.
+See log/S4-R18-A1.md.
+
+S4-R19: shared Drive and Acervo batches stop when the server reports an
+account change. Prior receipts and ordinary revision-conflict behavior
+are preserved. See log/S4-R19.md.
+
+Neon approved R18-A1 and R19 statically and requested no patches.
+Pinned push run 50062821614 passed on the reviewed R19 commit. See
+[the verdict and reproduction steps](audit/S4-R18-A1-R19.md).
+
+S4-R19-A2: both reviewed commits passed from detached clean checkouts.
+Build, typechecks, identity, upload and chunk checks passed. The R18
+baseline reproduces the disconnect, recognition and lens failures, and
+the R18-A1 baseline reproduces the R19 account-conflict batch defect.
+The repeated main/R19 visual comparison matched 97 PNG pairs and 99
+route and state records. Canonical CI passed on the reviewed commits
+and on documentation checkpoint 1f4bb9a with the same application tree.
+See [runtime verification](audit/S4-R18-A1-R19.md#runtime-verification).
+
+S4-R19-A3: the web dependencies install before the PR web tests.
+See [the CI repair](log/S4-R19-A3.md).
+
+Broken or unverified: candidate artifact 16845120736 was not downloaded by the audit (blocked host). Local Chromium 141 reported an aborted status read during the mobile #telegram redirect. The audit could not reproduce it with Chromium 158, a 153 headless shell or CPU throttling, and pinned CI passed. Whether the initial-load case should tolerate that superseded abort is an owner or stage 3 decision. S2 F4/F5/A2 and paused S3 N2/Q2 remain open.
+
+Tests: S4-R02 web 661 passed, one skipped, after the audit fix; 20 OAuth and import mutants killed. Build, both typechecks, 64 assets, 11 routes, four deferred entries and MCP passed. Six DOM and six status PNG pairs matched main.
+
+S4-R01 tests: branch web 653 passed, one skipped. Build, both typechecks, UI foundation, nine browser suites, storage, lazy 22 + 8, classifier 56, adapter 260 and MCP 1 passed. Seven icon mutants killed. 12 byte-identical HTML pairs. Pinned visual and chunk checks passed. After e6e0742 Node resolves all three icon imports. The workspace explorer imports directly. The other controllers require the browser DOM at startup.
 
 ## Archived S2 closure at #242
 
@@ -16,7 +274,7 @@ Last good source: `396f2bfb214adca3e7759eecba13242b784937fd` (authorized PR #241
 
 Done: S1-R01 through S1-R07.1 merged in #231. S2-R01 reproducible CI and the probe classifier, including independently verified F1.11. S2-R02 strict UI configuration, React ownership/cleanup helpers and typed workspace/destination extraction. S2-R03 reconciled current main and the independently reviewed adapter PR #240 (`394cf89`), refreshed only the two evidenced Iris image hashes, regenerated and reconciled chunks, and rehearsed the current mirror with rollback. See `log/S2-R03.md` and `audit/S2.md`.
 
-Previous handoff: begin the planned S3 design on a fresh `feat/react-shell` branch from current main, starting with `docs/migration/design/S3-shell.md`. S3 has not been implemented. The separate D5 programme is not part of this stage and has not started.
+Next action: begin the planned S3 design on a fresh `feat/react-shell` branch from current main, starting with `docs/migration/design/S3-shell.md`. S3 has not been implemented. The separate D5 programme is not part of this stage and has not started.
 
 Tests: qualified candidate web 641 passed and one skip, adapter 260/260, MCP 1/1, classifier 56/56, workspace tests 2/2, build and both typechecks passed. Exact-head PR workflows 49393000021 (UI) and 49393001295 (web/MCP), plus push 49392597074, passed. The pinned UI covers ten suites, chunks, 22 initial visits and eight first uses, and 97 image states with five identical frames plus two redirects. Formal refresh run 49392767455 passed on evidence-only commit `8a8a8b5`; its 99-record manifest is byte-identical to the reference (SHA-256 `a32b143acf0e7e272579c8539b9ccbd784bdef5e5de5d5e4b5585e1e788dcef0`). All 81 distinct PNG digests and dimensions were independently checked.
 

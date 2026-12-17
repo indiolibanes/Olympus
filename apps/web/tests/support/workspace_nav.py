@@ -176,3 +176,37 @@ def check_selection_entries(scenario, base, entry, dist):
     visit('?drive=connected#armazenamento', 'assistente')
     page.evaluate("sessionStorage.removeItem('rhea-mcp-request')")
     scenario.assert_clean()
+
+
+def check_pending_assistant(scenario, base, dist):
+    """A return to a pending view activates it once, after its listeners exist."""
+    page = scenario.page
+    chunk, = (dist / '_astro').glob('assistant-connect.*.js')
+    url = base + '/_astro/' + chunk.name
+    held = []
+    page.add_init_script("""
+        window.assistantActivations = 0;
+        window.addEventListener('rhea-assistant-activated', () => {
+            document.documentElement.dataset.assistantActivations = ++window.assistantActivations;
+        });
+    """)
+    page.goto(base + '/rhea/')
+    page.wait_for_load_state('networkidle')
+    page.route(url, lambda route: held.append(route))
+    with page.expect_request(url):
+        page.evaluate("location.hash = '#assistente'")
+    expect(page.locator('#assistente')).to_be_visible()
+    try:
+        for _ in range(2):
+            page.evaluate("location.hash = '#explorador'")
+            expect(page.locator('#explorador')).to_be_visible()
+            page.evaluate("location.hash = '#assistente'")
+            expect(page.locator('#assistente')).to_be_visible()
+        assert page.evaluate('window.assistantActivations') == 0, 'Activation fired before the assistant mounted'
+    finally:
+        assert len(held) == 1
+        held.pop().fulfill(content_type='text/javascript', body=chunk.read_bytes())
+    expect(page.locator('html')).to_have_attribute('data-assistant-activations', '1')
+    page.wait_for_load_state('networkidle')
+    assert page.evaluate('window.assistantActivations') == 1, 'Only the latest return should activate the assistant'
+    scenario.assert_clean()

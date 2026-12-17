@@ -1,21 +1,39 @@
+import { createDrag } from './drag.ts';
+import { mountNotifications } from './notifications.ts';
+import { mountRows } from './row-view.ts';
+import { mountDetails } from './details.ts';
+import { recognitionInsight } from './insight.ts';
+import { mountCharacterPicker } from './character-picker.ts';
+import { mountModelControls } from './model-controls.ts';
+import { createActions, projectRows } from './rows.ts';
+import { allowed, mountSelection } from './selection.ts';
+import { mountDisplay, preferences } from './display.ts';
+import { mountReact } from '../foundation/mount.ts';
+import { createLoader, isFolder } from './listing.ts';
+import { createDialogs } from './dialogs.ts';
+import { runRecognition } from './recognition.ts';
+import { createTrail } from './trail.ts';
 import { recordActivity } from '../activity/journal.mjs';
-import { fileIcon, fileKind, glyph, kindLabel, shortDate } from '../file-icons.mjs';
+import { fileIcon, fileKind, glyph, glyphPath, kindLabel, shortDate } from '../file-icons.ts';
 import { formatSize } from '../library/sizes.mjs';
 import { needsImageName } from '../iris/naming.mjs';
 import { artworkId } from '../pixiv.mjs';
 import { filenameSource, illustrationCollection } from '../illustration-sources.mjs';
-import { DriveApiError, driveClient } from './api.mjs';
+import { driveClient } from './api.mjs';
 import { createRecognizer, pixivFacts, ratingLabels } from './recognize.mjs';
-import { applyPlan, planArtists, stateLabels } from './organize.mjs';
+import { applyPlan, planArtists } from './organize.mjs';
+import { createArtistOrganizer } from './artist-organizer.ts';
+import { createDuplicateReview } from './duplicate-review.ts';
+import { createDriveWrites, isDriveAccountConflict } from './writes.ts';
+import { createDriveConnection } from './connection.ts';
+import { createDriveNavigation } from './navigation.ts';
 import { findIllustrationLibrary } from './illustration-library.mjs';
 import { scanIllustrationDuplicates, trashIllustrationDuplicates } from './illustration-duplicates.mjs';
 
 const byId = id => document.getElementById(id);
-const folderType = 'application/vnd.google-apps.folder';
 const root = { id: 'root', name: 'Meu Drive' };
 const collectionMode = document.documentElement.dataset.driveExplorer === 'illustrations';
 const duplicateHash = '#gd-illustration-duplicates';
-const viewNames = { shared: 'Compartilhados comigo', drives: 'Drives compartilhados', starred: 'Favoritos', recent: 'Recentes', trash: 'Lixeira' };
 const returnMessages = {
   connected: 'Drive conectado.', oauth_consent: 'A autorização foi recusada no Google.', oauth_state: 'A conexão expirou. Tente de novo.',
   oauth_code: 'O Google não devolveu a autorização. Tente de novo.', oauth_drive: 'O Google não confirmou a conta do Drive.',
@@ -25,39 +43,20 @@ const returnMessages = {
 const client = driveClient();
 const recognizer = createRecognizer(client);
 
+const settings = preferences(collectionMode);
 const state = {
-  view: '', kind: '', order: 'name', direction: '', layout: 'list', search: '', lens: '',
+  view: '', kind: '', ...settings.initial(), search: '', lens: '',
   collection: null, trail: [root], folder: root, items: [], next: '', selected: new Set(), detail: null, loading: 0, painted: new Set(),
 };
-let controller;
+let disposed = false;
+let displayedAccount = '';
 let task;
-let dragging = null;
-let previewUrl;
+const { start: startDrag, reset: resetDrag, wireDrop } = createDrag((items, destination) => writes.moveMany(items, destination), allowed);
 let similarity = new Map();
 
-const isFolder = file => file.mimeType === folderType;
-const find = id => state.items.find(file => file.id === id);
 const inTrash = () => state.view === 'trash';
 const atCollectionRoot = () => state.collection?.root.id === state.folder.id;
 const collectionEntry = file => Boolean(state.collection) && file.parent === state.collection.root.id && isFolder(file);
-const storageKey = key => 'rhea-' + (collectionMode ? 'iris-acervo' : 'gdrive') + '-' + key;
-
-function collectionFiles(files, parent) {
-  if (!state.collection) return files;
-  const { root, children, branches } = state.collection;
-  if (parent === root.id) {
-    const entries = new Set([...children.values()].map(folder => folder.id));
-    return files.filter(file => file.parent === parent && entries.has(file.id));
-  }
-  if (parent === children.get('Shaft')?.id) {
-    const sections = new Set([...branches.values()].filter(folder => folder.source === 'Shaft').map(folder => folder.id));
-    return files.filter(file => file.parent === parent && sections.has(file.id));
-  }
-  return files.filter(file => file.parent === parent && (isFolder(file) || file.image || file.mimeType?.startsWith('video/')));
-}
-
-function remember(key, value) { try { localStorage.setItem(storageKey(key), value); } catch { /* optional */ } }
-function recall(key) { try { return localStorage.getItem(storageKey(key)); } catch { return null; } }
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -74,29 +73,16 @@ function button(label, handler, className = 'gd-btn') {
 }
 
 // ── feedback ────────────────────────────────────────────────────────────────────────────────────────────────────
-function toast(text, { undo, tone = 'blue', time = 8000 } = {}) {
-  const node = element('div', 'gd-toast');
-  node.dataset.tone = tone;
-  node.append(element('span', '', text));
-  const close = () => node.remove();
-  if (undo) {
-    node.append(button('Desfazer', async () => {
-      close();
-      try { await undo(); } catch (error) { toast(error.message, { tone: 'yellow' }); }
-    }, ''));
-  }
-  byId('gd-toasts').append(node);
-  setTimeout(close, time);
-}
+const { toast, dispose: disposeNotifications } = mountNotifications(byId('gd-toasts'), mountReact);
 
 function failure(error) {
   if (error?.name === 'AbortError') return;
   if (error?.status === 401) {
     toast('Reconecte sua conta Google para continuar.', { tone: 'yellow' });
-    showConsent('A sessão do Drive expirou. Autorize de novo.');
+    connection.consent('A sessão do Drive expirou. Autorize de novo.');
     return;
   }
-  if (error?.status === 409 && /conta mudou/i.test(error.message)) {
+  if (isDriveAccountConflict(error)) {
     toast(error.message + ' Recarregando…', { tone: 'yellow' });
     setTimeout(() => location.reload(), 1200);
     return;
@@ -109,178 +95,84 @@ const movementAction = type => ({
   id: crypto.randomUUID(), at: Date.now(), type, ...(collectionMode && { area: 'iris-collection' }),
 });
 
-// ── dialog: one promise-based dialog for names, confirmations, folder picking and plans ───────────────────────────────
-function ask({ title, note = '', name, confirm = 'Confirmar', body, danger = false }) {
-  const dialog = byId('gd-dialog');
-  const field = byId('gd-dialog-field');
-  const slot = byId('gd-dialog-body');
-  const ok = byId('gd-dialog-confirm');
-  byId('gd-dialog-title').textContent = title;
-  byId('gd-dialog-note').textContent = note;
-  byId('gd-dialog-note').hidden = !note;
-  field.hidden = name === undefined;
-  field.value = name ?? '';
-  slot.replaceChildren(...(body ? [body] : []));
-  ok.textContent = confirm;
-  ok.classList.toggle('gd-yellow', danger);
-  const opener = document.activeElement;
-  return new Promise(resolve => {
-    const finish = value => {
-      dialog.removeEventListener('close', closed);
-      byId('gd-dialog-cancel').removeEventListener('click', cancel);
-      byId('gd-dialog-form').removeEventListener('submit', submit);
-      if (dialog.open) dialog.close();
-      opener?.focus?.();
-      resolve(value);
-    };
-    const closed = () => finish(null);
-    const cancel = () => finish(null);
-    const submit = event => {
-      event.preventDefault();
-      const value = name === undefined ? true : field.value.trim();
-      if (name !== undefined && !value) { field.focus(); return; }
-      finish(value);
-    };
-    dialog.addEventListener('close', closed);
-    byId('gd-dialog-cancel').addEventListener('click', cancel);
-    byId('gd-dialog-form').addEventListener('submit', submit);
-    dialog.showModal();
-    if (name !== undefined) { field.focus(); field.select(); } else ok.focus();
-  });
-}
 
-// A small folder navigator: pick where files go. Resolves to { id, name } or null.
-async function pickFolder(title, hidden = new Set()) {
-  const list = element('div', 'gd-picker');
-  const here = element('p', 'meta');
-  const start = state.collection?.root ?? root;
-  const trail = [start];
-  let location = start;
-  let chosen = null;
-  const body = element('div');
-  const more = button('Mostrar mais pastas', () => void render(true));
-  const confirmButton = byId('gd-dialog-confirm');
-  let next = '';
-  let listingId = 0;
-  body.append(here, list, more);
-  const render = async (append = false) => {
-    const current = ++listingId;
-    chosen = null;
-    confirmButton.disabled = true;
-    more.hidden = true;
-    if (!append) list.replaceChildren(element('p', 'meta muted', 'Carregando pastas…'));
-    try {
-      const listing = await client.list({ folder: location.id, kind: 'folder', ...(append && { page: next }) });
-      if (current !== listingId) return;
-      location = { ...location, ...listing.folder };
-      if (!state.collection || location.id !== start.id) chosen = location;
-      confirmButton.disabled = !chosen;
-      here.textContent = 'Destino: ' + location.name;
-      if (!append) {
-        list.replaceChildren();
-        if (state.collection ? trail.length > 1 : location.parent) {
-          list.append(button('↑ Subir um nível', () => {
-            if (state.collection) { trail.pop(); location = trail.at(-1); }
-            else location = { id: location.parent, name: '…' };
-            void render();
-          }, ''));
-        }
-      }
-      for (const folder of collectionFiles(listing.files, location.id).filter(item => isFolder(item) && !hidden.has(item.id))) {
-        const row = button(folder.name, () => { trail.push(folder); location = folder; void render(); }, '');
-        row.prepend(fileIcon('folder'));
-        list.append(row);
-      }
-      next = listing.next;
-      more.hidden = !next;
-      if (!list.children.length) list.append(element('p', 'meta muted', 'Nenhuma subpasta aqui.'));
-    } catch (error) {
-      if (current === listingId) list.replaceChildren(element('p', 'meta', error.message));
-    }
-  };
-  const answer = ask({ title, note: 'Escolha a pasta e confirme.', confirm: 'Mover para cá', body });
-  void render();
-  const accepted = await answer;
-  ++listingId;
-  confirmButton.disabled = false;
-  return accepted ? chosen : null;
-}
+const { load, collectionFiles, cancel } = createLoader({
+  state, root, client, byId, skeleton, paint, failure, setStatus,
+});
+const { ask, pickFolder } = createDialogs({
+  root, state, client, byId, element, button, fileIcon, isFolder, collectionFiles,
+});
+const navigation = createDriveNavigation({ state, root, byId, load, closeDetail });
+const { enter } = navigation;
+const connection = createDriveConnection({
+  client,
+  findCollection: collectionMode ? signal => findIllustrationLibrary(client, signal) : undefined,
+  cancelListing: cancel, setBusy: busy => { byId('gd-retry').disabled = busy; },
+  showConsent, showSession, afterSession, failure,
+  confirmDisconnect: async () => await ask({
+    title: 'Desconectar o Drive?', note: 'A RHEA esquece o acesso completo. Seus arquivos não são alterados.',
+    confirm: 'Desconectar', danger: true,
+  }) === true,
+});
+const writes = createDriveWrites({
+  state, collectionMode, client, ask, pickFolder, isFolder, trailName, toast, failure, paint, openDetail, reload: load,
+  session: connection.scope,
+  journal(account, type) {
+    const action = movementAction(type);
+    return receipt => recordActivity('drive', account, action, receipt);
+  },
+  markFresh(id) {
+    byId('gd-folders').querySelector('[data-file-id="' + CSS.escape(id) + '"]')?.setAttribute('data-fresh', 'true');
+  },
+});
+const { rename, createFolder, moveWithPicker, trashMany, star, copy, applySuggestedName } = writes;
+const selectedItems = () => state.items.filter(file => state.selected.has(file.id) && !collectionEntry(file));
+const selection = mountSelection(byId('gd-selection'), mountReact, {
+  selected: selectedItems, inTrash, move: moveWithPicker, trash: trashMany, star,
+  clear() { state.selected.clear(); paintSelection(); },
+});
+const trail = createTrail(byId('gd-trail'), mountReact);
+const disposeDisplay = mountDisplay({
+  state, settings, mount: mountReact, glyphPath, container: byId('gd-layout'),
+  order: byId('gd-order'), direction: byId('gd-direction'),
+  repaint() { state.painted.clear(); paint(); },
+  reload: () => void load(),
+});
+window.addEventListener('pagehide', event => {
+  if (event.persisted || disposed) return;
+  disposed = true;
+  connection.dispose();
+  navigation.dispose();
+  task?.abort();
+  resetDrag();
+  artistOrganizer?.dispose();
+  duplicateReview?.dispose();
+  characterPicker?.dispose();
+  modelControls?.dispose();
+  recognizer.disposeModel();
+  rows.dispose();
+  details.dispose();
+  disposeNotifications();
+  selection.dispose();
+  disposeDisplay();
+  trail.dispose();
+});
 
 // ── list and views ──────────────────────────────────────────────────────────────────────────────────────────────────
-function query(extra = {}) {
-  const base = { order: state.order, direction: state.direction, kind: state.kind, ...extra };
-  if (state.search) return { ...base, search: state.search, ...(state.collection && { within: state.folder.id }) };
-  if (state.view) return { ...base, view: state.view };
-  return { ...base, folder: state.folder.id };
-}
-
-async function load({ append = false } = {}) {
-  controller?.abort();
-  const mine = controller = new AbortController();
-  const busy = ++state.loading;
-  byId('gd-files').setAttribute('aria-busy', 'true');
-  if (!append) {
-    state.selected.clear();
-    skeleton();
-  }
-  try {
-    const listing = await client.list(query(append ? { page: state.next } : {}), mine.signal);
-    if (controller !== mine) return;
-    if (!append && !state.view && !state.search && listing.folder) {
-      state.folder = { id: listing.folder.id, name: listing.folder.name, can: listing.folder.can, parent: listing.folder.parent };
-      if (state.trail.at(-1)?.id === state.folder.id) state.trail[state.trail.length - 1] = { ...state.trail.at(-1), name: state.trail.length === 1 ? (state.collection?.root ?? root).name : state.folder.name };
-    }
-    const files = collectionFiles(listing.files, state.folder.id);
-    state.items = append ? [...state.items, ...files] : files;
-    state.next = listing.next || '';
-    paint();
-  } catch (error) {
-    if (controller === mine) {
-      state.items = append ? state.items : [];
-      paint();
-      setStatus(error.message);
-    }
-    failure(error);
-  } finally {
-    if (busy === state.loading) byId('gd-files').removeAttribute('aria-busy');
-  }
-}
 
 function skeleton() {
-  const rows = Array.from({ length: 6 }, () => element('li', 'gd-skeleton'));
-  byId('gd-files').replaceChildren(...rows);
+  if (disposed) return;
+  selection.render();
+  resetDrag();
+  rows.loading();
   byId('gd-folders-section').hidden = true;
   setStatus('Carregando…');
 }
 
-function trailLabel() {
-  if (state.search) {
-    const result = { name: 'Resultados para “' + state.search + '”' };
-    return state.collection ? [...state.trail, result] : [result];
-  }
-  if (state.view) return [{ name: viewNames[state.view] ?? 'Drive' }];
-  return state.trail;
-}
-
 function paintTrail() {
-  const trail = byId('gd-trail');
-  const parts = trailLabel();
-  trail.replaceChildren();
-  parts.forEach((part, index) => {
-    const last = index === parts.length - 1;
-    const crumb = button(part.name, () => {
-      if (!part.id || last) return;
-      state.trail = state.trail.slice(0, index + 1);
-      state.folder = state.trail.at(-1);
-      state.search = '';
-      byId('gd-q').value = '';
-      closeDetail();
-      load();
-    }, '');
-    if (last) crumb.setAttribute('aria-current', 'location');
-    if (part.id && !last && part.id !== state.collection?.root.id) wireDrop(crumb, part.id);
-    if (index) trail.append(element('span', 'gd-sep', '›'));
-    trail.append(crumb);
+  trail.paint({
+    parts: navigation.parts(), protectedRoot: state.collection?.root.id, wireDrop,
+    navigate: navigation.navigate,
   });
 }
 
@@ -293,445 +185,118 @@ const visible = file => {
 function parentName() { return state.view || (state.search && !state.collection) ? '' : state.folder.name; }
 
 function paint() {
+  if (disposed) return;
   paintTrail();
   const all = state.items;
-  const folders = all.filter(isFolder);
-  let files = all.filter(file => !isFolder(file) && visible(file));
-  if (state.lens === 'similar') files = files.sort((a, b) => (similarity.get(b.id) ?? -1) - (similarity.get(a.id) ?? -1));
-  const foldersList = byId('gd-folders');
-  const filesList = byId('gd-files');
-  const settled = new Set(state.painted);
+  const { folders, files } = projectRows(all, state.selected, isFolder, collectionEntry, visible,
+    state.lens === 'similar' ? similarity : undefined);
+  resetDrag();
+  const settled = state.painted;
   state.painted = new Set(all.map(file => file.id));
-  foldersList.replaceChildren(...folders.map((file, index) => folderTile(file, index, settled)));
-  filesList.replaceChildren(...files.map((file, index) => fileRow(file, index, settled)));
-  filesList.dataset.layout = state.layout;
+  const empty = !all.length
+    ? (inTrash() ? 'A lixeira está vazia.' : state.search ? 'Nada encontrado.' : 'Esta pasta está vazia.')
+    : !files.length && !folders.length ? 'Nenhum arquivo corresponde ao destaque escolhido.' : undefined;
+  rows.render({ folders, files, settled, layout: state.layout, empty,
+    hint: !all.length && !atCollectionRoot() && !state.view && !state.search });
   byId('gd-folders-section').hidden = !folders.length;
   byId('gd-folders-count').textContent = folders.length ? String(folders.length) : '';
   byId('gd-files-count').textContent = files.length ? String(files.length) + (state.next ? '+' : '') : '';
   byId('gd-more').hidden = !state.next;
-  if (!all.length) {
-    filesList.replaceChildren(emptyState());
-  } else if (!files.length && !folders.length) {
-    filesList.replaceChildren(emptyState('Nenhum arquivo corresponde ao destaque escolhido.'));
-  }
   setStatus('');
   byId('gd-new').disabled = atCollectionRoot() || state.view !== '' || Boolean(state.search) || state.folder.can?.addChildren === false;
-  if (collectionMode) {
-    byId('gd-recognize').disabled = Boolean(task) || !all.some(file => file.image && file.preview);
-    byId('gd-artists').disabled = Boolean(task) || atCollectionRoot() || Boolean(state.search);
-    for (const button of byId('gd-rail').querySelectorAll('[data-collection]')) {
-      const id = state.collection?.children.get(button.dataset.collection)?.id;
-      if ((id && state.trail[1]?.id === id) || (!button.dataset.collection && atCollectionRoot())) {
-        button.setAttribute('aria-current', 'page');
-      } else button.removeAttribute('aria-current');
-    }
-  }
+  navigation.syncRail();
+  if (collectionMode) syncRecognitionButtons();
   paintSelection();
-  if (state.detail && !find(state.detail)) closeDetail();
-}
-
-function emptyState(text) {
-  const box = element('li', 'gd-empty');
-  box.append(fileIcon(inTrash() ? 'other' : 'folder'));
-  box.append(element('strong', '', text ?? (inTrash() ? 'A lixeira está vazia.' : state.search ? 'Nada encontrado.' : 'Esta pasta está vazia.')));
-  if (!text && !atCollectionRoot() && !state.view && !state.search) box.append(element('span', '', 'Crie uma pasta ou arraste arquivos do Drive para cá.'));
-  return box;
-}
-
-// ── rows ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-function checkbox(file) {
-  const box = element('input', 'gd-check');
-  box.type = 'checkbox';
-  box.checked = state.selected.has(file.id);
-  box.disabled = collectionEntry(file);
-  box.setAttribute('aria-label', 'Selecionar ' + file.name);
-  box.addEventListener('change', () => {
-    if (box.checked) state.selected.add(file.id); else state.selected.delete(file.id);
-    box.closest('li').dataset.selected = String(box.checked);
-    paintSelection();
-  });
-  return box;
-}
-
-function menuItem(label, run, disabled = false) { return { label, run, disabled }; }
-
-function actionsFor(file) {
-  const folder = isFolder(file);
-  const can = file.can ?? {};
-  if (collectionEntry(file)) return [menuItem('Abrir pasta', () => enter(file)), menuItem('Abrir no Drive', () => openInDrive(file))];
-  if (inTrash()) return [menuItem('Restaurar', () => trashMany([file], false), !can.restore), menuItem('Abrir no Drive', () => openInDrive(file))];
-  return [
-    menuItem(folder ? 'Abrir pasta' : 'Ver detalhes', () => folder ? enter(file) : openDetail(file)),
-    menuItem('Renomear', () => rename(file), !can.rename),
-    menuItem('Mover para…', () => moveWithPicker([file]), !can.move),
-    ...(folder ? [] : [menuItem('Fazer uma cópia', () => copy(file), !can.copy)]),
-    menuItem(file.starred ? 'Remover dos favoritos' : 'Adicionar aos favoritos', () => star([file], !file.starred)),
-    ...(folder ? [] : [menuItem('Baixar', () => download(file), !can.download)]),
-    menuItem('Abrir no Drive', () => openInDrive(file)),
-    menuItem('Enviar à lixeira', () => trashMany([file], true), !can.trash),
-  ];
-}
-
-function menu(file) {
-  const details = element('details', 'gd-menu');
-  const summary = element('summary');
-  summary.setAttribute('aria-label', 'Mais ações para ' + file.name);
-  summary.append(glyph('more', ''));
-  const list = element('div', 'gd-menu-list');
-  for (const action of actionsFor(file)) {
-    const item = button(action.label, () => { details.open = false; action.run(); }, '');
-    item.disabled = action.disabled;
-    list.append(item);
+  if (state.detail) {
+    const entry = files.find(file => file.id === state.detail);
+    if (entry) details.sync(entry);
+    else closeDetail();
   }
-  details.append(summary, list);
-  details.addEventListener('toggle', () => {
-    if (!details.open) return;
-    for (const other of document.querySelectorAll('.gd-menu[open]')) if (other !== details) other.open = false;
-  });
-  return details;
 }
 
-function badges(file) {
-  const holder = element('span', 'gd-badges');
-  if (file.starred) holder.append(Object.assign(element('span', 'gd-star', '★'), { title: 'Favorito' }));
-  if (file.shared) holder.append(Object.assign(element('span', 'gd-badge', 'Compartilhado'), { dataset: { tone: 'blue' } }));
-  for (const fact of recognizer.describe(file, parentName(file), similarity).facts.slice(0, 3)) {
-    const badge = element('span', 'gd-badge', fact.text);
-    badge.dataset.tone = fact.tone;
-    holder.append(badge);
-  }
-  return holder;
-}
+const actionsFor = createActions({
+  isFolder, collectionEntry, inTrash, enter, openDetail, openInDrive, rename,
+  moveWithPicker, copy, download, star, trashMany,
+});
 
-function baseItem(file, index, settled, className) {
-  const row = element('li', className);
-  row.dataset.fileId = file.id;
-  row.dataset.kind = fileKind(file);
-  row.dataset.selected = String(state.selected.has(file.id));
-  row.dataset.trashed = String(file.trashed === true);
-  if (settled.has(file.id)) row.dataset.settled = 'true';
-  row.style.setProperty('--i', String(Math.min(index, 14)));
-  if (!collectionEntry(file) && !inTrash() && !state.view?.startsWith('drives')) {
-    row.draggable = file.can?.move !== false;
+const rows = mountRows({
+  mount: mountReact, folders: byId('gd-folders'), files: byId('gd-files'),
+  glyphPath, fileKind, kindLabel, shortDate, formatSize, collectionEntry, inTrash,
+  selected: state.selected, paintSelection, actionsFor, enter, openDetail,
+  facts: file => recognizer.describe(file, parentName(file), similarity).facts,
+  image: client.image,
+  bindRow(row, file, signal) {
+    if (isFolder(file) && !inTrash()) wireDrop(row, file.id, signal);
+    if (collectionEntry(file) || inTrash() || state.view?.startsWith('drives')) {
+      row.removeAttribute('draggable');
+      return;
+    }
+    row.draggable = file.can?.move === true;
     row.addEventListener('dragstart', event => {
-      dragging = state.selected.has(file.id) ? state.items.filter(item => state.selected.has(item.id)) : [file];
-      event.dataTransfer.effectAllowed = 'move';
-      event.dataTransfer.setData('text/plain', dragging.map(item => item.name).join('\n'));
-    });
-    row.addEventListener('dragend', () => { dragging = null; clearDrops(); });
-  }
-  return row;
-}
-
-function folderTile(file, index, settled) {
-  const tile = baseItem(file, index, settled, 'gd-folder');
-  tile.append(checkbox(file), fileIcon('folder'));
-  const open = element('button', 'gd-open', file.name);
-  open.type = 'button';
-  open.setAttribute('aria-label', 'Abrir ' + file.name);
-  open.addEventListener('click', () => enter(file));
-  tile.append(open, menu(file));
-  // Order in the grid: [check] [icon] [name]  — the checkbox sits first for keyboard order.
-  if (!inTrash()) wireDrop(tile, file.id);
-  return tile;
-}
-
-function fileRow(file, index, settled) {
-  const row = baseItem(file, index, settled, 'gd-row-item');
-  const kind = fileKind(file);
-  const thumb = element('span', 'gd-thumb');
-  thumb.append(fileIcon(kind));
-  const name = element('span', 'gd-name');
-  const open = element('button', '', file.name);
-  open.type = 'button';
-  open.addEventListener('click', () => openDetail(file));
-  const meta = [kindLabel(kind), file.width && file.height ? file.width + '×' + file.height : ''].filter(Boolean).join(' · ');
-  name.append(open, element('small', '', meta));
-  row.append(checkbox(file), fileIcon(kind), thumb, name, badges(file),
-    element('span', 'gd-size', file.size == null ? '' : formatSize(file.size)), element('span', 'gd-date', shortDate(file.modifiedAt)), menu(file));
-  if (file.image && file.preview) lazyThumb(thumb, file);
-  return row;
-}
-
-// Thumbnails load when the card scrolls into view, through the signed-in session. No Google URL reaches the page.
-const observer = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
-  for (const entry of entries) {
-    if (!entry.isIntersecting) continue;
-    observer.unobserve(entry.target);
-    entry.target.load?.();
-  }
-}, { rootMargin: '200px' }) : null;
-const thumbs = new Map();
-
-function lazyThumb(holder, file) {
-  holder.load = async () => {
-    if (state.layout !== 'grid') return;
-    try {
-      let url = thumbs.get(file.id);
-      if (!url) {
-        url = URL.createObjectURL(await client.image(file.id));
-        thumbs.set(file.id, url);
-      }
-      const image = new Image();
-      image.alt = '';
-      image.decoding = 'async';
-      image.src = url;
-      holder.replaceChildren(image);
-    } catch { /* The icon stays when a preview is not available. */ }
-  };
-  if (state.layout === 'grid') (observer ? observer.observe(holder) : holder.load());
-}
+      const items = state.selected.has(file.id) ? selectedItems() : [file];
+      startDrag(event, items, inTrash());
+    }, { signal });
+    row.addEventListener('dragend', resetDrag, { signal });
+  },
+});
 
 // ── selection ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 function paintSelection() {
-  const count = state.selected.size;
-  const bar = byId('gd-selection');
-  bar.hidden = !count;
-  byId('gd-selection-count').textContent = count === 1 ? '1 item selecionado' : count + ' itens selecionados';
-  byId('gd-bulk-trash').hidden = inTrash();
-  byId('gd-bulk-move').hidden = inTrash();
-  byId('gd-bulk-star').hidden = inTrash();
-  byId('gd-bulk-restore').hidden = !inTrash();
+  selection.render();
   for (const node of document.querySelectorAll('[data-file-id]')) {
     node.dataset.selected = String(state.selected.has(node.dataset.fileId));
     const box = node.querySelector('.gd-check');
     if (box) box.checked = state.selected.has(node.dataset.fileId);
   }
 }
-const selectedItems = () => state.items.filter(file => state.selected.has(file.id));
 
-// ── navigation ────────────────────────────────────────────────────────────────────────────────────────────────────────
-function enter(file) {
-  state.search = '';
-  byId('gd-q').value = '';
-  state.view = '';
-  state.trail = [...(state.trail.some(part => part.id === file.id) ? state.trail.slice(0, state.trail.findIndex(part => part.id === file.id)) : state.trail), { id: file.id, name: file.name }];
-  state.folder = { id: file.id, name: file.name };
-  closeDetail();
-  load();
-}
-
-function setView(view) {
-  state.view = view;
-  state.search = '';
-  byId('gd-q').value = '';
-  if (!view) { state.trail = [root]; state.folder = root; }
-  for (const item of byId('gd-rail').querySelectorAll('[data-view]')) {
-    if (item.dataset.view === view) item.setAttribute('aria-current', 'page'); else item.removeAttribute('aria-current');
-  }
-  closeDetail();
-  load();
-}
-
-// ── writes ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
-function patch(updated) {
-  const index = state.items.findIndex(file => file.id === updated.id);
-  if (index >= 0) state.items[index] = { ...state.items[index], ...updated };
-  return state.items[index] ?? updated;
-}
-const drop = ids => { state.items = state.items.filter(file => !ids.has(file.id)); for (const id of ids) state.selected.delete(id); };
-
-async function rename(file) {
-  const name = await ask({ title: 'Renomear', note: 'Novo nome para “' + file.name + '”.', name: file.name, confirm: 'Renomear' });
-  if (!name || name === file.name) return;
-  try {
-    const updated = patch(await client.rename({ ...file, parent: file.parent ?? state.folder.id }, name));
-    paint();
-    if (state.detail === file.id) openDetail(updated);
-    toast('Renomeado para “' + updated.name + '”.', { tone: 'green', undo: async () => { await client.rename({ ...updated }, file.name); await load(); } });
-  } catch (error) { failure(error); }
-}
-
-async function createFolder() {
-  const name = await ask({ title: 'Nova pasta', note: 'Em “' + state.folder.name + '”.', name: '', confirm: 'Criar' });
-  if (!name) return;
-  try {
-    const created = await client.createFolder(state.folder.id, name);
-    state.items = [created, ...state.items];
-    paint();
-    byId('gd-folders').querySelector('[data-file-id="' + CSS.escape(created.id) + '"]')?.setAttribute('data-fresh', 'true');
-    toast('Pasta “' + created.name + '” criada.', { tone: 'green', undo: async () => { await client.trash(created, true); await load(); } });
-  } catch (error) { failure(error); }
-}
 
 function trailName(id) {
   const index = state.trail.findIndex(folder => folder.id === id);
   return index < 0 ? id : state.trail.slice(0, index + 1).map(folder => folder.name).join('/');
 }
 
-async function moveGroup(items, route, type) {
-  const account = client.account;
-  const action = movementAction(type);
-  const moved = [];
-  let problem = null;
-  let logError = false;
-  for (const file of items) {
-    if (!account || client.account !== account) {
-      problem = new Error('A conta Google mudou durante a movimentação.');
-      break;
-    }
-    const { origin, destination } = route(file);
-    if (file.id === destination.id || origin.id === destination.id) continue;
-    let error;
-    try {
-      const verified = await client.move(file, destination.id, origin.id);
-      if (verified?.id !== file.id || verified.parent !== destination.id) throw new Error('O Drive não confirmou o destino.');
-      moved.push(verified);
-    } catch (failure) { problem = error = failure; }
-    await recordActivity('drive', account, action, { key: file.id, at: Date.now(), name: file.name, folder: isFolder(file),
-      from: origin.name, to: destination.name, fromId: origin.id, toId: destination.id,
-      result: error ? 'failed' : 'confirmed', note: error?.message }).catch(() => { logError = true; });
-    if (error?.status === 401 || error?.status === 409 && client.account !== account) break;
-  }
-  if (logError) toast('O navegador não conseguiu guardar parte do histórico.', { tone: 'yellow' });
-  return { moved, problem };
-}
-
-async function moveMany(items, destination) {
-  const origins = new Map(items.map(file => {
-    const id = file.parent ?? state.folder.id;
-    return [file.id, { id, name: trailName(id) }];
-  }));
-  const target = { id: destination.id, name: destination.name || destination.id };
-  const { moved, problem } = await moveGroup(items, file => ({ origin: origins.get(file.id), destination: target }), 'move');
-  if (moved.length) {
-    drop(new Set(moved.map(file => file.id)));
-    paint();
-    toast(moved.length === 1 ? '“' + moved[0].name + '” movido para ' + destination.name + '.' : moved.length + ' itens movidos para ' + destination.name + '.', {
-      tone: 'green', undo: async () => {
-        const undo = await moveGroup(moved, file => ({ origin: target, destination: origins.get(file.id) }), 'undo');
-        await load();
-        if (undo.problem) throw undo.problem;
-      },
-    });
-  }
-  if (problem) failure(problem);
-}
-
-async function moveWithPicker(items) {
-  const target = await pickFolder(items.length === 1 ? 'Mover “' + items[0].name + '”' : 'Mover ' + items.length + ' itens', new Set(items.map(file => file.id)));
-  if (target) await moveMany(items, target);
-}
-
-async function trashMany(items, trashed) {
-  if (collectionMode && trashed && !await ask({
-    title: items.length === 1 ? 'Enviar “' + items[0].name + '” à lixeira?' : 'Enviar ' + items.length + ' itens à lixeira?',
-    confirm: 'Enviar à lixeira', danger: true,
-  })) return;
-  const done = [];
-  const account = client.account;
-  const action = collectionMode && trashed ? movementAction('iris-trash') : null;
-  let problem = null;
-  let logFailed = false;
-  for (const file of items) {
-    let failed;
-    try { done.push(await client.trash(file, trashed)); } catch (error) { problem = failed = error; }
-    if (action && account) {
-      await recordActivity('drive', account, action, {
-        key: file.id, at: Date.now(), name: file.name, from: trailName(file.parent ?? state.folder.id),
-        to: 'Lixeira', folder: isFolder(file), result: failed ? 'failed' : 'confirmed', note: failed?.message,
-      }).catch(() => { logFailed = true; });
-    }
-    if (failed?.status === 401 || (collectionMode && client.account !== account)) break;
-  }
-  if (logFailed) toast('O navegador não conseguiu guardar parte do histórico.', { tone: 'yellow' });
-  if (done.length) {
-    drop(new Set(done.map(file => file.id)));
-    paint();
-    closeDetail();
-    const label = done.length === 1 ? '“' + done[0].name + '”' : done.length + ' itens';
-    toast(label + (trashed ? ' enviado à lixeira.' : ' restaurado.'), {
-      tone: trashed ? 'yellow' : 'green', undo: async () => {
-        for (const file of done) await client.trash(file, !trashed);
-        await load();
-      },
-    });
-  }
-  if (problem) failure(problem);
-}
-
-async function star(items, starred) {
-  const done = [];
-  let problem = null;
-  for (const file of items) {
-    try { done.push(await client.star(file, starred)); } catch (error) { problem = error; }
-  }
-  if (done.length) {
-    for (const file of done) patch(file);
-    if (state.view === 'starred' && !starred) drop(new Set(done.map(file => file.id)));
-    paint();
-    if (state.detail && find(state.detail)) openDetail(find(state.detail));
-    toast(starred ? 'Adicionado aos favoritos.' : 'Removido dos favoritos.', { tone: 'yellow', undo: async () => { for (const file of done) await client.star(file, !starred); await load(); } });
-  }
-  if (problem) failure(problem);
-}
-
-async function copy(file) {
-  try {
-    const copied = await client.copy({ ...file, parent: file.parent ?? state.folder.id });
-    if (!state.view && !state.search) { state.items = [...state.items, copied]; paint(); }
-    toast('Cópia criada: “' + copied.name + '”.', { tone: 'green', undo: async () => { await client.trash(copied, true); await load(); } });
-  } catch (error) { failure(error); }
-}
-
 async function download(file) {
+  const scope = connection.scope();
+  if (!scope) return;
   toast('Preparando “' + file.name + '”…', { time: 3000 });
   try {
-    const url = URL.createObjectURL(await client.download(file));
+    const blob = await client.download(file);
+    if (!connection.isCurrent(scope)) return;
+    const url = URL.createObjectURL(blob);
     const link = Object.assign(document.createElement('a'), { href: url, download: file.name });
     document.body.append(link);
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  } catch (error) { failure(error); }
+  } catch (error) { if (connection.isCurrent(scope)) failure(error); }
 }
 
 function openInDrive(file) {
   window.open('https://drive.google.com/open?id=' + encodeURIComponent(file.id), '_blank', 'noopener,noreferrer');
 }
 
-// ── drag and drop ───────────────────────────────────────────────────────────────────────────────────────────────────────
-function clearDrops() { for (const node of document.querySelectorAll('[data-drop]')) node.removeAttribute('data-drop'); }
-function wireDrop(node, id) {
-  node.addEventListener('dragover', event => {
-    if (!dragging || dragging.some(file => file.id === id)) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
-    node.dataset.drop = 'true';
-  });
-  node.addEventListener('dragleave', () => node.removeAttribute('data-drop'));
-  node.addEventListener('drop', event => {
-    event.preventDefault();
-    node.removeAttribute('data-drop');
-    const items = dragging;
-    dragging = null;
-    if (items?.length) moveMany(items, { id, name: node.textContent.trim() || 'a pasta' });
-  });
-}
-
 // ── detail panel ────────────────────────────────────────────────────────────────────────────────────────────────────────
-function closeDetail() {
-  state.detail = null;
-  byId('gd-detail').hidden = true;
-  byId('gd-app').removeAttribute('data-detail');
-  if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
-}
+const details = mountDetails({
+  mount: mountReact, byId, state, client, collectionMode, isFolder, inTrash, shortDate, actionsFor, failure,
+  kind: file => kindLabel(fileKind(file)),
+  size: bytes => formatSize(bytes, { exact: true }),
+  insight: insightFor, recognize: file => recognizeOne(file), recognized: file => Boolean(recognizer.result(file.id)?.sample),
+  sources(file) {
+    const links = [];
+    const pixiv = pixivFacts(file, parentName(file));
+    if (pixiv?.workUrl) links.push(['Obra no Pixiv', '#' + pixiv.work + ' ↗', pixiv.workUrl]);
+    if (pixiv?.artistUrl) links.push(['Artista no Pixiv', pixiv.folder + ' ↗', pixiv.artistUrl]);
+    if (collectionMode && state.trail[1]) {
+      const source = filenameSource(file.name, illustrationCollection(state.trail[1].name), parentName(file));
+      if (source?.includes('danbooru.donmai.us')) links.push(['Publicação no Danbooru', 'Abrir publicação', source]);
+    }
+    return links;
+  },
+});
 
-function fact(list, label, value) {
-  if (value === undefined || value === null || value === '') return;
-  list.append(element('dt', '', label));
-  const cell = element('dd');
-  if (value instanceof Node) cell.append(value); else cell.textContent = value;
-  list.append(cell);
-}
-
-function link(text, href) {
-  const anchor = element('a', '', text);
-  anchor.href = href;
-  anchor.target = '_blank';
-  anchor.rel = 'noopener noreferrer';
-  return anchor;
-}
+function openDetail(file) { return details.open(file); }
+function closeDetail() { details.close(); }
 
 function suggestedName(file, suggestion) {
   const extension = /\.[^.]{1,5}$/.exec(file.name)?.[0] ?? '';
@@ -740,111 +305,20 @@ function suggestedName(file, suggestion) {
   return (fresh ? suggestion.name + extension : suggestion.name + ' - ' + stem + extension).slice(0, 200);
 }
 
-function paintInsight(file) {
-  const box = byId('gd-insight');
+function insightFor(file) {
   const { value, facts } = recognizer.describe(file, parentName(file), similarity);
-  box.replaceChildren();
-  if (!value.analysis && !value.sample && !facts.length) { box.hidden = true; return; }
-  box.hidden = false;
-  box.append(element('h3', '', 'O que a RHEA reconheceu'));
-  const list = element('ul');
-  const { analysis } = value;
-  if (analysis?.characters?.length) list.append(element('li', '', 'Personagens: ' + analysis.characters.slice(0, 5).map(item => item.name.replaceAll('_', ' ') + ' (' + Math.round(item.score * 100) + '%)').join(', ')));
-  if (analysis?.works?.length) list.append(element('li', '', 'Obras: ' + analysis.works.slice(0, 3).map(item => item.name.replaceAll('_', ' ')).join(', ')));
-  if (analysis?.traits?.length) list.append(element('li', '', 'Traços: ' + analysis.traits.slice(0, 8).map(item => item.name ?? item).join(', ')));
-  if (analysis?.rating) list.append(element('li', '', 'Conteúdo: ' + ratingLabels[analysis.rating]));
-  if (similarity.has(file.id)) list.append(element('li', '', 'Semelhança com ' + recognizer.referenceLabel + ': ' + Math.round(similarity.get(file.id) * 100) + '%'));
-  for (const item of facts.filter(item => ['duplicate', 'quality'].includes(item.lens))) list.append(element('li', '', item.text));
-  if (value.sample) list.append(element('li', '', 'Impressão visual calculada no navegador.'));
-  box.append(list);
+  const analysis = value.analysis;
   const suggestion = analysis?.suggestion;
-  if (suggestion) {
-    const proposed = suggestedName(file, suggestion);
-    box.append(element('p', 'meta', 'Nome sugerido (' + suggestion.kind + ', ' + Math.round(suggestion.score * 100) + '%): ' + proposed));
-    box.append(button('Aplicar nome sugerido', async () => {
-      try {
-        const updated = patch(await client.rename({ ...file, parent: file.parent ?? state.folder.id }, proposed));
-        paint();
-        openDetail(updated);
-        toast('Renomeado para “' + updated.name + '”.', { tone: 'green', undo: async () => { await client.rename(updated, file.name); await load(); } });
-      } catch (error) { failure(error); }
-    }, 'gd-btn gd-green'));
-  }
-}
-
-async function openDetail(file) {
-  state.detail = file.id;
-  const panel = byId('gd-detail');
-  panel.hidden = false;
-  byId('gd-app').dataset.detail = 'open';
-  byId('gd-detail-name').textContent = file.name;
-  const kind = fileKind(file);
-  const facts = byId('gd-facts');
-  facts.replaceChildren();
-  fact(facts, 'Tipo', kindLabel(kind));
-  fact(facts, 'Tamanho', file.size == null ? '' : formatSize(file.size, { exact: true }));
-  fact(facts, 'Dimensões', file.width && file.height ? file.width + ' × ' + file.height + ' px' : '');
-  fact(facts, 'Modificado', shortDate(file.modifiedAt));
-  fact(facts, 'Criado', shortDate(file.createdAt));
-  const pixiv = pixivFacts(file, parentName(file));
-  if (pixiv?.workUrl) fact(facts, 'Obra no Pixiv', link('#' + pixiv.work + ' ↗', pixiv.workUrl));
-  if (pixiv?.artistUrl) fact(facts, 'Artista no Pixiv', link(pixiv.folder + ' ↗', pixiv.artistUrl));
-  if (collectionMode) {
-    const source = state.trail[1] && filenameSource(file.name, illustrationCollection(state.trail[1].name), parentName(file));
-    if (source?.includes('danbooru.donmai.us')) fact(facts, 'Publicação no Danbooru', link('Abrir publicação', source));
-    paintInsight(file);
-  }
-
-  const actions = byId('gd-actions');
-  actions.replaceChildren();
-  for (const action of actionsFor(file).filter(item => !['Ver detalhes', 'Abrir pasta'].includes(item.label))) {
-    const node = button(action.label, action.run);
-    node.disabled = action.disabled;
-    actions.append(node);
-  }
-  if (collectionMode && file.image && file.preview && !inTrash()) {
-    actions.prepend(button(recognizer.result(file.id)?.sample ? 'Reconhecer de novo' : 'Reconhecer esta imagem', () => recognizeOne(file), 'gd-btn gd-yellow'));
-  }
-
-  const figure = byId('gd-preview');
-  figure.hidden = true;
-  if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
-  if (file.image && file.preview) {
-    figure.hidden = false;
-    figure.querySelector('figcaption').textContent = 'Carregando prévia…';
-    figure.querySelector('img').removeAttribute('src');
-    try {
-      const blob = await client.image(file.id);
-      if (state.detail !== file.id) return;
-      previewUrl = URL.createObjectURL(blob);
-      const image = figure.querySelector('img');
-      image.src = previewUrl;
-      image.alt = 'Prévia de ' + file.name;
-      figure.querySelector('figcaption').textContent = 'Prévia gerada pelo Drive.';
-    } catch {
-      if (state.detail === file.id) figure.querySelector('figcaption').textContent = 'Prévia indisponível.';
-    }
-  }
-  if (!isFolder(file)) {
-    try {
-      const more = await client.info(file.id);
-      if (state.detail === file.id) {
-        fact(facts, 'Proprietário', more.owner);
-        fact(facts, 'Última edição por', more.modifiedBy);
-        fact(facts, 'Descrição', more.description);
-        if (more.originLinks?.length) {
-          const origins = element('ul', '');
-          for (const url of more.originLinks) {
-            const item = element('li', '');
-            item.append(link(url, url));
-            origins.append(item);
-          }
-          fact(facts, 'Links de origem', origins);
-        }
-      }
-    } catch { /* Optional details. */ }
-  }
-  byId('gd-detail-name').focus({ preventScroll: true });
+  const proposed = suggestion && suggestedName(file, suggestion);
+  const score = similarity.get(file.id);
+  return recognitionInsight({
+    analysis, fingerprint: Boolean(value.sample), facts,
+    ratingLabel: analysis?.rating ? ratingLabels[analysis.rating] : undefined,
+    reference: score == null ? undefined : { score, label: recognizer.referenceLabel },
+    suggestion: suggestion && {
+      ...suggestion, name: proposed, apply: () => applySuggestedName(file, proposed),
+    },
+  });
 }
 
 // ── recognition ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -853,269 +327,137 @@ function refreshBadges() {
   recognizer.refresh(state.items);
   similarity = recognizer.hasReference ? recognizer.scores(state.items) : new Map();
   paint();
-  if (state.detail && find(state.detail)) paintInsight(find(state.detail));
+  details.refreshInsight();
   byId('gd-lens').hidden = false;
 }
 
+function hideRecognitionProgress() {
+  byId('gd-progress').hidden = true;
+  byId('gd-recognize-stop').hidden = true;
+}
+
 async function recognize(images) {
-  if (task) return;
+  const scope = connection.scope();
+  if (task || !scope) return;
   const mine = task = new AbortController();
-  byId('gd-recognize').disabled = true;
-  byId('gd-recognize-stop').hidden = false;
-  const progress = byId('gd-progress');
-  progress.hidden = false;
+  const isCurrent = () => task === mine && connection.isCurrent(scope);
   try {
-    const verdict = await recognizer.run(images, {
-      signal: mine.signal,
-      onProgress: (done, total) => { progress.max = Math.max(total, 1); progress.value = done; recogStatus('Analisando ' + Math.min(done + 1, total) + ' de ' + total + '…'); },
-      onItem: () => {},
-    });
-    refreshBadges();
-    recogStatus(verdict.analyzed + ' imagens analisadas' + (verdict.failed ? ', ' + verdict.failed + ' com falha' : '') + (verdict.skipped ? ', ' + verdict.skipped + ' sem prévia' : '') + '.');
-  } catch (error) {
-    recogStatus(error.name === 'AbortError' ? 'Análise cancelada.' : (error.message || 'A análise foi interrompida.'));
-    refreshBadges();
+    await runRecognition({ images, state, signal: mine.signal, byId, isCurrent, refreshBadges, recogStatus, recognizer });
   } finally {
-    task = null;
-    progress.hidden = true;
-    byId('gd-recognize-stop').hidden = true;
-    byId('gd-recognize').disabled = !state.items.some(file => file.image && file.preview);
+    if (task === mine) {
+      task = null;
+      if (!disposed && collectionMode) {
+        hideRecognitionProgress();
+        syncRecognitionButtons();
+      }
+    }
   }
 }
 
 const recognizeOne = file => recognize([file]);
 
-async function useModel() {
-  const model = byId('gd-model').files[0];
-  const tags = byId('gd-tags').files[0];
-  const note = byId('gd-model-note');
-  if (!model || !tags) { note.textContent = 'Escolha o modelo e o CSV da mesma versão.'; return; }
-  note.textContent = 'Carregando o modelo local…';
-  try {
-    await recognizer.useModel(model, tags);
-    await recognizer.rememberModel(model, tags);
-    note.textContent = 'Modelo pronto e guardado neste navegador.';
-    byId('gd-model-forget').hidden = false;
-  } catch (error) { note.textContent = error.message; }
-}
+const modelControls = collectionMode ? mountModelControls(byId('gd-model-controls'), {
+  mount: mountReact, restore: recognizer.restoreModel, load: recognizer.useModel,
+  forget: recognizer.forgetModel, changed: refreshBadges,
+}) : null;
 
-async function findCharacters() {
-  const text = byId('gd-character').value.trim();
-  const list = byId('gd-candidates');
-  recognizer.character = text;
-  if (text.length < 2) return;
-  list.replaceChildren(element('li', 'meta muted', 'Consultando fontes públicas…'));
-  try {
-    const found = await client.characters(text);
-    list.replaceChildren();
-    for (const candidate of found.matches.slice(0, 8)) {
-      const row = element('li');
-      const choose = element('button', '', candidate.title + (candidate.context ? ' · ' + candidate.context : ''));
-      choose.type = 'button';
-      choose.setAttribute('aria-pressed', 'false');
-      choose.disabled = !candidate.reference;
-      choose.title = candidate.reference ? 'Usar como referência visual' : 'Sem imagem de referência pública';
-      choose.addEventListener('click', async () => {
-        recogStatus('Preparando a referência…');
-        try {
-          await recognizer.setReference(await client.reference(candidate), candidate.title);
-          for (const other of list.querySelectorAll('button')) other.setAttribute('aria-pressed', String(other === choose));
-          recogStatus('Referência: ' + candidate.title + '. Compare as imagens da pasta.');
-          await recognize(state.items.filter(file => file.image && file.preview));
-        } catch (error) { recogStatus(error.message || 'Não foi possível usar esta referência.'); }
-      });
-      row.append(choose);
-      list.append(row);
-    }
-    if (!list.children.length) list.append(element('li', 'meta muted', 'Nenhuma referência encontrada.'));
-  } catch (error) { list.replaceChildren(element('li', 'meta', error.message)); }
-}
+const characterPicker = collectionMode ? mountCharacterPicker({
+  mount: mountReact, query: byId('gd-character'), search: byId('gd-character-find'),
+  file: byId('gd-reference'), list: byId('gd-candidates'),
+  characters: client.characters, reference: client.reference,
+  setCharacter(text) { recognizer.character = text; },
+  setReference: recognizer.setReference, status: recogStatus,
+  compare: () => recognize(state.items.filter(file => file.image && file.preview)),
+}) : null;
 
-async function useReferenceFile() {
-  const file = byId('gd-reference').files[0];
-  if (!file) return;
-  if (file.size > 12 * 1024 ** 2) { recogStatus('Escolha uma imagem de até 12 MiB.'); return; }
-  try {
-    await recognizer.setReference(file, file.name);
-    recogStatus('Referência: ' + file.name + '.');
-    await recognize(state.items.filter(item => item.image && item.preview));
-  } catch (error) { recogStatus(error.message || 'Não foi possível ler esta imagem.'); }
-}
-
-// Pixiv: plan first, move only after the person confirms the list.
-async function organizeByArtist() {
-  if (task) return;
-  const mine = task = new AbortController();
-  const account = client.account;
-  const origin = { id: state.folder.id, name: trailName(state.folder.id), label: state.folder.name };
-  const progress = byId('gd-progress');
-  progress.removeAttribute('value');
-  progress.hidden = false;
-  byId('gd-recognize-stop').hidden = false;
-  byId('gd-artists').disabled = true;
-  let plan;
-  try {
-    plan = await planArtists(client, origin.id, { signal: mine.signal, onStep: recogStatus });
-  } catch (error) {
-    recogStatus(error.name === 'AbortError' ? 'Consulta cancelada.' : error.message);
-    return;
-  } finally {
-    task = null;
-    progress.hidden = true;
-    byId('gd-recognize-stop').hidden = true;
-    byId('gd-artists').disabled = false;
-  }
-  if (state.folder.id !== origin.id || client.account !== account) {
-    recogStatus('A pasta ou a conta mudou. Gere uma nova prévia.');
-    return;
-  }
-  const counts = {};
-  for (const row of plan.rows) counts[row.state] = (counts[row.state] ?? 0) + 1;
-  const body = element('div');
-  body.append(element('p', 'meta', Object.entries(counts).map(([key, value]) => value + ' · ' + stateLabels[key]).join('  |  ') || 'Nenhuma mídia com ID do Pixiv nesta pasta.'));
-  if (plan.paused) body.append(element('p', 'meta', plan.paused + ' As autorias já confirmadas ficam guardadas.'));
-  const ready = plan.rows.filter(row => row.state === 'ready' && row.destination);
-  const list = element('ol', 'gd-plan');
-  for (const row of ready.slice(0, 40)) list.append(element('li', '', row.file.name + ' → ' + row.destinationPath));
-  if (ready.length > 40) list.append(element('li', '', '… e mais ' + (ready.length - 40) + '.'));
-  body.append(list);
-  recogStatus(ready.length ? ready.length + ' mídias prontas para mover.' : 'Nada para mover agora.');
-  if (!ready.length) { await ask({ title: 'Organizar por artista', body, confirm: 'Entendi' }); return; }
-  const ok = await ask({
-    title: 'Mover ' + ready.length + ' mídias para pastas de artistas?', body, confirm: 'Mover ' + ready.length, danger: true,
-    note: 'Cada mídia vai para a pasta do artista indicada na prévia, com o nome original. Não há desfazer automático.',
-  });
-  if (!ok) return;
-  const run = task = new AbortController();
-  try {
-    if (client.account !== account) throw new Error('A conta mudou desde a prévia.');
+const artistOrganizer = collectionMode ? createArtistOrganizer({
+  mount: mountReact, trigger: byId('gd-artists'), progress: byId('gd-progress'),
+  stop: byId('gd-recognize-stop'), dialog: byId('gd-dialog'), ask,
+  scope: artistScope,
+  acquire() { return task ? null : (task = new AbortController()); },
+  release(job) { if (task === job) task = null; },
+  syncButtons: syncRecognitionButtons,
+  plan: (origin, options) => planArtists(client, origin.id, options),
+  apply: (origin, rows, options) => applyPlan(client, origin.id, rows, options),
+  journal(origin) {
     const action = movementAction('organize');
-    let logFailed = false;
-    const outcome = await applyPlan(client, origin.id, plan.rows, { signal: run.signal, onStep: recogStatus,
-      onChange: (row, receipt) => recordActivity('drive', account, action, {
-        key: row.file.id, at: Date.now(), name: row.file.name, from: origin.name, fromId: origin.id,
-        to: row.destinationPath, toId: receipt.destinationId,
-        result: receipt.state === 'moved' ? 'confirmed' : receipt.state === 'already_moved' ? 'skipped' : 'failed',
-        note: receipt.reason,
-      }).catch(() => { logFailed = true; }),
+    return (row, receipt) => recordActivity('drive', origin.account, action, {
+      key: row.file.id, at: Date.now(), name: row.file.name, from: origin.name, fromId: origin.id,
+      to: row.destinationPath, toId: receipt.destinationId,
+      result: receipt.state === 'moved' ? 'confirmed' : receipt.state === 'already_moved' ? 'skipped' : 'failed',
+      note: receipt.reason,
     });
-    if (logFailed) toast('O navegador não conseguiu guardar parte do histórico.', { tone: 'yellow' });
-    recogStatus(outcome.moved + ' movidas' + (outcome.already ? ', ' + outcome.already + ' já estavam no lugar' : '') + (outcome.skipped.length ? ', ' + outcome.skipped.length + ' ficaram' : '') + (outcome.retry ? '. Reconecte e repita para o restante.' : '.'));
-    toast(outcome.moved + ' imagens organizadas por artista.', { tone: 'green' });
-    await load();
-  } catch (error) { recogStatus(error.message); failure(error); } finally { task = null; }
+  },
+  status: recogStatus, toast, failure, reload: load,
+}) : null;
+
+function artistScope() {
+  const scope = connection.scope();
+  if (!scope || !state.collection || atCollectionRoot() || state.search) return null;
+  return { ...scope, id: state.folder.id, name: trailName(state.folder.id) };
 }
 
-function duplicateFileLine(file) {
-  const row = element('li', '');
-  row.append(link(file.name, 'https://drive.google.com/open?id=' + encodeURIComponent(file.id)));
-  const size = file.width && file.height ? ' · ' + file.width + ' × ' + file.height : '';
-  row.append(element('div', 'meta muted', file.path + size + ' · ' + file.mimeType));
-  return row;
+function syncRecognitionButtons() {
+  byId('gd-recognize').disabled = Boolean(task) || !state.items.some(file => file.image && file.preview);
+  byId('gd-artists').disabled = Boolean(task) || !artistScope();
+  byId('gd-illustration-duplicates').disabled = Boolean(task) || !duplicateScope();
 }
 
-async function reviewIllustrationDuplicates() {
-  if (task) return;
-  const job = task = new AbortController();
-  const progress = byId('gd-progress');
-  const stop = byId('gd-recognize-stop');
-  const trigger = byId('gd-illustration-duplicates');
-  const trashed = [];
-  const errors = [];
-  const account = client.account;
-  const action = movementAction('iris-duplicates');
-  let logFailed = false;
-  const setRunning = running => { progress.hidden = !running; stop.hidden = !running; };
-  progress.removeAttribute('value');
-  trigger.disabled = true;
-  setRunning(true);
-  try {
-    const callbacks = { signal: job.signal, onStep: recogStatus };
-    const plan = await scanIllustrationDuplicates(client, callbacks);
-    setRunning(false);
-    if (plan.missingRoot) {
-      recogStatus('Coloque as coleções Shaft, Danbooru e Portfolio dentro de uma pasta Illusts.');
-      return;
-    }
-    const coverage = plan.total + ' imagens encontradas em Illusts.' +
-      (plan.missing.length ? ' Sem ilustrações em ' + plan.missing.join(', ') + '.' : '') +
-      (plan.skipped ? ' ' + plan.skipped + ' sem comparação visual, verificadas por checksum quando disponível.' : '');
-    if (!plan.rows.length) {
-      recogStatus(coverage + ' Nenhuma duplicata encontrada entre as coleções.');
-      return;
-    }
+const duplicateReview = collectionMode ? createDuplicateReview({
+  mount: mountReact, trigger: byId('gd-illustration-duplicates'), dialog: byId('gd-dialog'),
+  progress: byId('gd-progress'), stop: byId('gd-recognize-stop'), ask,
+  scope: duplicateScope,
+  acquire() { return task ? null : (task = new AbortController()); },
+  release(job) { if (task === job) task = null; },
+  syncButtons: syncRecognitionButtons,
+  scan: options => scanIllustrationDuplicates(client, options),
+  trash: (rootId, rows, options) => trashIllustrationDuplicates(client, rootId, rows, options),
+  restore: file => client.trash(file, false),
+  journal(scope) {
+    const action = movementAction('iris-duplicates');
+    return ({ file, error }, path) => recordActivity('drive', scope.account, action, {
+      key: file.id, at: Date.now(), name: file.name, from: path, to: 'Lixeira',
+      result: error ? 'failed' : 'confirmed', note: error?.message,
+    });
+  },
+  status: recogStatus, toast, failure, reload: load,
+}) : null;
 
-    const body = element('div');
-    body.append(element('p', 'meta', coverage));
-    const list = element('ol', 'gd-duplicate-plan');
-    const choices = new Map();
-    for (const row of plan.rows) {
-      const entry = element('li', '');
-      const label = element('label', 'gd-row');
-      const check = element('input', '');
-      check.type = 'checkbox';
-      check.setAttribute('aria-label', 'Selecionar cópias do grupo de ' + row.keeper.name);
-      const copies = row.copies.filter(file => file.can?.trash && file.version && row.keeper.version);
-      check.disabled = !copies.length;
-      check.checked = row.exact && !check.disabled;
-      choices.set(check, { ...row, copies });
-      label.append(check, document.createTextNode((row.exact ? 'Cópia exata' : 'Possível cópia visual') + ' · ' + row.reason));
-      const keepList = element('ul', '');
-      keepList.append(duplicateFileLine(row.keeper));
-      const discardList = element('ul', '');
-      discardList.append(...row.copies.map(duplicateFileLine));
-      entry.append(label, element('p', 'meta', 'Manter'), keepList,
-        element('p', 'meta', 'Cópias para revisar'), discardList);
-      if (copies.length !== row.copies.length) entry.append(element('p', 'meta', 'Alguns arquivos não podem ser movidos com a autorização atual.'));
-      list.append(entry);
-    }
-    body.append(list);
-    recogStatus(plan.rows.length + ' grupos encontrados.');
-    const confirmed = await ask({ title: 'Duplicatas em Illusts', body, confirm: 'Enviar cópias selecionadas à lixeira', danger: true,
-      note: 'Os links de origem ficam na descrição da cópia mantida. Confira os pares visuais antes de selecionar. O Drive permite restaurar as cópias enviadas à lixeira.' });
-    if (!confirmed) return;
-    const chosen = [...choices].filter(([check]) => check.checked && !check.disabled).map(([, row]) => row);
-    if (!chosen.length) { recogStatus('Nenhuma cópia selecionada.'); return; }
-    if (client.account !== account) throw new Error('A conta mudou desde a prévia.');
-    setRunning(true);
-    const paths = new Map(chosen.flatMap(row => row.copies.map(file => [file.id, file.path])));
-    const apply = () => trashIllustrationDuplicates(client, plan.rootId, chosen, { ...callbacks, onResult: async ({ file, error }) => {
-      if (error) errors.push(error);
-      else trashed.push(file);
-      await recordActivity('drive', account, action, {
-        key: file.id, at: Date.now(), name: file.name, from: paths.get(file.id), to: 'Lixeira',
-        result: error ? 'failed' : 'confirmed', note: error?.message,
-      }).catch(() => { logFailed = true; });
-    } });
-    if (navigator.locks) await navigator.locks.request('rhea-illusts-' + plan.rootId, { signal: job.signal }, apply);
-    else await apply();
-    recogStatus(trashed.length + ' cópias enviadas à lixeira.' +
-      (errors.length ? ' ' + errors.length + ' falhas: ' + errors[0].message : ''));
-    if (logFailed) toast('O navegador não conseguiu guardar parte do histórico.', { tone: 'yellow' });
-    if (errors.some(error => error.status === 401)) failure(errors.find(error => error.status === 401));
-  } catch (error) {
-    recogStatus(error.name === 'AbortError' ? 'Comparação interrompida. ' + trashed.length + ' cópias enviadas à lixeira.' : error.message);
-    if (error.status === 401) failure(error);
-  } finally {
-    task = null;
-    trigger.disabled = false;
-    setRunning(false);
-    if (trashed.length) {
-      toast(trashed.length + ' cópias enviadas à lixeira.', { tone: 'yellow', undo: async () => {
-        let problem;
-        for (const file of trashed) {
-          try { await client.trash(file, false); } catch (error) { problem ??= error; }
-        }
-        await load();
-        if (problem) throw problem;
-      } });
-      await load();
-    }
+function duplicateScope() {
+  const scope = connection.scope();
+  return scope && state.collection ? { ...scope, rootId: state.collection.root.id } : null;
+}
+
+// ── connection ──────────────────────────────────────────────────────────────────────────────────────────
+function clearWorkspace() {
+  task?.abort();
+  artistOrganizer?.cancel();
+  duplicateReview?.cancel();
+  characterPicker?.reset();
+  recognizer.clearReference();
+  recognizer.forget();
+  similarity.clear();
+  state.lens = '';
+  if (collectionMode) {
+    const lens = byId('gd-lens');
+    lens.hidden = true;
+    for (const chip of lens.children) chip.setAttribute('aria-pressed', String(chip.dataset.lens === ''));
+    hideRecognitionProgress();
   }
+  state.items = [];
+  state.next = '';
+  state.painted.clear();
+  closeDetail();
+  rows.clear();
+  state.selected.clear();
+  resetDrag();
+  selection.render();
 }
 
-// ── connection ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-function showConsent(message, retry = false) {
+function showConsent(message, retry) {
+  displayedAccount = '';
+  clearWorkspace();
+  state.collection = null;
   document.dispatchEvent(new CustomEvent('rhea:activity-account', { detail: { account: '' } }));
   byId('gd-app').hidden = true;
   byId('gd-consent').hidden = false;
@@ -1125,75 +467,44 @@ function showConsent(message, retry = false) {
   byId('gd-retry').hidden = !retry;
 }
 
-function showApp(session) {
-  document.dispatchEvent(new CustomEvent('rhea:activity-account', { detail: { account: session.account } }));
+function showSession(session, collection) {
+  const account = session.account ?? '';
+  if (account !== displayedAccount) {
+    const interrupted = displayedAccount && task && !task.signal.aborted;
+    clearWorkspace();
+    if (collectionMode && interrupted) recogStatus('A conta ou o acervo mudou. Execute a operação novamente.');
+  }
+  displayedAccount = account;
+  state.collection = collection;
+  const folder = session.listing?.folder;
+  navigation.reset(collection?.root ?? (folder ? { id: folder.id, name: root.name, can: folder.can } : root));
+  document.dispatchEvent(new CustomEvent('rhea:activity-account', { detail: { account } }));
   byId('gd-consent').hidden = true;
   byId('gd-app').hidden = false;
   byId('gd-account').textContent = session.name || 'Conta do Google';
+  if (collection) return load();
+  state.selected.clear();
+  state.items = session.listing?.files ?? [];
+  state.next = session.listing?.next || '';
+  if (state.order !== 'name' || state.direction === 'desc' || state.kind) return load();
+  paint();
 }
 
 function bind() {
-  byId('gd-retry').addEventListener('click', () => void checkConnection());
-  byId('gd-rail').addEventListener('click', event => {
-    const target = event.target.closest('[data-view], [data-collection]');
-    if (!target) return;
-    if (!collectionMode) { setView(target.dataset.view); return; }
-    if (!state.collection) return;
-    state.trail = [state.collection.root];
-    const entry = state.collection.children.get(target.dataset.collection) ?? state.collection.root;
-    enter(entry);
-  });
-  byId('gd-disconnect').addEventListener('click', async () => {
-    const ok = await ask({ title: 'Desconectar o Drive?', note: 'A RHEA esquece o acesso completo. Seus arquivos não são alterados.', confirm: 'Desconectar', danger: true });
-    if (!ok) return;
-    try { await client.disconnect(); state.items = []; showConsent('Acesso removido. Autorize de novo quando quiser.'); } catch (error) { failure(error); }
-  });
-  byId('gd-search').addEventListener('submit', event => {
-    event.preventDefault();
-    state.search = byId('gd-q').value.trim();
-    closeDetail();
-    load();
-  });
-  byId('gd-q').addEventListener('input', event => { if (!event.target.value && state.search) { state.search = ''; load(); } });
-  byId('gd-kinds').addEventListener('click', event => {
-    const target = event.target.closest('[data-kind]');
-    if (!target) return;
-    state.kind = target.dataset.kind;
-    for (const chip of byId('gd-kinds').children) chip.setAttribute('aria-pressed', String(chip === target));
-    load();
-  });
-  byId('gd-order').addEventListener('change', event => { state.order = event.target.value; remember('order', state.order); load(); });
-  byId('gd-direction').addEventListener('click', event => {
-    const descending = (state.direction || (state.order === 'name' ? 'asc' : 'desc')) === 'desc';
-    state.direction = descending ? 'asc' : 'desc';
-    event.currentTarget.setAttribute('aria-pressed', String(state.direction === 'desc'));
-    load();
-  });
-  for (const id of ['gd-layout-list', 'gd-layout-grid']) {
-    byId(id).addEventListener('click', event => {
-      state.layout = event.currentTarget.dataset.layout;
-      remember('layout', state.layout);
-      layoutButtons();
-      state.painted.clear();
-      paint();
-    });
-  }
+  navigation.bind();
+  byId('gd-retry').addEventListener('click', () => void connection.check());
+  byId('gd-disconnect').addEventListener('click', () => void connection.disconnect());
   byId('gd-refresh').addEventListener('click', () => load());
   byId('gd-new').addEventListener('click', createFolder);
   byId('gd-more').addEventListener('click', () => load({ append: true }));
   byId('gd-detail-close').addEventListener('click', closeDetail);
-  byId('gd-bulk-clear').addEventListener('click', () => { state.selected.clear(); paintSelection(); });
-  byId('gd-bulk-move').addEventListener('click', () => moveWithPicker(selectedItems()));
-  byId('gd-bulk-star').addEventListener('click', () => star(selectedItems(), true));
-  byId('gd-bulk-trash').addEventListener('click', () => trashMany(selectedItems(), true));
-  byId('gd-bulk-restore').addEventListener('click', () => trashMany(selectedItems(), false));
   if (collectionMode) bindRecognition();
   document.addEventListener('keydown', event => {
     if (byId('gd-dialog').open || /^(input|textarea|select)$/i.test(event.target.tagName)) return;
     if (event.key === 'Escape') {
       const open = document.querySelector('.gd-menu[open]');
       if (open) { open.open = false; open.querySelector('summary').focus(); } else if (state.selected.size) { state.selected.clear(); paintSelection(); } else if (state.detail) closeDetail();
-    } else if (event.key === 'Delete' && state.selected.size && !inTrash()) trashMany(selectedItems(), true);
+    } else if (event.key === 'Delete' && state.selected.size && !inTrash()) selection.run('trash');
     else if (event.key === '/') { event.preventDefault(); byId('gd-q').focus(); }
   });
   document.addEventListener('click', event => {
@@ -1202,22 +513,10 @@ function bind() {
 }
 
 function bindRecognition() {
-  byId('gd-model').addEventListener('change', useModel);
-  byId('gd-tags').addEventListener('change', useModel);
-  byId('gd-model-forget').addEventListener('click', async () => {
-    await recognizer.forgetModel();
-    byId('gd-model-forget').hidden = true;
-    byId('gd-model-note').textContent = 'Modelo esquecido neste navegador.';
-    refreshBadges();
-  });
-  byId('gd-character-find').addEventListener('click', findCharacters);
-  byId('gd-character').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); findCharacters(); } });
-  byId('gd-character').addEventListener('input', event => { recognizer.character = event.target.value; });
-  byId('gd-reference').addEventListener('change', useReferenceFile);
   byId('gd-recognize').addEventListener('click', () => recognize(state.items.filter(file => file.image && file.preview)));
-  byId('gd-recognize-stop').addEventListener('click', () => task?.abort());
-  byId('gd-artists').addEventListener('click', organizeByArtist);
-  byId('gd-illustration-duplicates').addEventListener('click', reviewIllustrationDuplicates);
+  byId('gd-recognize-stop').addEventListener('click', () => { if (!artistOrganizer?.cancel() && !duplicateReview?.cancel()) task?.abort(); });
+  byId('gd-artists').addEventListener('click', () => void artistOrganizer?.run());
+  byId('gd-illustration-duplicates').addEventListener('click', () => void duplicateReview?.run());
   byId('gd-lens').addEventListener('click', event => {
     const target = event.target.closest('[data-lens]');
     if (!target) return;
@@ -1227,23 +526,14 @@ function bindRecognition() {
   });
 }
 
-function layoutButtons() {
-  byId('gd-layout-list').setAttribute('aria-pressed', String(state.layout === 'list'));
-  byId('gd-layout-grid').setAttribute('aria-pressed', String(state.layout === 'grid'));
-}
-
 function decorate() {
-  for (const [id, icon] of [['gd-direction', 'sort'], ['gd-layout-list', 'list'], ['gd-layout-grid', 'grid'], ['gd-refresh', 'refresh'], ['gd-detail-close', 'close']]) {
+  for (const [id, icon] of [['gd-direction', 'sort'], ['gd-refresh', 'refresh'], ['gd-detail-close', 'close']]) {
     byId(id).replaceChildren(glyph(icon, ''));
   }
 }
 
 async function start() {
   decorate();
-  state.layout = recall('layout') === 'grid' ? 'grid' : 'list';
-  state.order = ['name', 'modified', 'created', 'size'].includes(recall('order')) ? recall('order') : 'name';
-  byId('gd-order').value = state.order;
-  layoutButtons();
   bind();
   const params = new URLSearchParams(location.search);
   if (!collectionMode && location.hash === duplicateHash) {
@@ -1258,67 +548,20 @@ async function start() {
     history.replaceState(null, '', url);
     setTimeout(() => toast(returnMessages[returned] ?? 'A conexão ao Drive não foi concluída.', { tone: returned === 'connected' ? 'green' : 'yellow' }), 200);
   }
-  await checkConnection();
+  await connection.check();
 }
 
-async function checkConnection() {
-  const retry = byId('gd-retry');
-  retry.disabled = true;
-  let session;
-  try {
-    session = await client.session();
-  } catch (error) {
-    const expired = error.status === 401;
-    showConsent(expired ? 'A sessão da RHEA expirou. Entre novamente para acessar o Meu Drive.' : error.message, true);
-    return;
-  } finally {
-    retry.disabled = false;
-  }
-  if (!session.configured) {
-    showConsent('O acesso completo ao Drive precisa ser configurado neste workspace.', true);
-    return;
-  }
-  if (!session.connected) { showConsent(''); return; }
-  if (collectionMode) {
-    try {
-      state.collection = await findIllustrationLibrary(client, AbortSignal.timeout(30_000));
-      if (!state.collection) {
-        showConsent('Não foi encontrada uma pasta Illusts com coleções de ilustrações. Confira a organização no Meu Drive.', true);
-        return;
-      }
-    } catch (error) {
-      showConsent(error.message, true);
-      return;
-    }
-    for (const button of byId('gd-rail').querySelectorAll('[data-collection]')) {
-      button.hidden = Boolean(button.dataset.collection) && !state.collection.children.has(button.dataset.collection);
-    }
-    state.folder = state.collection.root;
-    state.trail = [state.folder];
-    showApp(session);
-    await load();
-  } else {
-    showApp(session);
-    state.items = session.listing?.files ?? [];
-    state.next = session.listing?.next || '';
-    if (session.listing?.folder) state.folder = { id: session.listing.folder.id, name: root.name, can: session.listing.folder.can };
-    state.trail = [{ id: state.folder.id, name: root.name }];
-    if (state.order !== 'name') await load(); else paint();
-    return;
-  }
+function afterSession() {
+  if (!collectionMode) return;
   const url = new URL(location.href);
   if (url.searchParams.get('acao') === 'duplicatas' && url.hash === duplicateHash) {
     url.searchParams.delete('acao');
     history.replaceState(null, '', url);
     byId('gd-recog').open = true;
-    void reviewIllustrationDuplicates();
+    void duplicateReview?.run();
     byId('gd-recog-status').focus();
   }
-  recognizer.restoreModel().then(restored => {
-    if (!restored) return;
-    byId('gd-model-note').textContent = 'Modelo local pronto (guardado neste navegador).';
-    byId('gd-model-forget').hidden = false;
-  });
+  void modelControls?.restore();
 }
 
 start();

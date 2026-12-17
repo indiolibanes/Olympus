@@ -27,7 +27,7 @@ from contextlib import contextmanager, nullcontext
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'support'))
 from playwright.sync_api import sync_playwright, expect  # noqa: E402
 from rhea_harness import API, DIST, Harness  # noqa: E402
-from workspace_nav import check_workspace_nav, check_lazy_views, check_selection_entries  # noqa: E402
+from workspace_nav import check_workspace_nav, check_lazy_views, check_selection_entries, check_pending_assistant  # noqa: E402
 
 GOLDEN = Path(__file__).resolve().parent / 'support' / 'golden' / 'csp.json'
 OUTPUTS = ['/', '/rhea', '/rhea/arquivos', '/rhea/gdrive', '/rhea/mega', '/rhea/cloud', '/rhea/acervo',
@@ -160,12 +160,10 @@ def fragments(harness, viewport):
         page.wait_for_load_state('networkidle')
         before = page.evaluate('history.length')
         library = re.compile(re.escape(harness.base) + r'/rhea/library/?$')
-        # The superseded replacement may abort; allow it without requiring it.
-        superseded = (re.escape(harness.base + '/rhea/library'), 'net::ERR_ABORTED')
-        scenario.expected_failures.append(superseded)
+        replacements = []
+        page.on('request', lambda request: replacements.append(request.url)
+                if request.is_navigation_request() and request.url == harness.base + '/rhea/library' else None)
         with library_observer(scenario):
-            # hashchange and popstate both reach reflectView, so the first replacement is
-            # superseded by the second; follow the URL instead of one navigation.
             page.evaluate("setTimeout(() => { location.hash = '#telegram'; }, 0)")
             for _ in range(100):
                 if library.match(page.url):
@@ -174,9 +172,8 @@ def fragments(harness, viewport):
             assert library.match(page.url), page.url
             page.wait_for_load_state('load')
             page.wait_for_timeout(SETTLE_MS)
-        if superseded in scenario.expected_failures:
-            scenario.expected_failures.remove(superseded)
         assert page.evaluate('history.length') == before + 1, (before, page.evaluate('history.length'))
+        assert len(replacements) == 1, replacements
         scenario.assert_clean()
 
 
@@ -234,6 +231,8 @@ def main():
                     check_lazy_views(scenario, harness.base, entry, DIST)
                 with harness.scenario('selection entries ' + entry, viewport=viewport) as scenario:
                     check_selection_entries(scenario, harness.base, entry, DIST)
+            with harness.scenario('return to a pending assistant', viewport=viewport) as scenario:
+                check_pending_assistant(scenario, harness.base, DIST)
             fragments(harness, viewport)
             cloud_redirect(harness, viewport)
     print(f'ui-routes-smoke: {len(OUTPUTS)} outputs, fragments and the Cloud redirect passed at 390 and 1200 px')

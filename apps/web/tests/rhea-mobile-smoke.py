@@ -250,6 +250,7 @@ def mock(route):
             return
         assert request.post_data_json == {'title': 'Synthetic title'}
         response = {'state': 'candidates', 'candidates': [{
+            'id': 27,
             'titles': ['Synthetic title', 'Test alternate'], 'url': 'https://anilist.co/anime/27',
             'format': 'OVA', 'year': 2003, 'episodes': 2, 'genres': ['Drama'], 'studios': ['Test Studio'],
         }]}

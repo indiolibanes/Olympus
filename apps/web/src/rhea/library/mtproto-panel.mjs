@@ -1,5 +1,6 @@
 import { catalogSnapshot } from './live-catalog.mjs';
 import { setCatalogSnapshot } from './preview.mjs';
+import { showLibraryTextList } from './text-list.mjs';
 import { apiPath } from '../host.mjs';
 
 const root = document.querySelector('[data-rhea-telegram-library]');
@@ -90,11 +91,7 @@ function display(result, operation) {
   if (state === 'stage_preview') {
     stageApproval = result.stage.approval;
     get('stage-channels').textContent = result.stage.source + ' → ' + result.stage.destination;
-    get('stage-posts').replaceChildren(...result.stage.posts.map(post => {
-      const line = document.createElement('li');
-      line.textContent = '#' + post.id + ' · ' + post.caption;
-      return line;
-    }));
+    showLibraryTextList(get('stage-posts'), result.stage.posts.map(post => '#' + post.id + ' · ' + post.caption));
     if (!stageDialog.open) stageDialog.showModal();
   } else if (state === 'stage_done') {
     status.textContent += ' ' + result.copies.map(copy => '#' + copy.sourceId + ' → #' + copy.destinationId).join(' · ');
@@ -166,7 +163,7 @@ get('stage-confirm').addEventListener('click', () => {
 stageDialog.addEventListener('close', () => {
   stageApproval = undefined;
   get('stage-channels').textContent = '';
-  get('stage-posts').replaceChildren();
+  showLibraryTextList(get('stage-posts'), []);
 });
 
 for (const action of ['start', 'cancel', 'inventory', 'disconnect', 'stagepreview']) {

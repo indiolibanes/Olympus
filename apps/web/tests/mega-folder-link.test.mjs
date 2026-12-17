@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { entryLink, parseFolderLink } from '../src/rhea/mega/folder-link.mjs';
+import { entryLink, parseFolderLink } from '../src/rhea/mega/folder-link.ts';
 
 const key = 'AAECAwQFBgcICQoLDA0ODw';
 const canonical = `https://mega.nz/folder/AAAAAAAA#${key}`;
