@@ -23,6 +23,7 @@ import { DriveApiError, driveClient } from './api.mjs';
 import { createRecognizer, pixivFacts, ratingLabels } from './recognize.mjs';
 import { applyPlan, planArtists } from './organize.mjs';
 import { createArtistOrganizer } from './artist-organizer.ts';
+import { createDuplicateReview } from './duplicate-review.ts';
 import { findIllustrationLibrary } from './illustration-library.mjs';
 import { scanIllustrationDuplicates, trashIllustrationDuplicates } from './illustration-duplicates.mjs';
 
@@ -117,6 +118,7 @@ window.addEventListener('pagehide', event => {
   cancel();
   resetDrag();
   artistOrganizer?.dispose();
+  duplicateReview?.dispose();
   characterPicker?.dispose();
   modelControls?.dispose();
   recognizer.disposeModel();
@@ -456,14 +458,6 @@ const details = mountDetails({
 function openDetail(file) { return details.open(file); }
 function closeDetail() { details.close(); }
 
-function link(text, href) {
-  const anchor = element('a', '', text);
-  anchor.href = href;
-  anchor.target = '_blank';
-  anchor.rel = 'noopener noreferrer';
-  return anchor;
-}
-
 function suggestedName(file, suggestion) {
   const extension = /\.[^.]{1,5}$/.exec(file.name)?.[0] ?? '';
   const stem = extension ? file.name.slice(0, -extension.length) : file.name;
@@ -573,120 +567,39 @@ function artistScope() {
 function syncRecognitionButtons() {
   byId('gd-recognize').disabled = Boolean(task) || !state.items.some(file => file.image && file.preview);
   byId('gd-artists').disabled = Boolean(task) || !artistScope();
+  byId('gd-illustration-duplicates').disabled = Boolean(task) || !duplicateScope();
 }
 
-function duplicateFileLine(file) {
-  const row = element('li', '');
-  row.append(link(file.name, 'https://drive.google.com/open?id=' + encodeURIComponent(file.id)));
-  const size = file.width && file.height ? ' · ' + file.width + ' × ' + file.height : '';
-  row.append(element('div', 'meta muted', file.path + size + ' · ' + file.mimeType));
-  return row;
-}
+const duplicateReview = collectionMode ? createDuplicateReview({
+  mount: mountReact, trigger: byId('gd-illustration-duplicates'), dialog: byId('gd-dialog'),
+  progress: byId('gd-progress'), stop: byId('gd-recognize-stop'), ask,
+  scope: duplicateScope,
+  acquire() { return task ? null : (task = new AbortController()); },
+  release(job) { if (task === job) task = null; },
+  syncButtons: syncRecognitionButtons,
+  scan: options => scanIllustrationDuplicates(client, options),
+  trash: (rootId, rows, options) => trashIllustrationDuplicates(client, rootId, rows, options),
+  restore: file => client.trash(file, false),
+  journal(scope) {
+    const action = movementAction('iris-duplicates');
+    return ({ file, error }, path) => recordActivity('drive', scope.account, action, {
+      key: file.id, at: Date.now(), name: file.name, from: path, to: 'Lixeira',
+      result: error ? 'failed' : 'confirmed', note: error?.message,
+    });
+  },
+  status: recogStatus, toast, failure, reload: load,
+}) : null;
 
-async function reviewIllustrationDuplicates() {
-  if (task) return;
-  const job = task = new AbortController();
-  const progress = byId('gd-progress');
-  const stop = byId('gd-recognize-stop');
-  const trigger = byId('gd-illustration-duplicates');
-  const trashed = [];
-  const errors = [];
-  const account = client.account;
-  const action = movementAction('iris-duplicates');
-  let logFailed = false;
-  const setRunning = running => { progress.hidden = !running; stop.hidden = !running; };
-  progress.removeAttribute('value');
-  trigger.disabled = true;
-  setRunning(true);
-  try {
-    const callbacks = { signal: job.signal, onStep: recogStatus };
-    const plan = await scanIllustrationDuplicates(client, callbacks);
-    setRunning(false);
-    if (plan.missingRoot) {
-      recogStatus('Coloque as coleções Shaft, Danbooru e Portfolio dentro de uma pasta Illusts.');
-      return;
-    }
-    const coverage = plan.total + ' imagens encontradas em Illusts.' +
-      (plan.missing.length ? ' Sem ilustrações em ' + plan.missing.join(', ') + '.' : '') +
-      (plan.skipped ? ' ' + plan.skipped + ' sem comparação visual, verificadas por checksum quando disponível.' : '');
-    if (!plan.rows.length) {
-      recogStatus(coverage + ' Nenhuma duplicata encontrada entre as coleções.');
-      return;
-    }
-
-    const body = element('div');
-    body.append(element('p', 'meta', coverage));
-    const list = element('ol', 'gd-duplicate-plan');
-    const choices = new Map();
-    for (const row of plan.rows) {
-      const entry = element('li', '');
-      const label = element('label', 'gd-row');
-      const check = element('input', '');
-      check.type = 'checkbox';
-      check.setAttribute('aria-label', 'Selecionar cópias do grupo de ' + row.keeper.name);
-      const copies = row.copies.filter(file => file.can?.trash && file.version && row.keeper.version);
-      check.disabled = !copies.length;
-      check.checked = row.exact && !check.disabled;
-      choices.set(check, { ...row, copies });
-      label.append(check, document.createTextNode((row.exact ? 'Cópia exata' : 'Possível cópia visual') + ' · ' + row.reason));
-      const keepList = element('ul', '');
-      keepList.append(duplicateFileLine(row.keeper));
-      const discardList = element('ul', '');
-      discardList.append(...row.copies.map(duplicateFileLine));
-      entry.append(label, element('p', 'meta', 'Manter'), keepList,
-        element('p', 'meta', 'Cópias para revisar'), discardList);
-      if (copies.length !== row.copies.length) entry.append(element('p', 'meta', 'Alguns arquivos não podem ser movidos com a autorização atual.'));
-      list.append(entry);
-    }
-    body.append(list);
-    recogStatus(plan.rows.length + ' grupos encontrados.');
-    const confirmed = await ask({ title: 'Duplicatas em Illusts', body, confirm: 'Enviar cópias selecionadas à lixeira', danger: true,
-      note: 'Os links de origem ficam na descrição da cópia mantida. Confira os pares visuais antes de selecionar. O Drive permite restaurar as cópias enviadas à lixeira.' });
-    if (!confirmed) return;
-    const chosen = [...choices].filter(([check]) => check.checked && !check.disabled).map(([, row]) => row);
-    if (!chosen.length) { recogStatus('Nenhuma cópia selecionada.'); return; }
-    if (client.account !== account) throw new Error('A conta mudou desde a prévia.');
-    setRunning(true);
-    const paths = new Map(chosen.flatMap(row => row.copies.map(file => [file.id, file.path])));
-    const apply = () => trashIllustrationDuplicates(client, plan.rootId, chosen, { ...callbacks, onResult: async ({ file, error }) => {
-      if (error) errors.push(error);
-      else trashed.push(file);
-      await recordActivity('drive', account, action, {
-        key: file.id, at: Date.now(), name: file.name, from: paths.get(file.id), to: 'Lixeira',
-        result: error ? 'failed' : 'confirmed', note: error?.message,
-      }).catch(() => { logFailed = true; });
-    } });
-    if (navigator.locks) await navigator.locks.request('rhea-illusts-' + plan.rootId, { signal: job.signal }, apply);
-    else await apply();
-    recogStatus(trashed.length + ' cópias enviadas à lixeira.' +
-      (errors.length ? ' ' + errors.length + ' falhas: ' + errors[0].message : ''));
-    if (logFailed) toast('O navegador não conseguiu guardar parte do histórico.', { tone: 'yellow' });
-    if (errors.some(error => error.status === 401)) failure(errors.find(error => error.status === 401));
-  } catch (error) {
-    recogStatus(error.name === 'AbortError' ? 'Comparação interrompida. ' + trashed.length + ' cópias enviadas à lixeira.' : error.message);
-    if (error.status === 401) failure(error);
-  } finally {
-    task = null;
-    trigger.disabled = false;
-    setRunning(false);
-    if (trashed.length) {
-      toast(trashed.length + ' cópias enviadas à lixeira.', { tone: 'yellow', undo: async () => {
-        let problem;
-        for (const file of trashed) {
-          try { await client.trash(file, false); } catch (error) { problem ??= error; }
-        }
-        await load();
-        if (problem) throw problem;
-      } });
-      await load();
-    }
-  }
+function duplicateScope() {
+  if (disposed || !client.account || !state.collection || byId('gd-app').hidden) return null;
+  return { account: client.account, rootId: state.collection.root.id };
 }
 
 // ── connection ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 function showConsent(message, retry = false) {
   if (disposed) return;
   artistOrganizer?.cancel();
+  duplicateReview?.cancel();
   characterPicker?.reset();
   recognizer.clearReference();
   similarity.clear();
@@ -764,9 +677,9 @@ function bind() {
 
 function bindRecognition() {
   byId('gd-recognize').addEventListener('click', () => recognize(state.items.filter(file => file.image && file.preview)));
-  byId('gd-recognize-stop').addEventListener('click', () => { if (!artistOrganizer?.cancel()) task?.abort(); });
+  byId('gd-recognize-stop').addEventListener('click', () => { if (!artistOrganizer?.cancel() && !duplicateReview?.cancel()) task?.abort(); });
   byId('gd-artists').addEventListener('click', () => void artistOrganizer?.run());
-  byId('gd-illustration-duplicates').addEventListener('click', reviewIllustrationDuplicates);
+  byId('gd-illustration-duplicates').addEventListener('click', () => void duplicateReview?.run());
   byId('gd-lens').addEventListener('click', event => {
     const target = event.target.closest('[data-lens]');
     if (!target) return;
@@ -852,7 +765,7 @@ async function checkConnection() {
     url.searchParams.delete('acao');
     history.replaceState(null, '', url);
     byId('gd-recog').open = true;
-    void reviewIllustrationDuplicates();
+    void duplicateReview?.run();
     byId('gd-recog-status').focus();
   }
   void modelControls?.restore();

@@ -139,26 +139,29 @@ export async function scanIllustrationDuplicates(client, { signal, onStep, finge
   return { ...summary, rows: planGroups(groups, samples), skipped };
 }
 
-export async function trashIllustrationDuplicates(client, rootId, rows, { signal, onStep, onResult }) {
+export async function trashIllustrationDuplicates(client, rootId, rows, { signal, onStep, onResult, verifyScope = () => {} }) {
   const total = rows.reduce((sum, row) => sum + row.copies.length, 0);
   let done = 0;
   for (const { keeper, copies } of rows) {
     let retained = keeper;
     for (const copy of copies) {
       signal.throwIfAborted();
+      verifyScope();
       onStep('Preservando origens e verificando cópias · ' + (++done) + ' de ' + total + '…');
+      let outcome;
       try {
-        const outcome = await client.trashDuplicate(copy, retained, rootId);
-        if (!outcome.file?.trashed || outcome.keeper?.id !== retained.id || !outcome.keeper.version) {
-          throw new Error('O Drive não confirmou a preservação da cópia e de suas origens.');
-        }
-        retained = outcome.keeper;
-        await onResult({ file: outcome.file });
+        outcome = await client.trashDuplicate(copy, retained, rootId);
       } catch (error) {
-        signal.throwIfAborted();
         await onResult({ file: copy, error });
         if ([0, 401, 429, 502, 503].includes(error.status)) return;
+        continue;
       }
+      if (outcome.file?.id !== copy.id || !outcome.file.trashed || outcome.keeper?.id !== retained.id || !outcome.keeper.version) {
+        await onResult({ file: copy, error: new Error('O Drive não confirmou a preservação da cópia e de suas origens.') });
+        return;
+      }
+      retained = outcome.keeper;
+      await onResult({ file: outcome.file });
     }
   }
 }

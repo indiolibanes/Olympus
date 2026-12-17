@@ -513,6 +513,210 @@ DETAIL_CASES = ('origins', 'refresh', 'image-401', 'info-401', 'image-302', 'inf
                 'dispose-image-ok', 'dispose-info-ok', 'dispose-image-401', 'dispose-info-401')
 
 
+def review_duplicates(h, width, case='confirm'):
+    import struct
+    import zlib
+
+    def chunk(kind, payload):
+        return struct.pack('>I', len(payload)) + kind + payload + struct.pack('>I', zlib.crc32(kind + payload))
+
+    pixels = b''.join(b'\0' + bytes(70 if (x // 3 + y // 3) % 2 else 180 for x in range(32)) for y in range(32))
+    bitmap = (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 32, 32, 8, 0, 0, 0, 0))
+              + chunk(b'IDAT', zlib.compress(pixels)) + chunk(b'IEND', b''))
+    folder_type = 'application/vnd.google-apps.folder'
+
+    class Duplicates(Explorer):
+        writes = None
+
+        def __init__(self):
+            super().__init__()
+            self.writes = []
+            self.items = {}
+
+        def image(self, id, parent, digest, **extra):
+            row = dict(id=id, name=id + '.jpg', parent=parent, mimeType='image/jpeg', image=True, preview=False,
+                       md5=digest * 32, size=1000, width=1000, height=1000, version='1', can=dict(trash=True))
+            row.update(extra)
+            self.items[id] = row
+            return row
+
+        def __call__(self, action, route, request):
+            query = parse_qs(urlsplit(request.url).query, keep_blank_values=True)
+            if action == 'mobile-drive-image':
+                assert query['id'][0] in ('visual-copy', 'visual-keeper')
+                route.fulfill(body=bitmap, content_type='image/png')
+                return True
+            if action == 'mobile-drive-trash' and request.method == 'POST':
+                payload = request.post_data_json
+                self.writes.append(payload)
+                assert payload['account'] == A
+                row = self.items[payload['fileId']]
+                proof = payload.get('duplicate')
+                if proof:
+                    keeper_id = 'visual-keeper' if row['id'] == 'visual-copy' else 'keeper'
+                    assert row['id'] in ('copy-a', 'copy-b', 'visual-copy')
+                    index = len(self.writes)
+                    assert payload['version'] == '1'
+                    assert proof == dict(rootId='library', parent='art', keeperId=keeper_id,
+                                         keeperVersion=str(index), keeperParent='portfolio')
+                    receipt = dict(row, trashed=True, version='2')
+                    if case == 'bad-receipt' and index == 1:
+                        receipt['id'] = 'different-file'
+                    route.fulfill(json=dict(file=receipt, keeper=dict(self.items[keeper_id], version=str(index + 1))))
+                else:
+                    assert payload['trashed'] is False and payload['version'] == '2'
+                    route.fulfill(json=dict(row, trashed=False, version='3'))
+                return True
+            folder = query.get('folder', [''])[0]
+            if action != 'mobile-drive' or folder not in ('library', 'art', 'portfolio'):
+                return super().__call__(action, route, request)
+            name = 'Portfolio' if folder == 'portfolio' else 'Illusts'
+            if folder == 'library':
+                files = [dict(id='collection', name='Shaft', mimeType=folder_type, parent=folder),
+                         dict(id='portfolio', name='Portfolio', mimeType=folder_type, parent=folder)]
+            elif folder == 'art':
+                files = [dict(id='base', name=self.reply['account'] + '.jpg', mimeType='image/jpeg',
+                              parent=folder, image=True),
+                         self.image('copy-a', folder, 'a', name='<b>literal</b>.jpg'),
+                         self.image('copy-b', folder, 'a'),
+                         self.image('blocked-copy', folder, 'b', can=dict(trash=False)),
+                         self.image('visual-copy', folder, 'c', preview=True)]
+            else:
+                files = [self.image('keeper', folder, 'a'), self.image('blocked-keeper', folder, 'b'),
+                         self.image('visual-keeper', folder, 'd', width=2000, height=2000, preview=True)]
+            route.fulfill(json=dict(account=self.reply['account'], connected=True, configured=True, files=files,
+                                    folder=dict(id=folder, name=name), next=''))
+            return True
+
+    api = Duplicates()
+    with h.scenario('review duplicates ' + case, width, api=api) as s:
+        p = s.page
+        if case == 'deep-link':
+            p.goto(h.base + '/rhea/gdrive/?acao=duplicatas#gd-illustration-duplicates')
+            expect(p).to_have_url(re.compile(r'/rhea/iris/acervo/?#gd-illustration-duplicates$'))
+        else:
+            drive(s, '/rhea/iris/acervo/', A)
+        button = p.locator('#gd-illustration-duplicates')
+        cancel = p.locator('#gd-recognize-stop')
+        dialog = p.locator('#gd-dialog')
+        status = p.locator('#gd-recog-status')
+        confirm = p.locator('#gd-dialog-confirm')
+
+        def hold(fragment):
+            p.evaluate("""fragment => {
+              const original = window.fetch
+              window.fetch = async (url, options) => {
+                if (!String(url).includes(fragment)) return original(url, options)
+                window.fetch = original
+                const response = await original(url, options)
+                await response.clone().arrayBuffer()
+                return new Promise(resolve => {
+                  window.releaseDuplicates = () => resolve(response)
+                  document.documentElement.dataset.duplicatesHeld = fragment
+                })
+              }
+            }""", fragment)
+
+        def change_account():
+            api.reply = dict(api.reply, account=B)
+            p.locator('#gd-retry').dispatch_event('click')
+            expect(p.locator('#gd-account')).to_have_text(B)
+
+        if case == 'cancel-scan':
+            hold('search=Illusts')
+        if case != 'deep-link':
+            button.click()
+        if case == 'cancel-scan':
+            expect(p.locator('html')).to_have_attribute('data-duplicates-held', 'search=Illusts')
+            cancel.click()
+            p.evaluate('releaseDuplicates()')
+            expect(status).to_have_text('Comparação interrompida. 0 cópias enviadas à lixeira.')
+            expect(dialog).to_be_hidden()
+            assert not api.writes
+        else:
+            expect(dialog.get_by_role('heading')).to_have_text('Duplicatas em Illusts')
+            exact = dialog.get_by_role('checkbox', name='Selecionar cópias do grupo de keeper.jpg', exact=True)
+            visual = dialog.get_by_role('checkbox', name='Selecionar cópias do grupo de visual-keeper.jpg')
+            blocked = dialog.get_by_role('checkbox', name='Selecionar cópias do grupo de blocked-keeper.jpg')
+            expect(exact).to_be_checked()
+            expect(visual).not_to_be_checked()
+            expect(blocked).to_be_disabled()
+            expect(blocked).not_to_be_checked()
+            expect(dialog.locator('b')).to_have_count(0)
+            expect(dialog.get_by_role('link', name='<b>literal</b>.jpg')).to_have_attribute('rel', 'noopener noreferrer')
+            assert not api.writes
+            if case in ('cancel-dialog', 'deep-link'):
+                p.locator('#gd-dialog-cancel').click()
+            elif case == 'visual':
+                exact.uncheck()
+                visual.check()
+                confirm.click()
+                expect(status).to_have_text('1 cópias enviadas à lixeira.')
+                assert [write['fileId'] for write in api.writes] == ['visual-copy']
+            elif case == 'lock-scope':
+                p.evaluate("""() => {
+                  void navigator.locks.request('rhea-illusts-library', () => new Promise(resolve => {
+                    window.releaseDupLock = resolve
+                    document.documentElement.dataset.dupLock = 'held'
+                  }))
+                }""")
+                expect(p.locator('html')).to_have_attribute('data-dup-lock', 'held')
+                confirm.click()
+                expect(cancel).to_be_visible()
+                change_account()
+                p.evaluate('releaseDupLock()')
+                expect(status).to_contain_text('A conta ou o acervo mudou')
+                assert not api.writes
+            elif case == 'cancel-write':
+                hold('mobile-drive-trash')
+                confirm.click()
+                expect(p.locator('html')).to_have_attribute('data-duplicates-held', 'mobile-drive-trash')
+                cancel.click()
+                p.evaluate('releaseDuplicates()')
+                expect(status).to_have_text('Comparação interrompida. 1 cópias enviadas à lixeira.')
+                assert [write['fileId'] for write in api.writes] == ['copy-a']
+            else:
+                confirm.click()
+                if case == 'bad-receipt':
+                    expect(status).to_contain_text('O Drive não confirmou a preservação')
+                    expect(status).to_contain_text('0 cópias enviadas à lixeira.')
+                    assert [write['fileId'] for write in api.writes] == ['copy-a']
+                else:
+                    expect(status).to_have_text('2 cópias enviadas à lixeira.')
+                    undo = p.locator('#gd-toasts').get_by_role('button', name='Desfazer')
+                    if case == 'undo-scope':
+                        change_account()
+                        undo.press('Enter')
+                        expect(p.locator('#gd-toasts')).to_contain_text('A conta ou o acervo mudou')
+                        assert [write['fileId'] for write in api.writes] == ['copy-a', 'copy-b']
+                    else:
+                        with p.expect_response(lambda response: response.url.endswith('/mobile-drive-trash')
+                                               and response.request.post_data_json.get('fileId') == 'copy-b'
+                                               and response.request.post_data_json.get('trashed') is False):
+                            undo.press('Enter')
+                        expect(undo).to_have_count(0)
+                        assert [(write['fileId'], write.get('trashed')) for write in api.writes] == [
+                            ('copy-a', None), ('copy-b', None), ('copy-a', False), ('copy-b', False)]
+        expect(dialog).to_be_hidden()
+        expect(cancel).to_be_hidden()
+        expect(button).to_be_enabled()
+        if case in ('cancel-scan', 'cancel-dialog', 'deep-link'):
+            assert not api.writes
+        if case == 'cancel-write':
+            receipts = p.evaluate("""([database, account]) => new Promise((resolve, reject) => {
+              const open = indexedDB.open(database, 1)
+              open.onerror = () => reject(open.error)
+              open.onsuccess = () => {
+                const request = open.result.transaction('journal').objectStore('journal').get(['drive', account])
+                request.onsuccess = () => { open.result.close(); resolve(request.result.actions[0].receipts) }
+                request.onerror = () => reject(request.error)
+              }
+            })""", [STORAGE + '-activity', A])
+            assert [(r['key'], r['from'], r['to'], r['result']) for r in receipts] == [
+                ('copy-a', 'Illusts/Shaft/Illusts', 'Lixeira', 'confirmed')]
+        s.assert_clean()
+
+
 def arrange_artists(h, width, case='confirm'):
     class Artists(DetailDrive):
         lookup_count = 0
@@ -1472,6 +1676,9 @@ if __name__ == '__main__':
             explorer_guards(harness, width)
             collection_trail(harness, width)
             row_filter(harness, width)
+            for case in ('confirm', 'visual', 'cancel-dialog', 'cancel-scan', 'cancel-write', 'lock-scope',
+                         'undo-scope', 'bad-receipt', 'deep-link'):
+                review_duplicates(harness, width, case)
             for case in ('confirm', 'empty', 'cancel-plan', 'stale', 'cancel-apply', 'cancel-apply-error'):
                 arrange_artists(harness, width, case)
             model_controls(harness, width)
