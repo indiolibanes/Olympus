@@ -1,5 +1,6 @@
 """Image catalog states with local color swatches and an unavailable visual model."""
 
+import re
 import struct
 import zlib
 from urllib.parse import parse_qs, urlsplit
@@ -158,6 +159,68 @@ def run(h, viewport, recovery):
         s.assert_clean()
 
 
+def synthetic_onnx():
+    """Encode a tiny ONNX graph with the real input shape and constant synthetic scores."""
+    def varint(value):
+        encoded = bytearray()
+        while value > 127:
+            encoded.append((value & 127) | 128)
+            value >>= 7
+        return bytes(encoded + bytes([value]))
+
+    def field(number, value):
+        if isinstance(value, int):
+            return varint(number << 3) + varint(value)
+        payload = value.encode() if isinstance(value, str) else value
+        return varint(number << 3 | 2) + varint(len(payload)) + payload
+
+    def tensor_info(name, dimensions):
+        shape = b''.join(field(1, field(1, size)) for size in dimensions)
+        return field(1, name) + field(2, field(1, field(1, 1) + field(2, shape)))
+
+    scores = struct.pack('<5f', 0.02, 0.03, 0.04, 0.95, 0.91)
+    initializer = field(1, 1) + field(1, 5) + field(2, 1) + field(8, 'scores') + field(9, scores)
+    node = field(1, 'scores') + field(2, 'output') + field(4, 'Identity')
+    graph = (field(1, node) + field(2, 'synthetic') + field(5, initializer)
+             + field(11, tensor_info('image', [1, 448, 448, 3]))
+             + field(12, tensor_info('output', [1, 5])))
+    return field(1, 8) + field(7, graph) + field(8, field(2, 13))
+
+
+def model_inference(h, viewport):
+    api = Catalog(False)
+    with h.scenario('catalog-synthetic-onnx', viewport, api=api) as s:
+        p = s.page
+        p.goto(h.base + '/rhea/image-catalog/')
+        ui = lambda suffix: p.locator(PREFIX + suffix)
+        visible_text(ui('status'), 'Abrindo a pasta do catálogo…')
+        api.held.release()
+        expect(ui('grid li')).to_have_count(2)
+        ui('recognize').uncheck()
+        ui('model').locator('xpath=..').locator('summary').click()
+        csv = b'tag_id,name,category,count\n1,general,9,1\n2,sensitive,9,1\n3,questionable,9,1\n4,explicit,9,1\n5,example_character,4,1'
+        ui('model').set_input_files(dict(name='synthetic.onnx', mimeType='application/octet-stream',
+                                         buffer=synthetic_onnx()))
+        ui('tags').set_input_files(dict(name='synthetic.csv', mimeType='text/csv', buffer=csv))
+        assert not any('image-catalog-tagger' in request['url'] for request in s.requests)
+        ui('analyze').click()
+        expect(ui('analysis-status')).to_have_text('Lote concluído.', timeout=15000)
+        expect(ui('count')).to_contain_text('2 classificadas')
+        expect(ui('grid').get_by_role('button', name='Mostrar prévia')).to_have_count(2)
+        expect(ui('grid')).to_contain_text('Explícita provável')
+        expect(ui('grid')).to_contain_text('Sugestão · example character')
+        ui('character').fill('example character')
+        expect(ui('filter')).to_have_value('character')
+        expect(ui('grid li')).to_have_count(2)
+        assert sum('image-catalog-tagger' in request['url'] for request in s.requests) == 1
+        assert not any('image-catalog-embedding' in request['url'] for request in s.requests)
+        # WASM reports this warning on some virtualized CPU vendors.
+        cpu_warning = re.compile(r'\x1b\[0;93m[0-9. :\-]+ \[W:onnxruntime:Default, cpuid_info\.cc:91 LogEarlyWarning\] '
+                                 r'Unknown CPU vendor\. cpuinfo_vendor value: 0\x1b\[m')
+        s.console_errors[:] = [message for message in s.console_errors if not cpu_warning.fullmatch(message)]
+        s.assert_clean()
+
+
 def character_queries(h, viewport):
     """Keep only the current public lookup, including after a catalog reset."""
     class Characters(Catalog):
@@ -308,4 +371,6 @@ if __name__ == '__main__':
                 print(size, 'recovery' if recover else 'folder')
             character_queries(harness, size)
             print(size, 'character queries')
+            model_inference(harness, size)
+            print(size, 'synthetic ONNX inference')
     print('Catalog passed')
