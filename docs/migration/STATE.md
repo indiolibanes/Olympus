@@ -1,12 +1,30 @@
 # Migration state
 
-Stage: 7 — `feat/react-library-catalog`.
+Stage: 8 — `feat/react-library-rebuild`, from Stage 7 merge
+`ffd5ae536998e9cc578ac566a4402aa0a9e0e1e1`.
 
-Status: ready for review (S7-R06). Neon approved the stage statically
-with an environment reservation.
-Stage 3 stays paused under D7 at `0788bc5d0f2904317428658f826f557f487d6bfe`.
+Status: in progress. S8-R01 starts with the figures in the letter
+rebuild review. See [the design](design/S8-library-rebuild.md) and
+[round log](log/S8-R01.md).
 
-Last good commit: `8c02ac907eaade895be13d915c455f392c24e3e9` (PR #253 merge).
+Stage 3 remains paused under D7. Checked on 17 December 2026:
+`0788bc5d0f2904317428658f826f557f487d6bfe` is the tip of
+`feat/react-shell` and is outside the ancestry of main.
+S3-R01 and S3-R02 were accepted with reservations. The navigation
+template and typed workspace selector are still on the Stage 3 branch.
+See [its checkpoint](https://github.com/indiolibanes/RHEA/blob/0788bc5d0f2904317428658f826f557f487d6bfe/docs/migration/STATE.md).
+
+## Archived S7 closure at #254
+
+Stage 7 merged into main with the owner's authorization in
+[#254](https://github.com/indiolibanes/RHEA/pull/254). The merge tree
+equals the checked PR head. Both [PR UI](https://github.com/indiolibanes/RHEA/actions/runs/50158366167)
+and [web and MCP](https://github.com/indiolibanes/RHEA/actions/runs/50158366207)
+passed. The [post-merge UI workflow](https://github.com/indiolibanes/RHEA/actions/runs/50160317692)
+verifies main. Neon approved the product candidate statically with an
+environment reservation.
+
+Stage 7 base: `8c02ac907eaade895be13d915c455f392c24e3e9` (PR #253 merge).
 The [post-merge UI check](https://github.com/indiolibanes/RHEA/actions/runs/50130366260) passed.
 
 S7-R01 migrated read-only duplicate suggestions to TypeScript and a
@@ -42,9 +60,8 @@ The two-tree comparison, synthetic mirror rehearsal and executor review
 passed. Neon reviewed the exact candidate and requested no patch.
 See [the verdict and verification record](audit/S7.md).
 
-The owner authorized integration. [S7-R06-A1](log/S7-R06-A1.md)
-aligns the mobile smoke fixture with the metadata endpoint.
-Next action: complete PR #254 checks and integrate Stage 7.
+[S7-R06-A1](log/S7-R06-A1.md) aligned the mobile smoke fixture with the
+metadata endpoint.
 
 ## Archived S6 closure at #253
 
