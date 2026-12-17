@@ -2,16 +2,15 @@
 
 Stage: 3 — `feat/react-shell`.
 
-Status: in progress. The owner resumed Stage 3. S3-R03 reconciles the
-R01 and R02 work with main at `ffd5ae536998e9cc578ac566a4402aa0a9e0e1e1`
-and addresses the workspace navigation observations N2 and Q2.
-See [the correction log](log/S3-R03.md).
+Status: in progress. S3-R03 is on main through PR #255. The local
+`candidate/s3-shell-continuation` recovers the face and appearance checks,
+Operations Center, Activity, and Assistant/MCP on top of that merge.
+It preserves the existing upload markup and behavior. See
+[S3-POST-255](log/S3-POST-255.md) for evidence and restoration.
 
 Stage 8 is paused at `c522df8f253ab6dd247d7fd59055498db1324668`.
-Next action: independent review of S3-R03 before the remaining shell
-units described in [the design](design/S3-shell.md). The face and
-settings, upload markup, operations, activity and assistant/MCP units
-remain in scope.
+Next action: independently review the continuation candidate and run the
+actual GitHub Actions workflow at its published HEAD before integration.
 
 ## Archived S7 closure at #254
 
