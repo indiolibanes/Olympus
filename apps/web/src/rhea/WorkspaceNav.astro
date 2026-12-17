@@ -1,0 +1,19 @@
+---
+import BrandIcon from './BrandIcon.astro';
+import { workspaceLinks } from './workspace-links';
+
+interface Props {
+  class: 'side-nav' | 'section-nav';
+}
+
+const { class: className } = Astro.props;
+---
+<nav class={className} aria-label="Navegação da RHEA">
+  {workspaceLinks.map(([href, label, icon]) => (
+    <a href={href} aria-current={href === '#explorador' ? 'location' : undefined}>
+      {typeof icon === 'string'
+        ? <BrandIcon provider={icon} />
+        : <span class="rhea-brand-stack" aria-hidden="true">{icon.map(provider => <BrandIcon provider={provider} />)}</span>}{label}
+    </a>
+  ))}
+</nav>

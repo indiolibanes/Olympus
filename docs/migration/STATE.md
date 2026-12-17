@@ -1,10 +1,24 @@
 # Migration state
 
-Stage: 7 — `feat/react-library-catalog`.
+Stage: 3 — `feat/react-shell`.
 
-Status: ready for review (S7-R06). Neon approved the stage statically
-with an environment reservation.
-Stage 3 stays paused under D7 at `0788bc5d0f2904317428658f826f557f487d6bfe`.
+Status: in progress. The owner resumed Stage 3. S3-R03 reconciles the
+R01 and R02 work with main at `ffd5ae536998e9cc578ac566a4402aa0a9e0e1e1`
+and addresses the workspace navigation observations N2 and Q2.
+See [the correction log](log/S3-R03.md).
+
+Stage 8 is paused at `c522df8f253ab6dd247d7fd59055498db1324668`.
+Next action: independent review of S3-R03 before the remaining shell
+units described in [the design](design/S3-shell.md). The face and
+settings, upload markup, operations, activity and assistant/MCP units
+remain in scope.
+
+## Archived S7 closure at #254
+
+Stage 7 merged into main through [PR #254](https://github.com/indiolibanes/RHEA/pull/254).
+The [post-merge UI check](https://github.com/indiolibanes/RHEA/actions/runs/50160317692)
+passed. Neon approved the candidate statically with an environment
+reservation.
 
 Last good commit: `8c02ac907eaade895be13d915c455f392c24e3e9` (PR #253 merge).
 The [post-merge UI check](https://github.com/indiolibanes/RHEA/actions/runs/50130366260) passed.
@@ -44,7 +58,6 @@ See [the verdict and verification record](audit/S7.md).
 
 The owner authorized integration. [S7-R06-A1](log/S7-R06-A1.md)
 aligns the mobile smoke fixture with the metadata endpoint.
-Next action: complete PR #254 checks and integrate Stage 7.
 
 ## Archived S6 closure at #253
 
