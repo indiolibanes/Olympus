@@ -30,7 +30,11 @@ loading. See [S7-R03](log/S7-R03.md).
 S7-R04 migrated provider and recorded-audit results, including clearing
 across provider and topic changes. See [S7-R04](log/S7-R04.md).
 
-Next action: migrate forum topic posts and series evidence. See [S7-R05](log/S7-R05.md).
+S7-R05 migrated forum topic posts and series evidence. Built Library
+flows and the standalone letter rebuild smoke passed. All eight local
+Library screenshot hashes matched R02. See [S7-R05](log/S7-R05.md).
+
+Next action: verify the Telegram reference channel check and consolidate Stage 7.
 See [design](design/S7-library-catalog.md) and [round log](log/S7-R01.md).
 
 ## Archived S6 closure at #253

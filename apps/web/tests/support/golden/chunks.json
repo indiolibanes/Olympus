@@ -12,11 +12,11 @@
       "brotli": 2735,
       "sha256": "f609e49854a1c0711493cda8b6fa31efc7090cce3013344b015c69e3b729c9b8"
     },
-    "/_astro/AnimeEnrichment.astro_astro_type_script_index_0_lang.T5O5GrUf.js": {
+    "/_astro/AnimeEnrichment.astro_astro_type_script_index_0_lang.CVpA3HMv.js": {
       "bytes": 126173,
       "gzip": 42102,
-      "brotli": 37128,
-      "sha256": "7cba66a5091d059da71ec2c20a961d1e040193eea3443fda0aced71584f872c3"
+      "brotli": 37150,
+      "sha256": "1c2e960bbdba496bdfe0f022a10555edcdb502d6e49e8282813620eeb93fb42a"
     },
     "/_astro/CloudListing.YgTddGyM.js": {
       "bytes": 2246,
@@ -42,11 +42,11 @@
       "brotli": 4018,
       "sha256": "ebf0118be945e921b5b7307fce6e6fba4750e5c21f9b8c305ef65bf9d3015adf"
     },
-    "/_astro/TelegramLibrary.astro_astro_type_script_index_0_lang.DHvf5IA6.js": {
-      "bytes": 52106,
-      "gzip": 18520,
-      "brotli": 16671,
-      "sha256": "c47b38e29ad349a4c9d8e799b9e23e950938122f01b5746258f9ab8afad379c3"
+    "/_astro/TelegramLibrary.astro_astro_type_script_index_0_lang.CoyDBKOW.js": {
+      "bytes": 52882,
+      "gzip": 18695,
+      "brotli": 16852,
+      "sha256": "9f11c66aa93774fb6a9991cbc7dbf6c675d97be43b5ab442ab845b85d1094302"
     },
     "/_astro/UploadBatches.CkmP8tRi.js": {
       "bytes": 2703,
@@ -216,11 +216,11 @@
       "brotli": 2541,
       "sha256": "ab6f8c3871aac736ce5c8f77be7b579acf7de78d8bac69942d5ce580565345d5"
     },
-    "/_astro/episode-audit-view.BPzHr8_9.js": {
-      "bytes": 74448,
-      "gzip": 27064,
-      "brotli": 24326,
-      "sha256": "938ae48b0d799ac26187bc7ac74b532e87c021ff64e9cd491185f8b57beb45fb"
+    "/_astro/episode-audit-view.BIcm0SCA.js": {
+      "bytes": 74785,
+      "gzip": 27194,
+      "brotli": 24453,
+      "sha256": "434339bddf61dc4de485dfff7006475b56ff34d58cefcd0415d1b753755dd2f9"
     },
     "/_astro/evidence-cards.ljWjc3RA.js": {
       "bytes": 1236,
@@ -251,6 +251,12 @@
       "gzip": 855,
       "brotli": 759,
       "sha256": "4f6ebe243da3e71008cbdcf3ac779ff898033cb3538483ac22de3e924c007e9b"
+    },
+    "/_astro/forum-post-cards.B-XF1d_v.js": {
+      "bytes": 1430,
+      "gzip": 731,
+      "brotli": 647,
+      "sha256": "cc39dbfa5ed3c214bc7a4e92066b66ccd37ed55cf79f83156c2441b4775e7c8a"
     },
     "/_astro/host.BwEfLRAY.js": {
       "bytes": 321,
@@ -372,6 +378,12 @@
       "brotli": 541,
       "sha256": "174e7e98105b02138bee9b4c62dfc8a01980db395f9e6c916db999c091115562"
     },
+    "/_astro/series-evidence-cards.Dgjzv9Ub.js": {
+      "bytes": 1000,
+      "gzip": 540,
+      "brotli": 473,
+      "sha256": "4610b17adf44ff0e034dffb761b3d62031125bb73445c8a6cb0494070007a2bf"
+    },
     "/_astro/shaft-index.CRiLDguZ.js": {
       "bytes": 11431,
       "gzip": 4953,
@@ -384,11 +396,11 @@
       "brotli": 245,
       "sha256": "8a878ceb1bcbebb1198345d3778468be66aded112f2c2d147531737290671705"
     },
-    "/_astro/solar-scene.DP3y9aF1.js": {
+    "/_astro/solar-scene.D0EURUxp.js": {
       "bytes": 556824,
-      "gzip": 138707,
-      "brotli": 114070,
-      "sha256": "111a02be96144a1dd1c8bb997d7bdfee268531789b72b2c650529dbfe0e2a238"
+      "gzip": 138708,
+      "brotli": 114098,
+      "sha256": "fdde767f06af0fe262cb36d7c56c174808f6f025d3430106a4a6fbe907b5bb0e"
     },
     "/_astro/source-serif-4-display.DVzU-apw.woff": {
       "bytes": 109888,
@@ -552,8 +564,8 @@
       "/_astro/lamps.DAOAp01B.css",
       "/_astro/views.CNLlosEe.css",
       "/_astro/_..C9m0gOxd.css",
-      "/_astro/AnimeEnrichment.astro_astro_type_script_index_0_lang.T5O5GrUf.js",
-      "/_astro/TelegramLibrary.astro_astro_type_script_index_0_lang.DHvf5IA6.js",
+      "/_astro/AnimeEnrichment.astro_astro_type_script_index_0_lang.CVpA3HMv.js",
+      "/_astro/TelegramLibrary.astro_astro_type_script_index_0_lang.CoyDBKOW.js",
       "/_astro/OperationsCenter.astro_astro_type_script_index_0_lang.BNvLRB64.js"
     ],
     "/rhea/mega/": [
@@ -567,8 +579,8 @@
     ]
   },
   "imports": {
-    "/_astro/solar-scene.DP3y9aF1.js": [
-      "/_astro/AnimeEnrichment.astro_astro_type_script_index_0_lang.T5O5GrUf.js"
+    "/_astro/solar-scene.D0EURUxp.js": [
+      "/_astro/AnimeEnrichment.astro_astro_type_script_index_0_lang.CVpA3HMv.js"
     ],
     "/_astro/image-catalog-tagger.ATZRGTun.js": [
       "/_astro/Explorer.astro_astro_type_script_index_0_lang.DQHFxPlH.js",
@@ -581,17 +593,23 @@
       "/_astro/shaft-index.CRiLDguZ.js"
     ],
     "/_astro/catalog-cards.CNwlUaNN.js": [
-      "/_astro/TelegramLibrary.astro_astro_type_script_index_0_lang.DHvf5IA6.js"
+      "/_astro/TelegramLibrary.astro_astro_type_script_index_0_lang.CoyDBKOW.js"
     ],
     "/_astro/duplicate-rows.B6XvTwik.js": [
-      "/_astro/TelegramLibrary.astro_astro_type_script_index_0_lang.DHvf5IA6.js"
+      "/_astro/TelegramLibrary.astro_astro_type_script_index_0_lang.CoyDBKOW.js"
     ],
     "/_astro/evidence-cards.ljWjc3RA.js": [
-      "/_astro/TelegramLibrary.astro_astro_type_script_index_0_lang.DHvf5IA6.js",
-      "/_astro/TelegramLibrary.astro_astro_type_script_index_0_lang.DHvf5IA6.js"
+      "/_astro/TelegramLibrary.astro_astro_type_script_index_0_lang.CoyDBKOW.js",
+      "/_astro/TelegramLibrary.astro_astro_type_script_index_0_lang.CoyDBKOW.js"
+    ],
+    "/_astro/forum-post-cards.B-XF1d_v.js": [
+      "/_astro/TelegramLibrary.astro_astro_type_script_index_0_lang.CoyDBKOW.js"
+    ],
+    "/_astro/series-evidence-cards.Dgjzv9Ub.js": [
+      "/_astro/TelegramLibrary.astro_astro_type_script_index_0_lang.CoyDBKOW.js"
     ],
     "/_astro/text-list-rows.DSuPxYbV.js": [
-      "/_astro/TelegramLibrary.astro_astro_type_script_index_0_lang.DHvf5IA6.js"
+      "/_astro/TelegramLibrary.astro_astro_type_script_index_0_lang.CoyDBKOW.js"
     ],
     "/_astro/published-results.B_k6y7zR.js": [
       "/_astro/_...entry_.astro_astro_type_script_index_0_lang.4I-03ukX.js"

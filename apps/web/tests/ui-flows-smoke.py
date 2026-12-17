@@ -19,6 +19,7 @@ class Library:
         self.messages = []
         self.calls = []
         self.topics = []
+        self.forum_posts = [{'id': 501, 'kind': 'document', 'filename': '[Fixture] Kite - 01.mkv', 'sizeBytes': 1000}]
         self.activity = None
         self.copy_result = None
 
@@ -42,8 +43,7 @@ class Library:
         self.calls.append((op, data))
         if request.method == 'POST' and op == 'forumpage' and self.topics and data == {'topicId': 1, 'cursor': None}:
             body = {'state': 'forum_page', 'forum': {'channelId': '22222', 'next': None, 'topicId': 1,
-                    'posts': [{'id': 501, 'kind': 'document', 'filename': '[Fixture] Kite - 01.mkv',
-                               'sizeBytes': 1000}]}}
+                    'posts': self.forum_posts}}
         elif request.method == 'POST' and op == 'stagepreview' and data is None and self.copy_result:
             token = 'A' if self.calls.count((op, None)) == 1 else 'B'
             body = {'state': 'stage_preview', 'stage': {
@@ -336,6 +336,8 @@ def letter_entry(harness, viewport):
 def topics(harness, viewport):
     api = Library()
     api.topics = [{'id': 1, 'title': 'Requests'}, {'id': 30, 'title': 'Letter K'}]
+    api.forum_posts = [dict(api.forum_posts[0], id=502, albumId='fixture-album'),
+                       dict(api.forum_posts[0], id=501, albumId='fixture-album', filename='Kite - 02.mkv')]
     with library(harness, viewport, 'topic navigation', api) as s:
         page = s.page
         nav = page.locator('#library-flow')
@@ -346,13 +348,55 @@ def topics(harness, viewport):
         expect(page.locator('#flow-title-2')).to_be_focused()
         expect(nav.locator('[data-flow-go="2"]')).to_have_attribute('aria-current', 'step')
         visible_text(page.locator('#forum-status'), 'Catálogo disponível.')
-        visible_text(page.locator('#forum-items'), 'Kite')
+        items = page.locator('#forum-items')
+        album = items.locator('details > summary')
+        expect(album).to_have_text('Lote de arquivos · 2 itens nesta lista')
+        album.press('Enter')
+        expect(items.get_by_role('link', name='Abrir no Telegram')).to_have_count(2)
+        expect(items.get_by_role('link', name='Abrir no Telegram').first).to_have_attribute(
+            'href', 'https://t.me/c/22222/502')
         page.locator('#forum-query').fill('absent')
         expect(page.locator('#forum-items')).not_to_contain_text('Kite')
         nav.locator('[data-flow-go="1"]').click()
         expect(page.locator('#flow-title-1')).to_be_focused()
         expect(page.locator('#forum-inventory')).to_be_hidden()
         assert ('forumpage', {'topicId': 1, 'cursor': None}) in api.calls
+
+
+def series_evidence(harness, viewport):
+    class SeriesAPI(Library):
+        def __call__(self, action, route, request):
+            if action == 'telegram-reference' and request.method == 'GET':
+                route.fulfill(body='# Animes\n## Kite\n[Fixture] Kite - 01 [1080p]\n', content_type='text/plain')
+                return True
+            return super().__call__(action, route, request)
+
+    api = SeriesAPI()
+    with library(harness, viewport, 'series evidence opens on demand', api) as s:
+        page = s.page
+        page.locator('#library-flow-tools').click()
+        page.locator('#series-library-open').click()
+        dialog = page.locator('#series-library')
+        summary = dialog.locator('#series-library-items details > summary')
+        expect(summary).to_have_text('Kite · 0/1 com link')
+        expect(dialog.locator('#series-library-items li')).to_have_count(0)
+        summary.press('Enter')
+        row = dialog.locator('#series-library-items li')
+        expect(row).to_have_attribute('data-status', 'unchecked')
+        expect(row).to_contain_text('Kite - 01')
+        expect(row).to_contain_text('Aguardando conferência')
+        query = dialog.locator('#series-library-search')
+        query.fill('Ki')
+        expect(dialog.locator('#series-library-items details')).to_have_attribute('open', '')
+        expect(row).to_have_count(1)
+        query.fill('Outra série')
+        expect(summary).to_have_count(0)
+        query.clear()
+        expect(summary).to_have_count(1)
+        expect(row).to_have_count(0)
+        page.keyboard.press('Escape')
+        expect(dialog).to_be_hidden()
+        assert not api.writes
 
 
 def approval(harness, viewport, result):
@@ -734,6 +778,7 @@ if __name__ == '__main__':
             duplicate_suggestions(harness, viewport, fail_chunk=True)
             letter_entry(harness, viewport)
             topics(harness, viewport)
+            series_evidence(harness, viewport)
             approval(harness, viewport, 'stage_done')
             approval(harness, viewport, 'unavailable')
             queue(harness, viewport)

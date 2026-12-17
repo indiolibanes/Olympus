@@ -1,3 +1,4 @@
+import { showLibraryEvidence } from './evidence-views.mjs';
 import { inventoryComplete, seriesLibrarySnapshot } from './forum-panel.mjs';
 import { forumPageSize, forumResponse } from './forum-contract.mjs';
 import { mirrorResponse } from './mirror-contract.mjs';
@@ -102,28 +103,53 @@ function fileStatus(file, links, scanOf) {
   return seriesFileStatus(links, scanOf(file.series), { unlocatedReceipt: unlocated.has(file.line) });
 }
 
-function fileRow(row, links, status) {
-  const item = element('li');
-  item.dataset.status = status;
-  item.append(element('span', row.name));
-  const details = element('small');
-  if (row.section) details.append(element('span', row.section));
+function fileEvidence(row, links, status) {
+  const notes = row.section ? [row.section] : [];
   if (status === 'inconclusive' || !links.length) {
-    details.append(element('span', unlocated.has(row.line) && status === 'inconclusive' ? statusText.receipt : statusText[status]));
+    notes.push(unlocated.has(row.line) && status === 'inconclusive' ? statusText.receipt : statusText[status] ?? '');
   }
-  for (const link of links) {
+  const actions = links.map(link => {
     const checked = evidence.get(row.line)?.some(record => record.url === link.url && record.state === link.state);
     const state = link.state === 'written' ? (checked ? 'Escrita conferida' : 'Escrita registrada') :
       link.state === 'pending' ? (checked ? 'Cópia pendente em Requests' : 'Cópia pendente registrada') :
       checked ? 'Leitura conferida' : 'Leitura registrada';
-    const action = element('a', state + ' · Abrir no Telegram');
-    action.href = link.url;
-    action.target = '_blank';
-    action.rel = 'noopener noreferrer';
+    return { url: link.url, label: state + ' · Abrir no Telegram' };
+  });
+  return { key: row.line, name: row.name, status, notes, links: actions };
+}
+
+function fileRow(row) {
+  const item = element('li');
+  item.dataset.status = row.status;
+  const details = element('small');
+  for (const text of row.notes) details.append(element('span', text));
+  for (const { url, label } of row.links) {
+    const action = element('a', label);
+    Object.assign(action, { href: url, target: '_blank', rel: 'noopener noreferrer' });
     details.append(action);
   }
-  item.append(details);
+  item.append(element('span', row.name), details);
   return item;
+}
+
+function showSeries(rows) {
+  showLibraryEvidence('series', items, rows, cards => items.replaceChildren(...cards.map(model => {
+    const card = element('details');
+    card.dataset.series = model.series;
+    card.append(element('summary', model.heading));
+    const populate = () => {
+      const list = element('ul');
+      list.append(...model.files().map(fileRow));
+      card.append(list);
+    };
+    if (model.open) {
+      card.open = true;
+      populate();
+    } else {
+      card.addEventListener('toggle', () => { if (card.open && card.children.length === 1) populate(); });
+    }
+    return card;
+  })));
 }
 
 const filters = {
@@ -180,24 +206,12 @@ function render() {
     [totals.inconclusive, 'inconclusivo', 'inconclusivos'], [totals.missing, 'não localizado', 'não localizados']]
     .filter(([count]) => count).map(([count, one, many]) => count + ' ' + (count === 1 ? one : many));
   get('summary').textContent = groups.size && summary.length ? 'No catálogo: ' + summary.join(' · ') + '.' : '';
-  items.replaceChildren(...matches.slice(0, visible).map(({ series, rows }) => {
-    const card = element('details');
-    card.dataset.series = series;
-    const available = rows.filter(row => row.links.length).length;
-    card.append(element('summary', series + ' · ' + available + '/' + rows.length + ' com link'));
-    const populate = () => {
-      const list = element('ul');
-      for (const { file, links, status } of rows) list.append(fileRow(file, links, status));
-      card.append(list);
-    };
-    if (open.has(series)) {
-      card.open = true;
-      populate();
-    } else {
-      card.addEventListener('toggle', () => { if (card.open && card.children.length === 1) populate(); });
-    }
-    return card;
-  }));
+  showSeries(matches.slice(0, visible).map(({ series, rows }) => ({
+    series,
+    heading: series + ' · ' + rows.filter(row => row.links.length).length + '/' + rows.length + ' com link',
+    open: open.has(series),
+    files: () => rows.map(({ file, links, status }) => fileEvidence(file, links, status)),
+  })));
   get('more').hidden = matches.length <= visible;
 }
 
