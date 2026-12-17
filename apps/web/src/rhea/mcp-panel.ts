@@ -1,78 +1,141 @@
-import { json, request } from './tools.mjs';
-import { host } from './host.mjs';
+export interface AssistantServices {
+  host: { storage: string; tools?: string };
+  json<T>(endpoint: string, options?: RequestInit): Promise<T>;
+  request(endpoint: string, options?: RequestInit): Promise<Response>;
+}
+
+interface Grant {
+  id: string;
+  provider?: string;
+  client?: string;
+  scope: string;
+  label?: string | null;
+  active?: boolean;
+  persistent?: boolean;
+  expires: number;
+  lastActivity?: number | null;
+}
+
+interface Client { id: string; label: string; provider: string; auth: string }
+interface SecurityEvent { created: number; client?: string; action: string; result: string }
+interface SecurityState {
+  grants: Grant[];
+  endpoint?: string;
+  namespace?: string;
+  clients?: Client[];
+  events?: SecurityEvent[];
+  mode?: string;
+  drive?: string;
+  configured?: boolean;
+  subject?: string;
+  identities?: string[];
+  owner?: boolean;
+  invites?: { actor: string; client: string; accepted: boolean }[];
+  canRedeemInvite?: boolean;
+  recentConnections?: number[];
+}
+
+interface Consent {
+  proof: string;
+  account?: string | null;
+  label?: string | null;
+  client?: string;
+  redirectOrigin?: string;
+  redirectPath?: string;
+  canOrganize?: boolean;
+  canPropose?: boolean;
+  scope?: string;
+}
+
+interface Plan {
+  id: string;
+  client: string;
+  action: string;
+  state: string;
+  payload: { source?: { name: string }; destination?: { path: string }; name?: string; size?: number };
+}
+
+export function byId<T extends HTMLElement = HTMLElement>(id: string): T {
+  const element = document.getElementById(id);
+  if (!element) throw new Error('Missing Assistant element: ' + id);
+  return element as T;
+}
+
+const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
+const statusOf = (error: unknown) => error instanceof Error && 'status' in error ? error.status : undefined;
 
 // The Private keeps `relay:*` grants and `relay_*` actions; RHEA uses `rhea:*`. Match the name after the prefix.
-const hasScope = (item, scope) => item.scope.split(' ').some(value => value === 'rhea:' + scope || value === 'relay:' + scope);
-const actionName = action => String(action).replace(/^(?:rhea|relay)_/, '');
+const hasScope = (item: Grant, scope: string) => item.scope.split(' ').some(value => value === 'rhea:' + scope || value === 'relay:' + scope);
+const actionName = (action: string) => String(action).replace(/^(?:rhea|relay)_/, '');
 
 const idPattern = /^[A-Za-z0-9_-]{43}$/;
-const byId = id => document.getElementById(id);
 const requestKey = 'rhea-mcp-request';
-const body = input => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
+const body = (input: object): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
 
-export function mountMcpPanel() {
+export function mountMcpPanel({ host, json, request }: AssistantServices) {
   const panel = byId('mcp-review');
   const notice = byId('mcp-notice');
   const approval = byId('mcp-approval');
   const entries = byId('mcp-grants');
-  const approve = byId('mcp-approve');
-  const deny = byId('mcp-deny');
-  const allowPropose = byId('mcp-allow-propose');
-  const allowOrganize = byId('mcp-allow-organize');
-  const provision = byId('mcp-provision');
-  const clientSelect = byId('mcp-client');
-  const inviteCode = byId('mcp-invite-code');
-  const createInvite = byId('mcp-invite-create');
-  const redeemInvite = byId('mcp-invite-redeem');
-  let id;
-  let pending;
+  const approve = byId<HTMLButtonElement>('mcp-approve');
+  const deny = byId<HTMLButtonElement>('mcp-deny');
+  const allowPropose = byId<HTMLButtonElement>('mcp-allow-propose');
+  const allowOrganize = byId<HTMLButtonElement>('mcp-allow-organize');
+  const provision = byId<HTMLFormElement>('mcp-provision');
+  const clientSelect = byId<HTMLSelectElement>('mcp-client');
+  const inviteCode = byId<HTMLOutputElement>('mcp-invite-code');
+  const createInvite = byId<HTMLFormElement>('mcp-invite-create');
+  const redeemInvite = byId<HTMLFormElement>('mcp-invite-redeem');
+  let id: string | null = null;
+  let pending: Consent | null = null;
+  let deciding = false;
   let revision = 0;
-  let displayedRequest = null;
-  let grants;
+  let displayedRequest: string | null = null;
+  let grants: Grant[] | null = null;
   let legacy = false;
-  const provider = byId('assistant-provider');
+  const provider = byId<HTMLSelectElement>('assistant-provider');
   const state = byId('assistant-mcp-state');
   const plans = byId('mcp-proposals');
   const planList = byId('mcp-proposal-list');
   const planStatus = byId('mcp-proposal-status');
   let planGeneration = 0;
-  const labelKey = id => host.storage + '-mcp-label:' + id;
-  const localLabel = id => { try { return localStorage.getItem(labelKey(id)) || ''; } catch { return ''; } };
+  const labelKey = (id: string) => host.storage + '-mcp-label:' + id;
+  const localLabel = (id: string) => { try { return localStorage.getItem(labelKey(id)) || ''; } catch { return ''; } };
 
-  const names = { gpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' };
-  const modes = { private: 'Privado', invite: 'Convite', 'multi-user': 'Multiusuário' };
-  const driveStates = { connected: 'conectado', disconnected: 'desconectado', disabled: 'desabilitado',
+  const names: Partial<Record<string, string>> = { gpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' };
+  const modes: Partial<Record<string, string>> = { private: 'Privado', invite: 'Convite', 'multi-user': 'Multiusuário' };
+  const driveStates: Partial<Record<string, string>> = { connected: 'conectado', disconnected: 'desconectado', disabled: 'desabilitado',
     reauthorization_required: 'requer nova autorização Google', misconfigured: 'configuração incompleta',
     account_conflict: 'bloqueado por conflito de conta Google' };
-  const date = time => new Date(time * 1000).toLocaleString('pt-BR');
-  const item = text => Object.assign(document.createElement('li'), { textContent: text });
-  const events = { oauth_user_review: 'Consentimento', oauth_revoke: 'Revogação', oauth_revoke_all: 'Revogação da conta',
+  const date = (time: number) => new Date(time * 1000).toLocaleString('pt-BR');
+  const item = (text: string) => Object.assign(document.createElement('li'), { textContent: text });
+  const events: Partial<Record<string, string>> = { oauth_user_review: 'Consentimento', oauth_revoke: 'Revogação', oauth_revoke_all: 'Revogação da conta',
     oauth_revoke_global: 'Revogação da instância', oauth_refresh_replay: 'Reutilização de token de renovação',
     invite_created: 'Convite criado', invite_redeemed: 'Convite aceito', invite_revoked: 'Convite revogado' };
-  const outcomes = { approved: 'aprovado', approved_organization: 'organização aprovada', denied: 'recusado',
+  const outcomes: Partial<Record<string, string>> = { approved: 'aprovado', approved_organization: 'organização aprovada', denied: 'recusado',
     revoked: 'revogado', started: 'iniciado', succeeded: 'concluído', partially_completed: 'conclusão parcial',
     refused_or_failed: 'recusado ou interrompido' };
 
-  function renderSecurity(result) {
-    byId('mcp-policy').textContent = `Modo ${modes[result.mode]} · Drive persistente ${driveStates[result.drive]}` +
+  function renderSecurity(result: SecurityState, clients: Client[], securityEvents: SecurityEvent[]) {
+    byId('mcp-policy').textContent = `Modo ${modes[result.mode ?? '']} · Drive persistente ${driveStates[result.drive ?? '']}` +
       (result.configured ? '' : ' · Política de acesso indisponível');
     byId('mcp-security-details').hidden = false;
     byId('mcp-identities').textContent = ['Sua identidade Access: ' + result.subject,
-      result.identities.length ? 'Identidades na configuração: ' + result.identities.join(', ') : ''].filter(Boolean).join(' · ');
+      result.identities?.length ? 'Identidades na configuração: ' + result.identities.join(', ') : ''].filter(Boolean).join(' · ');
     byId('mcp-events').replaceChildren(
       ...(result.recentConnections ?? []).map(time => item(date(time) + ' · Nova conexão MCP na instância')),
-      ...result.events.map(event => item(
+      ...securityEvents.map(event => item(
       [date(event.created), event.client, events[event.action] ?? event.action, outcomes[event.result]].filter(Boolean).join(' · '))));
-    byId('mcp-revoke-all').hidden = !result.grants.length && !result.clients.length;
+    byId('mcp-revoke-all').hidden = !result.grants.length && !clients.length;
     byId('mcp-revoke-global').hidden = !result.owner;
     const selected = clientSelect.value;
-    clientSelect.replaceChildren(...result.clients.map(client => new Option(
+    clientSelect.replaceChildren(...clients.map(client => new Option(
       [client.label, names[client.provider], client.id, client.auth].filter(Boolean).join(' · '), client.id)));
-    if (result.clients.some(client => client.id === selected)) clientSelect.value = selected;
-    provision.hidden = !result.clients.length;
-    createInvite.hidden = !result.owner || result.mode !== 'invite' || !result.clients.length;
+    if (clients.some(client => client.id === selected)) clientSelect.value = selected;
+    provision.hidden = !clients.length;
+    createInvite.hidden = !result.owner || result.mode !== 'invite' || !clients.length;
     redeemInvite.hidden = !result.canRedeemInvite;
-    byId('mcp-invites').replaceChildren(...result.invites.map(invite => {
+    byId('mcp-invites').replaceChildren(...(result.invites ?? []).map(invite => {
       const row = item(invite.actor + ' · ' + invite.client + (invite.accepted ? ' · aceito' : ' · pendente'));
       const button = Object.assign(document.createElement('button'), { type: 'button', className: 'editorial-action',
         textContent: 'Revogar convite' });
@@ -86,9 +149,9 @@ export function mountMcpPanel() {
     }));
   }
 
-  async function perform(operation) {
+  async function perform(operation: () => Promise<void>) {
     try { await operation(); }
-    catch (error) { notice.textContent = error.message; }
+    catch (error) { notice.textContent = messageOf(error); }
   }
 
   provision.addEventListener('submit', event => {
@@ -104,8 +167,8 @@ export function mountMcpPanel() {
   createInvite.addEventListener('submit', event => {
     event.preventDefault();
     void perform(async () => {
-      const subject = new FormData(createInvite).get('subject').trim();
-      const result = await json('mcp-invite', body({ action: 'create', subject, client: clientSelect.value }));
+      const subject = String(new FormData(createInvite).get('subject') ?? '').trim();
+      const result = await json<{ code: string; expires: number }>('mcp-invite', body({ action: 'create', subject, client: clientSelect.value }));
       inviteCode.value = result.code;
       await refresh('Convite de leitura criado. Válido até ' + date(result.expires) + '.');
     });
@@ -113,14 +176,14 @@ export function mountMcpPanel() {
   redeemInvite.addEventListener('submit', event => {
     event.preventDefault();
     void perform(async () => {
-      const code = new FormData(redeemInvite).get('code').trim();
-      const result = await json('mcp-invite', body({ action: 'redeem', code }));
+      const code = String(new FormData(redeemInvite).get('code') ?? '').trim();
+      const result = await json<{ accepted: boolean }>('mcp-invite', body({ action: 'redeem', code }));
       if (!result.accepted) throw new Error('Convite inválido, expirado ou já utilizado.');
       redeemInvite.reset();
       await refresh('Convite aceito. Prepare sua conexão usando seu Drive.');
     });
   });
-  for (const [id, global] of [['mcp-revoke-all', false], ['mcp-revoke-global', true]]) {
+  for (const [id, global] of [['mcp-revoke-all', false], ['mcp-revoke-global', true]] as const) {
     byId(id).addEventListener('click', () => {
       if (!window.confirm(global ? 'Revogar todas as autorizações MCP de todas as identidades desta instância?'
         : 'Revogar todas as autorizações MCP desta conta RHEA?')) return;
@@ -141,18 +204,18 @@ export function mountMcpPanel() {
   }
   provider.addEventListener('change', updateProvider);
 
-  const labels = {
+  const labels: Partial<Record<string, string>> = {
     create_folder: 'Criar pasta', rename_file: 'Renomear', move_file: 'Mover',
     trash_file: 'Mover para a lixeira', prepare_upload: 'Preparar destino de upload',
   };
-  const states = {
+  const states: Partial<Record<string, string>> = {
     PROPOSED: 'Aguardando revisão', USER_REVIEW: 'Pronta para confirmar',
     AUTHORIZED: 'Autorizada', EXECUTING: 'Em execução', VERIFIED: 'Verificada', FAILED: 'Falhou',
   };
   async function loadPlans() {
     const current = ++planGeneration;
     try {
-      const result = await json('mcp-plans');
+      const result = await json<{ plans: Plan[] }>('mcp-plans');
       if (current !== planGeneration) return;
       plans.hidden = false;
       planList.replaceChildren();
@@ -177,11 +240,11 @@ export function mountMcpPanel() {
             step.disabled = true;
             try {
               if (plan.state === 'PROPOSED') {
-                const result = await json('mcp-plan-review', body({ id: plan.id }));
+                const result = await json<{ reviewed: boolean }>('mcp-plan-review', body({ id: plan.id }));
                 if (!result.reviewed) throw new Error('A proposta expirou ou já foi revisada.');
                 planStatus.textContent = 'Revise os detalhes antes de autorizar.';
               } else {
-                const result = await json('mcp-plan-execute', body({ id: plan.id, confirmed: true }));
+                const result = await json<{ result?: { preparationOnly: true; folderId: string } | { preparationOnly?: false } }>('mcp-plan-execute', body({ id: plan.id, confirmed: true }));
                 if (result.result?.preparationOnly) {
                   const link = document.createElement('a');
                   link.href = '/rhea/arquivos?' + new URLSearchParams({ folder: result.result.folderId }) + '#explorador';
@@ -193,7 +256,7 @@ export function mountMcpPanel() {
                 }
               }
               await loadPlans();
-            } catch (error) { planStatus.textContent = error.message; step.disabled = false; }
+            } catch (error) { planStatus.textContent = messageOf(error); step.disabled = false; }
           });
           row.append(step);
         }
@@ -201,7 +264,7 @@ export function mountMcpPanel() {
       }
       if (!result.plans.length && !planStatus.textContent) planStatus.textContent = 'Nenhuma proposta pendente nesta conta.';
     } catch (error) {
-      if (current === planGeneration && !plans.hidden) planStatus.textContent = error.message;
+      if (current === planGeneration && !plans.hidden) planStatus.textContent = messageOf(error);
     }
   }
   byId('mcp-proposal-refresh').addEventListener('click', () => {
@@ -211,7 +274,7 @@ export function mountMcpPanel() {
   const initial = new URL(location.href);
   if (initial.searchParams.has('mcp_request')) {
     const value = initial.searchParams.get('mcp_request');
-    if (idPattern.test(value ?? '')) {
+    if (value && idPattern.test(value)) {
       id = value;
       try { sessionStorage.setItem(requestKey, id); } catch { /* Keep it for this view only. */ }
     }
@@ -220,16 +283,28 @@ export function mountMcpPanel() {
   } else {
     try { id = sessionStorage.getItem(requestKey); } catch { /* No stored request. */ }
   }
+  function setReviewControls() {
+    const ready = pending !== null && !deciding;
+    approve.disabled = !ready || !pending?.account;
+    allowPropose.disabled = allowOrganize.disabled = deny.disabled = !ready;
+  }
+
   function clearRequest() {
-    id = pending = null;
+    id = null;
+    pending = null;
+    setReviewControls();
     try { sessionStorage.removeItem(requestKey); } catch { /* The current view has already cleared it. */ }
     approval.hidden = true;
   }
 
   async function refresh(feedback = '') {
     const current = ++revision;
+    const requestId = id;
+    planGeneration++;
+    pending = null;
+    setReviewControls();
     try {
-      const result = await json('mcp-grants');
+      const result = await json<SecurityState>('mcp-grants');
       if (current !== revision) return;
       panel.hidden = false;
       if (!Array.isArray(result.grants)) {
@@ -243,8 +318,8 @@ export function mountMcpPanel() {
       grants = legacy ? result.grants.map(grant => ({ ...grant, active: true })) : result.grants;
       updateProvider();
       void loadPlans();
-      const endpoint = byId('mcp-endpoint');
-      const namespace = ['rhea', 'relay'].includes(result.namespace) ? result.namespace : '';
+      const endpoint = byId<HTMLInputElement>('mcp-endpoint');
+      const namespace = result.namespace === 'rhea' || result.namespace === 'relay' ? result.namespace : '';
       if (typeof result.endpoint === 'string' && (result.endpoint !== endpoint.value || endpoint.dataset.namespace !== namespace)) {
         endpoint.value = result.endpoint;
         endpoint.dataset.namespace = namespace;
@@ -256,11 +331,11 @@ export function mountMcpPanel() {
         byId('mcp-policy').textContent = '';
         byId('mcp-security-details').hidden = provision.hidden = createInvite.hidden = redeemInvite.hidden = true;
         byId('mcp-revoke-all').hidden = byId('mcp-revoke-global').hidden = true;
-      } else renderSecurity(result);
+      } else renderSecurity(result, result.clients ?? [], result.events ?? []);
       entries.replaceChildren();
       const totals = new Map();
       for (const grant of grants) {
-        const providerName = names[grant.provider] || grant.client || 'Assistente';
+        const providerName = names[grant.provider ?? ''] || grant.client || 'Assistente';
         const number = (totals.get(providerName) || 0) + 1;
         totals.set(providerName, number);
         const fallback = providerName + ' · conexão ' + number;
@@ -325,22 +400,19 @@ export function mountMcpPanel() {
           try { await json('mcp-unlink', body({ id: grant.id }));
             try { localStorage.removeItem(labelKey(grant.id)); } catch { /* Revocation already succeeded. */ }
             await refresh(); }
-          catch (error) { notice.textContent = error.message; revoke.disabled = false; }
+          catch (error) { notice.textContent = messageOf(error); revoke.disabled = false; }
         });
         actions.append(rename, revoke);
         row.append(heading, details, actions, form);
         entries.append(row);
       }
-      if (!id) return;
-      pending = null;
-      approve.disabled = allowPropose.disabled = allowOrganize.disabled = deny.disabled = true;
+      if (!requestId || id !== requestId) return;
       try {
-        const result = await json('mcp-review?' + new URLSearchParams({ id }));
-        if (current !== revision) return;
+        const result = await json<Consent>('mcp-review?' + new URLSearchParams({ id: requestId }));
+        if (current !== revision || id !== requestId) return;
         pending = result;
         approval.hidden = false;
-        approve.disabled = !pending.account;
-        allowPropose.disabled = allowOrganize.disabled = deny.disabled = false;
+        setReviewControls();
         allowOrganize.hidden = !pending.canOrganize;
         allowPropose.hidden = !pending.canPropose;
         const legacyPropose = legacy && String(pending.scope ?? '').split(' ').some(scope => /^(rhea|relay):propose$/.test(scope));
@@ -355,13 +427,14 @@ export function mountMcpPanel() {
           (pending.canOrganize ? ' Se permitir organização, o conector também poderá criar pastas e mover arquivos dentro da raiz até você revogar.' : '') +
           ' Autorize somente se você acabou de iniciar esta conexão na conta desejada. A RHEA exibe o rótulo que você informou e não verifica a conta do assistente.';
       } catch (error) {
-        if (current !== revision) return;
-        if (error.status === 404) clearRequest();
-        notice.textContent = error.message;
+        if (current !== revision || id !== requestId) return;
+        if (statusOf(error) === 404) clearRequest();
+        notice.textContent = messageOf(error);
       }
     } catch (error) {
       if (current !== revision) return;
       panel.hidden = false;
+      planGeneration++;
       plans.hidden = true;
       approval.hidden = true;
       provision.hidden = true;
@@ -370,26 +443,26 @@ export function mountMcpPanel() {
       entries.replaceChildren();
       grants = null;
       updateProvider();
-      notice.textContent = error.message;
+      notice.textContent = messageOf(error);
     }
   }
 
-  for (const [control, accepted, organize, propose] of [[approve, true], [allowOrganize, true, true], [allowPropose, true, false, true], [deny, false]]) {
+  for (const [control, accepted, organize, propose] of [[approve, true], [allowOrganize, true, true], [allowPropose, true, false, true], [deny, false]] as const) {
     control.addEventListener('click', async () => {
-      if (!pending) return;
-      approve.disabled = allowPropose.disabled = allowOrganize.disabled = deny.disabled = true;
+      if (!id || !pending || deciding) return;
+      const { proof } = pending;
+      deciding = true;
+      setReviewControls();
       try {
-        const result = await json('mcp-approve', body({ id, accepted, organize, propose, proof: pending.proof }));
+        const result = await json<{ callback: string }>('mcp-approve', body({ id, accepted, organize, propose, proof }));
         clearRequest();
         location.assign(result.callback);
       } catch (error) {
-        notice.textContent = error.message;
-        if (error.status === 409 || error.status === 404) {
-          void refresh();
-          return;
-        }
-        deny.disabled = allowPropose.disabled = allowOrganize.disabled = false;
-        approve.disabled = !pending?.account;
+        notice.textContent = messageOf(error);
+        if (statusOf(error) === 409 || statusOf(error) === 404) void refresh();
+      } finally {
+        deciding = false;
+        setReviewControls();
       }
     });
   }

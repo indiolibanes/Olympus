@@ -29,6 +29,7 @@ from playwright.sync_api import sync_playwright, expect  # noqa: E402
 from operations_center import check_operations  # noqa: E402
 from rhea_harness import API, DIST, Harness  # noqa: E402
 from workspace_activity import check_activity  # noqa: E402
+from workspace_assistant import check_assistant  # noqa: E402
 from workspace_nav import check_workspace_nav, check_lazy_views, check_selection_entries, check_pending_assistant  # noqa: E402
 from workspace_face import (  # noqa: E402
     check_appearance_startup, check_face_fallback, check_face_lifecycle,
@@ -248,6 +249,7 @@ def main():
                     check_appearance_startup(scenario, harness.base, '/rhea', case)
             check_operations(harness, viewport)
             check_activity(harness, viewport)
+            check_assistant(harness, viewport)
             fragments(harness, viewport)
             cloud_redirect(harness, viewport)
     print(f'ui-routes-smoke: {len(OUTPUTS)} outputs, fragments and the Cloud redirect passed at 390 and 1200 px')
