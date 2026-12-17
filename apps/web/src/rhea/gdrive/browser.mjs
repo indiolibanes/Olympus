@@ -25,6 +25,8 @@ import { applyPlan, planArtists } from './organize.mjs';
 import { createArtistOrganizer } from './artist-organizer.ts';
 import { createDuplicateReview } from './duplicate-review.ts';
 import { createDriveWrites } from './writes.ts';
+import { createDriveConnection } from './connection.ts';
+import { createDriveNavigation } from './navigation.ts';
 import { findIllustrationLibrary } from './illustration-library.mjs';
 import { scanIllustrationDuplicates, trashIllustrationDuplicates } from './illustration-duplicates.mjs';
 
@@ -32,7 +34,6 @@ const byId = id => document.getElementById(id);
 const root = { id: 'root', name: 'Meu Drive' };
 const collectionMode = document.documentElement.dataset.driveExplorer === 'illustrations';
 const duplicateHash = '#gd-illustration-duplicates';
-const viewNames = { shared: 'Compartilhados comigo', drives: 'Drives compartilhados', starred: 'Favoritos', recent: 'Recentes', trash: 'Lixeira' };
 const returnMessages = {
   connected: 'Drive conectado.', oauth_consent: 'A autorização foi recusada no Google.', oauth_state: 'A conexão expirou. Tente de novo.',
   oauth_code: 'O Google não devolveu a autorização. Tente de novo.', oauth_drive: 'O Google não confirmou a conta do Drive.',
@@ -48,7 +49,7 @@ const state = {
   collection: null, trail: [root], folder: root, items: [], next: '', selected: new Set(), detail: null, loading: 0, painted: new Set(),
 };
 let disposed = false;
-let writeEpoch = 0;
+let displayedAccount = '';
 let task;
 const { start: startDrag, reset: resetDrag, wireDrop } = createDrag((items, destination) => writes.moveMany(items, destination), allowed);
 let similarity = new Map();
@@ -78,7 +79,7 @@ function failure(error) {
   if (error?.name === 'AbortError') return;
   if (error?.status === 401) {
     toast('Reconecte sua conta Google para continuar.', { tone: 'yellow' });
-    showConsent('A sessão do Drive expirou. Autorize de novo.');
+    connection.consent('A sessão do Drive expirou. Autorize de novo.');
     return;
   }
   if (error?.status === 409 && /conta mudou/i.test(error.message)) {
@@ -101,9 +102,21 @@ const { load, collectionFiles, cancel } = createLoader({
 const { ask, pickFolder } = createDialogs({
   root, state, client, byId, element, button, fileIcon, isFolder, collectionFiles,
 });
+const navigation = createDriveNavigation({ state, root, byId, load, closeDetail });
+const { enter } = navigation;
+const connection = createDriveConnection({
+  client,
+  findCollection: collectionMode ? signal => findIllustrationLibrary(client, signal) : undefined,
+  cancelListing: cancel, setBusy: busy => { byId('gd-retry').disabled = busy; },
+  showConsent, showSession, afterSession, failure,
+  confirmDisconnect: async () => await ask({
+    title: 'Desconectar o Drive?', note: 'A RHEA esquece o acesso completo. Seus arquivos não são alterados.',
+    confirm: 'Desconectar', danger: true,
+  }) === true,
+});
 const writes = createDriveWrites({
   state, collectionMode, client, ask, pickFolder, isFolder, trailName, toast, failure, paint, openDetail, reload: load,
-  session: () => !disposed && client.account && !byId('gd-app').hidden ? { account: client.account, epoch: writeEpoch } : null,
+  session: connection.scope,
   journal(account, type) {
     const action = movementAction(type);
     return receipt => recordActivity('drive', account, action, receipt);
@@ -128,7 +141,9 @@ const disposeDisplay = mountDisplay({
 window.addEventListener('pagehide', event => {
   if (event.persisted || disposed) return;
   disposed = true;
-  cancel();
+  connection.dispose();
+  navigation.dispose();
+  task?.abort();
   resetDrag();
   artistOrganizer?.dispose();
   duplicateReview?.dispose();
@@ -154,26 +169,10 @@ function skeleton() {
   setStatus('Carregando…');
 }
 
-function trailLabel() {
-  if (state.search) {
-    const result = { name: 'Resultados para “' + state.search + '”' };
-    return state.collection ? [...state.trail, result] : [result];
-  }
-  if (state.view) return [{ name: viewNames[state.view] ?? 'Drive' }];
-  return state.trail;
-}
-
 function paintTrail() {
   trail.paint({
-    parts: trailLabel(), protectedRoot: state.collection?.root.id, wireDrop,
-    navigate(index) {
-      state.trail = state.trail.slice(0, index + 1);
-      state.folder = state.trail.at(-1);
-      state.search = '';
-      byId('gd-q').value = '';
-      closeDetail();
-      load();
-    },
+    parts: navigation.parts(), protectedRoot: state.collection?.root.id, wireDrop,
+    navigate: navigation.navigate,
   });
 }
 
@@ -205,15 +204,8 @@ function paint() {
   byId('gd-more').hidden = !state.next;
   setStatus('');
   byId('gd-new').disabled = atCollectionRoot() || state.view !== '' || Boolean(state.search) || state.folder.can?.addChildren === false;
-  if (collectionMode) {
-    syncRecognitionButtons();
-    for (const button of byId('gd-rail').querySelectorAll('[data-collection]')) {
-      const id = state.collection?.children.get(button.dataset.collection)?.id;
-      if ((id && state.trail[1]?.id === id) || (!button.dataset.collection && atCollectionRoot())) {
-        button.setAttribute('aria-current', 'page');
-      } else button.removeAttribute('aria-current');
-    }
-  }
+  navigation.syncRail();
+  if (collectionMode) syncRecognitionButtons();
   paintSelection();
   if (state.detail) {
     const entry = files.find(file => file.id === state.detail);
@@ -259,44 +251,25 @@ function paintSelection() {
 }
 
 
-// ── navigation ────────────────────────────────────────────────────────────────────────────────────────────────────────
-function enter(file) {
-  state.search = '';
-  byId('gd-q').value = '';
-  state.view = '';
-  state.trail = [...(state.trail.some(part => part.id === file.id) ? state.trail.slice(0, state.trail.findIndex(part => part.id === file.id)) : state.trail), { id: file.id, name: file.name }];
-  state.folder = { id: file.id, name: file.name };
-  closeDetail();
-  load();
-}
-
-function setView(view) {
-  state.view = view;
-  state.search = '';
-  byId('gd-q').value = '';
-  if (!view) { state.trail = [root]; state.folder = root; }
-  for (const item of byId('gd-rail').querySelectorAll('[data-view]')) {
-    if (item.dataset.view === view) item.setAttribute('aria-current', 'page'); else item.removeAttribute('aria-current');
-  }
-  closeDetail();
-  load();
-}
-
 function trailName(id) {
   const index = state.trail.findIndex(folder => folder.id === id);
   return index < 0 ? id : state.trail.slice(0, index + 1).map(folder => folder.name).join('/');
 }
 
 async function download(file) {
+  const scope = connection.scope();
+  if (!scope) return;
   toast('Preparando “' + file.name + '”…', { time: 3000 });
   try {
-    const url = URL.createObjectURL(await client.download(file));
+    const blob = await client.download(file);
+    if (!connection.isCurrent(scope)) return;
+    const url = URL.createObjectURL(blob);
     const link = Object.assign(document.createElement('a'), { href: url, download: file.name });
     document.body.append(link);
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  } catch (error) { failure(error); }
+  } catch (error) { if (connection.isCurrent(scope)) failure(error); }
 }
 
 function openInDrive(file) {
@@ -359,7 +332,7 @@ function refreshBadges() {
 }
 
 async function recognize(images) {
-  if (task) return;
+  if (task || !connection.scope()) return;
   const mine = task = new AbortController();
   try {
     await runRecognition({ images, state, signal: mine.signal, byId, refreshBadges, recogStatus, recognizer });
@@ -409,8 +382,9 @@ const artistOrganizer = collectionMode ? createArtistOrganizer({
 }) : null;
 
 function artistScope() {
-  if (disposed || !client.account || !state.collection || byId('gd-app').hidden || atCollectionRoot() || state.search) return null;
-  return { id: state.folder.id, name: trailName(state.folder.id), account: client.account };
+  const scope = connection.scope();
+  if (!scope || !state.collection || atCollectionRoot() || state.search) return null;
+  return { ...scope, id: state.folder.id, name: trailName(state.folder.id) };
 }
 
 function syncRecognitionButtons() {
@@ -440,27 +414,33 @@ const duplicateReview = collectionMode ? createDuplicateReview({
 }) : null;
 
 function duplicateScope() {
-  if (disposed || !client.account || !state.collection || byId('gd-app').hidden) return null;
-  return { account: client.account, rootId: state.collection.root.id, epoch: writeEpoch };
+  const scope = connection.scope();
+  return scope && state.collection ? { ...scope, rootId: state.collection.root.id } : null;
 }
 
-// ── connection ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-function showConsent(message, retry = false) {
-  if (disposed) return;
-  writeEpoch++;
+// ── connection ──────────────────────────────────────────────────────────────────────────────────────────
+function clearWorkspace() {
+  task?.abort();
   artistOrganizer?.cancel();
   duplicateReview?.cancel();
   characterPicker?.reset();
   recognizer.clearReference();
+  recognizer.forget();
   similarity.clear();
   state.items = [];
+  state.next = '';
   state.painted.clear();
-  cancel();
   closeDetail();
   rows.clear();
   state.selected.clear();
   resetDrag();
   selection.render();
+}
+
+function showConsent(message, retry) {
+  displayedAccount = '';
+  clearWorkspace();
+  state.collection = null;
   document.dispatchEvent(new CustomEvent('rhea:activity-account', { detail: { account: '' } }));
   byId('gd-app').hidden = true;
   byId('gd-consent').hidden = false;
@@ -470,44 +450,33 @@ function showConsent(message, retry = false) {
   byId('gd-retry').hidden = !retry;
 }
 
-function showApp(session) {
-  writeEpoch++;
-  document.dispatchEvent(new CustomEvent('rhea:activity-account', { detail: { account: session.account } }));
+function showSession(session, collection) {
+  const account = session.account ?? '';
+  if (account !== displayedAccount) {
+    const interrupted = displayedAccount && task && !task.signal.aborted;
+    clearWorkspace();
+    if (collectionMode && interrupted) recogStatus('A conta ou o acervo mudou. Execute a operação novamente.');
+  }
+  displayedAccount = account;
+  state.collection = collection;
+  const folder = session.listing?.folder;
+  navigation.reset(collection?.root ?? (folder ? { id: folder.id, name: root.name, can: folder.can } : root));
+  document.dispatchEvent(new CustomEvent('rhea:activity-account', { detail: { account } }));
   byId('gd-consent').hidden = true;
   byId('gd-app').hidden = false;
   byId('gd-account').textContent = session.name || 'Conta do Google';
+  if (collection) return load();
+  state.selected.clear();
+  state.items = session.listing?.files ?? [];
+  state.next = session.listing?.next || '';
+  if (state.order !== 'name' || state.direction === 'desc' || state.kind) return load();
+  paint();
 }
 
 function bind() {
-  byId('gd-retry').addEventListener('click', () => void checkConnection());
-  byId('gd-rail').addEventListener('click', event => {
-    const target = event.target.closest('[data-view], [data-collection]');
-    if (!target) return;
-    if (!collectionMode) { setView(target.dataset.view); return; }
-    if (!state.collection) return;
-    state.trail = [state.collection.root];
-    const entry = state.collection.children.get(target.dataset.collection) ?? state.collection.root;
-    enter(entry);
-  });
-  byId('gd-disconnect').addEventListener('click', async () => {
-    const ok = await ask({ title: 'Desconectar o Drive?', note: 'A RHEA esquece o acesso completo. Seus arquivos não são alterados.', confirm: 'Desconectar', danger: true });
-    if (!ok) return;
-    try { await client.disconnect(); showConsent('Acesso removido. Autorize de novo quando quiser.'); } catch (error) { failure(error); }
-  });
-  byId('gd-search').addEventListener('submit', event => {
-    event.preventDefault();
-    state.search = byId('gd-q').value.trim();
-    closeDetail();
-    load();
-  });
-  byId('gd-q').addEventListener('input', event => { if (!event.target.value && state.search) { state.search = ''; load(); } });
-  byId('gd-kinds').addEventListener('click', event => {
-    const target = event.target.closest('[data-kind]');
-    if (!target) return;
-    state.kind = target.dataset.kind;
-    for (const chip of byId('gd-kinds').children) chip.setAttribute('aria-pressed', String(chip === target));
-    load();
-  });
+  navigation.bind();
+  byId('gd-retry').addEventListener('click', () => void connection.check());
+  byId('gd-disconnect').addEventListener('click', () => void connection.disconnect());
   byId('gd-refresh').addEventListener('click', () => load());
   byId('gd-new').addEventListener('click', createFolder);
   byId('gd-more').addEventListener('click', () => load({ append: true }));
@@ -562,56 +531,11 @@ async function start() {
     history.replaceState(null, '', url);
     setTimeout(() => toast(returnMessages[returned] ?? 'A conexão ao Drive não foi concluída.', { tone: returned === 'connected' ? 'green' : 'yellow' }), 200);
   }
-  await checkConnection();
+  await connection.check();
 }
 
-async function checkConnection() {
-  writeEpoch++;
-  const retry = byId('gd-retry');
-  retry.disabled = true;
-  let session;
-  try {
-    session = await client.session();
-    if (disposed) return;
-  } catch (error) {
-    const expired = error.status === 401;
-    showConsent(expired ? 'A sessão da RHEA expirou. Entre novamente para acessar o Meu Drive.' : error.message, true);
-    return;
-  } finally {
-    retry.disabled = false;
-  }
-  if (!session.configured) {
-    showConsent('O acesso completo ao Drive precisa ser configurado neste workspace.', true);
-    return;
-  }
-  if (!session.connected) { showConsent(''); return; }
-  if (collectionMode) {
-    try {
-      state.collection = await findIllustrationLibrary(client, AbortSignal.timeout(30_000));
-      if (!state.collection) {
-        showConsent('Não foi encontrada uma pasta Illusts com coleções de ilustrações. Confira a organização no Meu Drive.', true);
-        return;
-      }
-    } catch (error) {
-      showConsent(error.message, true);
-      return;
-    }
-    for (const button of byId('gd-rail').querySelectorAll('[data-collection]')) {
-      button.hidden = Boolean(button.dataset.collection) && !state.collection.children.has(button.dataset.collection);
-    }
-    state.folder = state.collection.root;
-    state.trail = [state.folder];
-    showApp(session);
-    await load();
-  } else {
-    showApp(session);
-    state.items = session.listing?.files ?? [];
-    state.next = session.listing?.next || '';
-    if (session.listing?.folder) state.folder = { id: session.listing.folder.id, name: root.name, can: session.listing.folder.can };
-    state.trail = [{ id: state.folder.id, name: root.name }];
-    if (state.order !== 'name') await load(); else paint();
-    return;
-  }
+function afterSession() {
+  if (!collectionMode) return;
   const url = new URL(location.href);
   if (url.searchParams.get('acao') === 'duplicatas' && url.hash === duplicateHash) {
     url.searchParams.delete('acao');

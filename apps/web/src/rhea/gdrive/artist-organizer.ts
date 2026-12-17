@@ -8,6 +8,7 @@ interface Origin {
   id: string;
   name: string;
   account: string;
+  epoch: number;
 }
 
 const labels = {
@@ -100,7 +101,7 @@ export function createArtistOrganizer(options: Options) {
     const hadFocus = trigger.ownerDocument.activeElement === trigger;
     const isCurrent = () => {
       const scope = options.scope();
-      return scope?.id === origin.id && scope.account === origin.account;
+      return scope?.id === origin.id && scope.account === origin.account && scope.epoch === origin.epoch;
     };
     const onStep = (text: string) => { if (!disposed && !signal.aborted && isCurrent()) status(text); };
     const stale = 'A pasta ou a conta mudou. Gere uma nova prévia.';

@@ -1236,6 +1236,62 @@ def notice_timers(h, width, path):
         s.assert_clean()
 
 
+def superseded_drive_session(h, width, path):
+    class Changing(DetailDrive):
+        def __call__(self, action, route, request):
+            if action == 'mobile-drive-star':
+                payload = request.post_data_json
+                self.writes.append(payload)
+                route.fulfill(json=dict(id='photo', starred=True))
+                return True
+            return super().__call__(action, route, request)
+
+    api = Changing()
+    with h.scenario('superseded Drive session ' + path, width, api=api) as s:
+        p = s.page
+        drive(s, path, A)
+        retry = p.locator('#gd-retry')
+        p.evaluate("""() => {
+          const original = window.fetch
+          window.testSessions = []
+          document.addEventListener('rhea:activity-account', event => testSessions.push(event.detail.account))
+          window.fetch = async (url, options) => {
+            const query = new URL(url, location.href).searchParams
+            if (query.get('list') !== '' || query.get('folder') !== 'root') return original(url, options)
+            window.fetch = original
+            const response = await original(url, options)
+            // Replay the buffered fixture independently of the fetch signal.
+            const bytes = await response.arrayBuffer()
+            return new Promise(resolve => {
+              window.releaseSession = () => resolve(new Response(bytes, {status: response.status, headers: response.headers}))
+              document.documentElement.dataset.sessionHeld = 'true'
+            })
+          }
+        }""")
+        retry.dispatch_event('click')
+        expect(p.locator('html')).to_have_attribute('data-session-held', 'true')
+        api.reply = status(B)
+        api.name = B + '.jpg'
+        retry.dispatch_event('click')
+        expect(p.locator('#gd-account')).to_have_text(B)
+        if 'acervo' in path:
+            states.open_collection(p)
+        expect(p.locator('#gd-files')).to_contain_text(B + '.jpg')
+        p.evaluate("""async () => {
+          releaseSession()
+          await new Promise(resolve => setTimeout(resolve, 100))
+        }""")
+        expect(p.locator('#gd-account')).to_have_text(B)
+        assert p.evaluate('testSessions') == [B]
+        p.locator('#gd-files .gd-name button').click()
+        expect(p.locator('#gd-facts')).to_contain_text('Test owner')
+        p.locator('#gd-actions button').filter(has_text='Adicionar aos favoritos').click()
+        expect(p.locator('#gd-toasts')).to_contain_text('Adicionado aos favoritos.')
+        expect(p.locator('#gd-facts')).to_contain_text('Test owner')
+        assert api.writes == [dict(fileId='photo', starred=True, account=B)]
+        s.assert_clean()
+
+
 def write_session(h, width, path, case):
     class Renames(DetailDrive):
         def __call__(self, action, route, request):
@@ -1808,6 +1864,7 @@ if __name__ == '__main__':
             for path in ('/rhea/gdrive/', '/rhea/iris/acervo/'):
                 recognition_insight(harness, width, path)
                 notice_timers(harness, width, path)
+                superseded_drive_session(harness, width, path)
                 for case in ('normal', 'stale-confirm', 'stale-undo'):
                     write_session(harness, width, path, case)
                 notification_undo(harness, width, path)

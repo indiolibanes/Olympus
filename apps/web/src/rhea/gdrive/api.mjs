@@ -50,6 +50,7 @@ export function driveClient() {
       if (!response.ok && payload.configured !== false) {
         throw new DriveApiError(payload.error || 'Não foi possível verificar a sessão do Drive.', response.status);
       }
+      signal?.throwIfAborted();
       account = payload.connected === true ? payload.account ?? null : null;
       return { configured: payload.configured !== false, connected: payload.connected === true, account: payload.account, name: payload.name, error: payload.error, listing: payload.connected ? payload : null };
     },
