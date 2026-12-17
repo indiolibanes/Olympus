@@ -26,7 +26,7 @@ export function mountAssistantConnect(services: AssistantServices) {
   const { host } = services;
   const selector = byId<HTMLSelectElement>('assistant-provider');
   const endpoint = byId<HTMLInputElement>('mcp-endpoint');
-  const tabs = byId('assistant-brand-tabs');
+  const tabs = document.getElementById('assistant-brand-tabs');
   const buttons = [...(tabs?.querySelectorAll<HTMLButtonElement>('button[data-provider]') ?? [])];
   const steps = byId('mcp-steps');
   const message = byId<HTMLTextAreaElement>('mcp-message-text');

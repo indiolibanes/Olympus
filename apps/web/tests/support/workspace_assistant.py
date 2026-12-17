@@ -11,6 +11,8 @@ from support.ui_helpers import Held
 
 REQUEST = 'A' * 43
 PROOF = 'B' * 43
+RENEWED_PROOF = 'C' * 43
+DECISIONS = ('#mcp-approve', '#mcp-allow-propose', '#mcp-allow-organize', '#mcp-deny')
 
 
 class Assistant:
@@ -24,8 +26,13 @@ class Assistant:
         self.pending = Held()
         self.hold_grants = False
         self.hold_plans = False
+        self.hold_review = False
+        self.hold_approval = False
         self.grants_unavailable = False
         self.review_missing = False
+        self.review_account = 'Drive sintético'
+        self.review_proof = PROOF
+        self.approval_status = 200
         self.plan_state = 'PROPOSED'
 
     def __call__(self, action, route, request):
@@ -48,9 +55,13 @@ class Assistant:
             if self.review_missing:
                 route.fulfill(status=404, json={'error': 'Solicitação expirada.'})
                 return True
-            route.fulfill(json=dict(id=REQUEST, client='ChatGPT', label='Conexão sintética', account='Drive sintético',
-                                    redirectOrigin='https://assistant.example.test', redirectPath='/callback',
-                                    canOrganize=True, canPropose=False, proof=PROOF))
+            result = dict(id=REQUEST, client='ChatGPT', label='Conexão sintética', account=self.review_account,
+                          redirectOrigin='https://assistant.example.test', redirectPath='/callback',
+                          canOrganize=True, canPropose=True, proof=self.review_proof)
+            if self.hold_review:
+                self.hold_review = False
+                return self.pending.hold(route, json=result)
+            route.fulfill(json=result)
             return True
         if action == 'mcp-plans' and request.method == 'GET':
             plans = [] if self.consent or self.legacy else [dict(
@@ -66,7 +77,12 @@ class Assistant:
             return False
         self.posts.append((action, request.post_data_json))
         if action == 'mcp-approve' and self.consent:
-            route.fulfill(json=dict(callback='/rhea/#assistente'))
+            result = (dict(callback='/rhea/#assistente') if self.approval_status == 200
+                      else dict(error=f'Falha sintética HTTP {self.approval_status}.'))
+            if self.hold_approval:
+                self.hold_approval = False
+                return self.pending.hold(route, status=self.approval_status, json=result)
+            route.fulfill(status=self.approval_status, json=result)
             return True
         if action == 'mcp-plan-review':
             self.plan_state = 'USER_REVIEW'
@@ -119,23 +135,44 @@ def legacy_namespace(scenario, base):
     scenario.assert_clean()
 
 
-def consent(scenario, base, mock, *, revalidate=False, accepted=True):
+def provider_select_without_brand_tabs(scenario, base):
     page = scenario.page
+    page.goto(base + '/rhea/#explorador')
+    page.locator('#assistant-brand-tabs').evaluate('tabs => tabs.remove()')
+    page.evaluate("location.hash = '#assistente'")
+    expect(page.locator('#assistant-mcp-state')).to_have_text('MCP autorizado · somente leitura.')
+    expect(page.locator('#assistant-provider-label')).to_be_visible()
+    page.locator('#assistant-provider').select_option('gemini')
+    expect(page.locator('#assistant-brand-name')).to_have_text('Gemini CLI')
+    expect(page.locator('#mcp-cli')).to_be_visible()
+    scenario.assert_clean()
+
+
+def open_consent(page, base):
     page.goto(base + '/rhea/?mcp_request=' + REQUEST + '#mcp-review')
-    approve = page.locator('#mcp-approve')
-    expect(approve).to_be_visible()
-    expect(approve).to_be_enabled()
+    for decision in DECISIONS:
+        expect(page.locator(decision)).to_be_visible()
+        expect(page.locator(decision)).to_be_enabled()
     expect(page.locator('#mcp-consent-text')).to_contain_text('Drive sintético')
     assert REQUEST not in page.url
     assert page.evaluate("sessionStorage.getItem('rhea-mcp-request')") == REQUEST
+
+
+def decisions_disabled(page):
+    for decision in DECISIONS:
+        expect(page.locator(decision)).to_be_disabled(timeout=1000)
+
+
+def consent(scenario, base, mock, *, revalidate=False, accepted=True):
+    page = scenario.page
+    open_consent(page, base)
+    approve = page.locator('#mcp-approve')
     assert not mock.posts
     if revalidate:
         mock.hold_grants = True
         with page.expect_request(base + API + '/mcp-grants'):
             page.locator('#mcp-refresh').click()
-        expect(approve).to_be_disabled(timeout=1000)
-        expect(page.locator('#mcp-allow-organize')).to_be_disabled()
-        expect(page.locator('#mcp-deny')).to_be_disabled()
+        decisions_disabled(page)
         mock.pending.release()
         expect(approve).to_be_enabled()
     decision = approve if accepted else page.locator('#mcp-deny')
@@ -143,6 +180,72 @@ def consent(scenario, base, mock, *, revalidate=False, accepted=True):
     page.wait_for_url(base + '/rhea/#assistente')
     assert mock.posts == [('mcp-approve', {'id': REQUEST, 'accepted': accepted, 'proof': PROOF})]
     assert page.evaluate("sessionStorage.getItem('rhea-mcp-request')") is None
+    scenario.assert_clean()
+
+
+def approval_error(scenario, base, mock, status):
+    page = scenario.page
+    open_consent(page, base)
+    mock.approval_status = status
+    mock.hold_approval = True
+    with page.expect_request(base + API + '/mcp-approve'):
+        page.locator('#mcp-allow-propose').click()
+    decisions_disabled(page)
+    if status == 409:
+        # A queued click must not submit another decision while the first is in flight.
+        page.locator('#mcp-deny').dispatch_event('click')
+        mock.hold_review = True
+        mock.review_proof = RENEWED_PROOF
+        mock.review_account = 'Outro Drive sintético'
+        with page.expect_request(lambda request: '/mcp-review?' in request.url):
+            mock.pending.release()
+        decisions_disabled(page)
+        mock.pending.release()
+        expect(page.locator('#mcp-consent-text')).to_contain_text('Outro Drive sintético')
+    elif status == 404:
+        mock.review_missing = True
+        mock.pending.release()
+        expect(page.locator('#mcp-notice')).to_have_text('Solicitação expirada.')
+        expect(page.locator('#mcp-approval')).to_be_hidden()
+        assert page.evaluate("sessionStorage.getItem('rhea-mcp-request')") is None
+    else:
+        mock.pending.release()
+        expect(page.locator('#mcp-notice')).to_have_text('Falha sintética HTTP 503.')
+        assert page.evaluate("sessionStorage.getItem('rhea-mcp-request')") == REQUEST
+    expected = [('mcp-approve', {'id': REQUEST, 'accepted': True, 'organize': False,
+                                'propose': True, 'proof': PROOF})]
+    assert mock.posts == expected
+    if status != 404:
+        mock.approval_status = 200
+        for decision in DECISIONS:
+            expect(page.locator(decision)).to_be_enabled()
+        page.locator('#mcp-approve').click()
+        page.wait_for_url(base + '/rhea/#assistente')
+        expected.append(('mcp-approve', {'id': REQUEST, 'accepted': True,
+                                         'proof': RENEWED_PROOF if status == 409 else PROOF}))
+        assert mock.posts == expected
+        assert page.evaluate("sessionStorage.getItem('rhea-mcp-request')") is None
+    scenario.assert_clean()
+
+
+def superseded_review(scenario, base, mock):
+    page = scenario.page
+    open_consent(page, base)
+    mock.hold_review = True
+    with page.expect_request(lambda request: '/mcp-review?' in request.url):
+        page.locator('#mcp-refresh').click()
+    decisions_disabled(page)
+    mock.review_proof = RENEWED_PROOF
+    mock.review_account = 'Outro Drive sintético'
+    page.locator('#mcp-refresh').click()
+    expect(page.locator('#mcp-consent-text')).to_contain_text('Outro Drive sintético')
+    mock.pending.release()
+    page.wait_for_load_state('networkidle')
+    expect(page.locator('#mcp-consent-text')).to_contain_text('Outro Drive sintético')
+    assert not mock.posts
+    page.locator('#mcp-approve').click()
+    page.wait_for_url(base + '/rhea/#assistente')
+    assert mock.posts == [('mcp-approve', {'id': REQUEST, 'accepted': True, 'proof': RENEWED_PROOF})]
     scenario.assert_clean()
 
 
@@ -191,3 +294,12 @@ def check_assistant(harness, viewport, *, revalidate=True, snapshot=None):
         api = Assistant()
         with harness.scenario('Assistant superseded proposal response', viewport, api=api) as scenario:
             stale_plans(scenario, harness.base, api)
+        with harness.scenario('Assistant without optional brand tabs', viewport, api=Assistant()) as scenario:
+            provider_select_without_brand_tabs(scenario, harness.base)
+        for status in (409, 404, 503):
+            api = Assistant(consent=True)
+            with harness.scenario(f'Assistant approval HTTP {status}', viewport, api=api) as scenario:
+                approval_error(scenario, harness.base, api, status)
+        api = Assistant(consent=True)
+        with harness.scenario('Assistant superseded consent review', viewport, api=api) as scenario:
+            superseded_review(scenario, harness.base, api)
