@@ -6,8 +6,11 @@ Status: in progress. Stage 3 stays paused under D7 at
 0788bc5d0f2904317428658f826f557f487d6bfe. S3-R01 and S3-R02 remain
 accepted with reservations.
 
-Next action: migrate the MEGA explorer and organized Cloud results in
-[round S5-R01](log/S5-R01.md). See the [design](design/S5-mega-cloud.md).
+The MEGA explorer is now typed and renders results and breadcrumbs
+with React. Its synthetic browser and visual checks passed at both
+widths. See [round S5-R01](log/S5-R01.md) and the [design](design/S5-mega-cloud.md).
+
+Next action: migrate the organized Cloud results in S5-R01.
 
 ## Archived S4 closure at #251
 

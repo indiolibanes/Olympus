@@ -17,7 +17,7 @@ import { rheaPages } from '../../../rhea/host-site';
 export function getStaticPaths() {
   return rheaPages ? [{ params: { entry: undefined } }] : [];
 }
-import { MEGA_API_ORIGIN } from '../../../rhea/mega/folder-link.mjs';
+import { MEGA_API_ORIGIN } from '../../../rhea/mega/folder-link';
 
 const links = [['/rhea/arquivos', 'Drive'], ['/rhea#assistente', 'Assistente'], ['/rhea/mega', 'MEGA'], ['/rhea/iris', 'Íris'], ['/rhea/library', 'Telegram'], ['/rhea/gdrive', 'Meu Drive']];
 Astro.csp?.insertDirective(`connect-src 'self' ${MEGA_API_ORIGIN}`);
@@ -32,7 +32,7 @@ Astro.csp?.insertDirective(`connect-src 'self' ${MEGA_API_ORIGIN}`);
   <title>{pageTitle('MEGA')}</title>
   <script is:inline src="/rhea-ui/settings.js"></script>
   <script>
-    import '../../../rhea/mega/explorer.mjs';
+    import '../../../rhea/mega/explorer';
   </script>
 </head>
 <body>

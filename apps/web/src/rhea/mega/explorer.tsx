@@ -1,61 +1,63 @@
+import type { File as MegaFile } from 'megajs';
+import { flushSync } from 'react-dom';
+import { mountReact } from '../foundation/mount';
 import { formatSize } from '../library/sizes.mjs';
-import { entryLink, MEGA_API_ORIGIN, parseFolderLink } from './folder-link.mjs';
+import { entryLink, MEGA_API_ORIGIN, parseFolderLink } from './folder-link';
 
-const element = id => document.getElementById(`mega-${id}`);
-const form = element('form');
-const input = element('link');
-const load = element('load');
-const cancel = element('cancel');
-const explorer = element('explorer');
-const folderName = element('folder-name');
-const open = element('open');
-const breadcrumbs = element('breadcrumbs');
-const search = element('search');
-const list = element('files');
-const more = element('more');
-const status = element('status');
+type NamedEntry = MegaFile & { name: string };
+
+function element<T extends HTMLElement>(id: string, elementType: new () => T): T {
+  const node = document.getElementById(`mega-${id}`);
+  if (!(node instanceof elementType)) throw new Error(`Missing MEGA element: ${id}`);
+  return node;
+}
+
+const form = element('form', HTMLFormElement);
+const input = element('link', HTMLInputElement);
+const load = element('load', HTMLButtonElement);
+const cancel = element('cancel', HTMLButtonElement);
+const explorer = element('explorer', HTMLElement);
+const folderName = element('folder-name', HTMLHeadingElement);
+const open = element('open', HTMLAnchorElement);
+const breadcrumbs = mountReact(element('breadcrumbs', HTMLElement), null);
+const search = element('search', HTMLInputElement);
+const list = element('files', HTMLUListElement);
+const results = mountReact(list, null);
+const more = element('more', HTMLButtonElement);
+const status = element('status', HTMLElement);
 
 const pageSize = 50;
 const collator = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
-let activeRequest;
-let shareLink;
-let path = [];
-let entries = [];
+let activeRequest: AbortController | undefined;
+let shareLink: string | undefined;
+let path: NamedEntry[] = [];
+let entries: NamedEntry[] = [];
 let visible = pageSize;
 
-function action(tag, label) {
-  const element = document.createElement(tag);
-  element.className = 'editorial-action';
-  element.textContent = label;
-  if (tag === 'button') element.type = 'button';
-  return element;
-}
-
-const searchKey = value => value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('pt-BR');
+const searchKey = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('pt-BR');
 
 function renderItems() {
   const query = searchKey(search.value.trim());
   const matches = query ? entries.filter(entry => searchKey(entry.name).includes(query)) : entries;
-  const rows = matches.slice(0, visible).map(entry => {
-    const row = document.createElement('li');
-    row.className = 'mega-row';
-    const href = entry.directory ? null : entryLink(shareLink, entry);
-    const name = action(entry.directory ? 'button' : href ? 'a' : 'span', entry.name);
-    if (entry.directory) {
-      name.addEventListener('click', () => showFolder([...path, entry]));
-    } else if (href) {
-      name.href = href;
-      name.target = '_blank';
-      name.rel = 'noopener noreferrer';
-      name.setAttribute('aria-label', `Abrir ${entry.name} no MEGA`);
-    }
-    const info = document.createElement('small');
-    info.className = 'muted';
-    info.textContent = entry.directory ? 'Pasta' : ['Arquivo', formatSize(entry.size)].filter(Boolean).join(' · ');
-    row.append(name, info);
-    return row;
+  const link = shareLink;
+  const rows = matches.slice(0, visible).map((entry, index) => {
+    const href = !entry.directory && link ? entryLink(link, entry) : null;
+    const info = entry.directory ? 'Pasta' : ['Arquivo', formatSize(entry.size)].filter(Boolean).join(' · ');
+    return (
+      <li className="mega-row" key={`${entry.nodeId ?? ''}:${index}`}>
+        {entry.directory ? (
+          <button className="editorial-action" type="button" onClick={() => showFolder(entry, path)}>{entry.name}</button>
+        ) : href ? (
+          <a className="editorial-action" href={href} target="_blank" rel="noopener noreferrer"
+            aria-label={`Abrir ${entry.name} no MEGA`}>{entry.name}</a>
+        ) : (
+          <span className="editorial-action">{entry.name}</span>
+        )}
+        <small className="muted">{info}</small>
+      </li>
+    );
   });
-  list.replaceChildren(...rows);
+  flushSync(() => results.render(rows));
   more.hidden = matches.length <= visible;
   if (matches.length === 0) {
     status.textContent = query ? 'Nenhum item encontrado.' : 'Nenhum item disponível nesta pasta.';
@@ -65,19 +67,19 @@ function renderItems() {
   }
 }
 
-function showFolder(nextPath) {
-  path = nextPath;
-  const folder = path.at(-1);
+function showFolder(folder: NamedEntry, parents: NamedEntry[] = []) {
+  if (!shareLink) return;
+  path = [...parents, folder];
   folderName.textContent = folder.name;
-  open.href = entryLink(shareLink, folder) || shareLink;
-  breadcrumbs.replaceChildren(...path.map((item, index) => {
-    const current = index === path.length - 1;
-    const crumb = action(current ? 'span' : 'button', item.name);
-    if (current) crumb.setAttribute('aria-current', 'location');
-    else crumb.addEventListener('click', () => showFolder(path.slice(0, index + 1)));
-    return crumb;
-  }));
-  entries = (folder.children ?? []).filter(entry => typeof entry.name === 'string' && entry.name)
+  open.href = entryLink(shareLink, folder) ?? shareLink;
+  flushSync(() => breadcrumbs.render([
+    ...parents.map((item, index) => (
+      <button className="editorial-action" type="button" key={index}
+        onClick={() => showFolder(item, parents.slice(0, index))}>{item.name}</button>
+    )),
+    <span className="editorial-action" aria-current="location" key="current">{folder.name}</span>,
+  ]));
+  entries = (folder.children ?? []).filter((entry): entry is NamedEntry => typeof entry.name === 'string' && entry.name !== '')
     .sort((a, b) => Number(b.directory) - Number(a.directory) || collator.compare(a.name, b.name));
   search.value = '';
   visible = pageSize;
@@ -85,7 +87,7 @@ function showFolder(nextPath) {
   folderName.focus();
 }
 
-function setLoading(loading) {
+function setLoading(loading: boolean) {
   load.disabled = loading;
   input.readOnly = loading;
   cancel.hidden = !loading;
@@ -103,8 +105,10 @@ function disconnect() {
   folderName.textContent = '';
   status.textContent = '';
   open.removeAttribute('href');
-  breadcrumbs.replaceChildren();
-  list.replaceChildren();
+  flushSync(() => {
+    breadcrumbs.render(null);
+    results.render(null);
+  });
   more.hidden = true;
   explorer.hidden = true;
   form.hidden = false;
@@ -130,6 +134,7 @@ form.addEventListener('submit', async event => {
 
   try {
     const { API, File } = await import('megajs');
+    if (activeRequest !== controller) return;
     const api = new API(false, {
       gateway: `${MEGA_API_ORIGIN}/`,
       fetch: (url, options) => fetch(url, {
@@ -147,7 +152,7 @@ form.addEventListener('submit', async event => {
     input.value = '';
     form.hidden = true;
     explorer.hidden = false;
-    showFolder([folder]);
+    showFolder(folder as NamedEntry);
   } catch {
     if (activeRequest !== controller) return;
     status.textContent = controller.signal.aborted
@@ -174,9 +179,10 @@ more.addEventListener('click', () => {
   const firstNewItem = visible;
   visible += pageSize;
   renderItems();
-  list.children[firstNewItem]?.firstElementChild?.focus();
+  const firstAction = list.children[firstNewItem]?.firstElementChild;
+  if (firstAction instanceof HTMLElement) firstAction.focus();
 });
-for (const button of [cancel, element('disconnect')]) {
+for (const button of [cancel, element('disconnect', HTMLButtonElement)]) {
   button.addEventListener('click', () => {
     disconnect();
     input.focus();

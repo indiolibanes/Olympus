@@ -33,6 +33,9 @@ class Gateway:
         nodes = [dict(n) for n in DATA['mega_nodes']]
         if self.mode == 'empty':
             nodes = nodes[:1]
+        elif self.mode == 'many':
+            root, _, file = nodes
+            nodes = [root, *(dict(file, h=f'FILE{i:04d}', p=root['h']) for i in range(53))]
         elif self.mode == 'long':
             for node, attribute in zip(nodes[1:], DATA['long_attributes']):
                 node['a'] = attribute
@@ -146,9 +149,61 @@ def exercise(s, gateway):
     s.assert_clean()
 
 
+def pagination_and_cancellation(s, gateway):
+    p = s.page
+    p.goto(s.harness.base + '/rhea/mega/')
+    field = p.locator('#mega-link')
+    submit = p.locator('#mega-load')
+    status = p.locator('#mega-status')
+    links = p.locator('#mega-files a')
+    more = p.locator('#mega-more')
+
+    gateway.mode = 'many'
+    field.fill(LINK)
+    submit.click()
+    expect(links).to_have_count(50)
+    expect(status).to_have_text('50 de 53 itens')
+    more.press('Enter')
+    expect(links).to_have_count(53)
+    expect(links.nth(50)).to_be_focused()
+    expect(more).to_be_hidden()
+    expect(status).to_have_text('53 itens')
+
+    p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))")
+    expect(field).to_have_value('')
+    expect(links).to_have_count(0)
+    assert p.locator('#mega-open').get_attribute('href') is None
+
+    # A response that arrives after cancellation must leave the reset form intact.
+    p.evaluate("""() => {
+        const fetchOriginal = window.fetch;
+        window.fetch = (url, options) => fetchOriginal(url, { ...options, signal: undefined });
+    }""")
+    gateway.mode = 'held'
+    field.fill(LINK)
+    with p.expect_request(ENDPOINT + '?*'):
+        submit.click()
+    expect(p.locator('#mega-cancel')).to_be_visible()
+    p.locator('#mega-cancel').click()
+    gateway.held.release()
+    p.wait_for_load_state('networkidle')
+    expect(p.locator('#mega-explorer')).to_be_hidden()
+    expect(status).to_be_empty()
+    expect(field).to_have_value('')
+    expect(field).to_be_focused()
+    expect(submit).to_be_enabled()
+    assert KEY not in p.content() and all(KEY not in request['url'] for request in s.requests)
+    assert p.evaluate("key => !JSON.stringify(localStorage).includes(key) && "
+                      "!JSON.stringify(sessionStorage).includes(key)", KEY)
+    s.assert_clean()
+
+
 if __name__ == '__main__':
     with sync_playwright() as pw, Harness(pw) as harness:
         for viewport in VIEWPORTS:
             with harness.scenario('MEGA', viewport, mocks={ENDPOINT + '?': Gateway()}) as scenario:
                 exercise(scenario, scenario.mocks[ENDPOINT + '?'])
+            with harness.scenario('MEGA pagination and cancellation', viewport,
+                                  mocks={ENDPOINT + '?': Gateway()}) as scenario:
+                pagination_and_cancellation(scenario, scenario.mocks[ENDPOINT + '?'])
             print(viewport, 'MEGA passed')

@@ -3,7 +3,7 @@ export const MEGA_API_ORIGIN = 'https://g.api.mega.co.nz';
 const hosts = new Set(['mega.nz', 'mega.io', 'mega.co.nz']);
 const handlePattern = /^[\w-]{8}$/;
 
-export function parseFolderLink(value) {
+export function parseFolderLink(value: string) {
   let url;
   try {
     url = new URL(value.trim());
@@ -21,7 +21,7 @@ export function parseFolderLink(value) {
   return `https://mega.nz/folder/${handle}#${key}`;
 }
 
-export function entryLink(folderLink, entry) {
+export function entryLink(folderLink: string, entry: { downloadId?: unknown; directory: boolean }) {
   if (!Array.isArray(entry.downloadId)) return folderLink;
   const [, handle] = entry.downloadId;
   if (typeof handle !== 'string' || !handlePattern.test(handle)) return null;
