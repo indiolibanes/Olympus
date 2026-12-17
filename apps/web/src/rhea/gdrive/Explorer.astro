@@ -152,15 +152,7 @@ if (collection) {
                 <details class="gd-recog-options">
                   <summary>Modelo visual e personagem de referência</summary>
                   <div class="gd-recog-grid">
-                  <fieldset class="gd-field">
-                    <legend>Modelo local (WD Tagger)</legend>
-                    <label for="gd-model">Modelo ONNX</label>
-                    <input id="gd-model" type="file" accept=".onnx">
-                    <label for="gd-tags">CSV de etiquetas</label>
-                    <input id="gd-tags" type="file" accept=".csv,text/csv">
-                    <p class="meta muted" id="gd-model-note">Opcional. Sem o modelo, a RHEA ainda lê IDs do Pixiv, mede resolução e acha duplicatas.</p>
-                    <button type="button" class="gd-quiet" id="gd-model-forget" hidden>Esquecer modelo salvo</button>
-                  </fieldset>
+                  <fieldset class="gd-field" id="gd-model-controls"></fieldset>
                   <fieldset class="gd-field">
                     <legend>Personagem de referência</legend>
                     <label for="gd-character">Nome ou traços</label>

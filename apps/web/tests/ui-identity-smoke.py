@@ -513,6 +513,131 @@ DETAIL_CASES = ('origins', 'refresh', 'image-401', 'info-401', 'image-302', 'inf
                 'dispose-image-ok', 'dispose-info-ok', 'dispose-image-401', 'dispose-info-401')
 
 
+def model_controls(h, width, extended=True):
+    fake_tagger = """export async function createTagger(model) {
+      const name = await model.text()
+      if (name === 'invalid') throw new Error('Synthetic invalid model')
+      if (sessionStorage.getItem('hold-model-restore') === name) {
+        sessionStorage.removeItem('hold-model-restore')
+        await new Promise(resolve => {
+          window.releaseModelRestore = resolve
+          document.documentElement.dataset.modelHeld = name
+        })
+      }
+      return {
+        async release() { document.documentElement.dataset.modelReleased = name },
+        async analyzeViews() {
+          return new Promise(resolve => {
+            window.releaseModelInference = () => resolve([])
+            document.documentElement.dataset.modelInUse = name
+          })
+        }
+      }
+    }"""
+    with h.scenario('local model controls', width, api=DetailDrive()) as s:
+        p = s.page
+        p.route('**/image-catalog-tagger.*.js', lambda route: route.fulfill(
+            content_type='text/javascript', body=fake_tagger))
+
+        def open_model():
+            drive(s, '/rhea/iris/acervo/', A)
+            p.locator('.gd-recog-options summary').click()
+
+        def pick(id, value):
+            name, mime = ('synthetic.onnx', 'application/octet-stream') if id == 'model' else ('tags.csv', 'text/csv')
+            p.locator('#gd-' + id).set_input_files(dict(name=name, mimeType=mime, buffer=value.encode()))
+
+        def saved_pair():
+            return p.evaluate("""async name => {
+                const database = await new Promise((resolve, reject) => {
+                  const open = indexedDB.open(name, 1)
+                  open.onsuccess = () => resolve(open.result)
+                  open.onerror = () => reject(open.error)
+                })
+                try {
+                  const store = database.transaction('models').objectStore('models')
+                  const values = await Promise.all(['model', 'tags'].map(key => new Promise((resolve, reject) => {
+                    const request = store.get(key)
+                    request.onsuccess = () => resolve(request.result)
+                    request.onerror = () => reject(request.error)
+                  })))
+                  return Promise.all(values.map(value => value?.text() ?? null))
+                } finally { database.close() }
+            }""", STORAGE + '-gdrive')
+
+        def deny(operation):
+            p.evaluate("""operation => {
+              const previous = IDBObjectStore.prototype[operation]
+              IDBObjectStore.prototype[operation] = function(...args) {
+                if (this.name === 'models' && args.at(-1) === 'tags') throw new DOMException('Synthetic storage refusal')
+                return previous.apply(this, args)
+              }
+              window.restoreModelStorage = () => { IDBObjectStore.prototype[operation] = previous }
+            }""", operation)
+
+        open_model()
+        note = p.locator('#gd-model-note')
+        forget = p.locator('#gd-model-forget')
+        expect(note).to_contain_text('Opcional. Sem o modelo')
+        expect(forget).to_be_hidden()
+        assert not any('image-catalog-tagger' in call['url'] for call in s.requests)
+        pick('model', 'initial')
+        expect(note).to_have_text('Escolha o modelo e o CSV da mesma versão.')
+        pick('tags', 'initial tags')
+        expect(note).to_have_text('Modelo pronto e guardado neste navegador.')
+        assert saved_pair() == ['initial', 'initial tags']
+        expect(forget).to_be_visible()
+
+        if extended:
+            p.evaluate("sessionStorage.setItem('hold-model-restore', 'initial')")
+            open_model()
+            expect(p.locator('html')).to_have_attribute('data-model-held', 'initial')
+            pick('model', 'latest')
+            pick('tags', 'latest tags')
+            expect(note).to_have_text('Modelo pronto e guardado neste navegador.')
+            p.evaluate("releaseModelRestore()")
+            expect(p.locator('html')).to_have_attribute('data-model-released', 'initial')
+            expect(note).to_have_text('Modelo pronto e guardado neste navegador.')
+            assert saved_pair() == ['latest', 'latest tags']
+
+            p.locator('#gd-recognize').click()
+            expect(p.locator('html')).to_have_attribute('data-model-in-use', 'latest')
+            pick('model', 'invalid')
+            expect(note).to_have_text('Synthetic invalid model')
+            assert saved_pair() == ['latest', 'latest tags']
+            deny('put')
+            pick('model', 'tab only')
+            expect(note).to_have_text('Modelo pronto nesta aba. Não foi possível salvá-lo neste navegador.')
+            assert saved_pair() == ['latest', 'latest tags']
+            expect(p.locator('html')).not_to_have_attribute('data-model-released', 'latest')
+            p.evaluate('releaseModelInference()')
+            expect(p.locator('html')).to_have_attribute('data-model-released', 'latest')
+            expect(p.locator('#gd-recog-status')).to_have_text('1 imagem analisada.')
+            p.evaluate('restoreModelStorage()')
+
+        open_model()
+        expect(note).to_have_text('Modelo local pronto (guardado neste navegador).')
+        if extended:
+            deny('delete')
+            forget.press('Enter')
+            expect(note).to_have_text('Não foi possível esquecer o modelo salvo. Tente novamente.')
+            expect(forget).to_be_visible()
+            assert saved_pair() == ['latest', 'latest tags']
+            p.evaluate('restoreModelStorage()')
+        forget.press('Enter')
+        expect(note).to_have_text('Modelo esquecido neste navegador.')
+        expect(forget).to_be_hidden()
+        assert saved_pair() == [None, None]
+        if extended:
+            expect(p.locator('#gd-model')).to_be_focused()
+            expect(p.locator('#gd-model')).to_have_value('')
+            expect(p.locator('#gd-tags')).to_have_value('')
+        open_model()
+        expect(note).to_contain_text('Opcional. Sem o modelo')
+        expect(forget).to_be_hidden()
+        s.assert_clean()
+
+
 def character_references(h, width, race=False):
     class References(DetailDrive):
         def __call__(self, action, route, request):
@@ -1208,6 +1333,7 @@ if __name__ == '__main__':
             explorer_guards(harness, width)
             collection_trail(harness, width)
             row_filter(harness, width)
+            model_controls(harness, width)
             character_references(harness, width)
             character_references(harness, width, race=True)
             for path in ('/rhea/gdrive/', '/rhea/iris/acervo/'):

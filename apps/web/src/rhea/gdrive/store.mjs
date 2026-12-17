@@ -21,9 +21,14 @@ async function run(store, mode, action) {
     const db = await open();
     return await new Promise((resolve, reject) => {
       const transaction = db.transaction(store, mode);
-      const result = action(transaction.objectStore(store));
-      transaction.oncomplete = () => resolve(result?.result);
       transaction.onerror = transaction.onabort = () => reject(transaction.error);
+      try {
+        const result = action(transaction.objectStore(store));
+        transaction.oncomplete = () => resolve(result());
+      } catch (error) {
+        transaction.abort();
+        reject(error);
+      }
     });
   } catch {
     opening = undefined;
@@ -31,7 +36,24 @@ async function run(store, mode, action) {
   }
 }
 
-export const getValue = (store, key) => run(store, 'readonly', objects => objects.get(key));
-export const putValue = (store, key, value) => run(store, 'readwrite', objects => objects.put(value, key));
-export const deleteValue = (store, key) => run(store, 'readwrite', objects => objects.delete(key));
-export const allValues = async store => (await run(store, 'readonly', objects => objects.getAll())) ?? [];
+const value = request => () => request.result;
+export const putValue = (store, key, item) => run(store, 'readwrite', objects => value(objects.put(item, key)));
+export const allValues = async store => (await run(store, 'readonly', objects => value(objects.getAll()))) ?? [];
+
+export const readStoredModel = () => run('models', 'readonly', objects => {
+  const model = objects.get('model');
+  const tags = objects.get('tags');
+  return () => ({ model: model.result, tags: tags.result });
+});
+
+export const storeModel = (model, tags) => run('models', 'readwrite', objects => {
+  objects.put(model, 'model');
+  objects.put(tags, 'tags');
+  return () => true;
+});
+
+export const removeStoredModel = () => run('models', 'readwrite', objects => {
+  objects.delete('model');
+  objects.delete('tags');
+  return () => true;
+});

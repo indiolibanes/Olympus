@@ -4,6 +4,7 @@ import { mountRows } from './row-view.ts';
 import { mountDetails } from './details.ts';
 import { recognitionInsight } from './insight.ts';
 import { mountCharacterPicker } from './character-picker.ts';
+import { mountModelControls } from './model-controls.ts';
 import { createActions, projectRows } from './rows.ts';
 import { allowed, mountSelection } from './selection.ts';
 import { mountDisplay, preferences } from './display.ts';
@@ -115,6 +116,8 @@ window.addEventListener('pagehide', event => {
   cancel();
   resetDrag();
   characterPicker?.dispose();
+  modelControls?.dispose();
+  recognizer.disposeModel();
   rows.dispose();
   details.dispose();
   disposeNotifications();
@@ -523,19 +526,10 @@ async function recognize(images) {
 
 const recognizeOne = file => recognize([file]);
 
-async function useModel() {
-  const model = byId('gd-model').files[0];
-  const tags = byId('gd-tags').files[0];
-  const note = byId('gd-model-note');
-  if (!model || !tags) { note.textContent = 'Escolha o modelo e o CSV da mesma versão.'; return; }
-  note.textContent = 'Carregando o modelo local…';
-  try {
-    await recognizer.useModel(model, tags);
-    await recognizer.rememberModel(model, tags);
-    note.textContent = 'Modelo pronto e guardado neste navegador.';
-    byId('gd-model-forget').hidden = false;
-  } catch (error) { note.textContent = error.message; }
-}
+const modelControls = collectionMode ? mountModelControls(byId('gd-model-controls'), {
+  mount: mountReact, restore: recognizer.restoreModel, load: recognizer.useModel,
+  forget: recognizer.forgetModel, changed: refreshBadges,
+}) : null;
 
 const characterPicker = collectionMode ? mountCharacterPicker({
   mount: mountReact, query: byId('gd-character'), search: byId('gd-character-find'),
@@ -797,14 +791,6 @@ function bind() {
 }
 
 function bindRecognition() {
-  byId('gd-model').addEventListener('change', useModel);
-  byId('gd-tags').addEventListener('change', useModel);
-  byId('gd-model-forget').addEventListener('click', async () => {
-    await recognizer.forgetModel();
-    byId('gd-model-forget').hidden = true;
-    byId('gd-model-note').textContent = 'Modelo esquecido neste navegador.';
-    refreshBadges();
-  });
   byId('gd-recognize').addEventListener('click', () => recognize(state.items.filter(file => file.image && file.preview)));
   byId('gd-recognize-stop').addEventListener('click', () => task?.abort());
   byId('gd-artists').addEventListener('click', organizeByArtist);
@@ -897,11 +883,7 @@ async function checkConnection() {
     void reviewIllustrationDuplicates();
     byId('gd-recog-status').focus();
   }
-  recognizer.restoreModel().then(restored => {
-    if (!restored) return;
-    byId('gd-model-note').textContent = 'Modelo local pronto (guardado neste navegador).';
-    byId('gd-model-forget').hidden = false;
-  });
+  void modelControls?.restore();
 }
 
 start();
