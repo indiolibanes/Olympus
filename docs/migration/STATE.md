@@ -42,8 +42,9 @@ The two-tree comparison, synthetic mirror rehearsal and executor review
 passed. Neon reviewed the exact candidate and requested no patch.
 See [the verdict and verification record](audit/S7.md).
 
-Next action: the owner's Stage 7 integration decision.
-Stage 8 waits for the Stage 7 integration.
+The owner authorized integration. [S7-R06-A1](log/S7-R06-A1.md)
+aligns the mobile smoke fixture with the metadata endpoint.
+Next action: complete PR #254 checks and integrate Stage 7.
 
 ## Archived S6 closure at #253
 
