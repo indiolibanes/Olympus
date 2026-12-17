@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
-from support.rhea_harness import API, CLOCK, Harness, VIEWPORTS
+from support.rhea_harness import API, CLOCK, DIST, Harness, VIEWPORTS
 from support.ui_helpers import Held, no_horizontal_overflow, offline_listing, tab_to, visible_text
 
 
@@ -193,6 +193,68 @@ def catalog(harness, viewport):
         visible_text(cards, title)
         expect(cards).not_to_contain_text('Boreal')
         assert api.calls.count(('inventory', None)) == 2
+
+
+def duplicate_suggestions(harness, viewport, *, fail_chunk=False):
+    api = Library()
+    copy = {'caption': 'Series: Aurora | S01E01', 'filename': 'Aurora S01E01.mkv',
+            'sizeBytes': 1000, 'providerMediaId': 'fixture-media', 'copyPolicy': 'unknown'}
+    duplicates = [dict(copy, id=101, sha256='a' * 64), dict(copy, id=102, sha256='A' * 64)]
+    expected = '#101 e #102 · Metadados iguais · Mesma referência de mídia · SHA-256 igual'
+    chunk_path = '**/duplicate-rows.*.js'
+    name = 'duplicate list with unavailable renderer' if fail_chunk else 'duplicate list with delayed renderer'
+    with library(harness, viewport, name, api) as s:
+        page = s.page
+        read = page.locator('#mtproto-inventory')
+        total = page.locator('#duplicate-count')
+        items = page.locator('#duplicate-items')
+        expect(read).to_be_enabled()
+        assert not any(re.search(r'/_astro/(?:duplicate-rows|client)\.', r['url']) for r in s.requests)
+        expect(total).to_have_text('0')
+        expect(items).to_be_empty()
+        page.locator('#library-flow-tools').click()
+
+        held = Held()
+
+        def renderer(route):
+            if fail_chunk:
+                route.fulfill(content_type='text/javascript', body="throw new Error('Synthetic renderer failure')")
+            else:
+                path = DIST / urlsplit(route.request.url).path.lstrip('/')
+                held.hold(route, content_type='text/javascript', body=path.read_bytes())
+
+        page.route(chunk_path, renderer)
+        api.messages = duplicates
+        with page.expect_request(chunk_path) as request:
+            read.click()
+        expect(total).to_have_text('1')
+
+        if not fail_chunk:
+            expect(items).to_be_empty()
+            # A new inventory resets the evidence before the older import settles.
+            api.messages = []
+            read.click()
+            expect(total).to_have_text('0')
+            held.release()
+            page.evaluate('async url => { await import(url) }', request.value.url)
+            expect(items).to_be_empty()
+            api.messages = duplicates
+            read.click()
+
+        expect(total).to_have_text('1')
+        expect(items.get_by_role('listitem')).to_have_text([expected])
+        expect(page.locator('#message-count')).to_have_text('2')
+        assert not api.writes
+        api.messages = []
+        read.click()
+        expect(total).to_have_text('0')
+        expect(items).to_be_empty()
+        api.messages = duplicates
+        read.click()
+        expect(items.get_by_role('listitem')).to_have_text([expected])
+        page.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }))")
+        expect(total).to_have_text('0')
+        expect(items).to_be_empty()
 
 
 def letter_entry(harness, viewport):
@@ -524,6 +586,8 @@ if __name__ == '__main__':
         for viewport in VIEWPORTS:
             reader(harness, viewport)
             catalog(harness, viewport)
+            duplicate_suggestions(harness, viewport)
+            duplicate_suggestions(harness, viewport, fail_chunk=True)
             letter_entry(harness, viewport)
             topics(harness, viewport)
             approval(harness, viewport, 'stage_done')

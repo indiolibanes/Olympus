@@ -8,7 +8,14 @@ Stage 3 stays paused under D7 at `0788bc5d0f2904317428658f826f557f487d6bfe`.
 Last good commit: `8c02ac907eaade895be13d915c455f392c24e3e9` (PR #253 merge).
 The [post-merge UI check](https://github.com/indiolibanes/RHEA/actions/runs/50130366260) passed.
 
-Next action: migrate the read-only duplicate suggestions in S7-R01.
+S7-R01 migrated read-only duplicate suggestions to TypeScript and a
+deferred React view. Local Library flows, stale-snapshot negative control,
+build, typechecks, web, adapter, MCP and lazy checks passed. The one
+desktop approval screenshot discrepancy matched on three isolated
+rechecks per tree. Canonical screenshots were preserved.
+
+Next action: qualify the S7-R01 push, then migrate the read-only catalog
+results while preserving corrections and the shared episode audit contract.
 See [design](design/S7-library-catalog.md) and [round log](log/S7-R01.md).
 
 ## Archived S6 closure at #253
