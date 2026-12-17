@@ -1,5 +1,22 @@
 # Migration state
 
+Stage: 7 — `feat/react-library-catalog`.
+
+Status: in progress (S7-R01). The owner authorized opening S7.
+Stage 3 stays paused under D7 at `0788bc5d0f2904317428658f826f557f487d6bfe`.
+
+Last good commit: `8c02ac907eaade895be13d915c455f392c24e3e9` (PR #253 merge).
+The [post-merge UI check](https://github.com/indiolibanes/RHEA/actions/runs/50130366260) passed.
+
+Next action: migrate the read-only duplicate suggestions in S7-R01.
+See [design](design/S7-library-catalog.md) and [round log](log/S7-R01.md).
+
+## Archived S6 closure at #253
+
+[PR #253](https://github.com/indiolibanes/RHEA/pull/253) is merged. F1, F2
+and H1 were fixed with regression coverage at both widths.
+The historical entry below predates integration.
+
 Stage: 6 — `feat/react-image-catalog`, from Stage 5 merge
 `b942563e064a5c929e9cb4e1b3bd57cf822459df`.
 
