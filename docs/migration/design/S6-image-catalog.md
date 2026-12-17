@@ -43,3 +43,26 @@ Stage 5 contracts.
   unchanged. Check canvas helpers against their existing consumers
   and verify first use with synthetic model responses. Existing local
   stores and host-owned files stay under their current contracts.
+
+### Public character lookup (R03)
+
+The existing catalog controller owns the disclosure, query form and
+status paragraph. One React root owns the candidate list only. The
+form keeps native submit and input focus; the candidate button invokes
+the existing reference-selection callback, only for the active query.
+The request remains GET with `q` and optional `mode=traits`, using the
+existing transport. No write or automatic selection is added.
+
+Validate the response shape and HTTP(S) links at the boundary. An
+invalid reply leaves the list empty with an explicit failure message.
+Provider data and aliases stay text. The existing ordering, optional
+IMDb link and partial-result notice remain. Visual comparison imports
+the same embedding module only when the traits search has a source and
+reference candidates; at most six comparisons run. A cancelled task
+stops between asynchronous stages. Incompatible vector dimensions do
+not produce a score.
+
+Each query has one controller. A new query or folder reset aborts and
+invalidates it. A non-persisted pagehide also removes the submit listener
+and unmounts the candidate root; a persisted pagehide retains it. A
+late reply or a detached result cannot restore or select a candidate.

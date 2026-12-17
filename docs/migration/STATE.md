@@ -17,9 +17,11 @@ S6-R02 typed the published Acervo controller and the host contract
 it uses. The browser checks covered clearing prior results on a 403
 and restarting without a cursor on a 409. See [the round log](log/S6-R02.md).
 
-S6-R03: public character references underway. See [round log](log/S6-R03.md).
+S6-R03: typed public character references with React results and query
+lifetime checks. Source implemented; final gates and chunk inventory
+refresh are pending. See [round log](log/S6-R03.md).
 
-Next action: port the character reference panel and verify its existing contracts.
+Next action: finish S6-R03 verification and record the candidate.
 Further MEGA work remains deferred.
 
 ## Archived S5 closure at #252

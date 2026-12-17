@@ -158,10 +158,131 @@ def run(h, viewport, recovery):
         s.assert_clean()
 
 
+def character_queries(h, viewport):
+    """Keep only the current public lookup, including after a catalog reset."""
+    class Characters(Catalog):
+        def __init__(self):
+            super().__init__(False)
+            self.queries = []
+
+        def __call__(self, action, route, request):
+            if action != 'image-catalog-characters':
+                return super().__call__(action, route, request)
+            query = parse_qs(urlsplit(request.url).query)
+            assert request.method == 'GET' and list(query) == ['q']
+            name, = query['q']
+            self.queries.append(name)
+            if name == 'Unavailable':
+                route.fulfill(status=503, json={'error': 'Fontes indisponíveis.'})
+                return True
+            candidate = dict(provider='mal', id=7, title=name, reference=True,
+                             aliases=['Alias'], context='<b>literal</b>',
+                             url='https://example.invalid/candidate')
+            if name == 'Invalid':
+                candidate['url'] = 'data:text/plain,unsafe'
+            route.fulfill(json=dict(matches=[] if name == 'Empty' else [candidate],
+                                    partial=name == 'Current',
+                                    imdbUrl='https://example.invalid/imdb' if name == 'Current' else None))
+            return True
+
+    api = Characters()
+    with h.scenario('catalog-character-queries', viewport, api=api,
+                    mocks={MODEL: unavailable}) as s:
+        p = s.page
+        p.goto(h.base + '/rhea/image-catalog/')
+        visible_text(p.locator(PREFIX + 'status'), 'Abrindo a pasta do catálogo…')
+        api.held.release()
+        expect(p.locator(PREFIX + 'folders button')).to_be_visible()
+        p.locator(PREFIX + 'online > summary').click()
+        field = p.locator(PREFIX + 'online-query')
+        status = p.locator(PREFIX + 'online-status')
+        results = p.locator(PREFIX + 'online-results')
+
+        def search(name):
+            field.fill(name)
+            field.press('Enter')
+
+        def hold(name):
+            # Consume the synthetic response first. Delivery ignores the abort
+            # signal just like a response that is already being decoded.
+            p.evaluate("""() => {
+              delete document.documentElement.dataset.characterHeld;
+              const original = window.fetch;
+              window.fetch = async (...args) => {
+                if (!String(args[0]).includes('image-catalog-characters')) return original(...args);
+                window.fetch = original;
+                window.characterSignal = args[1].signal;
+                const response = await original(...args);
+                const body = await response.text();
+                return new Promise(resolve => {
+                  window.finishCharacter = () => resolve(new Response(body, {
+                    status: response.status, headers: response.headers
+                  }));
+                  document.documentElement.dataset.characterHeld = 'yes';
+                });
+              };
+            }""")
+            search(name)
+            expect(p.locator('html')).to_have_attribute('data-character-held', 'yes')
+            visible_text(status, 'Consultando fontes públicas…')
+
+        def release():
+            assert p.evaluate('characterSignal.aborted')
+            p.evaluate('finishCharacter()')
+            p.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+
+        for old in ('Old', 'Unavailable'):
+            hold(old)
+            search('Current')
+            expect(status).to_have_text('1 candidatos. Algumas consultas falharam.')
+            expect(results.locator('li')).to_have_count(2)
+            expect(results.locator('li').first).to_have_text(
+                'CurrentMyAnimeList · <b>literal</b> · AliasUsar como referência')
+            expect(results.locator('b')).to_have_count(0)
+            expect(results.locator('a').first).to_have_attribute('rel', 'noopener noreferrer')
+            expect(results.locator('a').last).to_have_text('Conferir no IMDb')
+            before = results.inner_html()
+            release()
+            assert results.inner_html() == before
+            expect(status).to_have_text('1 candidatos. Algumas consultas falharam.')
+
+        search('Empty')
+        expect(status).to_have_text('Nenhum candidato encontrado.')
+        expect(results).to_be_empty()
+        search('Unavailable')
+        expect(status).to_have_text('Fontes indisponíveis.')
+        search('Invalid')
+        expect(status).to_have_text('A RHEA respondeu de forma inesperada.')
+        expect(results).to_be_empty()
+        search('Current')
+        expect(results.locator('li')).to_have_count(2)
+
+        hold('Old')
+        p.locator(PREFIX + 'folders button').click()
+        expect(p.locator(PREFIX + 'breadcrumbs [aria-current=location]')).to_have_text(FOLDER)
+        release()
+        expect(results).to_be_empty()
+        expect(status).to_be_empty()
+
+        # The panel stays mounted on a persisted pagehide. On a final
+        # pagehide a pending response must not restore the old results.
+        p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}))")
+        hold('Old')
+        p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:false}))")
+        release()
+        expect(results).to_be_empty()
+        expect(status).to_be_empty()
+        assert not any(token in r['url'] for r in s.requests for token in
+                       ('image-catalog-embedding', 'image-catalog-tagger', MODEL))
+        s.assert_clean()
+
+
 if __name__ == '__main__':
     with sync_playwright() as pw, Harness(pw) as harness:
         for size in VIEWPORTS:
             for recover in (True, False):
                 run(harness, size, recover)
                 print(size, 'recovery' if recover else 'folder')
+            character_queries(harness, size)
+            print(size, 'character queries')
     print('Catalog passed')
