@@ -2,9 +2,14 @@ import { episodeCoverage, episodeCoverageLines } from './episode-coverage.mjs';
 import { compareEpisodes, evidenceLines, trustedCandidate } from './episode-evidence.mjs';
 
 // Read-only control; no eager lookups on list rendering and no dependency on rebuild authorization.
-export function appendEpisodeAudit(container, report, {origin=false, complete=false, endpoint, copyMissingIds}={}) {
-  const doc=container.ownerDocument;
-  const block=doc.createElement('section');
+export function appendEpisodeAudit(container, report, options) {
+  const block = container.ownerDocument.createElement('section');
+  populateEpisodeAudit(block, report, options);
+  container.append(block);
+}
+
+export function populateEpisodeAudit(block, report, {origin=false, complete=false, endpoint, copyMissingIds}={}) {
+  const doc=block.ownerDocument;
   const locations=doc.createElement('a');
   locations.href='/rhea/acervo/#'+new URLSearchParams({consulta:report.title});
   locations.textContent='Conferir localizações na Nuvem';
@@ -45,7 +50,7 @@ export function appendEpisodeAudit(container, report, {origin=false, complete=fa
     });
     block.append(button);
   }
-  block.append(result); container.append(block);update();
+  block.append(result); update();
 }
 
 export function catalogEpisodeReports(entry, rows) {

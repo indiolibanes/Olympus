@@ -3,7 +3,7 @@ import { forumEnrichmentSnapshot } from './forum-panel.mjs';
 import { animeFormats, animeProviders } from './anime-lookup.mjs';
 import { catalogMetadataLink } from './catalog-import.mjs';
 import { forumCatalogSnapshot } from './live-catalog.mjs';
-import { appendEpisodeAudit, catalogEpisodeReports } from './episode-audit-view.mjs';
+import { catalogEpisodeReports, populateEpisodeAudit } from './episode-audit-view.mjs';
 
 const library = document.querySelector('[data-rhea-telegram-library]');
 
@@ -48,99 +48,127 @@ const airingLabels = { finished_airing: 'Exibição encerrada', currently_airing
 const sourceLabels = { manga: 'Mangá', light_novel: 'Light novel', web_manga: 'Mangá digital', novel: 'Romance',
   original: 'Original', visual_novel: 'Visual novel', game: 'Jogo', book: 'Livro' };
 
-function metadataCard({ season, edition, candidate }) {
-  const card = element('div');
-  const source = catalogMetadataLink(candidate);
-  if (!source) return card;
+function metadataView({ season, edition, candidate }) {
+  const href = catalogMetadataLink(candidate);
+  if (!href) return null;
+  const paragraphs = [];
   const summary = [edition || (season && 'Temporada ' + season), animeFormats[candidate.format], candidate.year,
     candidate.episodes && candidate.episodes + ' episódios', candidate.duration && candidate.duration + ' min por episódio',
     candidate.score && 'Nota ' + candidate.score + '/10'].filter(Boolean);
-  if (summary.length) card.append(element('p', summary.join(' · ')));
-  if (candidate.studios?.length) card.append(element('p', 'Estúdios · ' + candidate.studios.join(', ')));
-  if (candidate.genres?.length) card.append(element('p', 'Gêneros · ' + candidate.genres.join(', ')));
+  if (summary.length) paragraphs.push(summary.join(' · '));
+  if (candidate.studios?.length) paragraphs.push('Estúdios · ' + candidate.studios.join(', '));
+  if (candidate.genres?.length) paragraphs.push('Gêneros · ' + candidate.genres.join(', '));
   const dates = [candidate.startDate, candidate.endDate].filter(Boolean).join(' a ');
   const details = [dates, airingLabels[candidate.status],
     candidate.source && 'Origem · ' + (sourceLabels[candidate.source] ?? candidate.source.replaceAll('_', ' ')),
     candidate.rating && 'Classificação MAL · ' + candidate.rating.toUpperCase().replaceAll('_', '-')].filter(Boolean);
-  if (details.length) card.append(element('p', details.join(' · ')));
-  if (candidate.synopsis) {
+  if (details.length) paragraphs.push(details.join(' · '));
+  const cover = /^https:\/\/(?:cdn\.myanimelist\.net\/images\/anime\/|s4\.anilist\.co\/file\/anilistcdn\/media\/anime\/cover\/large\/)[\w/.-]+\.(?:png|jpe?g|webp)$/i
+    .test(candidate.cover ?? '') ? candidate.cover : undefined;
+  return { href, paragraphs, synopsis: candidate.synopsis, cover,
+    linkText: 'Ver ficha no ' + animeProviders[candidate.provider ?? 'anilist'] };
+}
+
+function catalogCard(entry) {
+  const rows = entry.units.flatMap(unit => unit.items);
+  const seasons = new Map();
+  for (const row of rows) {
+    const heading = row.season == null ? 'Sem temporada definida' : 'Temporada ' + row.season;
+    if (!seasons.has(heading)) seasons.set(heading, []);
+    seasons.get(heading).push({
+      id: row.id, anchor: 'post-' + row.id, title: row.label || episodeLabel(row),
+      lines: ['Post #' + row.id + (row.albumId ? ' · Álbum' : ''), 'Legenda · ' + (row.caption || '—'),
+        'Arquivo · ' + (row.referenceName || row.filename || '—')],
+      attachment: row.referenceName ? 'Nome do anexo no Telegram · ' + row.filename : undefined,
+      link: row.link, correctable: Boolean(row.filename),
+    });
+  }
+  const coverage = snapshot.complete ? catalogEpisodeReports(entry, rows).map(report => ({
+    heading: 'Cobertura · Temporada ' + report.season,
+    populate: section => populateEpisodeAudit(section, report, { complete: true, endpoint: library.dataset.animeMetadataEndpoint }),
+  })) : [];
+  return { key: 'series:' + entry.id, title: entry.title, count: count.format(rows.length) + ' posts',
+    aliases: entry.aliases?.map(alias => alias.title).join(' · '),
+    metadata: (entry.metadata ?? []).map(metadataView), coverage,
+    folders: Array.from(seasons, ([heading, posts]) => ({ heading, posts })) };
+}
+
+function metadataCard(model) {
+  const card = element('div');
+  if (!model) return card;
+  card.append(...model.paragraphs.map(text => element('p', text)));
+  if (model.synopsis) {
     const synopsis = element('details');
-    synopsis.append(element('summary', 'Sinopse'), element('p', candidate.synopsis));
+    synopsis.append(element('summary', 'Sinopse'), element('p', model.synopsis));
     card.append(synopsis);
   }
-  const link = element('a', 'Ver ficha no ' + animeProviders[candidate.provider ?? 'anilist']);
-  Object.assign(link, { href: source, target: '_blank', rel: 'noopener noreferrer' });
+  const link = element('a', model.linkText);
+  Object.assign(link, { href: model.href, target: '_blank', rel: 'noopener noreferrer' });
   card.append(link);
-  if (/^https:\/\/(?:cdn\.myanimelist\.net\/images\/anime\/|s4\.anilist\.co\/file\/anilistcdn\/media\/anime\/cover\/large\/)[\w/.-]+\.(?:png|jpe?g|webp)$/i.test(candidate.cover ?? '')) {
+  if (model.cover) {
     const cover = element('a', 'Abrir capa');
-    Object.assign(cover, { href: candidate.cover, target: '_blank', rel: 'noopener noreferrer' });
+    Object.assign(cover, { href: model.cover, target: '_blank', rel: 'noopener noreferrer' });
     card.append(' · ', cover);
   }
   return card;
 }
 
-function showEpisodeCoverage(details, entry, rows) {
-  for (const report of catalogEpisodeReports(entry, rows)) {
-    details.append(element('h3', 'Cobertura · Temporada ' + report.season));
-    appendEpisodeAudit(details, report, { complete: true, endpoint: library.dataset.animeMetadataEndpoint });
-  }
+function renderPlainCatalog(cards) {
+  get('catalog-items').replaceChildren(...cards.map(card => {
+    const details = element('details');
+    const summary = element('summary');
+    if (card.count) summary.append(element('strong', card.title), element('span', card.count));
+    else summary.textContent = card.title;
+    details.append(summary);
+    if (card.aliases) details.append(element('p', card.aliases));
+    details.append(...card.metadata.map(metadataCard));
+    for (const { heading, populate } of card.coverage) {
+      const section = element('section');
+      populate(section);
+      details.append(element('h3', heading), section);
+    }
+    for (const { heading, posts } of card.folders) {
+      if (heading) details.append(element('h3', heading));
+      const list = element('ul');
+      list.append(...posts.map(post => {
+        const item = element('li');
+        if (post.anchor) item.id = post.anchor;
+        if (post.title) item.append(element('strong', post.title));
+        item.append(...post.lines.map(line => element('span', line)));
+        if (post.attachment) item.append(element('small', post.attachment));
+        if (post.link) {
+          const link = element('a', 'Abrir no Telegram');
+          Object.assign(link, { href: post.link, rel: 'noreferrer' });
+          item.append(link);
+        }
+        if (post.correctable) item.append(correctionButton(post.id));
+        return item;
+      }));
+      details.append(list);
+    }
+    return details;
+  }));
+}
+
+let showCatalog = renderPlainCatalog;
+
+export function installCatalogPreview(mount) {
+  showCatalog = mount(get('catalog-items'), renderPlainCatalog, selectCorrection);
+  renderCatalog();
 }
 
 function renderCatalog() {
   const entries = findSeries(catalog, get('library-query').value)
     .filter(entry => !selected || letterFor(entry.key) === selected);
-  const cards = entries.map(entry => {
-    const details = element('details');
-    const rows = entry.units.flatMap(unit => unit.items);
-    const heading = element('summary');
-    heading.append(element('strong', entry.title), element('span', count.format(rows.length) + ' posts'));
-    details.append(heading);
-    if (entry.aliases?.length) details.append(element('p', entry.aliases.map(alias => alias.title).join(' · ')));
-    for (const metadata of entry.metadata ?? []) details.append(metadataCard(metadata));
-    if (snapshot.complete) showEpisodeCoverage(details, entry, rows);
-    const seasons = new Map();
-    for (const row of rows) {
-      const label = row.season == null ? 'Sem temporada definida' : 'Temporada ' + row.season;
-      if (!seasons.has(label)) seasons.set(label, element('ul'));
-      const item = element('li');
-      item.id = 'post-' + row.id;
-      item.append(element('strong', row.label || episodeLabel(row)),
-        element('span', 'Post #' + row.id + (row.albumId ? ' · Álbum' : '')),
-        element('span', 'Legenda · ' + (row.caption || '—')),
-        element('span', 'Arquivo · ' + (row.referenceName || row.filename || '—')));
-      if (row.referenceName) item.append(element('small', 'Nome do anexo no Telegram · ' + row.filename));
-      if (row.link) {
-        const link = element('a', 'Abrir no Telegram');
-        link.href = row.link;
-        link.rel = 'noreferrer';
-        item.append(link);
-      }
-      if (row.filename) item.append(correctionButton(row.id));
-      seasons.get(label).append(item);
-    }
-    for (const [label, list] of seasons) details.append(element('h3', label), list);
-    return details;
-  });
+  const cards = entries.map(catalogCard);
   if (!selected && !get('library-query').value.trim() && catalog.unresolved.length) {
-    const unresolved = element('details');
-    unresolved.append(element('summary', 'Posts sem série confirmada'));
-    const list = element('ul');
-    for (const row of catalog.unresolved.flatMap(group => group.items)) {
-      const item = element('li');
-      item.append(element('span', 'Post #' + row.id + ' · ' + (row.filename || row.caption || '—')));
-      if (row.link) {
-        const link = element('a', 'Abrir no Telegram');
-        link.href = row.link;
-        link.rel = 'noreferrer';
-        item.append(link);
-      }
-      if (row.filename) item.append(correctionButton(row.id));
-      list.append(item);
-    }
-    unresolved.append(list);
-    cards.push(unresolved);
+    const posts = catalog.unresolved.flatMap(group => group.items).map(row => ({
+      id: row.id, lines: ['Post #' + row.id + ' · ' + (row.filename || row.caption || '—')],
+      link: row.link, correctable: Boolean(row.filename),
+    }));
+    cards.push({ key: 'unresolved', title: 'Posts sem série confirmada', metadata: [], coverage: [], folders: [{ posts }] });
   }
-  get('catalog-items').replaceChildren(...cards);
+  showCatalog(cards);
   get('catalog-result').textContent = entries.length ? count.format(entries.length) + ' séries exibidas' :
     snapshot.sourceId === 'empty' ? 'Carregue um tópico para começar.' : 'Nenhuma série corresponde à busca.';
   if (catalog.unresolved.length) get('catalog-result').textContent += ' · ' + catalog.unresolved.flatMap(group => group.items).length + ' posts sem série confirmada.';

@@ -19,8 +19,12 @@ rechecks per tree. Canonical screenshots were preserved.
 The S7-R01 [pinned UI workflow](https://github.com/indiolibanes/RHEA/actions/runs/50134148541)
 passed on `9b6887acc3a849728fd18aa4bd83378e1504e3de` on its second attempt.
 
-Next action: migrate catalog results while preserving corrections and the
-shared episode audit contract. See [S7-R02](log/S7-R02.md).
+S7-R02 migrated the read-only catalog results and preserved the correction
+form, its browser storage and the shared episode audit entry point. Local
+flows and the 99-record visual comparison passed. See [S7-R02](log/S7-R02.md).
+
+Next action: migrate the reader preview and receipt lists while preserving
+the written approval contract.
 See [design](design/S7-library-catalog.md) and [round log](log/S7-R01.md).
 
 ## Archived S6 closure at #253

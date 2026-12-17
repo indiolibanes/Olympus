@@ -195,6 +195,56 @@ def catalog(harness, viewport):
         assert api.calls.count(('inventory', None)) == 2
 
 
+def catalog_preview_correction(harness, viewport):
+    api = Library()
+    title = 'Aurora <b>literal</b>'
+    api.messages = [{'id': 101, 'caption': f'Series: {title} | S02E01',
+                     'filename': 'Aurora S02E01.mkv', 'copyPolicy': 'unknown'}]
+    chunk = '**/catalog-cards.*.js'
+    with library(harness, viewport, 'catalog renderer, local correction and stale query', api) as s:
+        page = s.page
+        cards = page.locator('#catalog-items')
+        query = page.locator('#library-query')
+        expect(page.locator('#mtproto-inventory')).to_be_enabled()
+        assert not any('/catalog-cards.' in request['url'] for request in s.requests)
+        page.locator('#library-flow-tools').click()
+
+        held = Held()
+
+        def hold_renderer(route):
+            path = DIST / urlsplit(route.request.url).path.lstrip('/')
+            held.hold(route, content_type='text/javascript', body=path.read_bytes())
+
+        page.route(chunk, hold_renderer)
+        with page.expect_request(chunk) as request:
+            page.locator('#mtproto-inventory').click()
+        expect(page.locator('#catalog-result')).to_have_text('1 séries exibidas')
+        query.fill('Sem correspondência')
+        expect(page.locator('#catalog-result')).to_have_text('Nenhuma série corresponde à busca.')
+        held.release()
+        page.evaluate('async url => { await import(url) }', request.value.url)
+        expect(cards).to_be_empty()
+
+        query.clear()
+        summary = cards.locator('details > summary').first
+        expect(summary).to_contain_text(title)
+        expect(cards.locator('b')).to_have_count(0)
+        summary.press('Enter')
+        expect(cards.get_by_role('heading', name='Cobertura · Temporada 2')).to_be_visible()
+        expect(cards.get_by_role('button', name='Conferir numeração')).to_be_visible()
+        post = cards.locator('#post-101')
+        expect(post.get_by_role('link', name='Abrir no Telegram')).to_have_attribute('href', 'https://t.me/c/22222/101')
+        post.get_by_role('button', name='Editar no catálogo · Post #101').click()
+        expect(page.locator('#correction-series + .rhea-combo-trigger')).to_be_focused()
+        expect(page.locator('#correction-id')).to_have_value('101')
+        page.locator('#correction-kind').select_option('special')
+        page.get_by_role('button', name='Salvar correção').click()
+        expect(page.locator('#correction-feedback')).to_contain_text('Salvo neste navegador.')
+        assert page.evaluate("""() => JSON.parse(localStorage.getItem('rhea:telegram:catalog:v1:22222:101')).kind""") == 'special'
+        expect(cards.locator('#post-101 strong')).to_have_text('Especial 1')
+        assert not api.writes
+
+
 def duplicate_suggestions(harness, viewport, *, fail_chunk=False):
     api = Library()
     copy = {'caption': 'Series: Aurora | S01E01', 'filename': 'Aurora S01E01.mkv',
@@ -586,6 +636,7 @@ if __name__ == '__main__':
         for viewport in VIEWPORTS:
             reader(harness, viewport)
             catalog(harness, viewport)
+            catalog_preview_correction(harness, viewport)
             duplicate_suggestions(harness, viewport)
             duplicate_suggestions(harness, viewport, fail_chunk=True)
             letter_entry(harness, viewport)

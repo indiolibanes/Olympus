@@ -396,7 +396,8 @@ const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '#'];
   </section>
 </div>
 <script>
-  import { installDuplicatePreview } from './preview.mjs';
+  import { installCatalogPreview, installDuplicatePreview } from './preview.mjs';
+  import { mountCatalogPreview } from './catalog-preview';
   import { mountDuplicatePreview } from './duplicate-preview';
   import './mtproto-panel.mjs';
   import './forum-panel.mjs';
@@ -406,5 +407,6 @@ const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '#'];
   import './catalog-import-panel.mjs';
   import './library-flow.mjs';
 
+  installCatalogPreview(mountCatalogPreview);
   installDuplicatePreview(mountDuplicatePreview);
 </script>
