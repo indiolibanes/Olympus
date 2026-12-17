@@ -58,8 +58,9 @@ def activity_panel(s, base, path, scope):
         details = page.locator('#cloud-browser')
         if details.count() and not details.evaluate('el => el.open'):
             details.locator('summary').click()
-            # The first cloud read publishes the initial activity account.
-            page.wait_for_load_state('networkidle')
+        if details.count():
+            # This status is painted after the initial account notification.
+            expect(page.locator('#cloud-status')).to_contain_text('Autorize o acesso ao Meu Drive')
     expect(panel.locator('[data-activity-status]')).to_contain_text('Sem atividades registradas')
     return panel
 
