@@ -2,7 +2,8 @@
 
 Stage: 7 — `feat/react-library-catalog`.
 
-Status: in progress (S7-R01). The owner authorized opening S7.
+Status: in progress (S7-R02). The owner authorized continuing Stage 7
+and integration once the stage is consolidated.
 Stage 3 stays paused under D7 at `0788bc5d0f2904317428658f826f557f487d6bfe`.
 
 Last good commit: `8c02ac907eaade895be13d915c455f392c24e3e9` (PR #253 merge).
@@ -15,8 +16,11 @@ adapter, MCP and lazy checks also passed. The one
 desktop approval screenshot discrepancy matched on three isolated
 rechecks per tree. Canonical screenshots were preserved.
 
-Next action: qualify the S7-R01 push, then migrate the read-only catalog
-results while preserving corrections and the shared episode audit contract.
+The S7-R01 [pinned UI workflow](https://github.com/indiolibanes/RHEA/actions/runs/50134148541)
+passed on `9b6887acc3a849728fd18aa4bd83378e1504e3de` on its second attempt.
+
+Next action: migrate catalog results while preserving corrections and the
+shared episode audit contract. See [S7-R02](log/S7-R02.md).
 See [design](design/S7-library-catalog.md) and [round log](log/S7-R01.md).
 
 ## Archived S6 closure at #253
