@@ -26,6 +26,7 @@ from contextlib import contextmanager, nullcontext
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'support'))
 from playwright.sync_api import sync_playwright, expect  # noqa: E402
+from operations_center import check_operations  # noqa: E402
 from rhea_harness import API, DIST, Harness  # noqa: E402
 from workspace_nav import check_workspace_nav, check_lazy_views, check_selection_entries, check_pending_assistant  # noqa: E402
 from workspace_face import (  # noqa: E402
@@ -244,6 +245,7 @@ def main():
             for case in ('saved', 'malformed', 'denied'):
                 with harness.scenario('appearance startup ' + case, viewport=viewport) as scenario:
                     check_appearance_startup(scenario, harness.base, '/rhea', case)
+            check_operations(harness, viewport)
             fragments(harness, viewport)
             cloud_redirect(harness, viewport)
     print(f'ui-routes-smoke: {len(OUTPUTS)} outputs, fragments and the Cloud redirect passed at 390 and 1200 px')
