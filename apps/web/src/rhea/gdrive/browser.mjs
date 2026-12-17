@@ -331,15 +331,25 @@ function refreshBadges() {
   byId('gd-lens').hidden = false;
 }
 
+function hideRecognitionProgress() {
+  byId('gd-progress').hidden = true;
+  byId('gd-recognize-stop').hidden = true;
+}
+
 async function recognize(images) {
-  if (task || !connection.scope()) return;
+  const scope = connection.scope();
+  if (task || !scope) return;
   const mine = task = new AbortController();
+  const isCurrent = () => task === mine && connection.isCurrent(scope);
   try {
-    await runRecognition({ images, state, signal: mine.signal, byId, refreshBadges, recogStatus, recognizer });
+    await runRecognition({ images, state, signal: mine.signal, byId, isCurrent, refreshBadges, recogStatus, recognizer });
   } finally {
     if (task === mine) {
       task = null;
-      if (!disposed && collectionMode) syncRecognitionButtons();
+      if (!disposed && collectionMode) {
+        hideRecognitionProgress();
+        syncRecognitionButtons();
+      }
     }
   }
 }
@@ -427,6 +437,13 @@ function clearWorkspace() {
   recognizer.clearReference();
   recognizer.forget();
   similarity.clear();
+  state.lens = '';
+  if (collectionMode) {
+    const lens = byId('gd-lens');
+    lens.hidden = true;
+    for (const chip of lens.children) chip.setAttribute('aria-pressed', String(chip.dataset.lens === ''));
+    hideRecognitionProgress();
+  }
   state.items = [];
   state.next = '';
   state.painted.clear();

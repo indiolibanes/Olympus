@@ -1292,6 +1292,52 @@ def superseded_drive_session(h, width, path):
         s.assert_clean()
 
 
+def acervo_recognition_scope(h, width, case):
+    api = DetailDrive()
+    with h.scenario('acervo recognition scope ' + case, width, api=api) as s:
+        p = s.page
+        drive(s, '/rhea/iris/acervo/', A)
+        run = p.locator('#gd-recognize')
+        lens = p.locator('#gd-lens')
+        status_line = p.locator('#gd-recog-status')
+
+        if case == 'job':
+            delay_preview_response(p, '/mobile-drive-image')
+            run.click()
+            expect(p.locator('html')).to_have_attribute('data-delayed', '/mobile-drive-image')
+            expect(p.locator('#gd-recognize-stop')).to_be_visible()
+        else:
+            run.click()
+            expect(lens).to_be_visible()
+            p.locator('[data-lens="similar"]').click()
+            expect(p.locator('[data-lens="similar"]')).to_have_attribute('aria-pressed', 'true')
+            expect(p.locator('#gd-files')).to_contain_text('Nenhum arquivo corresponde ao destaque escolhido.')
+
+        api.reply = status(B)
+        api.name = B + '.jpg'
+        p.locator('#gd-retry').dispatch_event('click')
+        expect(p.locator('#gd-account')).to_have_text(B)
+        if case == 'job':
+            expect(status_line).to_have_text('A conta ou o acervo mudou. Execute a operação novamente.')
+            assert p.evaluate('heldSignal.aborted') is True
+        states.open_collection(p)
+        if case == 'job':
+            p.evaluate('finishDelayed()')
+            # The shared job lock is released only after the old recognition settles.
+            expect(run).to_be_enabled()
+            expect(status_line).to_have_text('A conta ou o acervo mudou. Execute a operação novamente.')
+            expect(p.locator('#gd-recognize-stop')).to_be_hidden()
+        visible_text(p.locator('#gd-files'), B + '.jpg')
+        expect(lens).to_be_hidden()
+        expect(p.locator('[data-lens=""]')).to_have_attribute('aria-pressed', 'true')
+        expect(p.locator('[data-lens="similar"]')).to_have_attribute('aria-pressed', 'false')
+        if case == 'job':
+            p.locator('#gd-files .gd-name button').click()
+            expect(p.locator('#gd-facts')).to_contain_text('Test owner')
+            expect(p.locator('#gd-insight')).to_be_hidden()
+        s.assert_clean()
+
+
 def write_session(h, width, path, case):
     class Renames(DetailDrive):
         def __call__(self, action, route, request):
@@ -1861,6 +1907,8 @@ if __name__ == '__main__':
             model_controls(harness, width)
             character_references(harness, width)
             character_references(harness, width, race=True)
+            for case in ('job', 'lens'):
+                acervo_recognition_scope(harness, width, case)
             for path in ('/rhea/gdrive/', '/rhea/iris/acervo/'):
                 recognition_insight(harness, width, path)
                 notice_timers(harness, width, path)

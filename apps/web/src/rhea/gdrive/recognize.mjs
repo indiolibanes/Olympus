@@ -106,19 +106,28 @@ export function createRecognizer(client) {
 
   async function analyze(file, blob, signal) {
     const value = entry(file.id);
-    if (!value.sample) value.sample = describeFingerprint(await imageFingerprint(blob));
+    if (!value.sample) {
+      const fingerprint = await imageFingerprint(blob);
+      signal.throwIfAborted();
+      value.sample = describeFingerprint(fingerprint);
+    }
     const model = tagger;
     if (model && !value.analysis) {
       model.users++;
       try {
         const views = await model.engine.analyzeViews(blob, namingViews, signal);
+        signal.throwIfAborted();
         if (tagger === model) value.analysis = { ...views[0], rating: reviewRating(views), suggestion: suggestedImageName(views) };
       } finally {
         model.users--;
         if (tagger !== model && !model.users) release(model.engine);
       }
     }
-    if (references && !value.vector) value.vector = await embed(blob);
+    if (references && !value.vector) {
+      const vector = await embed(blob);
+      signal.throwIfAborted();
+      value.vector = vector;
+    }
     value.failed = false;
   }
 
@@ -137,6 +146,7 @@ export function createRecognizer(client) {
       signal.throwIfAborted();
       onProgress(index, queue.length);
       const current = await next;
+      signal.throwIfAborted();
       next = queue[index + 1] ? load(queue[index + 1]) : null;
       try {
         if (current.error) throw current.error;

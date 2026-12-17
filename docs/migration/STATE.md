@@ -2,7 +2,7 @@
 
 Stage: 4 — `feat/react-drive` under D7 (PLAN section 8). Main includes the S4-R11 checkpoint from PR #250 at 605c67208b13185fb95fe7cd8cf2edf740317d2b.
 
-Status: in progress. S4-R11 passed push 49932210671 and the owner authorized integration through that checkpoint. S4-R18 types the Drive connection and navigation after the S4-R17-A1 corrections passed. Push 49938339012 passed for S4-R12. Stage 3 (`feat/react-shell`) is paused unmerged; its tip 0788bc5d0f2904317428658f826f557f487d6bfe only records the pause after the last accepted content 4f7a9ce57676b7f12e24fdf10666b17820a123fb: S3-R01 (shared navigation) and S3-R02 (view selection) are accepted with reservations; the remaining shell units have not started.
+Status: in progress. S4-R11 passed push 49932210671 and the owner authorized integration through that checkpoint. S4-R18-A1 addresses the three confirmed findings from the independent R18 review. Push 49938339012 passed for S4-R12. Stage 3 (`feat/react-shell`) is paused unmerged; its tip 0788bc5d0f2904317428658f826f557f487d6bfe only records the pause after the last accepted content 4f7a9ce57676b7f12e24fdf10666b17820a123fb: S3-R01 (shared navigation) and S3-R02 (view selection) are accepted with reservations; the remaining shell units have not started.
 
 Last good commit before S4-R09: 94f6ce5914149694fc1046ae961d963f216dd9e3 (push run 49892457133 passed).
 
@@ -69,9 +69,13 @@ generation even when the same account reconnects. See log/S4-R17-A1.md.
 S4-R18: typed connection and navigation with superseded session protection
 in both the UI and the API account cache. See log/S4-R18.md.
 
-Next action: check the pinned S4-R18 workflow, review R18 independently,
-and reconcile Stage 4 acceptance and remaining reservations before
-proposing integration. Stage 4 remains open and Stage 3 remains paused.
+S4-R18-A1: Neon F1 through F3 fixed. Disconnect settlement and recognition
+results respect their originating generation, and workspace boundaries
+clear the recognition lens. See log/S4-R18-A1.md.
+
+Next action: validate the R18 corrections in the pinned workflow and
+reconcile the independent review before proposing Stage 4 integration.
+Stage 4 remains open and Stage 3 remains paused.
 
 Broken or unverified: candidate artifact 16845120736 was not downloaded by the audit (blocked host). Local Chromium 141 reported an aborted status read during the mobile #telegram redirect. The audit could not reproduce it with Chromium 158, a 153 headless shell or CPU throttling, and pinned CI passed. Whether the initial-load case should tolerate that superseded abort is an owner or stage 3 decision. S2 F4/F5/A2 and paused S3 N2/Q2 remain open.
 

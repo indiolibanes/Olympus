@@ -65,6 +65,7 @@ test('recognition reports progress and restores controls after cancellation', as
   const messages = [];
   let refreshed = 0;
   await runRecognition({
+    isCurrent: () => true,
     images: [], signal: controller.signal, state: { items: [{ image: true, preview: true }] },
     byId: id => nodes[id] ??= {}, refreshBadges() { refreshed++; }, recogStatus: text => messages.push(text),
     recognizer: { async run(_, { signal, onProgress }) {
@@ -119,6 +120,7 @@ for (const outcome of ['returned', 'thrown', 'completed']) {
     const messages = [];
     let refreshed = 0;
     await runRecognition({
+      isCurrent: () => true,
       images: [], state: { items: [] }, signal: abort.signal,
       byId: id => nodes[id] ??= {}, recogStatus: text => messages.push(text),
       refreshBadges() { refreshed++; },
@@ -139,5 +141,35 @@ for (const outcome of ['returned', 'thrown', 'completed']) {
     assert.equal(nodes['gd-progress'].hidden, true);
     assert.equal(nodes['gd-recognize-stop'].hidden, true);
     assert.equal(nodes['gd-recognize'].disabled, true);
+  });
+}
+
+for (const result of ['finished', 'rejected']) {
+  test('recognition leaves a superseding session untouched when the old run ' + result, async () => {
+    const nodes = {};
+    const messages = [];
+    let current = true;
+    let refreshed = 0;
+    await runRecognition({
+      images: [], state: { items: [] }, signal: new AbortController().signal,
+      isCurrent: () => current,
+      byId: id => nodes[id] ??= {},
+      recogStatus: text => messages.push(text),
+      refreshBadges() { refreshed++; },
+      recognizer: { async run(_, { onProgress }) {
+        current = false;
+        Object.assign(nodes['gd-progress'], { value: 7, max: 9, hidden: false });
+        nodes['gd-recognize-stop'].hidden = false;
+        nodes['gd-recognize'].disabled = false;
+        onProgress(2, 3);
+        if (result === 'rejected') throw new Error('Synthetic old-session response');
+        return { analyzed: 1, failed: 0, skipped: 0 };
+      } },
+    });
+    assert.deepEqual(messages, []);
+    assert.equal(refreshed, 0);
+    assert.deepEqual(nodes['gd-progress'], { value: 7, max: 9, hidden: false });
+    assert.equal(nodes['gd-recognize-stop'].hidden, false);
+    assert.equal(nodes['gd-recognize'].disabled, false);
   });
 }

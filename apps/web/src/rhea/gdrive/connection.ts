@@ -111,18 +111,20 @@ export function createDriveConnection(options: Options) {
     }
     disconnecting = true;
     invalidate();
+    const attempt = epoch;
+    const current = () => !disposed && epoch === attempt;
     options.setBusy(true);
     try {
       await options.client.disconnect();
-      consent('Acesso removido. Autorize de novo quando quiser.');
+      if (current()) consent('Acesso removido. Autorize de novo quando quiser.');
     } catch (error) {
-      if (!disposed) {
+      if (current()) {
         if (previous.account === options.client.account) ready = { account: previous.account, epoch };
         options.failure(error);
       }
     } finally {
       disconnecting = false;
-      if (!disposed) options.setBusy(false);
+      if (current()) options.setBusy(false);
     }
   }
 

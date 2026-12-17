@@ -86,3 +86,36 @@ test('late startup continuation stops on page disposal', async () => {
   assert.deepEqual(seen, [['busy', true]]);
   assert.equal(connector.scope(), null);
 });
+
+for (const result of ['refused', 'accepted']) {
+  test('a late disconnect ' + result + ' does not replace a newer consent state', async () => {
+    const started = deferred();
+    const { connector, client, seen } = setup();
+    let finish;
+    client.disconnect = () => new Promise((resolve, reject) => {
+      finish = result === 'refused' ? () => reject(new Error('Synthetic 503')) : resolve;
+      started.resolve();
+    });
+    await connector.check();
+    seen.length = 0;
+    const pending = connector.disconnect();
+    await started.promise;
+    connector.consent('Synthetic expiry', true);
+    finish();
+    await pending;
+    assert.equal(connector.scope(), null);
+    assert.deepEqual(seen, [['busy', true], ['busy', false], ['consent', 'Synthetic expiry', true]]);
+  });
+}
+
+test('a refusal in the current disconnect attempt leaves the same account available', async () => {
+  const { connector, client, seen } = setup();
+  client.disconnect = async () => { throw new Error('Synthetic 503'); };
+  await connector.check();
+  const past = connector.scope();
+  seen.length = 0;
+  await connector.disconnect();
+  assert.deepEqual(seen, [['busy', true], ['failure', 'Synthetic 503'], ['busy', false]]);
+  assert.equal(connector.scope()?.account, A);
+  assert.equal(connector.isCurrent(past), false);
+});
