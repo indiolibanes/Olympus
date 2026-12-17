@@ -2,8 +2,8 @@
 
 Stage: 7 — `feat/react-library-catalog`.
 
-Status: ready for audit (S7-R06). The owner authorized continuing Stage 7
-and integration once the stage is consolidated.
+Status: ready for review (S7-R06). Neon approved the stage statically
+with an environment reservation.
 Stage 3 stays paused under D7 at `0788bc5d0f2904317428658f826f557f487d6bfe`.
 
 Last good commit: `8c02ac907eaade895be13d915c455f392c24e3e9` (PR #253 merge).
@@ -39,11 +39,11 @@ Library suite passed. See [S7-R06](log/S7-R06.md).
 
 Verified Stage 7 product candidate: `ccbc86024423da9d5f555ecef56f80d2fb3a77a8`.
 The two-tree comparison, synthetic mirror rehearsal and executor review
-passed. See [the verification record](audit/S7.md).
+passed. Neon reviewed the exact candidate and requested no patch.
+See [the verdict and verification record](audit/S7.md).
 
-Next action: independent review of Stage 7 using the audited candidate
-and its verification record, followed by any confirmed corrections
-and the owner's integration decision.
+Next action: the owner's Stage 7 integration decision.
+Stage 8 waits for the Stage 7 integration.
 
 ## Archived S6 closure at #253
 
