@@ -513,6 +513,60 @@ DETAIL_CASES = ('origins', 'refresh', 'image-401', 'info-401', 'image-302', 'inf
                 'dispose-image-ok', 'dispose-info-ok', 'dispose-image-401', 'dispose-info-401')
 
 
+def create_after_refresh(h, width):
+    class Folders(DetailDrive):
+        created = None
+
+        def __call__(self, action, route, request):
+            if action == 'mobile-drive-folder' and request.method == 'POST':
+                payload = request.post_data_json
+                assert payload['account'] == A
+                self.created = dict(id='synthetic-created', name=payload['name'], parent=payload['parent'],
+                                    version='1', mimeType='application/vnd.google-apps.folder')
+                route.fulfill(json=self.created)
+                return True
+            return super().__call__(action, route, request)
+
+        def listing(self, route, body):
+            if not self.created:
+                return super().listing(route, body)
+
+            class Reply:
+                def fulfill(ignored, json):
+                    route.fulfill(json=dict(json, files=[self.created, *json['files']]))
+
+            return super().listing(Reply(), body)
+
+    with h.scenario('late create after refresh', width, api=Folders()) as s:
+        p = s.page
+        drive(s, '/rhea/gdrive/', A)
+        p.evaluate("""() => {
+          const original = window.fetch
+          window.fetch = async (url, options) => {
+            if (!String(url).endsWith('/mobile-drive-folder')) return original(url, options)
+            window.fetch = original
+            const response = await original(url, options)
+            await response.clone().arrayBuffer()
+            return new Promise(resolve => {
+              window.releaseCreate = () => resolve(response)
+              document.documentElement.dataset.createHeld = 'true'
+            })
+          }
+        }""")
+        p.locator('#gd-new').click()
+        p.locator('#gd-dialog-field').fill('Synthetic folder')
+        p.locator('#gd-dialog-confirm').click()
+        expect(p.locator('html')).to_have_attribute('data-create-held', 'true')
+        p.locator('#gd-refresh').click()
+        rows = p.locator('#gd-folders [data-file-id="synthetic-created"]')
+        expect(rows).to_have_count(1)
+        expect(p.locator('#gd-files')).not_to_have_attribute('aria-busy', 'true')
+        p.evaluate('releaseCreate()')
+        expect(p.locator('#gd-toasts')).to_contain_text('Pasta “Synthetic folder” criada.')
+        expect(rows).to_have_count(1)
+        s.assert_clean()
+
+
 def review_duplicates(h, width, case='confirm'):
     import struct
     import zlib
@@ -684,8 +738,20 @@ def review_duplicates(h, width, case='confirm'):
                 else:
                     expect(status).to_have_text('2 cópias enviadas à lixeira.')
                     undo = p.locator('#gd-toasts').get_by_role('button', name='Desfazer')
-                    if case == 'undo-scope':
-                        change_account()
+                    if case in ('undo-scope', 'undo-same-account'):
+                        expect(button).to_be_enabled()
+                        if case == 'undo-scope':
+                            change_account()
+                        else:
+                            api.reply = dict(api.reply, account=None)
+                            p.locator('#gd-retry').dispatch_event('click')
+                            expect(p.locator('#gd-consent')).to_be_visible()
+                            api.reply = dict(api.reply, account=A)
+                            p.locator('#gd-retry').dispatch_event('click')
+                            expect(p.locator('#gd-consent')).to_be_hidden()
+                            expect(p.locator('#gd-account')).to_have_text(A)
+                            expect(p.locator('#gd-folders')).to_contain_text('Portfolio')
+                            expect(p.locator('#gd-files')).not_to_have_attribute('aria-busy', 'true')
                         undo.press('Enter')
                         expect(p.locator('#gd-toasts')).to_contain_text('A conta ou o acervo mudou')
                         assert [write['fileId'] for write in api.writes] == ['copy-a', 'copy-b']
@@ -1730,8 +1796,9 @@ if __name__ == '__main__':
             explorer_guards(harness, width)
             collection_trail(harness, width)
             row_filter(harness, width)
+            create_after_refresh(harness, width)
             for case in ('confirm', 'visual', 'cancel-dialog', 'cancel-scan', 'cancel-write', 'lock-scope',
-                         'undo-scope', 'bad-receipt', 'deep-link'):
+                         'undo-scope', 'undo-same-account', 'bad-receipt', 'deep-link'):
                 review_duplicates(harness, width, case)
             for case in ('confirm', 'empty', 'cancel-plan', 'stale', 'cancel-apply', 'cancel-apply-error'):
                 arrange_artists(harness, width, case)

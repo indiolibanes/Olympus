@@ -10,7 +10,7 @@ const deferred = () => { let resolve; const promise = new Promise(done => { reso
 
 function setup(override = {}) {
   const scope = { account: 'synthetic-a', epoch: 0 };
-  const state = { folder, trail: [folder], detail: null, view: '', search: '', kind: '', items: [file, second], selected: new Set() };
+  const state = { folder, trail: [folder], detail: null, view: '', search: '', kind: '', loading: 0, items: [file, second], selected: new Set() };
   const calls = [], notices = [], receipts = [];
   const defaults = {
     state, collectionMode: false, session: () => scope, ask: async () => 'After.txt', pickFolder: async () => target,
@@ -104,4 +104,40 @@ test('a late create response does not insert a folder into the new current view'
   assert.deepEqual(calls, [['folder', 'origin', 'After.txt']]);
   assert.deepEqual(state.items, [file, second]);
   assert.match(notices[0].message, /criada/);
+});
+
+test('a late create receipt does not duplicate the folder after navigating away and returning', async () => {
+  const created = deferred();
+  const createdFolder = { id: 'created', name: 'After.txt', parent: folder.id };
+  let paints = 0;
+  const { state, client, writes, notices } = setup({ paint() { paints++; } });
+  client.createFolder = () => created.promise;
+  const create = writes.createFolder();
+  await Promise.resolve();
+  state.folder = target;
+  state.loading++;
+  state.folder = folder;
+  state.loading++;
+  state.items = [createdFolder, file, second];
+  created.resolve(createdFolder);
+  await create;
+  assert.equal(paints, 0);
+  assert.deepEqual(state.items, [createdFolder, file, second]);
+  assert.match(notices[0].message, /criada/);
+});
+
+test('a late copy result does not repaint a refreshed listing in the same folder', async () => {
+  const copied = deferred();
+  const copiedFile = { ...file, id: 'new-file', name: 'Copied.txt' };
+  let paints = 0;
+  const { state, client, writes, notices } = setup({ paint() { paints++; } });
+  client.copy = () => copied.promise;
+  const copy = writes.copy(file);
+  state.loading++;
+  state.items = [file, copiedFile];
+  copied.resolve(copiedFile);
+  await copy;
+  assert.equal(paints, 0);
+  assert.deepEqual(state.items, [file, copiedFile]);
+  assert.match(notices[0].message, /Cópia criada/);
 });

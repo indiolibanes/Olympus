@@ -28,6 +28,7 @@ interface Plan {
 interface Scope {
   account: string;
   rootId: string;
+  epoch: number;
 }
 
 interface Progress {
@@ -123,7 +124,7 @@ export function createDuplicateReview(options: Options) {
     const hadFocus = trigger.ownerDocument.activeElement === trigger;
     const isCurrent = () => {
       const current = options.scope();
-      return current?.account === scope.account && current.rootId === scope.rootId;
+      return current?.account === scope.account && current.rootId === scope.rootId && current.epoch === scope.epoch;
     };
     const verifyScope = () => { if (!isCurrent()) throw new Error(scopeMessage); };
     const onStep = (text: string) => { if (!disposed && !signal.aborted && isCurrent()) status(text); };

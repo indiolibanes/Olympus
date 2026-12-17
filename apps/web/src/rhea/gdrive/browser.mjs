@@ -441,7 +441,7 @@ const duplicateReview = collectionMode ? createDuplicateReview({
 
 function duplicateScope() {
   if (disposed || !client.account || !state.collection || byId('gd-app').hidden) return null;
-  return { account: client.account, rootId: state.collection.root.id };
+  return { account: client.account, rootId: state.collection.root.id, epoch: writeEpoch };
 }
 
 // ── connection ──────────────────────────────────────────────────────────────────────────────────────────────────────────

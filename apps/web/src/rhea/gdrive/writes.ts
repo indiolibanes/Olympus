@@ -1,7 +1,7 @@
 import type { createDialogs } from './dialogs';
 import type { Entry, ListingState } from './listing';
 
-type State = Pick<ListingState, 'folder' | 'trail' | 'items' | 'selected' | 'view' | 'search' | 'kind'> & { detail: string | null };
+type State = Pick<ListingState, 'folder' | 'trail' | 'items' | 'selected' | 'view' | 'search' | 'kind' | 'loading'> & { detail: string | null };
 type Place = Pick<Entry, 'id' | 'name'>;
 type Operation = 'move' | 'undo' | 'iris-trash';
 
@@ -58,7 +58,7 @@ export function createDriveWrites(options: Options) {
   const view = () => JSON.stringify([state.folder.id, state.view, state.search, state.kind]);
   function capture() {
     const session = options.session();
-    return session && { ...session, folder: state.folder.id, view: view() };
+    return session && { ...session, folder: state.folder.id, view: view(), listing: state.loading };
   }
 
   type Context = NonNullable<ReturnType<typeof capture>>;
@@ -66,7 +66,7 @@ export function createDriveWrites(options: Options) {
     const session = options.session();
     return session?.account === context.account && session.epoch === context.epoch;
   };
-  const visible = (context: Context) => current(context) && view() === context.view;
+  const visible = (context: Context) => current(context) && view() === context.view && state.loading === context.listing;
 
   function confirmCurrent(context: Context) {
     if (visible(context)) return true;
