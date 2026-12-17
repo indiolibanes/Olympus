@@ -513,6 +513,677 @@ DETAIL_CASES = ('origins', 'refresh', 'image-401', 'info-401', 'image-302', 'inf
                 'dispose-image-ok', 'dispose-info-ok', 'dispose-image-401', 'dispose-info-401')
 
 
+def create_after_refresh(h, width):
+    class Folders(DetailDrive):
+        created = None
+
+        def __call__(self, action, route, request):
+            if action == 'mobile-drive-folder' and request.method == 'POST':
+                payload = request.post_data_json
+                assert payload['account'] == A
+                self.created = dict(id='synthetic-created', name=payload['name'], parent=payload['parent'],
+                                    version='1', mimeType='application/vnd.google-apps.folder')
+                route.fulfill(json=self.created)
+                return True
+            return super().__call__(action, route, request)
+
+        def listing(self, route, body):
+            if not self.created:
+                return super().listing(route, body)
+
+            class Reply:
+                def fulfill(ignored, json):
+                    route.fulfill(json=dict(json, files=[self.created, *json['files']]))
+
+            return super().listing(Reply(), body)
+
+    with h.scenario('late create after refresh', width, api=Folders()) as s:
+        p = s.page
+        drive(s, '/rhea/gdrive/', A)
+        p.evaluate("""() => {
+          const original = window.fetch
+          window.fetch = async (url, options) => {
+            if (!String(url).endsWith('/mobile-drive-folder')) return original(url, options)
+            window.fetch = original
+            const response = await original(url, options)
+            await response.clone().arrayBuffer()
+            return new Promise(resolve => {
+              window.releaseCreate = () => resolve(response)
+              document.documentElement.dataset.createHeld = 'true'
+            })
+          }
+        }""")
+        p.locator('#gd-new').click()
+        p.locator('#gd-dialog-field').fill('Synthetic folder')
+        p.locator('#gd-dialog-confirm').click()
+        expect(p.locator('html')).to_have_attribute('data-create-held', 'true')
+        p.locator('#gd-refresh').click()
+        rows = p.locator('#gd-folders [data-file-id="synthetic-created"]')
+        expect(rows).to_have_count(1)
+        expect(p.locator('#gd-files')).not_to_have_attribute('aria-busy', 'true')
+        p.evaluate('releaseCreate()')
+        expect(p.locator('#gd-toasts')).to_contain_text('Pasta “Synthetic folder” criada.')
+        expect(rows).to_have_count(1)
+        s.assert_clean()
+
+
+def review_duplicates(h, width, case='confirm'):
+    import struct
+    import zlib
+
+    def chunk(kind, payload):
+        return struct.pack('>I', len(payload)) + kind + payload + struct.pack('>I', zlib.crc32(kind + payload))
+
+    pixels = b''.join(b'\0' + bytes(70 if (x // 3 + y // 3) % 2 else 180 for x in range(32)) for y in range(32))
+    bitmap = (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 32, 32, 8, 0, 0, 0, 0))
+              + chunk(b'IDAT', zlib.compress(pixels)) + chunk(b'IEND', b''))
+    folder_type = 'application/vnd.google-apps.folder'
+
+    class Duplicates(Explorer):
+        writes = None
+
+        def __init__(self):
+            super().__init__()
+            self.writes = []
+            self.items = {}
+
+        def image(self, id, parent, digest, **extra):
+            row = dict(id=id, name=id + '.jpg', parent=parent, mimeType='image/jpeg', image=True, preview=False,
+                       md5=digest * 32, size=1000, width=1000, height=1000, version='1', can=dict(trash=True))
+            row.update(extra)
+            self.items[id] = row
+            return row
+
+        def __call__(self, action, route, request):
+            query = parse_qs(urlsplit(request.url).query, keep_blank_values=True)
+            if action == 'mobile-drive-image':
+                assert query['id'][0] in ('visual-copy', 'visual-keeper')
+                route.fulfill(body=bitmap, content_type='image/png')
+                return True
+            if action == 'mobile-drive-trash' and request.method == 'POST':
+                payload = request.post_data_json
+                self.writes.append(payload)
+                assert payload['account'] == A
+                row = self.items[payload['fileId']]
+                proof = payload.get('duplicate')
+                if proof:
+                    keeper_id = 'visual-keeper' if row['id'] == 'visual-copy' else 'keeper'
+                    assert row['id'] in ('copy-a', 'copy-b', 'visual-copy')
+                    index = len(self.writes)
+                    assert payload['version'] == '1'
+                    assert proof == dict(rootId='library', parent='art', keeperId=keeper_id,
+                                         keeperVersion=str(index), keeperParent='portfolio')
+                    receipt = dict(row, trashed=True, version='2')
+                    if case == 'bad-receipt' and index == 1:
+                        receipt['id'] = 'different-file'
+                    route.fulfill(json=dict(file=receipt, keeper=dict(self.items[keeper_id], version=str(index + 1))))
+                else:
+                    assert payload['trashed'] is False and payload['version'] == '2'
+                    route.fulfill(json=dict(row, trashed=False, version='3'))
+                return True
+            folder = query.get('folder', [''])[0]
+            if action != 'mobile-drive' or folder not in ('library', 'art', 'portfolio'):
+                return super().__call__(action, route, request)
+            name = 'Portfolio' if folder == 'portfolio' else 'Illusts'
+            if folder == 'library':
+                files = [dict(id='collection', name='Shaft', mimeType=folder_type, parent=folder),
+                         dict(id='portfolio', name='Portfolio', mimeType=folder_type, parent=folder)]
+            elif folder == 'art':
+                files = [dict(id='base', name=self.reply['account'] + '.jpg', mimeType='image/jpeg',
+                              parent=folder, image=True),
+                         self.image('copy-a', folder, 'a', name='<b>literal</b>.jpg'),
+                         self.image('copy-b', folder, 'a'),
+                         self.image('blocked-copy', folder, 'b', can=dict(trash=False)),
+                         self.image('visual-copy', folder, 'c', preview=True)]
+            else:
+                files = [self.image('keeper', folder, 'a'), self.image('blocked-keeper', folder, 'b'),
+                         self.image('visual-keeper', folder, 'd', width=2000, height=2000, preview=True)]
+            route.fulfill(json=dict(account=self.reply['account'], connected=True, configured=True, files=files,
+                                    folder=dict(id=folder, name=name), next=''))
+            return True
+
+    api = Duplicates()
+    with h.scenario('review duplicates ' + case, width, api=api) as s:
+        p = s.page
+        if case == 'deep-link':
+            p.goto(h.base + '/rhea/gdrive/?acao=duplicatas#gd-illustration-duplicates')
+            expect(p).to_have_url(re.compile(r'/rhea/iris/acervo/?#gd-illustration-duplicates$'))
+        else:
+            drive(s, '/rhea/iris/acervo/', A)
+        button = p.locator('#gd-illustration-duplicates')
+        cancel = p.locator('#gd-recognize-stop')
+        dialog = p.locator('#gd-dialog')
+        status = p.locator('#gd-recog-status')
+        confirm = p.locator('#gd-dialog-confirm')
+
+        def hold(fragment):
+            p.evaluate("""fragment => {
+              const original = window.fetch
+              window.fetch = async (url, options) => {
+                if (!String(url).includes(fragment)) return original(url, options)
+                window.fetch = original
+                const response = await original(url, options)
+                await response.clone().arrayBuffer()
+                return new Promise(resolve => {
+                  window.releaseDuplicates = () => resolve(response)
+                  document.documentElement.dataset.duplicatesHeld = fragment
+                })
+              }
+            }""", fragment)
+
+        def change_account():
+            api.reply = dict(api.reply, account=B)
+            p.locator('#gd-retry').dispatch_event('click')
+            expect(p.locator('#gd-account')).to_have_text(B)
+
+        if case == 'cancel-scan':
+            hold('search=Illusts')
+        if case != 'deep-link':
+            button.click()
+        if case == 'cancel-scan':
+            expect(p.locator('html')).to_have_attribute('data-duplicates-held', 'search=Illusts')
+            cancel.click()
+            p.evaluate('releaseDuplicates()')
+            expect(status).to_have_text('Comparação interrompida. 0 cópias enviadas à lixeira.')
+            expect(dialog).to_be_hidden()
+            assert not api.writes
+        else:
+            expect(dialog.get_by_role('heading')).to_have_text('Duplicatas em Illusts')
+            exact = dialog.get_by_role('checkbox', name='Selecionar cópias do grupo de keeper.jpg', exact=True)
+            visual = dialog.get_by_role('checkbox', name='Selecionar cópias do grupo de visual-keeper.jpg')
+            blocked = dialog.get_by_role('checkbox', name='Selecionar cópias do grupo de blocked-keeper.jpg')
+            expect(exact).to_be_checked()
+            expect(visual).not_to_be_checked()
+            expect(blocked).to_be_disabled()
+            expect(blocked).not_to_be_checked()
+            expect(dialog.locator('b')).to_have_count(0)
+            expect(dialog.get_by_role('link', name='<b>literal</b>.jpg')).to_have_attribute('rel', 'noopener noreferrer')
+            assert not api.writes
+            if case in ('cancel-dialog', 'deep-link'):
+                p.locator('#gd-dialog-cancel').click()
+            elif case == 'visual':
+                exact.uncheck()
+                visual.check()
+                confirm.click()
+                expect(status).to_have_text('1 cópias enviadas à lixeira.')
+                assert [write['fileId'] for write in api.writes] == ['visual-copy']
+            elif case == 'lock-scope':
+                p.evaluate("""() => {
+                  void navigator.locks.request('rhea-illusts-library', () => new Promise(resolve => {
+                    window.releaseDupLock = resolve
+                    document.documentElement.dataset.dupLock = 'held'
+                  }))
+                }""")
+                expect(p.locator('html')).to_have_attribute('data-dup-lock', 'held')
+                confirm.click()
+                expect(cancel).to_be_visible()
+                change_account()
+                p.evaluate('releaseDupLock()')
+                expect(status).to_contain_text('A conta ou o acervo mudou')
+                assert not api.writes
+            elif case == 'cancel-write':
+                hold('mobile-drive-trash')
+                confirm.click()
+                expect(p.locator('html')).to_have_attribute('data-duplicates-held', 'mobile-drive-trash')
+                cancel.click()
+                p.evaluate('releaseDuplicates()')
+                expect(status).to_have_text('Comparação interrompida. 1 cópias enviadas à lixeira.')
+                assert [write['fileId'] for write in api.writes] == ['copy-a']
+            else:
+                confirm.click()
+                if case == 'bad-receipt':
+                    expect(status).to_contain_text('O Drive não confirmou a preservação')
+                    expect(status).to_contain_text('0 cópias enviadas à lixeira.')
+                    assert [write['fileId'] for write in api.writes] == ['copy-a']
+                else:
+                    expect(status).to_have_text('2 cópias enviadas à lixeira.')
+                    undo = p.locator('#gd-toasts').get_by_role('button', name='Desfazer')
+                    if case in ('undo-scope', 'undo-same-account'):
+                        expect(button).to_be_enabled()
+                        if case == 'undo-scope':
+                            change_account()
+                        else:
+                            api.reply = dict(api.reply, account=None)
+                            p.locator('#gd-retry').dispatch_event('click')
+                            expect(p.locator('#gd-consent')).to_be_visible()
+                            api.reply = dict(api.reply, account=A)
+                            p.locator('#gd-retry').dispatch_event('click')
+                            expect(p.locator('#gd-consent')).to_be_hidden()
+                            expect(p.locator('#gd-account')).to_have_text(A)
+                            expect(p.locator('#gd-folders')).to_contain_text('Portfolio')
+                            expect(p.locator('#gd-files')).not_to_have_attribute('aria-busy', 'true')
+                        undo.press('Enter')
+                        expect(p.locator('#gd-toasts')).to_contain_text('A conta ou o acervo mudou')
+                        assert [write['fileId'] for write in api.writes] == ['copy-a', 'copy-b']
+                    else:
+                        with p.expect_response(lambda response: response.url.endswith('/mobile-drive-trash')
+                                               and response.request.post_data_json.get('fileId') == 'copy-b'
+                                               and response.request.post_data_json.get('trashed') is False):
+                            undo.press('Enter')
+                        expect(undo).to_have_count(0)
+                        assert [(write['fileId'], write.get('trashed')) for write in api.writes] == [
+                            ('copy-a', None), ('copy-b', None), ('copy-a', False), ('copy-b', False)]
+        expect(dialog).to_be_hidden()
+        expect(cancel).to_be_hidden()
+        expect(button).to_be_enabled()
+        if case in ('cancel-scan', 'cancel-dialog', 'deep-link'):
+            assert not api.writes
+        if case == 'cancel-write':
+            receipts = p.evaluate("""([database, account]) => new Promise((resolve, reject) => {
+              const open = indexedDB.open(database, 1)
+              open.onerror = () => reject(open.error)
+              open.onsuccess = () => {
+                const request = open.result.transaction('journal').objectStore('journal').get(['drive', account])
+                request.onsuccess = () => { open.result.close(); resolve(request.result.actions[0].receipts) }
+                request.onerror = () => reject(request.error)
+              }
+            })""", [STORAGE + '-activity', A])
+            assert [(r['key'], r['from'], r['to'], r['result']) for r in receipts] == [
+                ('copy-a', 'Illusts/Shaft/Illusts', 'Lixeira', 'confirmed')]
+        s.assert_clean()
+
+
+def arrange_artists(h, width, case='confirm'):
+    class Artists(DetailDrive):
+        lookup_count = 0
+
+        def listing(self, route, body):
+            folder = body['folder']['id']
+            body['files'] = [
+                dict(id='base', name=A + '.jpg', mimeType='image/jpeg', image=True, parent=folder),
+                *[dict(id=f'work-{i}', name=f'<b>synthetic</b> 12345_p{i}.jpg',
+                       mimeType='image/jpeg', image=True, version='1', parent=folder)
+                  for i in range(21 if case.startswith('cancel-apply') else 1)]
+            ]
+            route.fulfill(json=body)
+            return True
+
+        def __call__(self, action, route, request):
+            if action == 'mobile-drive-pixiv':
+                self.lookup_count += 1
+                query = parse_qs(urlsplit(request.url).query)
+                assert query['work'] == ['12345']
+                assert query['wanted'] == ['12345']
+                authors = [] if case == 'empty' else [dict(work='12345', artist='76543', name='Synthetic artist')]
+                route.fulfill(json=dict(authors=authors))
+                return True
+            if action == 'mobile-drive-organize':
+                payload = request.post_data_json
+                assert payload['account'] == A and payload['folder'] == 'art'
+                for item in payload['items']:
+                    i = item['id'].split('-')[-1]
+                    assert item == dict(id=f'work-{i}', version='1', name=f'<b>synthetic</b> 12345_p{i}.jpg',
+                                        destination='Synthetic artist (76543)', destinationParent='art')
+                self.writes.append(payload)
+                if case == 'cancel-apply-error':
+                    route.fulfill(status=503, json=dict(error='Synthetic movement failure'))
+                    return True
+                route.fulfill(json=dict(changes=[dict(id=item['id'], state='moved', destinationId='synthetic-artist')
+                                                 for item in payload['items']]))
+                return True
+            return super().__call__(action, route, request)
+
+    api = Artists()
+    with h.scenario('arrange artists ' + case, width, api=api) as s:
+        p = s.page
+        drive(s, '/rhea/iris/acervo/', A)
+        organize = p.locator('#gd-artists')
+        cancel = p.locator('#gd-recognize-stop')
+        dialog = p.locator('#gd-dialog')
+        status = p.locator('#gd-recog-status')
+        confirm = p.locator('#gd-dialog-confirm')
+        count = 21 if case.startswith('cancel-apply') else 1
+
+        def hold(endpoint):
+            p.evaluate("""endpoint => {
+              const original = window.fetch
+              window.fetch = async (url, options) => {
+                if (!String(url).includes('/mobile-drive-' + endpoint)) return original(url, options)
+                window.fetch = original
+                const response = await original(url, options)
+                await response.clone().arrayBuffer()
+                return new Promise(resolve => {
+                  window.releaseArtist = () => resolve(response)
+                  document.documentElement.dataset.artistHeld = endpoint
+                })
+              }
+            }""", endpoint)
+
+        if case == 'cancel-plan':
+            hold('pixiv')
+        organize.click()
+        if case == 'cancel-plan':
+            expect(p.locator('html')).to_have_attribute('data-artist-held', 'pixiv')
+            cancel.click()
+            p.evaluate('releaseArtist()')
+            expect(status).to_have_text('Consulta cancelada.')
+            expect(dialog).to_be_hidden()
+            assert api.writes == []
+        elif case == 'empty':
+            expect(dialog.get_by_role('heading')).to_have_text('Organizar por artista')
+            expect(dialog.locator('.gd-plan li')).to_have_count(0)
+            expect(dialog.locator('#gd-dialog-body')).to_contain_text('1 · Obra indisponível no Pixiv')
+            confirm.click()
+            assert api.writes == []
+        else:
+            expect(dialog.get_by_role('heading')).to_have_text(f'Mover {count} mídias para pastas de artistas?')
+            expect(dialog.locator('.gd-plan li')).to_have_count(count)
+            expect(dialog.locator('.gd-plan li').first).to_have_text(
+                '<b>synthetic</b> 12345_p0.jpg → Illusts/Shaft/Illusts/Synthetic artist (76543)')
+            expect(dialog.locator('b')).to_have_count(0)
+            assert api.writes == []
+            if case == 'stale':
+                p.locator('#gd-trail button').filter(has_text='Shaft').dispatch_event('click')
+                confirm.click()
+                expect(status).to_have_text('A pasta ou a conta mudou. Gere uma nova prévia.')
+                assert api.writes == []
+            elif case.startswith('cancel-apply'):
+                hold('organize')
+                confirm.click()
+                expect(p.locator('html')).to_have_attribute('data-artist-held', 'organize')
+                assert [len(row['items']) for row in api.writes] == [20]
+                cancel.click()
+                expect(status).to_have_text('Cancelando após o lote em andamento…')
+                p.evaluate('releaseArtist()')
+                expect(status).to_have_text('Synthetic movement failure' if case == 'cancel-apply-error'
+                                            else 'Movimentação cancelada. 20 movidas.')
+                assert [len(row['items']) for row in api.writes] == [20]
+            else:
+                p.locator('#gd-dialog-cancel').click()
+                expect(dialog).to_be_hidden()
+                assert api.writes == []
+                organize.click()
+                expect(dialog).to_be_visible()
+                assert api.writes == []
+                confirm.click()
+                expect(status).to_have_text('1 movidas.')
+                assert [len(row['items']) for row in api.writes] == [1]
+                assert api.lookup_count == 1
+        expect(cancel).to_be_hidden()
+        if case != 'stale':
+            expect(organize).to_be_enabled()
+        if api.writes and case != 'cancel-apply-error':
+            receipts = p.evaluate("""([database, account]) => new Promise((resolve, reject) => {
+              const open = indexedDB.open(database, 1)
+              open.onerror = () => reject(open.error)
+              open.onsuccess = () => {
+                const request = open.result.transaction('journal').objectStore('journal').get(['drive', account])
+                request.onsuccess = () => {
+                  const actions = request.result.actions
+                  open.result.close()
+                  resolve(actions)
+                }
+                request.onerror = () => reject(request.error)
+              }
+            })""", [STORAGE + '-activity', A])
+            assert len(receipts) == 1 and receipts[0]['type'] == 'organize'
+            assert len(receipts[0]['receipts']) == len(api.writes[0]['items'])
+            assert all(r['result'] == 'confirmed' and r['toId'] == 'synthetic-artist' for r in receipts[0]['receipts'])
+        s.assert_clean()
+
+
+def model_controls(h, width, extended=True):
+    fake_tagger = """export async function createTagger(model) {
+      const name = await model.text()
+      if (name === 'invalid') throw new Error('Synthetic invalid model')
+      if (sessionStorage.getItem('hold-model-restore') === name) {
+        sessionStorage.removeItem('hold-model-restore')
+        await new Promise(resolve => {
+          window.releaseModelRestore = resolve
+          document.documentElement.dataset.modelHeld = name
+        })
+      }
+      return {
+        async release() { document.documentElement.dataset.modelReleased = name },
+        async analyzeViews() {
+          return new Promise(resolve => {
+            window.releaseModelInference = () => resolve([])
+            document.documentElement.dataset.modelInUse = name
+          })
+        }
+      }
+    }"""
+    with h.scenario('local model controls', width, api=DetailDrive()) as s:
+        p = s.page
+        p.route('**/image-catalog-tagger.*.js', lambda route: route.fulfill(
+            content_type='text/javascript', body=fake_tagger))
+
+        def open_model():
+            drive(s, '/rhea/iris/acervo/', A)
+            p.locator('.gd-recog-options summary').click()
+
+        def pick(id, value):
+            name, mime = ('synthetic.onnx', 'application/octet-stream') if id == 'model' else ('tags.csv', 'text/csv')
+            p.locator('#gd-' + id).set_input_files(dict(name=name, mimeType=mime, buffer=value.encode()))
+
+        def saved_pair():
+            return p.evaluate("""async name => {
+                const database = await new Promise((resolve, reject) => {
+                  const open = indexedDB.open(name, 1)
+                  open.onsuccess = () => resolve(open.result)
+                  open.onerror = () => reject(open.error)
+                })
+                try {
+                  const store = database.transaction('models').objectStore('models')
+                  const values = await Promise.all(['model', 'tags'].map(key => new Promise((resolve, reject) => {
+                    const request = store.get(key)
+                    request.onsuccess = () => resolve(request.result)
+                    request.onerror = () => reject(request.error)
+                  })))
+                  return Promise.all(values.map(value => value?.text() ?? null))
+                } finally { database.close() }
+            }""", STORAGE + '-gdrive')
+
+        def deny(operation):
+            p.evaluate("""operation => {
+              const previous = IDBObjectStore.prototype[operation]
+              IDBObjectStore.prototype[operation] = function(...args) {
+                if (this.name === 'models' && args.at(-1) === 'tags') throw new DOMException('Synthetic storage refusal')
+                return previous.apply(this, args)
+              }
+              window.restoreModelStorage = () => { IDBObjectStore.prototype[operation] = previous }
+            }""", operation)
+
+        open_model()
+        note = p.locator('#gd-model-note')
+        forget = p.locator('#gd-model-forget')
+        expect(note).to_contain_text('Opcional. Sem o modelo')
+        expect(forget).to_be_hidden()
+        assert not any('image-catalog-tagger' in call['url'] for call in s.requests)
+        pick('model', 'initial')
+        expect(note).to_have_text('Escolha o modelo e o CSV da mesma versão.')
+        pick('tags', 'initial tags')
+        expect(note).to_have_text('Modelo pronto e guardado neste navegador.')
+        assert saved_pair() == ['initial', 'initial tags']
+        expect(forget).to_be_visible()
+
+        if extended:
+            p.evaluate("sessionStorage.setItem('hold-model-restore', 'initial')")
+            open_model()
+            expect(p.locator('html')).to_have_attribute('data-model-held', 'initial')
+            pick('model', 'latest')
+            pick('tags', 'latest tags')
+            expect(note).to_have_text('Modelo pronto e guardado neste navegador.')
+            p.evaluate("releaseModelRestore()")
+            expect(p.locator('html')).to_have_attribute('data-model-released', 'initial')
+            expect(note).to_have_text('Modelo pronto e guardado neste navegador.')
+            assert saved_pair() == ['latest', 'latest tags']
+
+            p.locator('#gd-recognize').click()
+            expect(p.locator('html')).to_have_attribute('data-model-in-use', 'latest')
+            pick('model', 'invalid')
+            expect(note).to_have_text('Synthetic invalid model')
+            assert saved_pair() == ['latest', 'latest tags']
+            deny('put')
+            pick('model', 'tab only')
+            expect(note).to_have_text('Modelo pronto nesta aba. Não foi possível salvá-lo neste navegador.')
+            assert saved_pair() == ['latest', 'latest tags']
+            expect(p.locator('html')).not_to_have_attribute('data-model-released', 'latest')
+            p.evaluate('releaseModelInference()')
+            expect(p.locator('html')).to_have_attribute('data-model-released', 'latest')
+            expect(p.locator('#gd-recog-status')).to_have_text('1 imagem analisada.')
+            p.evaluate('restoreModelStorage()')
+
+        open_model()
+        expect(note).to_have_text('Modelo local pronto (guardado neste navegador).')
+        if extended:
+            deny('delete')
+            forget.press('Enter')
+            expect(note).to_have_text('Não foi possível esquecer o modelo salvo. Tente novamente.')
+            expect(forget).to_be_visible()
+            assert saved_pair() == ['latest', 'latest tags']
+            p.evaluate('restoreModelStorage()')
+        forget.press('Enter')
+        expect(note).to_have_text('Modelo esquecido neste navegador.')
+        expect(forget).to_be_hidden()
+        assert saved_pair() == [None, None]
+        if extended:
+            expect(p.locator('#gd-model')).to_be_focused()
+            expect(p.locator('#gd-model')).to_have_value('')
+            expect(p.locator('#gd-tags')).to_have_value('')
+        open_model()
+        expect(note).to_contain_text('Opcional. Sem o modelo')
+        expect(forget).to_be_hidden()
+        s.assert_clean()
+
+
+def character_references(h, width, race=False):
+    class References(DetailDrive):
+        def __call__(self, action, route, request):
+            if action == 'mobile-drive-characters':
+                query = parse_qs(urlsplit(request.url).query)
+                assert query['mode'] == ['name']
+                term = query['q'][0]
+                if term == 'Error':
+                    route.fulfill(status=503, json=dict(error='Synthetic lookup error'))
+                else:
+                    matches = [] if term == 'Empty' else [
+                        dict(provider='mal', id=index+1, title=term + f' {index+1}',
+                             context='<b>literal</b>', reference=index != 1)
+                        for index in range(9)
+                    ]
+                    route.fulfill(json=dict(matches=matches))
+                return True
+            if action == 'mobile-drive-reference':
+                route.fulfill(status=503, json=dict(error='Synthetic image unavailable'))
+                return True
+            return super().__call__(action, route, request)
+
+    with h.scenario('character references', width, api=References()) as s:
+        p = s.page
+        drive(s, '/rhea/iris/acervo/', A)
+        p.locator('.gd-recog-options summary').click()
+        field = p.locator('#gd-character')
+        found = p.locator('#gd-candidates')
+        find = p.locator('#gd-character-find')
+
+        def search(text):
+            field.fill(text)
+            field.press('Enter')
+
+        def hold(endpoint):
+            p.evaluate("""endpoint => {
+              delete document.documentElement.dataset.referenceHeld
+              const original = window.fetch
+              window.fetch = async (url, options) => {
+                if (!String(url).includes(endpoint)) return original(url, options)
+                window.fetch = original
+                window.referenceSignal = options.signal
+                const response = await original(url, options)
+                const bytes = await response.arrayBuffer()
+                return new Promise(resolve => {
+                  window.releaseReference = () => resolve(new Response(bytes, {status: response.status}))
+                  document.documentElement.dataset.referenceHeld = endpoint
+                })
+              }
+            }""", endpoint)
+
+        def release():
+            p.evaluate("() => { releaseReference(); return new Promise(resolve => setTimeout(resolve, 0)); }")
+
+        if race:
+            hold('mobile-drive-characters')
+            search('Old')
+            expect(p.locator('html')).to_have_attribute('data-reference-held', 'mobile-drive-characters')
+            expect(found).to_have_text('Consultando fontes públicas…')
+            search('Newest')
+            expect(found.get_by_role('button').first).to_have_text('Newest 1 · <b>literal</b>')
+            release()
+            expect(found.get_by_role('button').first).to_have_text('Newest 1 · <b>literal</b>', timeout=500)
+            assert p.evaluate('referenceSignal?.aborted') is True
+            hold('mobile-drive-reference')
+            found.get_by_role('button').first.click()
+            expect(p.locator('html')).to_have_attribute('data-reference-held', 'mobile-drive-reference')
+            p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted: false}))")
+            release()
+            expect(found).to_be_empty()
+            expect(p.locator('#gd-recog-status')).not_to_contain_text('Synthetic image unavailable')
+            assert p.evaluate('referenceSignal?.aborted') is True
+        else:
+            field.fill('Trial')
+            find.click()
+            buttons = found.get_by_role('button')
+            expect(buttons).to_have_count(8)
+            expect(buttons.first).to_have_text('Trial 1 · <b>literal</b>')
+            expect(found.locator('b')).to_have_count(0)
+            expect(buttons.first).to_have_attribute('aria-pressed', 'false')
+            expect(buttons.first).to_have_attribute('title', 'Usar como referência visual')
+            expect(buttons.nth(1)).to_be_disabled()
+            expect(buttons.nth(1)).to_have_attribute('title', 'Sem imagem de referência pública')
+            buttons.first.press('Enter')
+            expect(p.locator('#gd-recog-status')).to_have_text('Synthetic image unavailable')
+            expect(buttons.first).to_be_focused()
+            search('Empty')
+            expect(found).to_have_text('Nenhuma referência encontrada.')
+            search('Error')
+            expect(found).to_have_text('Synthetic lookup error')
+        assert not any('image-catalog-embedding' in call['url'] for call in s.requests)
+        s.assert_clean()
+
+
+def recognition_insight(h, width, path):
+    class RecognitionDrive(DetailDrive):
+        second_photo = True
+
+        def listing(self, route, body):
+            class Reply:
+                def fulfill(self, json):
+                    json['files'][1]['name'] = 'Synthetic 123456789_p0.jpg'
+                    route.fulfill(json=json)
+            return super().listing(Reply(), body)
+
+    with h.scenario('recognition results ' + path, width, api=RecognitionDrive()) as s:
+        p = s.page
+        drive(s, path, A)
+        insight = p.locator('#gd-insight')
+        files = p.locator('#gd-files .gd-name button')
+        main = files.filter(has_text=A + '.jpg')
+        other = files.filter(has_text='Synthetic 123456789_p0.jpg')
+        main.click()
+        expect(p.locator('#gd-facts')).to_contain_text('Test owner')
+        expect(insight).to_be_hidden()
+        expect(insight).to_be_empty()
+        if 'acervo' in path:
+            p.get_by_role('button', name='Reconhecer esta imagem').click()
+            expect(insight.get_by_role('heading')).to_have_text('O que a RHEA reconheceu')
+            expect(insight).to_contain_text('Impressão visual calculada no navegador.')
+        other.press('Enter')
+        expect(p.locator('#gd-detail-name')).to_have_text('Synthetic 123456789_p0.jpg')
+        expect(p.locator('#gd-facts')).to_contain_text('Second owner')
+        expect(insight).not_to_contain_text('Impressão visual calculada no navegador.')
+        if 'acervo' in path:
+            expect(insight.get_by_role('heading')).to_be_visible()
+            expect(insight.locator('ul li')).to_have_count(0)
+        else:
+            expect(insight).to_be_hidden()
+            expect(insight).to_be_empty()
+        p.locator('#gd-detail-close').click()
+        expect(insight).to_be_hidden()
+        expect(insight).to_be_empty()
+        assert s.api.writes == []
+        s.assert_clean()
+
+
 def notice_timers(h, width, path):
     class Downloads(DetailDrive):
         def __call__(self, action, route, request):
@@ -562,6 +1233,202 @@ def notice_timers(h, width, path):
         p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:false}))")
         assert p.evaluate('pendingNotices.size') == 0
         expect(p.locator('#gd-toasts')).to_be_empty()
+        s.assert_clean()
+
+
+def superseded_drive_session(h, width, path):
+    class Changing(DetailDrive):
+        def __call__(self, action, route, request):
+            if action == 'mobile-drive-star':
+                payload = request.post_data_json
+                self.writes.append(payload)
+                route.fulfill(json=dict(id='photo', starred=True))
+                return True
+            return super().__call__(action, route, request)
+
+    api = Changing()
+    with h.scenario('superseded Drive session ' + path, width, api=api) as s:
+        p = s.page
+        drive(s, path, A)
+        retry = p.locator('#gd-retry')
+        p.evaluate("""() => {
+          const original = window.fetch
+          window.testSessions = []
+          document.addEventListener('rhea:activity-account', event => testSessions.push(event.detail.account))
+          window.fetch = async (url, options) => {
+            const query = new URL(url, location.href).searchParams
+            if (query.get('list') !== '' || query.get('folder') !== 'root') return original(url, options)
+            window.fetch = original
+            const response = await original(url, options)
+            // Replay the buffered fixture independently of the fetch signal.
+            const bytes = await response.arrayBuffer()
+            return new Promise(resolve => {
+              window.releaseSession = () => resolve(new Response(bytes, {status: response.status, headers: response.headers}))
+              document.documentElement.dataset.sessionHeld = 'true'
+            })
+          }
+        }""")
+        retry.dispatch_event('click')
+        expect(p.locator('html')).to_have_attribute('data-session-held', 'true')
+        api.reply = status(B)
+        api.name = B + '.jpg'
+        retry.dispatch_event('click')
+        expect(p.locator('#gd-account')).to_have_text(B)
+        if 'acervo' in path:
+            states.open_collection(p)
+        expect(p.locator('#gd-files')).to_contain_text(B + '.jpg')
+        p.evaluate("""async () => {
+          releaseSession()
+          await new Promise(resolve => setTimeout(resolve, 100))
+        }""")
+        expect(p.locator('#gd-account')).to_have_text(B)
+        assert p.evaluate('testSessions') == [B]
+        p.locator('#gd-files .gd-name button').click()
+        expect(p.locator('#gd-facts')).to_contain_text('Test owner')
+        p.locator('#gd-actions button').filter(has_text='Adicionar aos favoritos').click()
+        expect(p.locator('#gd-toasts')).to_contain_text('Adicionado aos favoritos.')
+        expect(p.locator('#gd-facts')).to_contain_text('Test owner')
+        assert api.writes == [dict(fileId='photo', starred=True, account=B)]
+        s.assert_clean()
+
+
+def acervo_recognition_scope(h, width, case):
+    api = DetailDrive()
+    with h.scenario('acervo recognition scope ' + case, width, api=api) as s:
+        p = s.page
+        drive(s, '/rhea/iris/acervo/', A)
+        run = p.locator('#gd-recognize')
+        lens = p.locator('#gd-lens')
+        status_line = p.locator('#gd-recog-status')
+
+        if case == 'job':
+            delay_preview_response(p, '/mobile-drive-image')
+            run.click()
+            expect(p.locator('html')).to_have_attribute('data-delayed', '/mobile-drive-image')
+            expect(p.locator('#gd-recognize-stop')).to_be_visible()
+        else:
+            run.click()
+            expect(lens).to_be_visible()
+            p.locator('[data-lens="similar"]').click()
+            expect(p.locator('[data-lens="similar"]')).to_have_attribute('aria-pressed', 'true')
+            expect(p.locator('#gd-files')).to_contain_text('Nenhum arquivo corresponde ao destaque escolhido.')
+
+        api.reply = status(B)
+        api.name = B + '.jpg'
+        p.locator('#gd-retry').dispatch_event('click')
+        expect(p.locator('#gd-account')).to_have_text(B)
+        if case == 'job':
+            expect(status_line).to_have_text('A conta ou o acervo mudou. Execute a operação novamente.')
+            assert p.evaluate('heldSignal.aborted') is True
+        states.open_collection(p)
+        if case == 'job':
+            p.evaluate('finishDelayed()')
+            # The shared job lock is released only after the old recognition settles.
+            expect(run).to_be_enabled()
+            expect(status_line).to_have_text('A conta ou o acervo mudou. Execute a operação novamente.')
+            expect(p.locator('#gd-recognize-stop')).to_be_hidden()
+        visible_text(p.locator('#gd-files'), B + '.jpg')
+        expect(lens).to_be_hidden()
+        expect(p.locator('[data-lens=""]')).to_have_attribute('aria-pressed', 'true')
+        expect(p.locator('[data-lens="similar"]')).to_have_attribute('aria-pressed', 'false')
+        if case == 'job':
+            p.locator('#gd-files .gd-name button').click()
+            expect(p.locator('#gd-facts')).to_contain_text('Test owner')
+            expect(p.locator('#gd-insight')).to_be_hidden()
+        s.assert_clean()
+
+
+def write_session(h, width, path, case):
+    class Renames(DetailDrive):
+        def __call__(self, action, route, request):
+            if action == 'mobile-drive-rename':
+                body = request.post_data_json
+                self.writes.append(body)
+                self.name = body['name']
+                self.version = str(len(self.writes) + 1)
+                route.fulfill(json=dict(id='photo', name=self.name, version=self.version,
+                                        parent=body['folder'], image=True, preview=True,
+                                        mimeType='image/jpeg', can=dict(rename=True, trash=True)))
+                return True
+            return super().__call__(action, route, request)
+
+    api = Renames()
+    with h.scenario('Drive writes ' + case + ' ' + path, width, api=api) as s:
+        p = s.page
+        drive(s, path, A)
+        p.locator('#gd-files .gd-name button').click()
+        expect(p.locator('#gd-facts')).to_contain_text('Test owner')
+        p.locator('#gd-actions button').filter(has_text='Renomear').click()
+        p.locator('#gd-dialog-field').fill('Synthetic renamed.jpg')
+        confirm = p.locator('#gd-dialog-confirm')
+
+        def switch():
+            api.reply = status(B)
+            api.name = B + '.jpg'
+            p.locator('#gd-retry').dispatch_event('click')
+            expect(p.locator('#gd-account')).to_have_text(B)
+
+        if case == 'stale-confirm':
+            switch()
+            confirm.click()
+            expect(p.locator('#gd-toasts')).to_contain_text('A conta ou a sessão do Drive mudou.')
+            assert len(api.writes) == 0
+        else:
+            confirm.click()
+            expect(p.locator('#gd-toasts')).to_contain_text('Renomeado para “Synthetic renamed.jpg”.')
+            expect(p.locator('#gd-facts')).to_contain_text('Test owner')
+            undo = p.locator('#gd-toasts').get_by_role('button', name='Desfazer')
+            if case == 'stale-undo':
+                switch()
+                undo.press('Enter')
+                expect(p.locator('#gd-toasts')).to_contain_text('A conta ou a sessão do Drive mudou.')
+                assert len(api.writes) == 1 and api.writes[0]['account'] == A
+            else:
+                with p.expect_response('**/mobile-drive-rename'):
+                    undo.press('Enter')
+                expect(p.locator('#gd-files')).to_contain_text(A + '.jpg')
+                assert [(b['account'], b['version'], b['name']) for b in api.writes] == [
+                    (A, '1', 'Synthetic renamed.jpg'), (A, '2', A + '.jpg')]
+        s.assert_clean()
+
+
+def write_batch_account_conflict(h, width, path):
+    class Stars(Explorer):
+        def __init__(self):
+            super().__init__()
+            self.writes = []
+
+        def listing(self, route, body):
+            body['files'] = [
+                dict(id=f'image-{index}', name=f'{A}.jpg {index}', mimeType='image/jpeg',
+                     image=True, parent=body['folder']['id'])
+                for index in range(3)
+            ]
+            route.fulfill(json=body)
+            return True
+
+        def __call__(self, action, route, request):
+            if action != 'mobile-drive-star':
+                return super().__call__(action, route, request)
+            body = request.post_data_json
+            self.writes.append(body)
+            if len(self.writes) == 1:
+                route.fulfill(json=dict(id=body['fileId'], starred=True))
+            else:
+                route.fulfill(status=409, json=dict(error='A conta mudou.'))
+            return True
+
+    api = Stars()
+    with h.scenario('Drive batch account conflict ' + path, width, api=api) as s:
+        p = s.page
+        drive(s, path, A)
+        for box in p.locator('#gd-files .gd-check').all():
+            box.check()
+        expect(p.locator('#gd-selection-count')).to_have_text('3 itens selecionados')
+        p.locator('#gd-bulk-star').click()
+        expect(p.locator('#gd-toasts')).to_contain_text('A conta mudou. Recarregando…')
+        assert len(api.writes) == 2
+        assert all(write['account'] == A and write['starred'] for write in api.writes)
         s.assert_clean()
 
 
@@ -1071,8 +1938,24 @@ if __name__ == '__main__':
             explorer_guards(harness, width)
             collection_trail(harness, width)
             row_filter(harness, width)
+            create_after_refresh(harness, width)
+            for case in ('confirm', 'visual', 'cancel-dialog', 'cancel-scan', 'cancel-write', 'lock-scope',
+                         'undo-scope', 'undo-same-account', 'bad-receipt', 'deep-link'):
+                review_duplicates(harness, width, case)
+            for case in ('confirm', 'empty', 'cancel-plan', 'stale', 'cancel-apply', 'cancel-apply-error'):
+                arrange_artists(harness, width, case)
+            model_controls(harness, width)
+            character_references(harness, width)
+            character_references(harness, width, race=True)
+            for case in ('job', 'lens'):
+                acervo_recognition_scope(harness, width, case)
             for path in ('/rhea/gdrive/', '/rhea/iris/acervo/'):
+                recognition_insight(harness, width, path)
                 notice_timers(harness, width, path)
+                superseded_drive_session(harness, width, path)
+                for case in ('normal', 'stale-confirm', 'stale-undo'):
+                    write_session(harness, width, path, case)
+                write_batch_account_conflict(harness, width, path)
                 notification_undo(harness, width, path)
                 preview_lifetime(harness, width, path)
                 for case in DETAIL_CASES:

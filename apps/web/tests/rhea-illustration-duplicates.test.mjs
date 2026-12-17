@@ -112,3 +112,44 @@ test('keeps the retained version returned by Drive for each subsequent copy in t
   assert.equal(receipts.length, 2);
   assert.ok(receipts.every(result => result.file.trashed));
 });
+
+test('rechecks the original scope before each copy and keeps the completed receipt', async () => {
+  const keeper = image('keeper', portfolio.id);
+  const copies = [image('first', shaft.id), image('second', danbooru.id)];
+  const requests = [];
+  const receipts = [];
+  const client = {
+    async trashDuplicate(copy, retained) {
+      requests.push(copy.id);
+      return { file: { ...copy, trashed: true }, keeper: { ...retained, version: '2' } };
+    },
+  };
+  await assert.rejects(trashIllustrationDuplicates(client, root.id, [{ keeper, copies }], {
+    ...callbacks,
+    verifyScope() { if (receipts.length) throw new Error('Synthetic scope changed'); },
+    onResult(receipt) { receipts.push(receipt); },
+  }), /Synthetic scope changed/);
+  assert.deepEqual(requests, ['first']);
+  assert.deepEqual(receipts.map(receipt => receipt.file.id), ['first']);
+});
+
+test('records a failure on a cancelled in-flight write and does not submit later copies', async () => {
+  const keeper = image('keeper', portfolio.id);
+  const copies = [image('first', shaft.id), image('second', danbooru.id)];
+  const controller = new AbortController();
+  const requests = [];
+  const receipts = [];
+  const failure = Object.assign(new Error('Synthetic Drive refusal'), { status: 403 });
+  const client = {
+    async trashDuplicate(copy) {
+      requests.push(copy.id);
+      controller.abort();
+      throw failure;
+    },
+  };
+  await assert.rejects(trashIllustrationDuplicates(client, root.id, [{ keeper, copies }], {
+    ...callbacks, signal: controller.signal, onResult(receipt) { receipts.push(receipt); },
+  }), { name: 'AbortError' });
+  assert.deepEqual(requests, ['first']);
+  assert.deepEqual(receipts, [{ file: copies[0], error: failure }]);
+});

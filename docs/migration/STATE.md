@@ -1,8 +1,13 @@
 # Migration state
 
-Stage: 4 — `feat/react-drive`, based on main de98f7a177835faefbb5678287a5c8c03609a381 under owner decision D7 (PLAN section 8).
+Stage: 4 — `feat/react-drive` under D7 (PLAN section 8). Main includes the S4-R11 checkpoint from PR #250 at 605c67208b13185fb95fe7cd8cf2edf740317d2b.
 
-Status: S4-R04 through R06 reviewed with reservations. Follow-up fixes, S4-R07 through S4-R09 ready for review. Stage 4 remains in progress. Stage 3 (`feat/react-shell`) is paused unmerged; its tip 0788bc5d0f2904317428658f826f557f487d6bfe only records the pause after the last accepted content 4f7a9ce57676b7f12e24fdf10666b17820a123fb: S3-R01 (shared navigation) and S3-R02 (view selection) are accepted with reservations; the remaining shell units have not started.
+Status: ready for review. Stage 4 has passed synthetic runtime verification
+and awaits the owner's integration decision. Stage 3 (`feat/react-shell`)
+remains paused under D7 at 0788bc5d0f2904317428658f826f557f487d6bfe, with
+S3-R01 and S3-R02 accepted with reservations.
+
+Last verified Stage 4 product commit: 5f037c716f463f15361d436405cb46262de56d24.
 
 Last good commit before S4-R09: 94f6ce5914149694fc1046ae961d963f216dd9e3 (push run 49892457133 passed).
 
@@ -42,7 +47,57 @@ S4-R09-A2: Neon accepted A1 statically after receiving the complete material. Te
 
 S4-R10: A2 accepted statically, push 49925729567 passed. Notification tests and late-read probes added.
 
-Next action: verify the S4-R11 drag controller and notification coverage. S4 open, S3 paused.
+S4-R12: the Drive details root owns recognition results. The synthetic
+fingerprint view matched the previous DOM and screenshot at both widths.
+The Explorer asset grew from 56,091 to 56,522 bytes. No other asset changed.
+
+S4-R13: typed public and local references with React candidate results
+and cancellation for stale lookups and embeddings. See log/S4-R13.md.
+
+S4-R14: React model controls, atomic model and CSV persistence, and
+superseded restore protection. See log/S4-R14.md.
+
+S4-R15: typed artist organization, a React plan preview, and cancellation
+between write batches with completed receipts preserved. See log/S4-R15.md.
+
+S4-R16: the duplicate review now uses typed controls and a React preview.
+Scope is verified at the library lock and during writes and undo.
+See log/S4-R16.md.
+
+S4-R17: typed shared writes with session and view validation across
+confirmation, batches and undo. See log/S4-R17.md.
+
+S4-R17-A1: Neon confirmed two findings. Late write responses now respect
+the listing generation. Duplicate review and undo respect the session
+generation even when the same account reconnects. See log/S4-R17-A1.md.
+
+S4-R18: typed connection and navigation with superseded session protection
+in both the UI and the API account cache. See log/S4-R18.md.
+
+S4-R18-A1: Neon F1 through F3 fixed. Disconnect settlement and recognition
+results respect their originating generation, and workspace boundaries
+clear the recognition lens. Pinned push run 49953413145 passed.
+See log/S4-R18-A1.md.
+
+S4-R19: shared Drive and Acervo batches stop when the server reports an
+account change. Prior receipts and ordinary revision-conflict behavior
+are preserved. See log/S4-R19.md.
+
+Neon approved R18-A1 and R19 statically and requested no patches.
+Pinned push run 50062821614 passed on the reviewed R19 commit. See
+[the verdict and reproduction steps](audit/S4-R18-A1-R19.md).
+
+S4-R19-A2: both reviewed commits passed from detached clean checkouts.
+Build, typechecks, identity, upload and chunk checks passed. The R18
+baseline reproduces the disconnect, recognition and lens failures, and
+the R18-A1 baseline reproduces the R19 account-conflict batch defect.
+The repeated main/R19 visual comparison matched 97 PNG pairs and 99
+route and state records. Canonical CI passed on the reviewed commits
+and on documentation checkpoint 1f4bb9a with the same application tree.
+See [runtime verification](audit/S4-R18-A1-R19.md#runtime-verification).
+
+Next action: owner review of the Stage 4 integration proposal. Stage 5
+starts after integration into main.
 
 Broken or unverified: candidate artifact 16845120736 was not downloaded by the audit (blocked host). Local Chromium 141 reported an aborted status read during the mobile #telegram redirect. The audit could not reproduce it with Chromium 158, a 153 headless shell or CPU throttling, and pinned CI passed. Whether the initial-load case should tolerate that superseded abort is an owner or stage 3 decision. S2 F4/F5/A2 and paused S3 N2/Q2 remain open.
 

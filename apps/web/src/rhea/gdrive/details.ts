@@ -27,7 +27,7 @@ interface Options {
   size(bytes: number): string;
   shortDate(value?: string | null): string;
   sources(file: Entry): [string, string, string][];
-  paintInsight(file: Entry): void;
+  insight(file: Entry): ReactNode;
   recognize(file: Entry): void;
   recognized(file: Entry): boolean;
   failure(error: unknown): void;
@@ -69,6 +69,7 @@ export function mountDetails(options: Options) {
   if (!image || !caption) throw new Error('Incomplete Drive preview');
   const root = options.mount(byId('gd-facts'), null);
   const actions = byId('gd-actions');
+  const insight = byId('gd-insight');
   let active: AbortController | undefined;
   let current: Entry | undefined;
   let metadata: Metadata = {};
@@ -86,8 +87,7 @@ export function mountDetails(options: Options) {
     if (caption) caption.textContent = '';
     if (url) URL.revokeObjectURL(url);
     url = undefined;
-    byId('gd-insight').replaceChildren();
-    byId('gd-insight').hidden = true;
+    insight.hidden = true;
   }
 
   function close() {
@@ -102,6 +102,8 @@ export function mountDetails(options: Options) {
 
   function render(file: Entry) {
     const extra = metadata;
+    const results = collectionMode ? options.insight(file) : null;
+    insight.hidden = results == null;
     const buttons = options.actionsFor(file)
       .filter(item => !['Ver detalhes', 'Abrir pasta'].includes(item.label))
       .map(action => h('button', { key: action.label, type: 'button', className: 'gd-btn',
@@ -129,6 +131,7 @@ export function mountDetails(options: Options) {
         options.recognized(file) ? 'Reconhecer de novo' : 'Reconhecer esta imagem') : null,
         ...buttons,
       ], actions, 'actions'),
+      createPortal(results, insight, 'insight'),
     ]));
   }
 
@@ -149,7 +152,6 @@ export function mountDetails(options: Options) {
     name.textContent = file.name;
     if (url && image) image.alt = 'Prévia de ' + file.name;
     render(file);
-    if (collectionMode) options.paintInsight(file);
   }
 
   // A file ID can be opened twice. Only the current opening owns the DOM.
@@ -163,7 +165,6 @@ export function mountDetails(options: Options) {
     byId('gd-app').dataset.detail = 'open';
     name.textContent = file.name;
     render(file);
-    if (collectionMode) options.paintInsight(file);
     name.focus({ preventScroll: true });
     if (file.image && file.preview) {
       figure.hidden = false;
@@ -195,6 +196,7 @@ export function mountDetails(options: Options) {
 
   return {
     open, close, sync,
+    refreshInsight() { if (!disposed && current && collectionMode) render(current); },
     dispose() {
       if (disposed) return;
       close();

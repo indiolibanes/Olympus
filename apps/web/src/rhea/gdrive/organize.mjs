@@ -53,7 +53,7 @@ export async function planArtists(client, folder, { signal, onStep }) {
       break;
     }
     seen.add(cursor);
-    cursor = (await client.info(cursor)).parent;
+    cursor = (await client.info(cursor, signal)).parent;
   }
   onStep('Lendo as mídias da pasta…');
   const files = (await everything(client, { folder }, signal)).filter(file =>
@@ -81,10 +81,12 @@ export async function planArtists(client, folder, { signal, onStep }) {
     if (remote.has(work)) continue;
     signal.throwIfAborted();
     await pause(Math.max(0, last + spacing - Date.now()));
+    signal.throwIfAborted();
     last = Date.now();
     onStep('Consultando o Pixiv… ' + (position + 1) + '/' + pending.length);
     try {
       const found = await client.pixiv(work, pending.filter(id => !remote.has(id)).slice(0, 200), signal);
+      signal.throwIfAborted();
       if (!found.authors.length) unavailable.add(work);
       for (const author of found.authors) {
         remote.set(author.work, { id: author.artist, name: author.name });
@@ -114,17 +116,12 @@ export async function planArtists(client, folder, { signal, onStep }) {
   return { rows, paused, scanned: files.length };
 }
 
-export const stateLabels = {
-  ready: 'Pronta para mover', pending: 'Aguardando o Pixiv', unavailable: 'Obra indisponível no Pixiv',
-  ambiguous: 'Mais de um artista', 'no-id': 'Sem ID do Pixiv', 'missing-target': 'Coleção de destino ausente',
-};
-
 // Up to twenty images per request, as the server allows. Returns the server's verdict per image.
-export async function applyPlan(client, folder, rows, { signal, onStep, onChange = () => {} }) {
+export async function applyPlan(client, folder, rows, { signal, onStep, isCurrent, onChange }) {
   const ready = rows.filter(row => row.state === 'ready' && row.destination);
   const outcome = { moved: 0, already: 0, skipped: [], retry: false };
   for (let start = 0; start < ready.length && !outcome.retry; start += 20) {
-    signal.throwIfAborted();
+    if (signal.aborted || !isCurrent()) break;
     const batch = ready.slice(start, start + 20);
     onStep('Movendo ' + Math.min(start + batch.length, ready.length) + ' de ' + ready.length + '…');
     const { changes } = await client.organize(folder, batch.map(row => ({
@@ -139,5 +136,5 @@ export async function applyPlan(client, folder, rows, { signal, onStep, onChange
       else outcome.skipped.push(change);
     }
   }
-  return outcome;
+  return { ...outcome, cancelled: signal.aborted || !isCurrent() };
 }

@@ -18,7 +18,7 @@ export interface Entry {
   source?: string;
 }
 
-interface Collection {
+export interface Collection {
   root: Entry;
   children: ReadonlyMap<string, Entry>;
   branches: ReadonlyMap<string, Entry>;
@@ -116,5 +116,14 @@ export function createLoader({ state, root, client, byId, skeleton, paint, failu
     }
   }
 
-  return { load, collectionFiles, cancel() { controller?.abort(); controller = undefined; } };
+  return {
+    load, collectionFiles,
+    cancel() {
+      if (!controller) return;
+      controller.abort();
+      controller = undefined;
+      state.loading++;
+      byId('gd-files').removeAttribute('aria-busy');
+    },
+  };
 }

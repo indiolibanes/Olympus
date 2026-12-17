@@ -28,6 +28,9 @@ jobs:
           cache-dependency-path: apps/web/package-lock.json
       - name: Verify the local Gemini CLI MCP
         run: node --test apps/mcp/tests/rhea-mcp.test.mjs
+      - name: Install web dependencies
+        working-directory: apps/web
+        run: npm ci --no-audit --no-fund
       - name: Test the web app and gateway
         working-directory: apps/web
         run: npm test
@@ -48,9 +51,6 @@ jobs:
         run: bash apps/web/telegram-mtproto/deploy/test-compose.sh
       - name: Verify the Railway reader image, its volume and restart recovery
         run: bash apps/web/telegram-mtproto/deploy/test-railway-image.sh
-      - name: Install web dependencies
-        working-directory: apps/web
-        run: npm ci --no-audit --no-fund
       - name: Build the web application
         working-directory: apps/web
         env:
