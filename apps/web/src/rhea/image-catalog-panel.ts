@@ -7,91 +7,131 @@ import { imageNameStem, namingViews, suggestedImageName } from './iris/naming.mj
 import { hintKey, parseHints } from './iris/shaft-match.mjs';
 import { sourceStem } from './iris/learning-core.mjs';
 import { characterScore, imageSequences } from './image-catalog-analysis.mjs';
-import { mountCharacterReferences, publicReferenceImage } from './character-reference-panel.ts';
+import { mountCharacterReferences, publicReferenceImage } from './character-reference-panel';
+import type { Candidate } from './character-reference-panel';
+import { readDocument, readListing, readRenamedFile } from './image-catalog-data';
+import type { Breadcrumb, CatalogFile } from './image-catalog-data';
+import type { ContentRating, TagResult } from './image-catalog-analysis.mjs';
+import type { CopyGroup, ImageSample } from './image-review.mjs';
+import type { ImageNameSuggestion } from './iris/naming.mjs';
+import type { NameMatch } from './iris/engine.mjs';
+import type { Tagger } from './image-catalog-tagger';
 
-const byId = id => document.getElementById('image-catalog-' + id);
+interface Analysis extends Omit<TagResult, 'rating'> {
+  rating: ContentRating | null;
+  suggestion: ImageNameSuggestion | null;
+}
+
+function byId(id: string) {
+  const node = document.getElementById('image-catalog-' + id);
+  if (!node) throw new Error('Missing catalog element: ' + id);
+  return node;
+}
+
+function control<T extends HTMLElement>(id: string, kind: new () => T): T {
+  const node = byId(id);
+  if (!(node instanceof kind)) throw new Error('Unexpected catalog control: ' + id);
+  return node;
+}
+
+function option(value: string) {
+  const node = [...filter.options].find(item => item.value === value);
+  if (!node) throw new Error('Missing catalog filter: ' + value);
+  return node;
+}
+
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function errorStatus(error: unknown) {
+  return error instanceof Error && 'status' in error && typeof error.status === 'number' ? error.status : 0;
+}
+
 const status = byId('status');
-const filter = byId('filter');
-const form = byId('search');
-const input = byId('references');
-const compare = byId('compare');
+const filter = control('filter', HTMLSelectElement);
+const form = control('search', HTMLFormElement);
+const input = control('references', HTMLInputElement);
+const compare = control('compare', HTMLButtonElement);
 const comparison = byId('comparison');
-const visualOption = filter.querySelector('option[value="visual"]');
-const contentOption = filter.querySelector('option[value="content"]');
-const explicitOption = filter.querySelector('option[value="explicit"]');
-const characterOption = filter.querySelector('option[value="character"]');
-const sequenceOption = filter.querySelector('option[value="sequence"]');
-const analysisForm = byId('analysis');
+const visualOption = option('visual');
+const contentOption = option('content');
+const explicitOption = option('explicit');
+const characterOption = option('character');
+const sequenceOption = option('sequence');
+const analysisForm = control('analysis', HTMLFormElement);
 const analysisStatus = byId('analysis-status');
-const modelInput = byId('model');
-const tagsInput = byId('tags');
-const analyze = byId('analyze');
-const cancelAnalysis = byId('cancel-analysis');
-const shield = byId('shield');
-const characterInput = byId('character');
-const more = byId('more');
-const retry = byId('retry');
-const collectionSelect = byId('collection');
-const dialog = byId('document-dialog');
+const modelInput = control('model', HTMLInputElement);
+const tagsInput = control('tags', HTMLInputElement);
+const analyze = control('analyze', HTMLButtonElement);
+const cancelAnalysis = control('cancel-analysis', HTMLButtonElement);
+const shield = control('shield', HTMLInputElement);
+const characterInput = control('character', HTMLInputElement);
+const more = control('more', HTMLButtonElement);
+const retry = control('retry', HTMLButtonElement);
+const collectionSelect = control('collection', HTMLSelectElement);
+const dialog = control('document-dialog', HTMLDialogElement);
 const folderType = 'application/vnd.google-apps.folder';
-const catalogPath = (action, params = {}) => 'image-catalog-' + action + '?' + new URLSearchParams({
+const catalogPath = (action: 'files' | 'image' | 'document' | 'rename', params: Record<string, string> = {}) => 'image-catalog-' + action + '?' + new URLSearchParams({
   ...(collection && { collection }), ...params,
 });
-const previewPath = (id, analysis = false) => catalogPath('image', { id, ...(analysis && { quality: 'analysis' }) });
-const ratingLabels = { general: 'Geral', sensitive: 'Sensível', questionable: 'Limítrofe',
+const previewPath = (id: string, analysis = false) => catalogPath('image', { id, ...(analysis && { quality: 'analysis' }) });
+const ratingLabels: Record<ContentRating, string> = { general: 'Geral', sensitive: 'Sensível', questionable: 'Limítrofe',
   explicit: 'Explícita provável', uncertain: 'Classificação incerta' };
 
-let folder;
+let folder: string | undefined;
 let nextPage = '';
-let files = new Map();
-let selected = new Set();
-let cards = new Map();
-let vectors = new Map();
-let attempted = new Set();
-let references;
-let listing;
-let search;
-let retryListing;
-let tagger;
-let reviewTask;
-let samples = new Map();
-let groups = new Map();
-let revealed = new Set();
-let reviewFailures = new Set();
-let analyzed = new Map();
+let files = new Map<string, CatalogFile>();
+let selected = new Set<string>();
+let cards = new Map<string, ReturnType<typeof createCard>>();
+let vectors = new Map<string, Float32Array>();
+let attempted = new Set<string>();
+let references: Float32Array[] | undefined;
+let listing: AbortController | undefined;
+let search: AbortController | undefined;
+let retryListing: (() => Promise<void>) | undefined;
+let tagger: Promise<Tagger> | undefined;
+let reviewTask: AbortController | undefined;
+let samples = new Map<string, ImageSample>();
+let groups = new Map<string, CopyGroup>();
+let revealed = new Set<string>();
+let reviewFailures = new Set<string>();
+let analyzed = new Map<string, Analysis>();
 // Character names from the recognition engine the Íris uses (same artwork online, the Shaft folder, other names from
 // Danbooru and MyAnimeList). Kept per file: a confident name, a tentative one (shown for confirmation), or null.
-let shaftNames = new Map();
+let shaftNames = new Map<string, NameMatch | null>();
 // Lessons the owner taught from this page, by file, so each can be undone.
-const lessonIds = new Map();
+const lessonIds = new Map<string, string>();
 let shaftReady = false;
-const recognize = byId('recognize');
-const expected = byId('expected');
+const recognize = control('recognize', HTMLInputElement);
+const expected = control('expected', HTMLInputElement);
 const recognizing = () => recognize.checked;
-let sequenceId;
+let sequenceId: string | undefined;
 let collection = '';
-let collectionMode = 'read';
-let publicReference;
+let collectionMode: 'read' | 'rw' = 'read';
+let publicReference: Candidate | undefined;
 let traitsSearch = false;
-let documentRequest;
+let documentRequest: AbortController | undefined;
+let disposed = false;
 
-const isImage = file => file.image ?? file.mimeType.startsWith('image/');
+const isImage = (file: CatalogFile) => file.image ?? file.mimeType.startsWith('image/');
 const images = () => [...files.values()].filter(isImage);
 const candidates = () => images().filter(file => file.preview && !attempted.has(file.id));
-const modelSelected = () => modelInput.files.length && tagsInput.files.length;
+const modelSelected = () => Boolean(modelInput.files?.length && tagsInput.files?.length);
 const toAnalyze = () => images().filter(file => file.preview &&
   (!samples.has(file.id) || (modelSelected() && !analyzed.has(file.id)) || (recognizing() && !shaftNames.has(file.id))));
 
 // The Shaft index lives in this browser (filled by the Íris page). Only its presence is checked here; the engine and
 // its visual model load with the first analysed batch. Without the index, the online search still runs.
 import('./iris/shaft-index.mjs').then(module => module.shaftStatus()).then(state => {
+  if (disposed) return;
   shaftReady = state.labelled > 0;
   controls();
 }).catch(() => {});
 
 // Opaque or Pixiv names keep their original stem after the character, so the source stays traceable:
 // "12345678_p0.png" → "Marcille Donato 12345678_p0.png".
-function namedFile(original, name) {
+function namedFile(original: string, name: string) {
   const extension = /\.[a-z0-9]{2,5}$/i.exec(original)?.[0] ?? '';
   const stem = original.slice(0, original.length - extension.length);
   const clean = imageNameStem(name) || name.trim();
@@ -99,13 +139,13 @@ function namedFile(original, name) {
   return (clean + ' ' + stem).slice(0, 180).trim() + extension;
 }
 
-const explicitRating = rating => rating === 'explicit' || rating === 'questionable';
+const explicitRating = (rating: ContentRating | null | undefined) => rating === 'explicit' || rating === 'questionable';
 
 function updateGroups() {
   groups = reviewDuplicates(images(), samples);
 }
 
-function button(label, action) {
+function button(label: string, action: () => void) {
   const node = document.createElement('button');
   node.type = 'button';
   node.className = 'editorial-action';
@@ -114,8 +154,8 @@ function button(label, action) {
   return node;
 }
 
-function renderCollections(data) {
-  if (!data.collections?.length) return;
+function renderCollections(data: ReturnType<typeof readListing>) {
+  if (!data.collections?.length || data.collection === undefined) return;
   collection = data.collection;
   collectionMode = data.collections.find(item => item.key === collection)?.mode ?? 'read';
   collectionSelect.replaceChildren(...data.collections.map(item => {
@@ -129,7 +169,7 @@ function renderCollections(data) {
   byId('collections').hidden = false;
 }
 
-function renderFolders(breadcrumbs) {
+function renderFolders(breadcrumbs: Breadcrumb[]) {
   byId('breadcrumbs').replaceChildren(...breadcrumbs.map(({ id, name }, index) => {
     const current = index === breadcrumbs.length - 1;
     if (!current) return button(name, () => void openFolder(id));
@@ -144,7 +184,7 @@ function renderFolders(breadcrumbs) {
   subfolders.hidden = !subfolders.childElementCount;
 }
 
-function createCard(file) {
+function createCard(file: CatalogFile) {
   const node = document.createElement('li');
   node.className = 'image-catalog-card prism-surface';
   const figure = document.createElement('figure');
@@ -210,32 +250,32 @@ function createCard(file) {
   });
   const byTraits = button('Buscar personagem pelos traços', () => {
     const traits = analyzed.get(file.id)?.traits;
-    if (traits?.length >= 2) online.findByTraits(traits, previewPath(file.id, true));
+    if (traits && traits.length >= 2) online.findByTraits(traits, previewPath(file.id, true));
   });
   const useName = button('Usar nome sugerido', () => {
     const match = shaftNames.get(file.id);
     if (match?.name) void renameFile(file, match.name);
   });
   // The owner's own name for the image: the catalog learns from it, as the Íris does.
-  const naming = { edited: false };
   const nameLabel = document.createElement('label');
   nameLabel.className = 'image-catalog-name';
-  naming.input = document.createElement('input');
-  naming.input.type = 'text';
-  naming.input.maxLength = 100;
-  naming.input.autocomplete = 'off';
-  naming.input.placeholder = 'Nome da personagem';
-  naming.input.setAttribute('aria-label', 'Nome da personagem em ' + file.name);
+  const nameInput = document.createElement('input');
+  nameInput.type = 'text';
+  nameInput.maxLength = 100;
+  nameInput.autocomplete = 'off';
+  nameInput.placeholder = 'Nome da personagem';
+  nameInput.setAttribute('aria-label', 'Nome da personagem em ' + file.name);
   const caption = document.createElement('span');
   caption.textContent = 'Nome da personagem (corrija se estiver errado)';
-  nameLabel.append(caption, naming.input);
-  naming.teach = button('Ensinar à Íris', () => void teachFile(file, naming.input.value));
-  naming.undo = button('Desfazer', () => void unteachFile(file));
-  naming.teach.hidden = naming.undo.hidden = true;
-  naming.input.addEventListener('input', () => {
+  nameLabel.append(caption, nameInput);
+  const teach = button('Ensinar à Íris', () => void teachFile(file, nameInput.value));
+  const undo = button('Desfazer', () => void unteachFile(file));
+  const naming = { edited: false, input: nameInput, teach, undo };
+  teach.hidden = undo.hidden = true;
+  nameInput.addEventListener('input', () => {
     naming.edited = true;
-    naming.teach.hidden = imageNameStem(naming.input.value).length < 2;
-    naming.undo.hidden = true;
+    teach.hidden = imageNameStem(nameInput.value).length < 2;
+    undo.hidden = true;
   });
   node.append(figure, link, meta, nameLabel, naming.teach, naming.undo, sequence, lookup, byTraits, review);
   if (collectionMode === 'rw') node.append(useName, button('Renomear', () => void renameFile(file)));
@@ -243,7 +283,7 @@ function createCard(file) {
 }
 
 // A Shaft name answers the character filter like a model tag; "|" separates alternatives.
-function shaftScore(match, query) {
+function shaftScore(match: NameMatch | null | undefined, query: string) {
   if (!match?.name) return 0;
   const name = hintKey(match.name);
   const wanted = query.split('|').map(hintKey).filter(Boolean);
@@ -258,7 +298,7 @@ function renderImages() {
     .sort((a, b) => {
       const left = groups.get(a.id);
       const right = groups.get(b.id);
-      return String(left.anchor ?? left.exactGroup).localeCompare(String(right.anchor ?? right.exactGroup));
+      return String(left?.anchor ?? left?.exactGroup).localeCompare(String(right?.anchor ?? right?.exactGroup));
     });
   if (filter.value === 'quality') visible = all.filter(file => qualityFlags(file, samples.get(file.id)).length);
   if (filter.value === 'pending') visible = all.filter(file => !analyzed.get(file.id)?.rating);
@@ -273,14 +313,21 @@ function renderImages() {
     file, score: Math.max(characterScore(analyzed.get(file.id)?.characters ?? [], characterInput.value),
       shaftScore(shaftNames.get(file.id), characterInput.value)),
   })).filter(result => result.score > 0).sort((left, right) => right.score - left.score).map(result => result.file);
-  if (filter.value === 'sequence') visible = (sequences.get(sequenceId)?.sequence ?? []).map(frame => files.get(frame.id));
-  const visualGroups = new Map();
+  if (filter.value === 'sequence') {
+    const frames = sequenceId ? sequences.get(sequenceId)?.sequence ?? [] : [];
+    visible = frames.map(frame => files.get(frame.id)).filter(file => file !== undefined);
+  }
+  const visualGroups = new Map<string, number>();
   for (const { anchor } of groups.values()) {
     if (anchor && !visualGroups.has(anchor)) visualGroups.set(anchor, visualGroups.size + 1);
   }
   byId('grid').replaceChildren(...visible.map(file => {
-    if (!cards.has(file.id)) cards.set(file.id, createCard(file));
-    const { node, meta, sequence, lookup, byTraits, useName, updatePreview, naming } = cards.get(file.id);
+    let card = cards.get(file.id);
+    if (!card) {
+      card = createCard(file);
+      cards.set(file.id, card);
+    }
+    const { node, meta, sequence, lookup, byTraits, useName, updatePreview, naming } = card;
     updatePreview();
     const labels = [];
     if (file.width && file.height) labels.push(file.width + ' × ' + file.height + ' px');
@@ -293,7 +340,7 @@ function renderImages() {
     sequence.hidden = !frame || filter.value === 'sequence';
     const result = analyzed.get(file.id);
     lookup.hidden = !result?.characters.length;
-    byTraits.hidden = !traitsSearch || !(result?.traits.length >= 2);
+    byTraits.hidden = !traitsSearch || (result?.traits.length ?? 0) < 2;
     labels.push(result?.rating ? ratingLabels[result.rating] : 'Conteúdo sem classificação');
     if (result?.traits.length) labels.push('Traços: ' + result.traits.join(', '));
     const shaftMatch = shaftNames.get(file.id);
@@ -334,7 +381,13 @@ function renderDocuments() {
   byId('documents').hidden = !other.length;
 }
 
-async function openDocument(file) {
+function cancelDocument() {
+  documentRequest?.abort();
+  documentRequest = undefined;
+}
+
+async function openDocument(file: CatalogFile) {
+  if (disposed) return;
   documentRequest?.abort();
   const task = new AbortController();
   documentRequest = task;
@@ -344,51 +397,64 @@ async function openDocument(file) {
   if (!dialog.open) dialog.showModal();
   try {
     const result = await json(catalogPath('document', { id: file.id }), { signal: task.signal });
-    if (task.signal.aborted) return;
-    byId('document-text').textContent = result.text;
-    byId('document-status').textContent = result.truncated ? 'Prévia limitada aos primeiros 64 KiB.' : '';
+    if (documentRequest !== task) return;
+    const { text, truncated } = readDocument(result);
+    byId('document-text').textContent = text;
+    byId('document-status').textContent = truncated ? 'Prévia limitada aos primeiros 64 KiB.' : '';
   } catch (error) {
-    if (!task.signal.aborted) byId('document-status').textContent = error.message;
+    if (documentRequest === task) byId('document-status').textContent = errorMessage(error);
+  } finally {
+    if (documentRequest === task) documentRequest = undefined;
   }
 }
 
 // The owner names an image: it is saved with its features, and the next recognitions, here and in the Íris, use it.
 // A name accepted from a suggestion (Usar nome sugerido) is a confirmation; a typed one is a correction.
-async function teachFile(file, text, confirmed = false) {
+async function teachFile(file: CatalogFile, text: string, confirmed = false) {
   const name = imageNameStem(text);
-  if (name.length < 2) return;
+  if (name.length < 2 || disposed) return;
+  const current = files;
+  const previous = shaftNames.get(file.id)?.name;
   analysisStatus.textContent = 'Aprendendo ' + name + '…';
   try {
     const blob = await (await request(previewPath(file.id), { headers: { Accept: 'image/*' } })).blob();
     const engine = await import('./iris/engine.mjs');
-    const guess = shaftNames.get(file.id);
     const source = sourceStem(file.name);
-    const { lesson } = await engine.teach(blob, name, guess?.name ? { previous: guess.name, previousKind: 'guess', confirmed }
+    const { lesson } = await engine.teach(blob, name, previous ? { previous, previousKind: 'guess', confirmed }
       : { previous: source, previousKind: source ? 'source' : '', confirmed });
     lessonIds.set(file.id, lesson.id);
+    if (current !== files || disposed) return;
     shaftNames.set(file.id, { name: lesson.name, kind: 'Aprendido · você ' + (confirmed ? 'confirmou' : 'corrigiu') + ' esta imagem' });
-    cards.get(file.id) && (cards.get(file.id).naming.edited = false);
+    const card = cards.get(file.id);
+    if (card) card.naming.edited = false;
     analysisStatus.textContent = 'Aprendido: ' + lesson.name + '. As próximas imagens parecidas, aqui e na Íris, usam este nome.';
   } catch (error) {
-    analysisStatus.textContent = 'Não foi possível aprender: ' + error.message;
+    if (current !== files || disposed) return;
+    analysisStatus.textContent = 'Não foi possível aprender: ' + errorMessage(error);
   }
   renderCharacterNames();
   renderImages();
 }
 
-async function unteachFile(file) {
+async function unteachFile(file: CatalogFile) {
+  if (disposed) return;
+  const current = files;
   const id = lessonIds.get(file.id);
   if (!id) return;
   await (await import('./iris/learning.mjs')).forgetLesson(id).catch(() => {});
+  if (lessonIds.get(file.id) !== id) return;
   lessonIds.delete(file.id);
+  if (current !== files || disposed) return;
   shaftNames.delete(file.id);
-  cards.get(file.id) && (cards.get(file.id).naming.edited = false);
+  const card = cards.get(file.id);
+  if (card) card.naming.edited = false;
   analysisStatus.textContent = 'Correção desfeita: a Íris esqueceu o que você ensinou nesta imagem.';
   renderCharacterNames();
   renderImages();
 }
 
-async function renameFile(file, suggested = '') {
+async function renameFile(file: CatalogFile, suggested = '') {
+  if (collectionMode !== 'rw' || disposed) return;
   const name = window.prompt(suggested ? 'Nome sugerido pela Shaft. Confira e confirme:' : 'Novo nome no Google Drive',
     suggested ? namedFile(file.name, suggested) : file.name);
   if (!name || name === file.name) return;
@@ -398,22 +464,23 @@ async function renameFile(file, suggested = '') {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: file.id, name, previousName: file.name }),
     });
-    if (current !== files) return;
-    files.set(file.id, updated.file);
+    if (current !== files || disposed) return;
+    const renamed = readRenamedFile(updated, file.id);
+    files.set(file.id, renamed);
     cards.delete(file.id);
     renderImages();
     renderDocuments();
     shaftNames.delete(file.id);
     status.textContent = 'Nome atualizado no Drive.';
     // Keeping the suggested name in the file name is a confirmation of it.
-    if (suggested && hintKey(updated.file.name).includes(hintKey(imageNameStem(suggested) || suggested))) void teachFile(file, suggested, true);
+    if (suggested && hintKey(renamed.name).includes(hintKey(imageNameStem(suggested) || suggested))) void teachFile(file, suggested, true);
   } catch (error) {
-    if (current === files) status.textContent = error.message;
+    if (current === files && !disposed) status.textContent = errorMessage(error);
   }
 }
 
 function renderCharacterNames() {
-  const names = new Set();
+  const names = new Set<string>();
   for (const result of analyzed.values()) {
     for (const { name } of result?.characters ?? []) names.add(name.replaceAll('_', ' '));
   }
@@ -431,8 +498,8 @@ function controls() {
   input.disabled = Boolean(listing || search);
   filter.disabled = Boolean(search);
   visualOption.disabled = !vectors.size;
-  compare.disabled = Boolean(listing || search) || (!input.files.length && !publicReference) || !candidates().length;
-  const available = [...analyzed.values()].some(result => result !== null);
+  compare.disabled = Boolean(listing || search) || (!input.files?.length && !publicReference) || !candidates().length;
+  const available = analyzed.size > 0;
   const named = [...shaftNames.values()].some(Boolean);
   explicitOption.disabled = !available;
   contentOption.disabled = !available;
@@ -440,12 +507,13 @@ function controls() {
   sequenceOption.disabled = !sequenceId;
   characterInput.disabled = Boolean(search) || !(available || named);
   modelInput.disabled = tagsInput.disabled = Boolean(search || tagger);
-  const incompleteModel = Boolean(modelInput.files.length) !== Boolean(tagsInput.files.length);
+  const incompleteModel = Boolean(modelInput.files?.length) !== Boolean(tagsInput.files?.length);
   analyze.disabled = Boolean(listing || search) || incompleteModel || !toAnalyze().length;
   cancelAnalysis.hidden = !reviewTask;
 }
 
-async function load(id, page, focusFolder = false) {
+async function load(id: string | undefined, page: string, focusFolder = false) {
+  if (disposed) return;
   const task = new AbortController();
   listing = task;
   retry.hidden = true;
@@ -454,11 +522,12 @@ async function load(id, page, focusFolder = false) {
   status.textContent = page ? 'Carregando mais itens…' : 'Abrindo a pasta do catálogo…';
   const params = { ...(id && { folder: id }), ...(page && { page }) };
   try {
-    const data = await json(catalogPath('files', params), { signal: task.signal });
+    const reply = await json(catalogPath('files', params), { signal: task.signal });
     if (listing !== task) return;
+    const data = readListing(reply);
     renderCollections(data);
     traitsSearch = data.traitsSearch === true;
-    folder = data.breadcrumbs.at(-1).id;
+    folder = data.folder;
     nextPage = data.page;
     for (const file of data.files) files.set(file.id, file);
     updateGroups();
@@ -470,7 +539,7 @@ async function load(id, page, focusFolder = false) {
     if (focusFolder) filter.focus();
   } catch (error) {
     if (listing !== task) return;
-    status.textContent = error.message;
+    status.textContent = errorMessage(error);
     retry.hidden = false;
   } finally {
     if (listing === task) {
@@ -488,7 +557,10 @@ function resetComparison() {
   comparison.textContent = '';
 }
 
-function openFolder(id) {
+function openFolder(id?: string) {
+  if (disposed) return;
+  cancelDocument();
+  if (dialog.open) dialog.close();
   online.reset();
   listing?.abort();
   search?.abort();
@@ -516,10 +588,12 @@ function openFolder(id) {
 }
 
 async function analyzeImages() {
-  if (analyze.disabled) return;
+  if (analyze.disabled || disposed) return;
   const task = new AbortController();
   search = reviewTask = task;
-  const withModel = Boolean(modelSelected());
+  const model = modelInput.files?.[0];
+  const tags = tagsInput.files?.[0];
+  const withModel = Boolean(model && tags);
   const pending = toAnalyze();
   const batch = [...pending.filter(file => !reviewFailures.has(file.id)),
     ...pending.filter(file => reviewFailures.has(file.id))].slice(0, withModel ? 12 : 36);
@@ -527,16 +601,17 @@ async function analyzeImages() {
   controls();
   let failed = 0;
   try {
-    if (withModel && !tagger) {
-      const model = modelInput.files[0];
-      const tags = tagsInput.files[0];
-      tagger = import('./image-catalog-tagger.mjs').then(module => module.createTagger(model, tags));
-      tagger.catch(() => { tagger = undefined; });
+    if (model && tags && !tagger) {
+      const pendingTagger = import('./image-catalog-tagger.mjs').then(module => module.createTagger(model, tags));
+      tagger = pendingTagger;
+      pendingTagger.catch(() => { if (tagger === pendingTagger) tagger = undefined; });
     }
     const classifier = withModel ? await tagger : null;
-    const engine = recognizing() && batch.some(file => !shaftNames.has(file.id))
-      ? (await import('./iris/engine.mjs')).recognition({ signal: task.signal, hints: parseHints(expected.value) })
-      : null;
+    if (search !== task) return;
+    const engineModule = recognizing() && batch.some(file => !shaftNames.has(file.id))
+      ? await import('./iris/engine.mjs') : null;
+    if (search !== task) return;
+    const engine = engineModule?.recognition({ signal: task.signal, hints: parseHints(expected.value) });
     for (const [index, file] of batch.entries()) {
       if (search !== task || task.signal.aborted) break;
       analysisStatus.textContent = 'Analisando ' + (index + 1) + ' de ' + batch.length + '…';
@@ -546,6 +621,7 @@ async function analyzeImages() {
           signal: task.signal, headers: { Accept: 'image/*' },
         });
         const blob = await response.blob();
+        if (search !== task || task.signal.aborted) break;
         if (!samples.has(file.id)) {
           const sample = describeFingerprint(await imageFingerprint(blob));
           if (search !== task || task.signal.aborted) break;
@@ -560,8 +636,9 @@ async function analyzeImages() {
         if (classify) {
           const views = await classifier.analyzeViews(blob, namingViews, task.signal);
           if (search !== task || task.signal.aborted) break;
-          analyzed.set(file.id, {
-            ...views[0], rating: reviewRating(views), suggestion: suggestedImageName(views),
+          const [full] = views;
+          if (full) analyzed.set(file.id, {
+            ...full, rating: reviewRating(views), suggestion: suggestedImageName(views),
           });
         }
         reviewFailures.delete(file.id);
@@ -569,7 +646,7 @@ async function analyzeImages() {
         if (task.signal.aborted || search !== task) break;
         reviewFailures.add(file.id);
         failed++;
-        if ([401, 403, 429].includes(error.status)) throw error;
+        if ([401, 403, 429].includes(errorStatus(error))) throw error;
       }
     }
     if (search !== task) return;
@@ -583,7 +660,7 @@ async function analyzeImages() {
       (failed ? failed + ' imagens com falha. ' : '') +
       (toAnalyze().length ? 'Há imagens para analisar ou tentar novamente.' : '');
   } catch (error) {
-    if (search === task) analysisStatus.textContent = task.signal.aborted ? 'Análise cancelada.' : error.message;
+    if (search === task) analysisStatus.textContent = task.signal.aborted ? 'Análise cancelada.' : errorMessage(error);
   } finally {
     if (search === task) {
       search = reviewTask = undefined;
@@ -596,8 +673,8 @@ async function analyzeImages() {
 }
 
 async function compareImages() {
-  if (compare.disabled) return;
-  const source = [...input.files];
+  if (compare.disabled || disposed) return;
+  const source = Array.from(input.files ?? []);
   if (source.length > 3 || source.some(file => file.size > 12 * 1024 ** 2)) {
     comparison.textContent = 'Escolha até três referências de no máximo 12 MiB cada.';
     return;
@@ -609,22 +686,26 @@ async function compareImages() {
   comparison.textContent = 'Preparando o modelo visual…';
   try {
     const { visualEmbedder } = await import('./image-catalog-embedding.mjs');
+    if (search !== task) return;
     const embed = await visualEmbedder();
     if (search !== task) return;
-    let referenceImages = source;
+    let referenceImages: Blob[] = source;
     if (!references && publicReference) {
       referenceImages = [await publicReferenceImage(publicReference, task.signal)];
+      if (search !== task) return;
     }
     const referenceVectors = references ?? await Promise.all(referenceImages.map(embed));
     if (search !== task) return;
     references = referenceVectors;
     let done = 0;
-    const scan = async queue => {
+    const scan = async (queue: CatalogFile[]) => {
       for (const image of queue) {
         if (search !== task) return;
         try {
           const response = await request(previewPath(image.id), { signal: task.signal, headers: { Accept: 'image/*' } });
-          const vector = await embed(await response.blob());
+          const blob = await response.blob();
+          if (search !== task) return;
+          const vector = await embed(blob);
           if (search !== task) return;
           vectors.set(image.id, vector);
         } catch {
@@ -672,9 +753,12 @@ const online = mountCharacterReferences(byId, candidate => {
 });
 collectionSelect.addEventListener('change', () => {
   collection = collectionSelect.value;
+  collectionMode = 'read';
   void openFolder();
 });
-dialog.addEventListener('close', () => documentRequest?.abort());
+dialog.addEventListener('close', () => {
+  if (!dialog.open) cancelDocument();
+});
 filter.addEventListener('change', renderImages);
 shield.addEventListener('change', () => {
   if (shield.checked) revealed.clear();
@@ -697,11 +781,14 @@ form.addEventListener('submit', event => {
   void compareImages();
 });
 more.addEventListener('click', () => void load(folder, nextPage));
-retry.addEventListener('click', () => void retryListing());
+retry.addEventListener('click', () => void retryListing?.());
 window.addEventListener('pagehide', event => {
   if (!event.persisted) {
+    disposed = true;
     listing?.abort();
     search?.abort();
+    listing = search = reviewTask = undefined;
+    cancelDocument();
     online.dispose();
   }
 });

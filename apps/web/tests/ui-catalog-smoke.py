@@ -221,6 +221,114 @@ def model_inference(h, viewport):
         s.assert_clean()
 
 
+def catalog_boundaries(h, viewport):
+    read, write = 'read', 'write'
+    first = dict(id='first', name='Primeiro.txt', mimeType='text/plain', document=True)
+    second = dict(id='second', name='Segundo.txt', mimeType='text/plain', document=True)
+
+    class Collections:
+        def __init__(self):
+            self.pages = 0
+            self.writes = []
+
+        def __call__(self, action, route, request):
+            query = parse_qs(urlsplit(request.url).query)
+            if action == 'image-catalog-files':
+                assert request.method == 'GET'
+                collection = query.get('collection', [write])[0]
+                files, page = [first], 'cursor'
+                if 'page' in query:
+                    assert query == {'folder': ['root'], 'page': ['cursor'], 'collection': [write]}
+                    self.pages += 1
+                    files, page = ([second, None] if self.pages == 1 else [second]), ''
+                if collection == read:
+                    files, page = [second], ''
+                route.fulfill(json=dict(files=files, page=page, breadcrumbs=[dict(id='root', name='Root')],
+                                        collection=collection, collections=[
+                                            dict(key=write, name='Editável', mode='rw'),
+                                            dict(key=read, name='Leitura', mode='read')]))
+            elif action == 'image-catalog-document':
+                assert request.method == 'GET' and query.get('collection') == [write]
+                if query['id'] == ['first']:
+                    route.fulfill(json=dict(text='Prévia antiga', truncated=False))
+                else:
+                    assert query['id'] == ['second']
+                    route.fulfill(json=dict(text='<b>Texto literal</b>', truncated=True))
+            elif action == 'image-catalog-rename':
+                assert request.method == 'POST' and query == {'collection': [write]}
+                data = request.post_data_json
+                assert data == dict(id='first', name='Corrigido.txt', previousName='Primeiro.txt')
+                self.writes.append(data)
+                file = dict(first, name=data['name'])
+                if len(self.writes) == 1:
+                    file['id'] = 'unexpected-id'
+                route.fulfill(json=dict(file=file))
+            else:
+                return False
+            return True
+
+    api = Collections()
+    with h.scenario('catalog-typed-boundaries', viewport, api=api) as s:
+        p = s.page
+        ui = lambda suffix: p.locator(PREFIX + suffix)
+        p.goto(h.base + '/rhea/image-catalog/')
+        expect(ui('document-list li')).to_have_count(1)
+        ui('more').click()
+        expect(ui('status')).to_have_text('A RHEA respondeu de forma inesperada.')
+        expect(ui('document-list li')).to_have_count(1)
+        assert not ui('document-list').get_by_text('Segundo.txt').count()
+        ui('retry').click()
+        expect(ui('document-list li')).to_have_count(2)
+
+        # Delay delivery after consuming the real response, even if the request is aborted.
+        p.evaluate("""() => {
+          const original = window.fetch;
+          window.fetch = async (...args) => {
+            if (!String(args[0]).includes('image-catalog-document')) return original(...args);
+            window.fetch = original;
+            window.previewSignal = args[1].signal;
+            const response = await original(...args);
+            const body = await response.text();
+            return new Promise(resolve => {
+              window.releasePreview = () => resolve(new Response(body, {
+                status: response.status, headers: response.headers
+              }));
+              document.documentElement.dataset.previewHeld = 'yes';
+            });
+          };
+        }""")
+        documents = ui('document-list')
+        documents.get_by_role('button', name='Ler prévia').first.click()
+        expect(p.locator('html')).to_have_attribute('data-preview-held', 'yes')
+        expect(ui('document-status')).to_have_text('Carregando prévia…')
+        ui('document-dialog').get_by_role('button', name='Fechar').click()
+        documents.get_by_role('button', name='Ler prévia').last.click()
+        expect(ui('document-title')).to_have_text('Segundo.txt')
+        expect(ui('document-text')).to_have_text('<b>Texto literal</b>')
+        expect(ui('document-text').locator('b')).to_have_count(0)
+        expect(ui('document-status')).to_have_text('Prévia limitada aos primeiros 64 KiB.')
+        assert p.evaluate('previewSignal.aborted')
+        p.evaluate('releasePreview()')
+        p.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+        expect(ui('document-text')).to_have_text('<b>Texto literal</b>')
+        ui('document-dialog').get_by_role('button', name='Fechar').click()
+
+        rename = documents.get_by_role('button', name='Renomear').first
+        p.once('dialog', lambda prompt: prompt.dismiss())
+        rename.click()
+        assert not api.writes
+        for message in ('A RHEA respondeu de forma inesperada.', 'Nome atualizado no Drive.'):
+            p.once('dialog', lambda prompt: prompt.accept('Corrigido.txt'))
+            rename.click()
+            expect(ui('status')).to_have_text(message)
+        expect(documents.get_by_role('link', name='Corrigido.txt')).to_be_visible()
+        assert len(api.writes) == 2
+        ui('collection').select_option(read)
+        expect(ui('access')).to_have_text('Somente leitura')
+        expect(documents.get_by_role('button', name='Renomear')).to_have_count(0)
+        s.assert_clean()
+
+
 def character_queries(h, viewport):
     """Keep only the current public lookup, including after a catalog reset."""
     class Characters(Catalog):
@@ -373,4 +481,6 @@ if __name__ == '__main__':
             print(size, 'character queries')
             model_inference(harness, size)
             print(size, 'synthetic ONNX inference')
+            catalog_boundaries(harness, size)
+            print(size, 'catalog boundaries')
     print('Catalog passed')

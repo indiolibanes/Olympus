@@ -23,8 +23,9 @@ local catalog screenshots, lazy loading and refreshed inventory passed.
 The pinned push run 50103508965 passed. Independent review is pending.
 See [round log](log/S6-R03.md).
 
-S6-R04 is in progress. Next action: type and qualify the remaining
-Image Catalog controller and model/fingerprint boundaries. See
+S6-R04 typed the Image Catalog controller, fingerprints and ONNX
+tagging. The focused catalog browser checks passed. Full validation
+and the inventory refresh are in progress. See
 [round log](log/S6-R04.md).
 Further MEGA work remains deferred.
 
