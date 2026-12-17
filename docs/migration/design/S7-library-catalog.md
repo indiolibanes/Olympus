@@ -24,11 +24,12 @@ paused under D7. Stage 8 keeps rebuild, organization and solar rendering.
 ## R01 — read-only duplicate suggestions
 
 Begin with the duplicate display in `preview.mjs`. The shared catalog still
-calculates findings and supplies a typed list of IDs and evidence kinds to
-the view. Preserve the existing grouping by ordered message IDs, labels,
-counts and insertion order. Render the same list elements under the existing
-`#duplicate-items` node. The Astro markup and the history and correction
-controllers retain their ownership.
+calculates findings. The existing adapter groups them by ordered message IDs
+and passes typed rows with the unchanged labels, counts and insertion order
+to the view. Render the same list elements under `#duplicate-items`.
+`TelegramLibrary.astro` installs the bundled view. Unbundled MJS entry points
+retain the native list renderer used by the mirrored smokes. The history and
+correction controllers retain their ownership.
 
 Create the React root only after a nonempty snapshot needs the view. Empty
 initial loads and empty inventories must avoid the React runtime for this

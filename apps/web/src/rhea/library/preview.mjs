@@ -4,12 +4,10 @@ import { animeFormats, animeProviders } from './anime-lookup.mjs';
 import { catalogMetadataLink } from './catalog-import.mjs';
 import { forumCatalogSnapshot } from './live-catalog.mjs';
 import { appendEpisodeAudit, catalogEpisodeReports } from './episode-audit-view.mjs';
-import { mountDuplicatePreview } from './duplicate-preview';
 
 const library = document.querySelector('[data-rhea-telegram-library]');
 
 const get = id => document.getElementById(id);
-const showDuplicates = mountDuplicatePreview(get('duplicate-count'), get('duplicate-items'));
 function element(tag, text) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -158,6 +156,32 @@ function episodeLabel(row) {
   return kind + (row.episode == null ? '' : ' ' + row.episode) + (row.part == null ? '' : ' · Parte ' + row.part);
 }
 
+function renderPlainDuplicateRows(rows) {
+  get('duplicate-items').replaceChildren(...rows.map(row => element('li', row.text)));
+}
+
+let showDuplicateRows = renderPlainDuplicateRows;
+
+export function installDuplicatePreview(mount) {
+  showDuplicateRows = mount(get('duplicate-items'), renderPlainDuplicateRows);
+  renderDuplicates();
+}
+
+function renderDuplicates() {
+  const clusters = new Map();
+  const labels = { exact_metadata: 'Metadados iguais', telegram_media_identity: 'Mesma referência de mídia', verified_sha256: 'SHA-256 igual' };
+  for (const { basis, ids } of duplicateCandidates(catalog)) {
+    const key = ids.join(',');
+    if (!clusters.has(key)) clusters.set(key, { ids, labels: [] });
+    clusters.get(key).labels.push(labels[basis]);
+  }
+  get('duplicate-count').textContent = count.format(clusters.size);
+  showDuplicateRows(Array.from(clusters, ([key, cluster]) => ({
+    key,
+    text: cluster.ids.map(id => '#' + id).join(' e ') + ' · ' + cluster.labels.join(' · '),
+  })));
+}
+
 function populateCorrection() {
   const row = messages.get(Number(get('correction-id').value));
   for (const name of ['season', 'episode', 'part', 'kind', 'label']) get('correction-' + name).value = row?.[name] ?? '';
@@ -171,7 +195,7 @@ function refresh() {
   messages = new Map(catalog.chronological.map(row => [row.id, row]));
   get('series-count').textContent = count.format(catalog.entries.length);
   renderCatalog();
-  showDuplicates(duplicateCandidates(catalog));
+  renderDuplicates();
   populateCorrection();
 }
 

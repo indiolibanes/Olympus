@@ -396,7 +396,8 @@ const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '#'];
   </section>
 </div>
 <script>
-  import './preview.mjs';
+  import { installDuplicatePreview } from './preview.mjs';
+  import { mountDuplicatePreview } from './duplicate-preview';
   import './mtproto-panel.mjs';
   import './forum-panel.mjs';
   import './series-library-panel.mjs';
@@ -404,4 +405,6 @@ const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '#'];
   import './anime-metadata-panel.mjs';
   import './catalog-import-panel.mjs';
   import './library-flow.mjs';
+
+  installDuplicatePreview(mountDuplicatePreview);
 </script>

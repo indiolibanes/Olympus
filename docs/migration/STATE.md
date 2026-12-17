@@ -9,8 +9,9 @@ Last good commit: `8c02ac907eaade895be13d915c455f392c24e3e9` (PR #253 merge).
 The [post-merge UI check](https://github.com/indiolibanes/RHEA/actions/runs/50130366260) passed.
 
 S7-R01 migrated read-only duplicate suggestions to TypeScript and a
-deferred React view. Local Library flows, stale-snapshot negative control,
-build, typechecks, web, adapter, MCP and lazy checks passed. The one
+deferred React view. The three standalone mirrored smokes and the bundled Library flows
+passed. The stale-snapshot negative control, build, typechecks, web,
+adapter, MCP and lazy checks also passed. The one
 desktop approval screenshot discrepancy matched on three isolated
 rechecks per tree. Canonical screenshots were preserved.
 
