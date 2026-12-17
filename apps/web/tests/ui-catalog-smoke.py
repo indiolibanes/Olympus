@@ -231,6 +231,29 @@ def character_queries(h, viewport):
             p.evaluate('finishCharacter()')
             p.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
 
+        # An empty reply does not fetch React or the candidate renderer.
+        search('Empty')
+        expect(status).to_have_text('Nenhum candidato encontrado.')
+        expect(results).to_be_empty()
+        assert not any('character-reference-results' in r['url'] or '/client.' in r['url']
+                       for r in s.requests)
+        renderer = '**/character-reference-results.*.js'
+        held_renderer = []
+        p.route(renderer, lambda route: held_renderer.append(route))
+        with p.expect_request(renderer):
+            search('Current')
+        p.locator(PREFIX + 'folders button').click()
+        expect(p.locator(PREFIX + 'breadcrumbs [aria-current=location]')).to_have_text(FOLDER)
+        assert len(held_renderer) == 1
+        with p.expect_response(renderer):
+            held_renderer.pop().fallback()
+        p.unroute(renderer)
+        p.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+        expect(results).to_be_empty()
+        expect(status).to_be_empty()
+        p.locator(PREFIX + 'breadcrumbs button').click()
+        expect(p.locator(PREFIX + 'breadcrumbs [aria-current=location]')).to_have_text('Root')
+
         for old in ('Old', 'Unavailable'):
             hold(old)
             search('Current')

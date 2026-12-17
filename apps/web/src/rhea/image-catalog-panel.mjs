@@ -7,7 +7,7 @@ import { imageNameStem, namingViews, suggestedImageName } from './iris/naming.mj
 import { hintKey, parseHints } from './iris/shaft-match.mjs';
 import { sourceStem } from './iris/learning-core.mjs';
 import { characterScore, imageSequences } from './image-catalog-analysis.mjs';
-import { mountCharacterReferences, publicReferenceImage } from './character-reference-panel.tsx';
+import { mountCharacterReferences, publicReferenceImage } from './character-reference-panel.ts';
 
 const byId = id => document.getElementById('image-catalog-' + id);
 const status = byId('status');

@@ -47,7 +47,9 @@ Stage 5 contracts.
 ### Public character lookup (R03)
 
 The existing catalog controller owns the disclosure, query form and
-status paragraph. One React root owns the candidate list only. The
+status paragraph. One React root owns the candidate list only; its
+module and the React runtime load at the first non-empty result (or IMDb
+link). Invalid or empty responses without a link need no renderer. The
 form keeps native submit and input focus; the candidate button invokes
 the existing reference-selection callback, only for the active query.
 The request remains GET with `q` and optional `mode=traits`, using the
@@ -65,4 +67,5 @@ not produce a score.
 Each query has one controller. A new query or folder reset aborts and
 invalidates it. A non-persisted pagehide also removes the submit listener
 and unmounts the candidate root; a persisted pagehide retains it. A
-late reply or a detached result cannot restore or select a candidate.
+late reply, deferred renderer completion or a detached result cannot
+restore or select a candidate.

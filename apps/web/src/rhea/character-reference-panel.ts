@@ -1,5 +1,3 @@
-import { flushSync } from 'react-dom';
-import { mountReact } from './foundation/mount';
 import { json, request } from './tools.mjs';
 
 interface ReferenceIdentity {
@@ -8,7 +6,7 @@ interface ReferenceIdentity {
   community?: string;
 }
 
-interface Candidate extends ReferenceIdentity {
+export interface Candidate extends ReferenceIdentity {
   title: string;
   url: string;
   context?: string;
@@ -110,40 +108,18 @@ export function mountCharacterReferences(byId: (id: string) => HTMLElement | nul
       !(input instanceof HTMLInputElement) || !statusNode || !results) throw new Error('Incomplete character reference panel');
 
   const status = statusNode;
-  const root = mountReact(results, null);
+  const container = results;
+  let root: ReturnType<typeof import("./character-reference-results").mountCharacterResults> | undefined;
   const listeners = new AbortController();
   let pending: AbortController | undefined;
   let disposed = false;
-
-  function clear() {
-    flushSync(() => root.render(null));
-  }
-
-  function render(matches: Candidate[], imdbUrl: LookupReply['imdbUrl'], task: AbortController) {
-    flushSync(() => root.render(<>
-      {matches.map((candidate, index) => {
-        const source = candidate.provider === 'mal' ? 'MyAnimeList' : 'Fandom';
-        const info = [source, candidate.context, ...candidate.aliases,
-          candidate.evidence?.length ? 'Traços no trecho da fonte: ' + candidate.evidence.join(', ') : '',
-          candidate.compared ? 'Comparada visualmente' : ''].filter(Boolean).join(' · ');
-        return <li key={index}>
-          <a href={candidate.url} target="_blank" rel="noopener noreferrer">{candidate.title}</a>
-          <p className="meta">{info}</p>
-          {candidate.reference && <button type="button" className="editorial-action" onClick={() => {
-            if (pending === task && !task.signal.aborted && !disposed) useReference(candidate);
-          }}>Usar como referência</button>}
-        </li>;
-      })}
-      {imdbUrl && <li key="imdb"><a href={imdbUrl} target="_blank" rel="noopener noreferrer">Conferir no IMDb</a></li>}
-    </>));
-  }
 
   async function lookup(query: string, path?: string) {
     if (disposed) return;
     pending?.abort();
     const task = new AbortController();
     pending = task;
-    clear();
+    root?.clear();
     status.textContent = 'Consultando fontes públicas…';
     try {
       const params = new URLSearchParams({ q: query, ...(path && { mode: 'traits' }) });
@@ -157,7 +133,16 @@ export function mountCharacterReferences(byId: (id: string) => HTMLElement | nul
         catch { /* Source links are still useful when the browser cannot compare the images. */ }
         if (pending !== task) return;
       }
-      render(matches, found.imdbUrl, task);
+      if (matches.length || found.imdbUrl) {
+        if (!root) {
+          const { mountCharacterResults } = await import('./character-reference-results');
+          if (pending !== task) return;
+          root ??= mountCharacterResults(container);
+        }
+        root.render(matches, found.imdbUrl, candidate => {
+          if (pending === task && !task.signal.aborted && !disposed) useReference(candidate);
+        });
+      }
       status.textContent = (matches.length ? matches.length + ' candidatos.' : 'Nenhum candidato encontrado.') +
         (path ? ' Traços consultados: ' + query.split('|').map(value => value.trim()).join(', ') + '.' : '') +
         (found.partial ? ' Algumas consultas falharam.' : '');
@@ -187,7 +172,7 @@ export function mountCharacterReferences(byId: (id: string) => HTMLElement | nul
       if (disposed) return;
       pending?.abort();
       pending = undefined;
-      clear();
+      root?.clear();
       status.textContent = '';
     },
     dispose() {
@@ -196,7 +181,8 @@ export function mountCharacterReferences(byId: (id: string) => HTMLElement | nul
       pending?.abort();
       pending = undefined;
       listeners.abort();
-      root.unmount();
+      root?.unmount();
+      root = undefined;
       status.textContent = '';
     },
   };
