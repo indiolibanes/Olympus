@@ -3,11 +3,11 @@ import { flushSync } from 'react-dom';
 import { mountReact } from '../foundation/mount';
 import { cloudFormatSize } from './contract.mjs';
 
-type EntryType = 'episode' | 'film' | 'ova' | 'special' | 'file';
+export type EntryType = 'episode' | 'film' | 'ova' | 'special' | 'file';
 
-interface Location {
+export interface Location {
   id: number | string;
-  source: string;
+  source?: string;
   name: string;
   link: string;
   size?: number;
@@ -16,7 +16,7 @@ interface Location {
   caption?: string;
 }
 
-interface Media {
+export interface Media {
   file: Location;
   locations: readonly Location[];
 }
@@ -40,7 +40,7 @@ interface Work {
   sections: readonly Section[];
 }
 
-interface OrganizedWorks {
+export interface OrganizedWorks {
   series: readonly Work[];
   extra: readonly Media[];
 }

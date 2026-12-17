@@ -13,8 +13,13 @@ the query and fragment. The synthetic browser and visual checks passed
 at both widths. See [round S5-R01](log/S5-R01.md) and the
 [design](design/S5-mega-cloud.md).
 
-Next action: type the organized search and pagination controller in
-`apps/web/src/rhea/cloud/catalog-browser.mjs` under S5-R02.
+S5-R02 typed the organized search controller, coalesced identical
+requests in flight, and made unavailable pagination retryable.
+See [the round log](log/S5-R02.md). Further MEGA work is deferred at
+the owner's request.
+
+Next action: verify and improve cancellation in the shared Cloud
+transport under S5-R03.
 
 ## Archived S4 closure at #251
 

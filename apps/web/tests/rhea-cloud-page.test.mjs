@@ -10,9 +10,9 @@ const modules = Object.fromEntries(await Promise.all((await readdir(new URL('../
 
 test('the catalog exposes only the organized browsing controls', () => {
   const ids = new Set([...page.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]));
-  const controller = modules['catalog-browser.mjs'].split(/export (?:async )?function mountOrganizedCatalog\b/)[1];
+  const controller = modules['organized-catalog.ts'].split(/export async function mountOrganizedCatalog\b/)[1];
   assert.ok(controller, 'missing organized catalog controller');
-  for (const [, id] of controller.matchAll(/(?<![.\w])get\('([^']+)'\)/g)) assert.ok(ids.has('tc-catalog-' + id), id);
+  for (const [, id] of controller.matchAll(/(?<![.\w])get\('([^']+)',/g)) assert.ok(ids.has('tc-catalog-' + id), id);
   assert.doesNotMatch(page, /tc-catalog-(?:source|origins)|tc-tab-(?:down|up)/);
   assert.match(page, /<h1[^>]*>.*Nuvem<\/h1>/);
 });
