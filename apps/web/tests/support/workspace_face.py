@@ -45,7 +45,7 @@ def check_face_lifecycle(scenario, base, entry):
         before = page.evaluate('window.faceFrames')
         page.clock.run_for(240)
         after = page.evaluate('window.faceFrames')
-        assert (after > before) if running else (after == before), (running, before, after)
+        assert (after > before) == running, (running, before, after)
 
     page.emulate_media(reduced_motion='no-preference')
     advance_frames(True)
@@ -54,9 +54,16 @@ def check_face_lifecycle(scenario, base, entry):
     page.evaluate("document.documentElement.dataset.mode = 'autoral'")
     advance_frames(True)
     page.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: true}))")
+    width = 1200 if scenario.viewport == 'mobile' else 390
+    page.set_viewport_size(dict(width=width, height=page.viewport_size['height']))
     advance_frames(False)
     page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
     advance_frames(True)
+    assert page.locator('.rhea-lamps:visible canvas').evaluate_all("""canvases =>
+        canvases.length === 2 && canvases.every(canvas => {
+            const width = canvas.getBoundingClientRect().width;
+            return canvas.width === Math.round(width * Math.min(devicePixelRatio, 2));
+        })""")
     expect(face.locator('canvas')).to_have_count(1)
     page.emulate_media(reduced_motion='reduce')
     advance_frames(False)

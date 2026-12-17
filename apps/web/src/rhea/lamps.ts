@@ -344,7 +344,8 @@ function setup(host: HTMLElement, { signal, isQuiet, isActive, getPointer }: Lam
     schedule,
     suspend,
     setVisible(intersecting: boolean) { visible = intersecting; schedule(); },
-    refresh() {
+    refresh(remeasure = false) {
+      if (remeasure) resize();
       palette = readPalette(host);
       glow = makeGlow(palette.on);
       schedule();
@@ -391,14 +392,17 @@ export function mountWorkspaceFace(root = document) {
     else controller.setVisible(true);
   }
 
-  const refresh = () => { for (const controller of controllers.values()) controller.refresh(); };
-  const palette = new MutationObserver(refresh);
+  const refresh = (remeasure = false) => {
+    for (const controller of controllers.values()) controller.refresh(remeasure);
+  };
+  const palette = new MutationObserver(() => refresh());
   palette.observe(root.documentElement, { attributes: true, attributeFilter: ['data-tone', 'data-theme', 'data-mode'] });
-  motion.addEventListener('change', refresh, { signal });
+  motion.addEventListener?.('change', () => refresh(), { signal });
   window.addEventListener('pointermove', event => {
     if (event.pointerType === 'mouse') pointer = { x: event.clientX, y: event.clientY };
   }, { passive: true, signal });
   root.addEventListener('visibilitychange', () => {
+    if (!root.hidden) { refresh(true); return; }
     for (const controller of controllers.values()) controller.schedule();
   }, { signal });
 
@@ -413,8 +417,10 @@ export function mountWorkspaceFace(root = document) {
   window.addEventListener('pagehide', event => {
     suspended = true;
     pointer = null;
-    for (const controller of controllers.values()) controller.suspend();
-    if (event.persisted) return;
+    if (event.persisted) {
+      for (const controller of controllers.values()) controller.suspend();
+      return;
+    }
     lifetime.abort();
     intersection?.disconnect();
     palette.disconnect();
@@ -424,6 +430,6 @@ export function mountWorkspaceFace(root = document) {
   window.addEventListener('pageshow', event => {
     if (!event.persisted) return;
     suspended = false;
-    refresh();
+    refresh(true);
   }, { signal });
 }
