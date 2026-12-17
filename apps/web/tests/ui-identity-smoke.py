@@ -1,9 +1,10 @@
 """Characterize identity transitions, including shared browser state reserved for D5."""
+import re
 from contextlib import contextmanager
 from pathlib import Path
 from runpy import run_path
 from types import SimpleNamespace
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -223,7 +224,7 @@ class Explorer(states.MobileDrive):
 
     def listing(self, route, body):
         body['files'] = [dict(id='synthetic-image', name=self.reply['account'] + '.jpg',
-                              mimeType='image/jpeg', image=True, size=5, parent=body['folder']['id'])]
+                              mimeType='image/jpeg', image=True, size=5, can=dict(move=True), parent=body['folder']['id'])]
         route.fulfill(json=body)
         return True
 
@@ -258,20 +259,803 @@ def drive(s, path, account):
         expect(p.locator('#gd-files')).to_be_empty()
 
 
+class PreviewDrive(Explorer):
+    second_photo = False
+
+    def listing(self, route, body):
+        body['files'] = [dict(id='photo', name=A + '.jpg', mimeType='image/jpeg', image=True,
+                              preview=True, version='1', size=42, parent=body['folder']['id'])]
+        route.fulfill(json=body)
+        return True
+
+    def __call__(self, action, route, request):
+        if action in ('mobile-drive-image', 'mobile-drive-info') and request.method == 'GET':
+            ids = parse_qs(urlsplit(request.url).query)['id']
+            assert ids == ['photo'] or (self.second_photo and ids == ['second'])
+            if action == 'mobile-drive-image':
+                from base64 import b64decode
+                route.fulfill(content_type='image/png', body=b64decode(
+                    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='))
+            else:
+                route.fulfill(json=dict(owner='Synthetic owner', description='<b>literal</b>'))
+            return True
+        return super().__call__(action, route, request)
+
+
+def delay_preview_response(p, endpoint, expired=False):
+    # Consume the real fixture response first. Only its delivery ignores cancellation.
+    p.evaluate("""([endpoint, expired]) => {
+      const original = window.fetch
+      window.fetch = async (...args) => {
+        if (!String(args[0]).includes(endpoint)) return original(...args)
+        window.fetch = original
+        window.heldSignal = args[1].signal
+        const response = await original(...args)
+        const blob = await response.blob()
+        return new Promise(resolve => {
+          window.finishDelayed = () => resolve(expired ? Response.json({}, {status: 401}) : endpoint.endsWith('-info')
+            ? Response.json({owner: 'Stale owner'}) : new Response(blob))
+          document.documentElement.dataset.delayed = endpoint
+        })
+      }
+    }""", [endpoint, expired])
+
+
+def track_images(p):
+    p.add_init_script("""
+      const make = URL.createObjectURL.bind(URL), revoke = URL.revokeObjectURL.bind(URL)
+      window.liveImages = new Set()
+      window.createdImages = 0
+      URL.createObjectURL = blob => {
+        const url = make(blob)
+        if (blob.type === 'image/png') { window.createdImages++; liveImages.add(url) }
+        return url
+      }
+      URL.revokeObjectURL = url => { liveImages.delete(url); revoke(url) }
+    """)
+
+
+class DetailDrive(PreviewDrive):
+    version = '1'
+    name = A + '.jpg'
+    trash = True
+    preview = True
+    origins = None
+    fault = None
+
+    def __init__(self):
+        super().__init__()
+        self.calls = []
+        self.writes = []
+
+    def listing(self, route, body):
+        body['files'] = [dict(id='photo', name=self.name, mimeType='image/jpeg', image=True,
+                              preview=self.preview, version=self.version, parent=body['folder']['id'],
+                              can=dict(trash=self.trash, rename=True, download=True))]
+        if self.second_photo:
+            body['files'].append(dict(body['files'][0], id='second', name='second.jpg',
+                                      can=dict(trash=False)))
+        route.fulfill(json=body)
+        return True
+
+    def __call__(self, action, route, request):
+        if action == 'mobile-drive-rename' and request.method == 'POST':
+            self.writes.append(request.post_data_json)
+            route.fulfill(status=409, json=dict(error='Synthetic conflict'))
+            return True
+        if action in ('mobile-drive-info', 'mobile-drive-image'):
+            self.calls.append(action)
+            if self.fault and self.fault[0] == action:
+                status_code = self.fault[1]
+                if status_code == 302:
+                    route.fulfill(status=302, headers={'Location': '/synthetic-sign-in'})
+                else:
+                    route.fulfill(status=status_code, json=dict(error='Synthetic refusal'))
+                return True
+            if action == 'mobile-drive-info':
+                ids = parse_qs(urlsplit(request.url).query)['id']
+                assert ids == ['photo'] or (self.second_photo and ids == ['second'])
+                owner = 'Second owner' if ids == ['second'] else 'Test owner'
+                route.fulfill(json=dict(owner=owner, originLinks=self.origins))
+                return True
+        return super().__call__(action, route, request)
+
+
+def detail_case(h, width, path, case):
+    api = DetailDrive()
+    if case.startswith('switch-'):
+        api.second_photo = True
+    with h.scenario('detail ' + case + ' ' + path, width, api=api) as s:
+        p = s.page
+        track_images(p)
+        drive(s, path, A)
+        l = p.locator
+        show = l('#gd-files .gd-name button')
+        trash = l('#gd-actions button').filter(has_text='Enviar à lixeira')
+        facts = l('#gd-facts')
+
+        def refresh():
+            # The mobile bottom sheet can cover the refresh button.
+            with p.expect_request('**/mobile-drive?*'):
+                l('#gd-refresh').press('Enter')
+            expect(l('#gd-files')).not_to_have_attribute('aria-busy', 'true')
+            expect(l('#gd-refresh')).to_be_focused()
+
+        def release():
+            p.evaluate('finishDelayed()')
+            p.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+
+        if case == 'origins':
+            valid = ['https://example.test/ok', 'http://example.test/two']
+            api.origins = [valid[0], 'data:text/plain,test', None, '/relative', 'javascript:void(0)',
+                           'https://invalid host/', 'https://user@example.test/', valid[1]]
+            show.click()
+            visible_text(facts, 'Test owner')
+            links = facts.locator('a')
+            assert links.evaluate_all('xs => xs.map(a => a.href)') == valid
+            for a in links.all():
+                expect(a).to_have_attribute('rel', 'noopener noreferrer')
+                expect(a).to_have_attribute('target', '_blank')
+            api.origins = 'invalid'
+            l('#gd-detail-close').click()
+            show.click()
+            visible_text(facts, 'Test owner')
+            expect(facts).not_to_contain_text('Links de origem')
+        elif case == 'refresh':
+            show.click()
+            visible_text(facts, 'Test owner')
+            expect(trash).to_be_enabled()
+            api.trash = False
+            refresh()
+            expect(trash).to_be_disabled()
+            visible_text(facts, 'Test owner')
+            api.name, api.version, api.preview = 'Updated.jpg', '2', False
+            refresh()
+            expect(l('#gd-detail-name')).to_have_text(api.name)
+            expect(l('#gd-preview')).to_be_hidden()
+            assert p.evaluate('liveImages.size') == 0
+            assert api.calls == ['mobile-drive-image', 'mobile-drive-info']
+            l('#gd-actions button').filter(has_text='Renomear').click()
+            expect(l('#gd-dialog-field')).to_have_value(api.name)
+            l('#gd-dialog-field').fill('New.jpg')
+            with p.expect_response('**/mobile-drive-rename'):
+                l('#gd-dialog-confirm').click()
+            assert len(api.writes) == 1 and api.writes[0]['version'] == '2'
+        elif case.startswith(('switch-', 'dispose-')):
+            endpoint = 'mobile-drive-' + case.split('-')[1]
+            delay_preview_response(p, endpoint, expired=case.endswith('401'))
+            show.filter(has_text=A).click()
+            expect(l('html')).to_have_attribute('data-delayed', endpoint)
+            if case.startswith('switch-'):
+                # Use the keyboard even when the mobile sheet covers the row.
+                show.filter(has_text='second.jpg').press('Enter')
+                expect(l('#gd-detail-name')).to_have_text('second.jpg')
+                visible_text(facts, 'Second owner')
+                expect(l('#gd-preview img')).to_have_attribute('alt', 'Prévia de second.jpg')
+                expect(trash).to_be_disabled()
+                expect(l('#gd-detail-name')).to_be_focused()
+                assert p.evaluate('liveImages.size') == 1
+            else:
+                p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:false}))")
+                expect(l('#gd-detail')).to_be_hidden()
+                expect(facts).to_be_empty()
+                expect(l('#gd-actions')).to_be_empty()
+                assert p.evaluate('liveImages.size') == 0
+            assert p.evaluate('heldSignal.aborted')
+            snapshot = """() => [document.querySelector('#gd-detail').outerHTML,
+                document.querySelector('#gd-toasts').textContent,
+                document.activeElement.id, createdImages, Array.from(liveImages)]"""
+            before = p.evaluate(snapshot)
+            calls = api.calls.copy()
+            release()
+            assert p.evaluate(snapshot) == before
+            assert api.calls == calls
+            expect(l('#gd-consent')).to_be_hidden()
+        elif case.startswith('late-'):
+            endpoint = 'mobile-drive-' + case.split('-')[1]
+            delay_preview_response(p, endpoint, expired=case.endswith('401'))
+            show.click()
+            expect(l('html')).to_have_attribute('data-delayed', endpoint)
+            api.trash = False
+            if case.endswith('401'):
+                l('#gd-detail-close').click()
+                show.click()
+                visible_text(facts, 'Test owner')
+            else:
+                if case.endswith('changed'):
+                    api.version = '2'
+                refresh()
+            release()
+            expect(l('#gd-consent')).to_be_hidden()
+            expect(l('#gd-detail')).to_be_visible()
+            if case.endswith('401'):
+                visible_text(facts, 'Test owner')
+            else:
+                expect(trash).to_be_disabled()
+                expect(facts).not_to_contain_text('Stale owner')
+                if case.endswith('changed'):
+                    assert p.evaluate('liveImages.size') == 0
+                else:
+                    assert p.evaluate('liveImages.size') == 1
+        else:
+            target, code = case.split('-')
+            api.fault = ('mobile-drive-' + target, int(code))
+            if code == '302':
+                # Chromium terminates the exact manual redirect without following it.
+                url = h.base + API + '/mobile-drive-' + target + '?id=photo'
+                s.expected_failures.append((re.escape(url), 'net::ERR_ABORTED'))
+            with p.expect_request('**/mobile-drive-' + target + '?*'):
+                show.click()
+            if code == '503':
+                if target == 'image':
+                    visible_text(l('#gd-preview'), 'Prévia indisponível.')
+                    visible_text(facts, 'Test owner')
+                expect(l('#gd-detail')).to_be_visible()
+                expect(l('#gd-consent')).to_be_hidden()
+            else:
+                expect(l('#gd-consent')).to_be_visible()
+                expect(l('#gd-detail')).to_be_hidden()
+                expect(l('#gd-setup')).to_have_text('A sessão do Drive expirou. Autorize de novo.')
+                expect(facts).to_be_empty()
+                expect(l('#gd-actions')).to_be_empty()
+                assert p.evaluate('liveImages.size') == 0
+                if target == 'image':
+                    assert api.calls == ['mobile-drive-image']
+        if case != 'refresh':
+            assert not api.writes
+        s.assert_clean()
+
+
+DETAIL_CASES = ('origins', 'refresh', 'image-401', 'info-401', 'image-302', 'info-302',
+                'late-info-same', 'late-info-changed', 'late-image-changed',
+                'late-image-401', 'late-info-401', 'image-503', 'info-503',
+                'switch-image-ok', 'switch-info-ok', 'switch-image-401', 'switch-info-401',
+                'dispose-image-ok', 'dispose-info-ok', 'dispose-image-401', 'dispose-info-401')
+
+
+def notice_timers(h, width, path):
+    class Downloads(DetailDrive):
+        def __call__(self, action, route, request):
+            if action == 'mobile-drive-download':
+                route.fulfill(status=503, json=dict(error='Synthetic download error'))
+                return True
+            if action == 'mobile-drive-star':
+                route.fulfill(json=dict(id='photo', starred=True))
+                return True
+            return super().__call__(action, route, request)
+
+    with h.scenario('notification timers ' + path, width, api=Downloads()) as s:
+        p = s.page
+        drive(s, path, A)
+        p.locator('#gd-files .gd-name button').dispatch_event("click")
+        p.clock.install(time=1700000000)
+        p.clock.pause_at(1700000001)
+        p.evaluate("""() => {
+            const schedule = window.setTimeout, cancel = window.clearTimeout
+            window.pendingNotices = new Map()
+            window.setTimeout = (fn, ms, ...args) => {
+                const id = schedule(() => { pendingNotices.delete(id); fn(...args) }, ms)
+                if ([3000, 8000, 10000].includes(ms)) pendingNotices.set(id, ms)
+                return id
+            }
+            window.clearTimeout = id => { pendingNotices.delete(id); cancel(id) }
+        }""")
+        download = p.locator('#gd-actions button').filter(has_text='Baixar')
+        texts = p.locator('#gd-toasts .gd-toast span')
+        pair = ['Preparando “' + A + '.jpg”…', 'Synthetic download error']
+        download.dispatch_event("click")
+        expect(texts).to_have_text(pair)
+        p.locator('#gd-actions button').filter(has_text='Adicionar aos favoritos').dispatch_event("click")
+        expect(texts).to_have_text(pair + ['Adicionado aos favoritos.'])
+        undo = p.locator('#gd-toasts button')
+        undo.focus()
+        p.clock.fast_forward(3200)
+        expect(texts).to_have_text(pair[1:] + ['Adicionado aos favoritos.'])
+        expect(undo).to_be_focused()
+        p.clock.fast_forward(5100)
+        expect(texts).to_have_text(pair[1:])
+        p.clock.fast_forward(2000)
+        expect(texts).to_have_count(0)
+        download.dispatch_event("click")
+        expect(texts).to_have_text(pair)
+        assert p.evaluate('Array.from(pendingNotices.values())') == [3000, 10000]
+        p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:false}))")
+        assert p.evaluate('pendingNotices.size') == 0
+        expect(p.locator('#gd-toasts')).to_be_empty()
+        s.assert_clean()
+
+
+def notification_undo(h, width, path):
+    class StarDrive(DetailDrive):
+        def __call__(self, action, route, request):
+            if action != 'mobile-drive-star' or request.method != 'POST':
+                return super().__call__(action, route, request)
+            self.writes.append(request.post_data_json)
+            if len(self.writes) == 1:
+                route.fulfill(json=dict(id='photo', starred=True))
+            else:
+                route.fulfill(status=409, json=dict(error='Synthetic <b>conflict</b>'))
+            return True
+
+    api = StarDrive()
+    with h.scenario('notification undo ' + path, width, api=api) as s:
+        p = s.page
+        drive(s, path, A)
+        p.locator('#gd-files .gd-name button').click()
+        p.clock.install()
+        p.locator('#gd-actions button').filter(has_text='Adicionar aos favoritos').click()
+        notices = p.locator('#gd-toasts')
+        expect(notices).to_have_attribute('aria-live', 'polite')
+        expect(notices.locator('.gd-toast[data-tone=yellow] span')).to_have_text('Adicionado aos favoritos.')
+        assert api.writes == [dict(fileId='photo', starred=True, account=A)]
+        undo = notices.get_by_role('button', name='Desfazer')
+        undo.press('Enter')
+        expect(undo).to_have_count(0)
+        expect(notices).to_have_text('Synthetic <b>conflict</b>')
+        expect(notices.locator('b')).to_have_count(0)
+        p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}))")
+        p.clock.fast_forward(4000)
+        expect(notices).to_have_text('Synthetic <b>conflict</b>')
+        p.clock.fast_forward(4100)
+        expect(notices).to_be_empty()
+        assert api.writes == [dict(fileId='photo', starred=value, account=A) for value in (True, False)]
+        s.assert_clean()
+
+
+def preview_lifetime(h, width, path):
+    with h.scenario('preview lifetime ' + path, width, api=PreviewDrive()) as s:
+        p = s.page
+        track_images(p)
+        drive(s, path, A)
+        row = p.locator('#gd-files .gd-row-item')
+        assert not any('mobile-drive-image' in r['url'] for r in s.requests)
+        p.locator('#gd-layout-grid').click()
+        row.scroll_into_view_if_needed()
+        expect(row.locator('.gd-thumb img')).to_have_js_property('naturalWidth', 1)
+        row.locator('.gd-name button').click()
+        visible_text(p.locator('#gd-facts'), 'Synthetic owner')
+        visible_text(p.locator('#gd-facts'), '<b>literal</b>')
+        expect(p.locator('#gd-facts b')).to_have_count(0)
+        expect(p.locator('#gd-preview img')).to_have_js_property('naturalWidth', 1)
+        assert p.evaluate('liveImages.size') == 2
+        p.locator('#gd-detail-close').click()
+        assert p.evaluate('liveImages.size') == 1
+        p.locator('#gd-layout-list').click()
+        expect(row.locator('.gd-thumb img')).to_have_count(0)
+        assert p.evaluate('liveImages.size') == 0, 'thumbnail retained after switching to list'
+        # A delayed thumbnail from a discarded grid cannot allocate a new URL.
+        delay_preview_response(p, 'mobile-drive-image')
+        p.locator('#gd-layout-grid').click()
+        row.scroll_into_view_if_needed()
+        expect(p.locator('html')).to_have_attribute('data-delayed', 'mobile-drive-image')
+        p.locator('#gd-layout-list').click()
+        p.evaluate('finishDelayed()')
+        p.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
+        assert p.evaluate('liveImages.size') == 0
+        # Delay a completed read past close and reopen of the same ID, even if aborted.
+        delay_preview_response(p, 'mobile-drive-info')
+        row.locator('.gd-name button').click()
+        expect(p.locator('html')).to_have_attribute('data-delayed', 'mobile-drive-info')
+        expect(p.locator('#gd-detail-name')).to_be_focused()
+        p.locator('#gd-detail-close').click()
+        row.locator('.gd-name button').click()
+        visible_text(p.locator('#gd-facts'), 'Synthetic owner')
+        p.locator('#gd-detail-close').focus()
+        p.evaluate('finishDelayed()')
+        p.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
+        expect(p.locator('#gd-facts')).not_to_contain_text('Stale owner')
+        expect(p.locator('#gd-detail-close')).to_be_focused()
+        p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}))")
+        assert p.evaluate('liveImages.size') == 1
+        if width == 'desktop':
+            p.route('**/mobile-drive?*', lambda route: route.fulfill(status=401, json=dict(error='expired')))
+            p.locator('#gd-refresh').click()
+            expect(p.locator('#gd-consent')).to_be_visible()
+            expect(p.locator('#gd-facts')).to_be_empty()
+            expect(p.locator('#gd-detail-name')).to_be_empty()
+            expect(p.locator('#gd-files')).to_be_empty()
+            assert p.evaluate('liveImages.size') == 0
+        p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:false}))")
+        assert p.evaluate('liveImages.size') == 0
+        s.assert_clean()
+
+
+class RowDrive(Explorer):
+    show_shared = False
+
+    def __call__(self, action, route, request):
+        if action == 'mobile-drive' and request.method == 'GET' and parse_qs(urlsplit(request.url).query).get('view') == ['trash']:
+            route.fulfill(json=dict(files=[
+                dict(id='trash-a', name='A.txt', trashed=True, can=dict(restore=True)),
+                dict(id='trash-b', name='B.txt', trashed=True, can=dict(restore=False)),
+            ], next=''))
+            return True
+        return super().__call__(action, route, request)
+
+    def listing(self, route, body):
+        def file(key, name, allowed):
+            return dict(id=key, name=name, mimeType='image/jpeg', image=True, size=5,
+                        parent=body['folder']['id'], shared=self.show_shared and not allowed,
+                        can=dict(move=allowed, trash=allowed, rename=allowed, download=allowed))
+        body['files'] = [file('first', A + '.jpg', True), file('second', 'Leitura.jpg', False)]
+        route.fulfill(json=body)
+        return True
+
+
+def row_selection(h, width, path):
+    with h.scenario('row selection ' + path, width, api=RowDrive()) as s:
+        drive(s, path, A)
+        p = s.page
+        rows = p.locator('#gd-files .gd-row-item')
+        boxes = rows.locator('.gd-check')
+        boxes.first.check()
+        expect(p.locator('#gd-selection-count')).to_have_text('1 item selecionado')
+        expect(p.locator('#gd-bulk-move')).to_be_enabled()
+        p.locator('#gd-layout-grid').click()
+        expect(boxes.first).to_be_checked()
+        boxes.last.check()
+        expect(p.locator('#gd-selection-count')).to_have_text('2 itens selecionados')
+        expect(p.locator('#gd-bulk-move')).to_be_disabled()
+        expect(p.locator('#gd-bulk-trash')).to_be_disabled()
+        assert rows.first.evaluate("""node => {
+            const drag = new DragEvent('dragstart', {cancelable: true, dataTransfer: new DataTransfer()})
+            node.dispatchEvent(drag)
+            return drag.defaultPrevented
+        }""")
+        p.locator('#gd-layout-grid').focus()
+        p.keyboard.press('Delete')
+        expect(p.locator('#gd-dialog')).not_to_be_visible()
+        expect(rows).to_have_count(2)
+        rows.last.locator('summary').click()
+        expect(rows.last.get_by_role('button', name='Renomear')).to_be_disabled()
+        p.keyboard.press('Escape')
+        expect(rows.last.locator('summary')).to_be_focused()
+        p.keyboard.press('Escape')
+        expect(p.locator('#gd-selection')).to_be_hidden()
+        expect(boxes.last).not_to_be_checked()
+        boxes.first.check()
+        p.locator('#gd-bulk-clear').click()
+        expect(boxes.first).not_to_be_checked()
+        if path == '/rhea/gdrive/':
+            p.locator('[data-view="trash"]').click()
+            visible_text(rows.first, 'A.txt')
+            boxes.first.check()
+            expect(p.locator('#gd-bulk-trash')).to_be_hidden()
+            expect(p.locator('#gd-bulk-restore')).to_be_enabled()
+            boxes.last.check()
+            expect(p.locator('#gd-bulk-restore')).to_be_disabled()
+        s.assert_clean()
+
+
+def row_shared(h, width, path):
+    api = RowDrive()
+    api.show_shared = True
+    with h.scenario('shared row ' + path, width, api=api) as s:
+        drive(s, path, A)
+        badge = s.page.locator('#gd-files .gd-badge', has_text='Compartilhado')
+        expect(badge).to_have_attribute('data-tone', 'blue')
+        if width == 'desktop':
+            expect(badge).to_be_visible()
+        s.assert_clean()
+
+
+def row_filter(h, width):
+    with h.scenario('selection after filtering', width, api=RowDrive()) as s:
+        p = s.page
+        p.goto(h.base + '/rhea/iris/acervo/')
+        expect(p.locator('#gd-folders .gd-check').first).to_be_disabled()
+        states.open_collection(p)
+        box = p.locator('#gd-files .gd-check').first
+        box.check()
+        # Exercise the lens without loading an external recognition model.
+        p.locator('[data-lens="similar"]').evaluate('button => button.click()')
+        visible_text(p.locator('#gd-files'), 'Nenhum arquivo corresponde')
+        expect(p.locator('#gd-selection')).to_be_hidden()
+        p.locator('[data-lens=""]').evaluate('button => button.click()')
+        expect(box).not_to_be_checked()
+        s.assert_clean()
+
+
+def display_matrix(h, width, path):
+    collection = 'acervo' in path
+    scope, other = ('iris-acervo', 'gdrive') if collection else ('gdrive', 'iris-acervo')
+    for tone in ('floresta', 'marfim', 'terra'):
+        for motion in ('reduce', 'no-preference'):
+            with h.scenario(f'{path} {tone} {motion}', width, motion, api=Explorer()) as s:
+                p = s.page
+                p.add_init_script(f"""localStorage.setItem('rhea.appearance.v2', JSON.stringify({{tone: '{tone}'}}))
+                    localStorage.setItem('rhea-{other}-layout', 'grid')
+                    localStorage.setItem('rhea-{other}-order', 'created')""")
+                drive(s, path, A)
+                root = p.locator('html')
+                expect(root).to_have_attribute('data-tone', tone)
+                expect(root).to_have_attribute('data-theme', 'light' if tone == 'marfim' else 'dark')
+                expect(root).to_have_attribute('data-drive-explorer', 'illustrations' if collection else 'drive')
+                files = p.locator('#gd-files')
+                expect(files).to_have_attribute('data-layout', 'list')
+                expect(p.locator('#gd-order')).to_have_value('name')
+                grid = p.locator('#gd-layout-grid')
+                grid.press('Enter')
+                expect(grid).to_be_focused()
+                expect(grid).to_have_attribute('aria-pressed', 'true')
+                expect(p.locator('#gd-layout-list')).to_have_attribute('aria-pressed', 'false')
+                expect(files).to_have_attribute('data-layout', 'grid')
+                expect(files.locator('.gd-row-item')).to_have_css('animation-name', 'none' if motion == 'reduce' else 'gd-rise')
+                if tone == 'floresta' and motion == 'reduce':
+                    with p.expect_request(lambda r: 'order=size' in r.url):
+                        p.locator('#gd-order').select_option('size')
+                    with p.expect_request(lambda r: 'direction=asc' in r.url):
+                        p.locator('#gd-direction').click()
+                    expect(p.locator('#gd-direction')).to_have_attribute('aria-pressed', 'false')
+                    drive(s, path, A)
+                    expect(grid).to_have_attribute('aria-pressed', 'true')
+                    expect(p.locator('#gd-order')).to_have_value('size')
+                p.locator('#gd-layout-list').press('Space')
+                expect(files).to_have_attribute('data-layout', 'list')
+                assert p.evaluate("key => localStorage.getItem(key)", f'rhea-{scope}-layout') == 'list'
+                assert p.evaluate("key => localStorage.getItem(key)", f'rhea-{other}-layout') == 'grid'
+                assert p.evaluate("key => localStorage.getItem(key)", f'rhea-{other}-order') == 'created'
+                if tone == 'floresta' and motion == 'reduce':
+                    p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}))")
+                    grid.click()
+                    expect(files).to_have_attribute('data-layout', 'grid')
+                    p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:false}))")
+                    expect(p.locator('#gd-layout')).to_be_empty()
+                    before = len(s.requests)
+                    p.locator('#gd-direction').click()
+                    p.locator('#gd-order').select_option('name')
+                    p.wait_for_timeout(150)
+                    assert not [r for r in s.requests[before:] if '/api/' in r['url']]
+                s.assert_clean()
+
+
+def explorer_history(h, width):
+    """Returning to a trailing-slash URL restores the folder and clears the selection."""
+
+    root = dict(id='root', name='RHEA')
+    folder = dict(id='folder-a', name='Pasta A', mimeType='application/vnd.google-apps.folder')
+    child = dict(id='child', name='Pasta B', mimeType=folder['mimeType'])
+    workspace = Workspace()
+
+    def listing_api(action, route, request):
+        if action != 'files':
+            return workspace(action, route, request)
+        assert request.method == 'GET' and request.headers.get(HEADER + '-account') == A
+        query = parse_qs(urlsplit(request.url).query)
+        current = query.get('id', [None])[0]
+        if query.get('kind') == ['folder'] and current == root['id']:
+            second = query.get('page') == ['next']
+            files = [folder] if second else [child]
+            route.fulfill(json=dict(files=files, breadcrumbs=[root], page='' if second else 'next'))
+            return True
+        chain = [root]
+        if current:
+            chain.append(folder)
+        if current == child['id']:
+            chain.append(child)
+        contents = {None: [folder], folder['id']: [child], child['id']: []}
+        route.fulfill(json=dict(files=contents[current], breadcrumbs=chain, folderId=root['id'], page=''))
+        return True
+
+    with h.scenario('workspace folder history', width, api=listing_api) as s:
+        p = s.page
+        p.goto(h.base + '/rhea/arquivos/?folder=folder-a#explorador')
+        rows = p.locator('#explorer-files')
+        title = rows.locator('.fx-name')
+        visible_text(title, child['name'])
+        p.locator('#explorer-select').click()
+        expect(rows.locator('input')).to_be_checked()
+        expect(p.locator('#explorer-move')).to_be_enabled()
+        move = p.locator('#explorer-move')
+        move.click()
+        picker = p.locator('#explorer-destination')
+        expect(picker.get_by_text(child['name'])).to_have_count(0)
+        picker.get_by_text('Mais pastas').click()
+        picker.get_by_text(folder['name']).click()
+        visible_text(p.locator('#explorer-action-note'), 'Destino · RHEA/Pasta A')
+        picker.get_by_text('Subir uma pasta').click()
+        expect(picker.get_by_text('Mais pastas')).to_be_visible()
+        p.locator('#explorer-close').click()
+        expect(move).to_be_focused()
+        menu = rows.locator('summary')
+        menu.click()
+        p.keyboard.press('Escape')
+        expect(menu).to_be_focused()
+        expect(rows.locator('details')).not_to_have_attribute('open', '')
+        title.click()
+        visible_text(rows, 'Esta pasta está vazia.')
+        expect(p.locator('#explorer-move')).to_be_disabled()
+        p.go_back()
+        visible_text(title, child['name'])
+        expect(rows.locator('input')).not_to_be_checked()
+        expect(p.locator('#explorer-breadcrumbs [aria-current]')).to_have_text(folder['name'])
+        p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}))")
+        p.locator('#explorer-breadcrumbs').get_by_text('RHEA').click()
+        visible_text(title, folder['name'])
+        p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted:false}))")
+        expect(p.locator('#explorer-breadcrumbs')).to_be_empty()
+        assert not workspace.writes
+        s.assert_clean()
+
+
+def explorer_back_selection(h, width):
+    """Back to another folder drops a selection made in the folder left behind, so writes act on visible rows only."""
+
+    root = dict(id='root', name='RHEA')
+    folder = dict(id='folder-a', name='Pasta A', mimeType='application/vnd.google-apps.folder')
+    inner = dict(id='inner', name='dentro.txt', mimeType='text/plain', size=3)
+    workspace = Workspace()
+
+    def api(action, route, request):
+        if action != 'files':
+            return workspace(action, route, request)
+        current = parse_qs(urlsplit(request.url).query).get('id', [None])[0]
+        chain = [root, folder] if current == folder['id'] else [root]
+        files = [inner] if current == folder['id'] else [folder]
+        route.fulfill(json=dict(files=files, breadcrumbs=chain, folderId=root['id'], page=''))
+        return True
+
+    with h.scenario('workspace back selection', width, api=api) as s:
+        p = s.page
+        p.goto(h.base + '/rhea/arquivos/#explorador')
+        rows = p.locator('#explorer-files')
+        title = rows.locator('.fx-name')
+        visible_text(title, folder['name'])
+        title.click()
+        visible_text(title, inner['name'])
+        p.locator('#explorer-select').click()
+        expect(p.locator('#explorer-trash')).to_be_enabled()
+        p.go_back()
+        visible_text(title, folder['name'])
+        expect(p.locator('#explorer-selection')).to_have_text('0 selecionado(s)')
+        expect(p.locator('#explorer-move')).to_be_disabled()
+        expect(p.locator('#explorer-trash')).to_be_disabled()
+        p.go_forward()
+        visible_text(title, inner['name'])
+        expect(rows.locator('input')).not_to_be_checked()
+        expect(p.locator('#explorer-selection')).to_have_text('0 selecionado(s)')
+        assert not workspace.writes
+        s.assert_clean()
+
+
+def explorer_guards(h, width):
+    """Each Explorer guard alone: a superseded listing, a superseded destination list and a write after an account change."""
+
+    root = dict(id='root', name='RHEA')
+    kind = 'application/vnd.google-apps.folder'
+    folder = dict(id='folder-x', name='Pasta X', mimeType=kind)
+    workspace = Workspace()
+    held = Held()
+    plan = dict(hold=None, pickers=0)
+
+    def api(action, route, request):
+        if action != 'files':
+            return workspace(action, route, request)
+        query = parse_qs(urlsplit(request.url).query)
+        if query.get('kind') == ['folder']:
+            plan['pickers'] += 1
+            name = 'Antiga' if plan['pickers'] == 1 else 'Atual'
+            body = dict(files=[dict(id='dest-' + name, name=name, mimeType=kind)], breadcrumbs=[root], page='')
+        else:
+            account = request.headers.get(HEADER + '-account')
+            inside = query.get('id') == [folder['id']]
+            name = account + (' dentro.txt' if inside else ' raiz.txt')
+            files = [dict(id=name, name=name, mimeType='text/plain', size=3)] + ([] if inside else [folder])
+            body = dict(files=files, breadcrumbs=[root, folder] if inside else [root], folderId=root['id'], page='')
+        if plan['hold'] and plan['hold'](query):
+            plan['hold'] = None
+            return held.hold(route, json=body)
+        route.fulfill(json=body)
+        return True
+
+    with h.scenario('workspace Explorer guards', width, api=api) as s:
+        p = s.page
+        p.goto(h.base + '/rhea/arquivos/#explorador')
+        rows = p.locator('#explorer-files .fx-name')
+        expect(rows).to_have_text([A + ' raiz.txt', 'Pasta X'])
+
+        # A folder listing superseded by Back is not applied over the newer root listing.
+        plan['hold'] = lambda query: query.get('id') == [folder['id']]
+        with p.expect_request(lambda r: 'id=folder-x' in r.url):
+            rows.get_by_text('Pasta X').click()
+        p.go_back()
+        expect(rows).to_have_text([A + ' raiz.txt', 'Pasta X'])
+        with p.expect_event('requestfinished', predicate=lambda r: 'id=folder-x' in r.url):
+            held.release()
+        p.wait_for_timeout(150)
+        expect(rows).to_have_text([A + ' raiz.txt', 'Pasta X'])
+        expect(p.locator('#explorer-breadcrumbs [aria-current]')).to_have_text('RHEA')
+
+        # A destination list from a closed dialog does not reach the reopened one.
+        p.locator('#explorer-files li', has_text='raiz.txt').locator('input').check()
+        plan['hold'] = lambda query: query.get('kind') == ['folder']
+        move = p.locator('#explorer-move')
+        move.click()
+        picker = p.locator('#explorer-destination')
+        expect(p.locator('#explorer-action-note')).to_have_text('Carregando destinos…')
+        p.locator('#explorer-close').click()
+        move.click()
+        visible_text(picker, 'Atual')
+        with p.expect_event('requestfinished', predicate=lambda r: 'kind=folder' in r.url):
+            held.release()
+        p.wait_for_timeout(150)
+        expect(picker).not_to_contain_text('Antiga')
+        expect(picker.get_by_role('button')).to_have_count(1)
+
+        # The server changes the account while the dialog is open: confirming must not write.
+        workspace.reply = status(B)
+        p.evaluate("name => new BroadcastChannel(name).postMessage({ type: 'oauth-return', code: 'connected' })",
+                   STORAGE + '-oauth')
+        visible_text(p.locator('#drive-status'), 'Conta conectada automaticamente · ' + B)
+        p.locator('#explorer-apply').click()
+        expect(p.locator('#explorer-action-note')).to_have_text('A conta Google mudou. Feche e abra a operação novamente.')
+        p.wait_for_timeout(150)
+        assert not workspace.writes, workspace.writes
+        s.assert_clean()
+
+
+def collection_trail(h, width):
+    """In the Iris collection the protected root takes no drop, an ancestor does, and the current segment is inert."""
+    with h.scenario('collection trail', width, api=Explorer()) as s:
+        p = s.page
+        drive(s, '/rhea/iris/acervo/', A)
+        crumbs = p.locator('#gd-trail button')
+        expect(crumbs).to_have_count(3)
+        drag = """([row, crumb]) => {
+            const data = new DataTransfer()
+            row.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: data }))
+            const over = new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: data })
+            crumb.dispatchEvent(over)
+            const accepted = over.defaultPrevented && crumb.dataset.drop === 'true'
+            crumb.dispatchEvent(new DragEvent('dragleave', { bubbles: true, dataTransfer: data }))
+            row.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: data }))
+            return accepted
+        }"""
+        row = p.locator('#gd-files li', has_text=A + '.jpg').first
+        handles = [row.element_handle(), crumbs.nth(0).element_handle()]
+        assert p.evaluate(drag, handles) is False, 'the protected collection root accepted a drop'
+        handles[1] = crumbs.nth(1).element_handle()
+        assert p.evaluate(drag, handles) is True, 'an ancestor folder refused a drop'
+        before = len(s.requests)
+        crumbs.nth(2).click()
+        p.wait_for_timeout(150)
+        expect(crumbs.nth(2)).to_have_attribute('aria-current', 'location')
+        assert not [r for r in s.requests[before:] if '/api/' in r['url']], s.requests[before:]
+        s.assert_clean()
+
+
 def tabs(h, v):
     with h.scenario('workspace OAuth return', v, api=Workspace(None)) as s:
         p = upload.workspace(s)
         p.evaluate("""name => { window.listener = new BroadcastChannel(name)
             listener.onmessage = e => window.received = e.data }""", STORAGE + '-oauth')
-        first = s.context.new_page()
-        first.on('console', s._console)
-        first.on('response', s._response)
-        first.on('pageerror', lambda e: s.page_errors.append(str(e)))
+
+        def callback(code):
+            sender = s.context.new_page()
+            try:
+                sender.on('console', s._console)
+                sender.on('response', s._response)
+                sender.on('pageerror', lambda e: s.page_errors.append(str(e)))
+                p.evaluate('window.received = null')
+                with p.expect_request(h.base + API + '/status'):
+                    sender.goto(h.base + '/rhea/?drive=' + code + '#explorador')
+                p.wait_for_function('window.received !== null')
+                assert p.evaluate('window.received') == dict(type='oauth-return', code=code)
+            finally:
+                # A previous return tab must not request files after the mock switches accounts.
+                sender.close()
+
+        # The callback prompts a read. Only the server can establish the account.
+        callback('connected')
+        visible_text(p.locator('#drive-status'), 'esta aba ainda não reconheceu a sessão')
+        expect(p.locator('#drive-disconnect')).to_have_js_property('hidden', True)
         s.api.reply = status(A)
-        with p.expect_request(h.base + API + '/status'):
-            first.goto(h.base + '/rhea/?drive=connected#explorador')
+        callback('connected')
         listing(p, A)
-        assert p.evaluate('window.received') == dict(type='oauth-return', code='connected')
+        s.api.reply = status(B)
+        callback('oauth_consent')
+        listing(p, B)
+        assert not s.api.writes
         s.assert_clean()
 
 
@@ -282,7 +1066,20 @@ if __name__ == '__main__':
             late(harness, width)
             shared_browser_exposure(harness, width)
             tabs(harness, width)
+            explorer_history(harness, width)
+            explorer_back_selection(harness, width)
+            explorer_guards(harness, width)
+            collection_trail(harness, width)
+            row_filter(harness, width)
             for path in ('/rhea/gdrive/', '/rhea/iris/acervo/'):
+                notice_timers(harness, width, path)
+                notification_undo(harness, width, path)
+                preview_lifetime(harness, width, path)
+                for case in DETAIL_CASES:
+                    detail_case(harness, width, path, case)
+                row_selection(harness, width, path)
+                row_shared(harness, width, path)
+                display_matrix(harness, width, path)
                 with harness.scenario(path, width, api=Explorer()) as scenario:
                     for identity in (A, B, None):
                         drive(scenario, path, identity)

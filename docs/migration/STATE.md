@@ -1,5 +1,57 @@
 # Migration state
 
+Stage: 4 — `feat/react-drive`, based on main de98f7a177835faefbb5678287a5c8c03609a381 under owner decision D7 (PLAN section 8).
+
+Status: S4-R04 through R06 reviewed with reservations. Follow-up fixes, S4-R07 through S4-R09 ready for review. Stage 4 remains in progress. Stage 3 (`feat/react-shell`) is paused unmerged; its tip 0788bc5d0f2904317428658f826f557f487d6bfe only records the pause after the last accepted content 4f7a9ce57676b7f12e24fdf10666b17820a123fb: S3-R01 (shared navigation) and S3-R02 (view selection) are accepted with reservations; the remaining shell units have not started.
+
+Last good commit before S4-R09: 94f6ce5914149694fc1046ae961d963f216dd9e3 (push run 49892457133 passed).
+
+Done: S4-R01 accepted with reservations. S4-R02 added Node resolution coverage for the three icon consumers, typed the OAuth signal protocol and verified server authority in the browser. The independent audit accepted S4-R02 with reservations and added OAuth tests in 37a9a04. See log/S4-R02.md.
+
+S4-R03: Astra reviewed 37a9a04 independently and reproduced all 20 mutation detections. The owner requested continuation. See log/S4-R03.md.
+
+S4-R03 candidate: 7cdc38904c0aafe744ea6cc7c2946e21eec11f78 (inventory), source 57e3783, race tests d906cae. Local inventory passed with 66 assets. The pinned workflow on the closing push remains authoritative.
+
+S4-R03 verification: 16 disclosure cases, 15 mutation detections with restored controls and 40 matching local PNGs per tree.
+
+S4-R03 audit: accepted with reservations after corrections 875c26e, 9b3cdaf, a0cbeee, 66d29c4 and a88d152 (audit/S4-R03.md). Last good commit: a88d152ea1c57ffb0fd015340fd6830989728362 (push run 49693655851, attempt 2).
+
+S4-R04 entry: independently reviewed the audit corrections on fa0b8df (green push 49696241825). The owner chose a reload hint. Implemented in 4206230 with inventory 0f7fcf8. See log/S4-R04.md.
+
+S4-R04 identity: closed each OAuth test return tab after the message and status request. Last verified entry b849e11 passed push 49699496086. See log/S4-R04.md for the delayed listing reproduction and mutation results.
+
+S4-R04 tools and panel: typed HTTP policy and Drive links, deferred React batches, lifecycle and conflict coverage. See log/S4-R04.md for local results, the inherited main inventory mismatch and push history.
+
+S4-R05: typed workspace Explorer and React folder controls in f4ba945, inventory b4a5af2. See log/S4-R05.md.
+
+S4-R06: typed shared listing, dialogs and recognition with React breadcrumbs in 9e012eb, inventory d9a168c. See log/S4-R06.md.
+
+S4-R04–R06 audit: accepted with reservations (audit/S4-R04-R06.md). Last good commit: a576f2a874434cd4056bc8dfc4e6d3d084c64c0b (push run 49851430436). Tests: web 670 passed, one native skip.
+
+S4-R07: shared Drive and collection display controls in a663786. See log/S4-R07.md.
+
+S4-R08: selection, visible entries and file actions in 9611c47. See log/S4-R08.md.
+
+S4-R09: React rows, details and preview lifetime in 1ed9c76. See log/S4-R09.md.
+
+S4-R09-A1: owner requested Neon F1–F3 and stale-response protection on 64b1719. See log/S4-R09-A1.md.
+
+S4-R09-A1: source 27a5e9d and inventory 8b17cdd ready for review. 52 focused cases, 12 mutation detections with restored controls, 12 matching PNG pairs. Inventory verified.
+
+S4-R09-A2: Neon accepted A1 statically after receiving the complete material. Test commit c33dcc8 covers direct file switching and disposal during pending reads. See log/S4-R09-A2.md.
+
+S4-R10: A2 accepted statically, push 49925729567 passed. Notification tests and late-read probes added.
+
+Next action: verify the S4-R11 drag controller and notification coverage. S4 open, S3 paused.
+
+Broken or unverified: candidate artifact 16845120736 was not downloaded by the audit (blocked host). Local Chromium 141 reported an aborted status read during the mobile #telegram redirect. The audit could not reproduce it with Chromium 158, a 153 headless shell or CPU throttling, and pinned CI passed. Whether the initial-load case should tolerate that superseded abort is an owner or stage 3 decision. S2 F4/F5/A2 and paused S3 N2/Q2 remain open.
+
+Tests: S4-R02 web 661 passed, one skipped, after the audit fix; 20 OAuth and import mutants killed. Build, both typechecks, 64 assets, 11 routes, four deferred entries and MCP passed. Six DOM and six status PNG pairs matched main.
+
+S4-R01 tests: branch web 653 passed, one skipped. Build, both typechecks, UI foundation, nine browser suites, storage, lazy 22 + 8, classifier 56, adapter 260 and MCP 1 passed. Seven icon mutants killed. 12 byte-identical HTML pairs. Pinned visual and chunk checks passed. After e6e0742 Node resolves all three icon imports. The workspace explorer imports directly. The other controllers require the browser DOM at startup.
+
+## Archived S2 closure at #242
+
 Stage: 2 — `feat/react-foundation`, merged in PR #241. Stage 3 has not started.
 
 Status: implementation, independent code review, main reconciliation, formal reference refresh, pre-merge CI and actual post-merge workflow qualification are complete. This closing change updates documentation only.

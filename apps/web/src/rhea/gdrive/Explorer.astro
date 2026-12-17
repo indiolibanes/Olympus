@@ -1,4 +1,5 @@
 ---
+import { layouts, orders } from './display';
 import OperationsCenter from "../operations/OperationsCenter.astro";
 import ActivityLog from "../activity/ActivityLog.astro";
 import '../../styles/fonts.css';
@@ -131,15 +132,13 @@ if (collection) {
               <div class="gd-tools">
                 <label class="gd-sr" for="gd-order">Ordenar por</label>
                 <select id="gd-order" class="gd-select">
-                  <option value="name">Nome</option>
-                  <option value="modified">Modificação</option>
-                  <option value="created">Criação</option>
-                  <option value="size">Tamanho</option>
+                  {orders.map(({ value, label }) => <option value={value}>{label}</option>)}
                 </select>
                 <button type="button" class="gd-icon-btn" id="gd-direction" aria-label="Inverter a ordem" aria-pressed="false" title="Inverter a ordem"></button>
-                <span class="gd-seg" role="group" aria-label="Exibição">
-                  <button type="button" id="gd-layout-list" data-layout="list" aria-pressed="true" aria-label="Lista" title="Lista"></button>
-                  <button type="button" id="gd-layout-grid" data-layout="grid" aria-pressed="false" aria-label="Grade" title="Grade"></button>
+                <span class="gd-seg" id="gd-layout" role="group" aria-label="Exibição">
+                  {layouts.map(({ value, label }) => (
+                    <button type="button" id={`gd-layout-${value}`} data-layout={value} aria-pressed={value === 'list' ? 'true' : 'false'} aria-label={label} title={label}></button>
+                  ))}
                 </span>
                 <button type="button" class="gd-icon-btn" id="gd-refresh" aria-label="Atualizar" title="Atualizar"></button>
                 <button type="button" class="gd-btn gd-green" id="gd-new">Nova pasta</button>

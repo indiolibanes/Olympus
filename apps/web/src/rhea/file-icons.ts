@@ -3,7 +3,9 @@
 const svgNamespace = 'http://www.w3.org/2000/svg';
 
 const page = 'M7 3h7l5 5v13H7z M14 3v5h5';
-const paths = {
+type IconTable = Readonly<Record<string, string> & { other: string }>;
+
+const paths: IconTable = {
   folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
   image: 'M4 5h16v14H4z M8.5 10.5a1.5 1.5 0 1 0 0-.01 M4 17l5-5 4 4 3-3 4 4',
   video: 'M4 6h12v12H4z M16 10.5l5-3v9l-5-3',
@@ -40,24 +42,29 @@ const paths = {
   open: 'M14 4h6v6 M20 4l-9 9 M18 14v5H5V6h5',
 };
 
-export function glyph(name, className = 'fx-glyph') {
+export const glyphPath = (name: string): string => paths[name] ?? paths.other;
+
+export function glyph(name: string, className = 'fx-glyph'): SVGSVGElement {
   const svg = document.createElementNS(svgNamespace, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
   svg.setAttribute('class', className);
   const path = document.createElementNS(svgNamespace, 'path');
-  path.setAttribute('d', paths[name] ?? paths.other);
+  path.setAttribute('d', glyphPath(name));
   svg.append(path);
   return svg;
 }
 
-const labels = {
+type FileKind = 'folder' | 'image' | 'video' | 'audio' | 'pdf' | 'doc' | 'sheet'
+  | 'slides' | 'archive' | 'text' | 'code' | 'shortcut' | 'other';
+
+const labels: Readonly<Record<FileKind, string> & Record<string, string>> = {
   folder: 'Pasta', image: 'Imagem', video: 'Vídeo', audio: 'Áudio', pdf: 'PDF', doc: 'Documento', sheet: 'Planilha',
   slides: 'Apresentação', archive: 'Arquivo compactado', text: 'Texto', code: 'Código', shortcut: 'Atalho', other: 'Arquivo',
 };
 
-const byExtension = {
+const byExtension: Readonly<Record<string, FileKind>> = {
   pdf: 'pdf', doc: 'doc', docx: 'doc', odt: 'doc', rtf: 'doc', xls: 'sheet', xlsx: 'sheet', ods: 'sheet', csv: 'sheet', tsv: 'sheet',
   ppt: 'slides', pptx: 'slides', odp: 'slides', zip: 'archive', rar: 'archive', '7z': 'archive', tar: 'archive', gz: 'archive',
   txt: 'text', md: 'text', json: 'code', js: 'code', mjs: 'code', ts: 'code', css: 'code', html: 'code', xml: 'code', yml: 'code',
@@ -66,7 +73,12 @@ const byExtension = {
   avif: 'image',
 };
 
-export function fileKind(file) {
+interface FileMetadata {
+  name?: string | null;
+  mimeType?: string | null;
+}
+
+export function fileKind(file?: FileMetadata | null): FileKind {
   const mime = String(file?.mimeType ?? '').toLowerCase();
   if (mime === 'application/vnd.google-apps.folder') return 'folder';
   if (mime === 'application/vnd.google-apps.shortcut') return 'shortcut';
@@ -84,13 +96,13 @@ export function fileKind(file) {
   if (/json|xml|javascript|typescript|html|css/.test(mime)) return 'code';
   if (mime.startsWith('text/')) return 'text';
   const extension = /\.([a-z0-9]{1,5})$/i.exec(String(file?.name ?? ''))?.[1]?.toLowerCase();
-  return byExtension[extension] ?? 'other';
+  return byExtension[extension ?? ''] ?? 'other';
 }
 
-export const kindLabel = kind => labels[kind] ?? labels.other;
+export const kindLabel = (kind: string): string => labels[kind] ?? labels.other;
 
 // A tinted tile (Spectrum-style) holding the outline glyph for the file's kind.
-export function fileIcon(kind) {
+export function fileIcon(kind: string): HTMLSpanElement {
   const tile = document.createElement('span');
   tile.className = 'fx-icon';
   tile.dataset.kind = kind;
@@ -100,7 +112,7 @@ export function fileIcon(kind) {
 }
 
 const dateFormat = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short', year: 'numeric' });
-export function shortDate(value) {
+export function shortDate(value?: string | number | Date | null): string {
   const date = value ? new Date(value) : null;
   return date && !Number.isNaN(date.getTime()) ? dateFormat.format(date) : '';
 }

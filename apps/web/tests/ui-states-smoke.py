@@ -4,6 +4,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
+from support.cloud_disclosure import check_disclosure
 from support.rhea_harness import Harness, VIEWPORTS
 from support.ui_helpers import Held, no_horizontal_overflow, offline_listing, tab_to, visible_text
 
@@ -252,6 +253,7 @@ def run(harness, routes, check, cases, api=Drive):
 
 if __name__ == '__main__':
     with sync_playwright() as playwright, Harness(playwright) as harness:
+        check_disclosure(harness)
         run(harness, WORKSPACE, workspace, ('disconnected', 'loading', 'error', 'offline', 'renewal', 'keyboard'))
         run(harness, ('/rhea/gdrive', '/rhea/iris/acervo'), explorer,
             ('setup', 'disconnected', 'loading', 'error', 'offline', 'keyboard'), MobileDrive)

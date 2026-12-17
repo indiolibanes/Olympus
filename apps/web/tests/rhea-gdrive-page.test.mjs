@@ -5,12 +5,12 @@ import { test } from 'node:test';
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const page = read('src/rhea/gdrive/Explorer.astro');
 const css = read('src/rhea/gdrive/styles.css');
-const scripts = Object.fromEntries(readdirSync(new URL('../src/rhea/gdrive/', import.meta.url)).filter(name => name.endsWith('.mjs'))
+const scripts = Object.fromEntries(readdirSync(new URL('../src/rhea/gdrive/', import.meta.url)).filter(name => name.endsWith('.mjs') || name.endsWith('.ts'))
   .map(name => [name, read('src/rhea/gdrive/' + name)]));
 
 test('every element the script looks up exists in the page', () => {
   const ids = new Set([...page.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]));
-  const wanted = [...scripts['browser.mjs'].matchAll(/byId\('([^']+)'\)/g)].map(match => match[1]);
+  const wanted = [...Object.values(scripts).join(' ').matchAll(/byId\('([^']+)'\)/g)].map(match => match[1]);
   assert.ok(wanted.length > 40);
   for (const id of wanted) assert.ok(ids.has(id), 'missing #' + id);
 });
