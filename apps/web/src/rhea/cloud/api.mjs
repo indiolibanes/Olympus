@@ -29,10 +29,20 @@ export const cloudMessages = {
   unavailable: 'Não foi possível falar com o Telegram agora.',
 };
 
-const sleep = (ms, signal) => new Promise((resolve, reject) => {
-  const timer = setTimeout(resolve, ms);
-  signal?.addEventListener('abort', () => { clearTimeout(timer); reject(new DOMException('Cancelado', 'AbortError')); }, { once: true });
-});
+const sleep = (ms, signal) => {
+  signal?.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const abort = () => {
+      clearTimeout(timer);
+      reject(new DOMException('Cancelado', 'AbortError'));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', abort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', abort, { once: true });
+  });
+};
 
 // Every call from this tab goes through one gate: the connector serves one operation at a time anyway,
 // and a listing should wait for the part in flight rather than be refused as "busy".
@@ -44,23 +54,30 @@ const gated = task => {
 };
 
 async function call(operation, { query = {}, method = 'GET', body, type, signal } = {}) {
+  signal?.throwIfAborted();
   const params = new URLSearchParams({ op: operation });
   for (const [key, value] of Object.entries(query)) if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
   let failures = 0;
   for (let attempt = 0; ; attempt++) {
     let response;
     try {
-      response = await gated(() => fetch(apiPath('telegram-cloud') + '?' + params, {
-        method, signal, credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer',
-        headers: type ? { 'Content-Type': type } : undefined, body,
-      }));
+      response = await gated(() => {
+        signal?.throwIfAborted();
+        return fetch(apiPath('telegram-cloud') + '?' + params, {
+          method, signal, credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer',
+          headers: type ? { 'Content-Type': type } : undefined, body,
+        });
+      });
     } catch (error) {
+      signal?.throwIfAborted();
       if (error?.name === 'AbortError' || ++failures > 3) throw error?.name === 'AbortError' ? error : new CloudError('unavailable', cloudMessages.unavailable);
       await sleep(600 * failures, signal);
       continue;
     }
+    signal?.throwIfAborted();
     if (response.ok && response.headers.get('Content-Type')?.startsWith('application/octet-stream')) return response;
     const payload = await response.json().catch(() => ({ state: 'unavailable' }));
+    signal?.throwIfAborted();
     if (payload.state === 'busy' && attempt < 8) {
       await sleep(350 + Math.random() * 450, signal);
       continue;

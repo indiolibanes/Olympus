@@ -1,11 +1,53 @@
 # Migration state
 
-Stage: 4 — `feat/react-drive` under D7 (PLAN section 8). Main includes the S4-R11 checkpoint from PR #250 at 605c67208b13185fb95fe7cd8cf2edf740317d2b.
+Stage: 5 — `feat/react-mega-cloud`, from Stage 4 merge e72a010c1a63f4819c235f914f9f449c298cc939.
 
-Status: ready for review. Stage 4 has passed synthetic runtime verification
-and awaits the owner's integration decision. Stage 3 (`feat/react-shell`)
-remains paused under D7 at 0788bc5d0f2904317428658f826f557f487d6bfe, with
-S3-R01 and S3-R02 accepted with reservations.
+Status: ready for review. Stage 3 stays paused under D7 at
+0788bc5d0f2904317428658f826f557f487d6bfe. S3-R01 and S3-R02 remain
+accepted with reservations.
+
+The MEGA explorer is typed and renders results and breadcrumbs with
+React. The organized Cloud results also render with React and load
+only when the fallback is active. The redirect to Acervo preserves
+the query and fragment. The synthetic browser and visual checks passed
+at both widths. See [round S5-R01](log/S5-R01.md) and the
+[design](design/S5-mega-cloud.md).
+
+S5-R02 typed the organized search controller, coalesced identical
+requests in flight, and made unavailable pagination retryable.
+See [the round log](log/S5-R02.md). Further MEGA work is deferred at
+the owner's request.
+
+S5-R03 made the shared Cloud transport skip cancelled work before
+fetch and retry, and release completed delay listeners. The web suite
+passed 706 tests with one skip. All 97 local PNG pairs and 99 route and
+state records matched R01. See [the round log](log/S5-R03.md).
+
+Neon accepted R02 and R03 statically with reservations. S5-R03-A1
+fixes F1 so a fresh organized search supersedes pagination, and
+covers the late binary response in L1. The browser regression and
+the isolated negative control verified both cases.
+See [the round log](log/S5-R03-A1.md).
+
+Neon approved S5-R03-A1 statically with F1 and L1 resolved and
+no new defects. See [the verdict and runtime evidence](audit/S5-R02-R03.md).
+
+Last good product commit: `da16c5c0e011ec9bc2008ee24c329ac25676ccdb`.
+
+Next action: owner decision on Stage 5 integration. The branch includes
+the R01 MEGA migration. Further MEGA work remains deferred.
+
+## Archived S4 closure at #251
+
+Stage 4 merged into main with the owner's authorization. All three
+checks completed successfully on the merge head: [web and MCP](https://github.com/indiolibanes/RHEA/actions/runs/50070690865),
+[PR UI](https://github.com/indiolibanes/RHEA/actions/runs/50070690873)
+and [push UI](https://github.com/indiolibanes/RHEA/actions/runs/50070675077).
+The only CI repair changed the dependency installation order. The
+runtime evidence was reproduced by the executor. Neon reviewed it
+statically and accepted it with its provenance reservation.
+The [post-merge UI workflow](https://github.com/indiolibanes/RHEA/actions/runs/50073168677)
+passed on main.
 
 Last verified Stage 4 product commit: 5f037c716f463f15361d436405cb46262de56d24.
 
@@ -96,8 +138,8 @@ route and state records. Canonical CI passed on the reviewed commits
 and on documentation checkpoint 1f4bb9a with the same application tree.
 See [runtime verification](audit/S4-R18-A1-R19.md#runtime-verification).
 
-Next action: owner review of the Stage 4 integration proposal. Stage 5
-starts after integration into main.
+S4-R19-A3: the web dependencies install before the PR web tests.
+See [the CI repair](log/S4-R19-A3.md).
 
 Broken or unverified: candidate artifact 16845120736 was not downloaded by the audit (blocked host). Local Chromium 141 reported an aborted status read during the mobile #telegram redirect. The audit could not reproduce it with Chromium 158, a 153 headless shell or CPU throttling, and pinned CI passed. Whether the initial-load case should tolerate that superseded abort is an owner or stage 3 decision. S2 F4/F5/A2 and paused S3 N2/Q2 remain open.
 
