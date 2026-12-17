@@ -34,8 +34,11 @@ S7-R05 migrated forum topic posts and series evidence. Built Library
 flows and the standalone letter rebuild smoke passed. All eight local
 Library screenshot hashes matched R02. See [S7-R05](log/S7-R05.md).
 
-Next action: type the Telegram test channel status view and consolidate
-the stage. See [S7-R06](log/S7-R06.md).
+S7-R06 typed the test bot status boundary. Its scenarios and the full
+Library suite passed. See [S7-R06](log/S7-R06.md).
+
+Next action: complete the two-tree comparison, the mirror rehearsal and
+the executor review before handing Stage 7 to an independent reviewer.
 See [design](design/S7-library-catalog.md) and [round log](log/S7-R01.md).
 
 ## Archived S6 closure at #253

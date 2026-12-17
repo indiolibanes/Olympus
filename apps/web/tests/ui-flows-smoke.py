@@ -1,6 +1,7 @@
 """Built Library flows. Run from apps/web after npm run build."""
 import re
 from contextlib import contextmanager
+from datetime import timedelta
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
@@ -152,6 +153,65 @@ def reader(harness, viewport):
         visible_text(status, 'Conta de teste conectada')
         expect(retry).to_be_hidden()
         expect(page.locator('#mtproto-inventory')).to_be_enabled()
+
+
+def telegram_check(harness, viewport):
+    base = Library('disconnected')
+    checks = []
+    held = Held()
+    startup = (200, {'state': 'ready'})
+
+    def api(action, route, request):
+        if action != 'telegram' or urlsplit(request.url).query:
+            return base(action, route, request)
+        if request.method == 'GET':
+            code, body = startup
+            if body is None:
+                route.fulfill(status=code, content_type='application/json', body='null')
+            else:
+                route.fulfill(status=code, json=body)
+            return True
+        if request.method != 'POST' or request.post_data is not None:
+            return 'unhandled'
+        checks.append(request.method)
+        if len(checks) == 1:
+            return held.hold(route, status=429, json={'state': 'rate_limited', 'retryAfter': 2})
+        route.fulfill(json={'state': 'verified'})
+        return True
+
+    with library(harness, viewport, 'explicit bot check and rate limit', api) as s:
+        page = s.page
+        button = page.locator('#telegram-check')
+        status = page.locator('#telegram-status')
+        page.locator('#library-flow-tools').click()
+        visible_text(status, 'Ambiente de teste configurado.')
+        assert checks == []
+        page.clock.pause_at(CLOCK + timedelta(minutes=1))
+        tab_to(page, '#telegram-check')
+        page.keyboard.press('Enter')
+        visible_text(status, 'Conferindo o canal no Telegram.')
+        expect(button).to_be_disabled()
+        held.release()
+        visible_text(status, 'Tente novamente em 2 s.')
+        page.clock.run_for(1999)
+        expect(button).to_be_disabled()
+        assert checks == ['POST']
+        page.clock.run_for(1)
+        expect(button).to_be_enabled()
+        button.click()
+        visible_text(status, 'Bot e permissões verificados no canal de teste.')
+        assert checks == ['POST', 'POST']
+
+    for startup, message in [
+        ((401, {'state': 'access_required'}), 'Entre na RHEA para verificar a conexão.'),
+        ((403, {'state': 'not_allowed'}), 'Esta conta não está autorizada a verificar o canal de teste.'),
+        ((200, None), 'A verificação está indisponível.'),
+    ]:
+        with library(harness, viewport, 'bot check unavailable: ' + message, api) as s:
+            s.page.locator('#library-flow-tools').click()
+            visible_text(s.page.locator('#telegram-status'), message)
+            expect(s.page.locator('#telegram-check')).to_be_hidden()
+            assert checks == ['POST', 'POST']
 
 
 def catalog(harness, viewport):
@@ -772,6 +832,7 @@ if __name__ == '__main__':
     with sync_playwright() as pw, Harness(pw) as harness:
         for viewport in VIEWPORTS:
             reader(harness, viewport)
+            telegram_check(harness, viewport)
             catalog(harness, viewport)
             catalog_preview_correction(harness, viewport)
             duplicate_suggestions(harness, viewport)
