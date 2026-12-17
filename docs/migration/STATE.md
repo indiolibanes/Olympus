@@ -1,10 +1,26 @@
 # Migration state
 
-Stage: 5 — `feat/react-mega-cloud`, from Stage 4 merge e72a010c1a63f4819c235f914f9f449c298cc939.
+Stage: 6 — `feat/react-image-catalog`, from Stage 5 merge
+`b942563e064a5c929e9cb4e1b3bd57cf822459df`.
 
-Status: ready for review. Stage 3 stays paused under D7 at
+Status: in progress. Stage 3 stays paused under D7 at
 0788bc5d0f2904317428658f826f557f487d6bfe. S3-R01 and S3-R02 remain
 accepted with reservations.
+
+S6-R01 starts with the published Acervo result hierarchy.
+See [the Stage 6 design](design/S6-image-catalog.md) and
+[the round log](log/S6-R01.md). Further MEGA work remains deferred.
+
+## Archived S5 closure at #252
+
+Stage 5 merged into main with the owner's authorization in
+[#252](https://github.com/indiolibanes/RHEA/pull/252).
+[Web and MCP](https://github.com/indiolibanes/RHEA/actions/runs/50091318146),
+[PR UI](https://github.com/indiolibanes/RHEA/actions/runs/50091318070)
+and [push UI](https://github.com/indiolibanes/RHEA/actions/runs/50090970144)
+passed on the integration head. The merge tree matches that head.
+A local mirror and rollback rehearsal verified the 239-file mirror
+and preserved the synthetic host files. Private deployment is separate.
 
 The MEGA explorer is typed and renders results and breadcrumbs with
 React. The organized Cloud results also render with React and load
@@ -33,9 +49,6 @@ Neon approved S5-R03-A1 statically with F1 and L1 resolved and
 no new defects. See [the verdict and runtime evidence](audit/S5-R02-R03.md).
 
 Last good product commit: `da16c5c0e011ec9bc2008ee24c329ac25676ccdb`.
-
-Next action: owner decision on Stage 5 integration. The branch includes
-the R01 MEGA migration. Further MEGA work remains deferred.
 
 ## Archived S4 closure at #251
 
