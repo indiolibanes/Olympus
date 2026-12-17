@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
-from support.rhea_harness import API, WEB, Harness, VIEWPORTS
+from support.rhea_harness import API, DIST, WEB, Harness, VIEWPORTS
 from support.ui_helpers import Held, no_horizontal_overflow, offline_listing, visible_text
 
 CONTRACT = 'rhea-collection-v1'
@@ -303,8 +303,14 @@ def published(s, api):
     more = section.get_by_role('button', name='Load more')
     if api.mode == 'volume':
         visible_text(status, '24 authorized occurrences loaded')
+        first = section.locator('[data-catalog-results] > li > button').first
+        first.press('Enter')
+        expect(first).to_have_attribute('aria-expanded', 'true')
+        panel_id = first.get_attribute('aria-controls')
         more.click()
         visible_text(status, '48 authorized occurrences loaded')
+        expect(first).to_have_attribute('aria-controls', panel_id)
+        expect(first).to_have_attribute('aria-expanded', 'true')
         assert api.queries[-1]['cursor']
         return
     first = section.get_by_role('button', name='Amber Observatory', exact=True)
@@ -337,6 +343,37 @@ def published(s, api):
     expect(section.get_by_role('button', name='Restart search')).to_be_visible()
 
 
+def published_results_after_pagehide(harness, base, viewport):
+    api = Collection(base, 'catalog')
+    with harness.scenario('Acervo ignores a renderer arriving after pagehide', viewport, api=api) as s:
+        p = s.page
+        held = Held()
+        chunk_path = '**/published-results.*.js'
+
+        def hold_chunk(route):
+            file = (DIST / urlsplit(route.request.url).path.lstrip('/'))
+            held.hold(route, content_type='text/javascript', body=file.read_bytes())
+
+        p.route(chunk_path, hold_chunk)
+        with p.expect_request(chunk_path) as chunk:
+            p.goto(harness.base + '/rhea/acervo/', wait_until='domcontentloaded')
+        status = p.locator(STATUS)
+        results = p.locator('[data-catalog-results]')
+        try:
+            expect(status).to_have_text('Searching the authorized collection…')
+            p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))")
+        finally:
+            held.release()
+        p.evaluate('async url => { await import(url) }', chunk.value.url)
+        expect(results).to_be_empty()
+        expect(status).to_be_empty()
+
+        p.evaluate("dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))")
+        expect(results).to_contain_text('Amber Observatory')
+        assert api.queries == [{}, {}]
+        s.assert_clean()
+
+
 def run(harness, base, viewport, mode):
     api = Collection(base, mode)
     with harness.scenario(f'Acervo {mode}', viewport, api=api) as s:
@@ -354,6 +391,7 @@ def run(harness, base, viewport, mode):
         else:
             published(s, api)
             assert not any('/organized-view.' in r['url'] for r in s.requests)
+        assert any('/published-results.' in r['url'] for r in s.requests) == (mode in ('catalog', 'volume'))
         assert api.queries and api.fallback == (mode in LEGACY)
         assert all(r['method'] == 'GET' for r in s.requests if r['url'].startswith(API + '/'))
         s.assert_clean()
@@ -368,4 +406,5 @@ if __name__ == '__main__':
             organized_results(harness, base, viewport)
             organized_search(harness, base, viewport)
             organized_search_replaces_pagination(harness, base, viewport)
+            published_results_after_pagehide(harness, base, viewport)
     print('Acervo passed')

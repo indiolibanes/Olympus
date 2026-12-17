@@ -7,9 +7,15 @@ Status: in progress. Stage 3 stays paused under D7 at
 0788bc5d0f2904317428658f826f557f487d6bfe. S3-R01 and S3-R02 remain
 accepted with reservations.
 
-S6-R01 starts with the published Acervo result hierarchy.
+S6-R01 moved the published Acervo result hierarchy to a typed React
+view loaded on demand. The browser checks covered both viewports,
+disclosure state on append and pagehide during renderer loading.
 See [the Stage 6 design](design/S6-image-catalog.md) and
-[the round log](log/S6-R01.md). Further MEGA work remains deferred.
+[the round log](log/S6-R01.md).
+
+Next action: type the published Acervo controller in
+`apps/web/src/rhea/cloud/published-collection.mjs`.
+Further MEGA work remains deferred.
 
 ## Archived S5 closure at #252
 
@@ -19,6 +25,8 @@ Stage 5 merged into main with the owner's authorization in
 [PR UI](https://github.com/indiolibanes/RHEA/actions/runs/50091318070)
 and [push UI](https://github.com/indiolibanes/RHEA/actions/runs/50090970144)
 passed on the integration head. The merge tree matches that head.
+A [post-merge UI run](https://github.com/indiolibanes/RHEA/actions/runs/50093667056)
+checks the same tree on main.
 A local mirror and rollback rehearsal verified the 239-file mirror
 and preserved the synthetic host files. Private deployment is separate.
 

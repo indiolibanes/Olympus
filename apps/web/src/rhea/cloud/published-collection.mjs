@@ -3,8 +3,6 @@ import { el } from './view.mjs';
 
 const contract = 'rhea-collection-v1';
 const origins = { primary: 'Primary archive (A)', backup: 'Backup archive (B)', optional: 'Optional origin (C)' };
-const category = { series: 'Series', movie: 'Movie', ova: 'OVA', special: 'Special', unclassified: 'Unclassified' };
-const identity = { confirmed: 'Confirmed identity', provisional: 'Provisional identity', ambiguous: 'Ambiguous identity', unclassified: 'Unclassified identity' };
 const messages = {
   changed: 'The published view or your access changed. Restart the search.',
   access_unavailable: 'Collection access is unavailable.',
@@ -13,73 +11,6 @@ const messages = {
   unsupported: 'This host does not support the published collection.',
   not_indexed: 'No authorized source has been indexed yet.',
 };
-let disclosureId = 0;
-
-function disclosure(label, parent) {
-  const li = el('li');
-  const button = el('button', 'published-disclosure', label);
-  const panel = el('div');
-  panel.dataset.panel = '';
-  panel.id = 'published-panel-' + ++disclosureId;
-  panel.hidden = true;
-  const mark = el('span', 'published-mark', '', { 'aria-hidden': 'true' });
-  button.append(mark);
-  button.type = 'button';
-  button.setAttribute('aria-expanded', 'false');
-  button.setAttribute('aria-controls', panel.id);
-  button.addEventListener('click', () => {
-    panel.hidden = !panel.hidden;
-    button.setAttribute('aria-expanded', String(!panel.hidden));
-  });
-  const list = el('ul');
-  panel.append(list);
-  li.append(button, panel);
-  parent.append(li);
-  return { li, button, list, children: new Map() };
-}
-function group(parent, key, label) {
-  if (!parent.children.has(key)) parent.children.set(key, disclosure(label, parent.list));
-  return parent.children.get(key);
-}
-
-function safeTelegram(value) {
-  try {
-    const url = new URL(value);
-    return url.origin === 'https://t.me' && !url.username && !url.password && !url.search && !url.hash &&
-      /^\/c\/\d+\/\d+(?:\/\d+)?$/.test(url.pathname) ? url.href : null;
-  } catch { return null; }
-}
-
-function entry(root, item, synthetic) {
-  const work = group(root, item.workKey, item.title);
-  if (!work.description) {
-    work.description = el('p', '', [item.alternateTitle, category[item.category], identity[item.identity]].filter(Boolean).join(' · '));
-    work.button.after(work.description);
-  }
-  let parent = work;
-  if (item.category === 'series') {
-    const season = group(work, 'season:' + item.season, item.season != null ? 'Season ' + item.season : 'Unknown season');
-    const caption = [item.episode ? 'Episode ' + item.episode : 'Unknown episode', item.episodeTitle].filter(Boolean).join(' · ');
-    parent = group(season, item.slotKey ?? item.key, caption);
-  } else if (item.edition) {
-    parent = group(work, 'edition:' + item.edition, item.edition);
-  }
-  const release = group(parent, item.releaseKey ?? item.key, item.release ?? 'Release details unknown');
-  const li = el('li');
-  li.append(el('p', '', [item.filename, item.sizeBytes && Intl.NumberFormat('en', { notation: 'compact' }).format(item.sizeBytes) + ' bytes',
-    origins[item.origin], item.identity !== 'confirmed' && identity[item.identity], 'Last observed', item.recent && 'Recently indexed', item.historyPending && 'Reconciliation pending'].filter(Boolean).join(' · ')));
-  const url = !synthetic && safeTelegram(item.telegram);
-  if (url) {
-    const link = el('a', '', 'Open in Telegram');
-    link.href = url;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    li.append(link);
-  } else if (synthetic) {
-    li.append(el('p', '', 'Synthetic occurrence · Telegram opening disabled'));
-  }
-  release.list.append(li);
-}
 
 export async function mountPublishedCollection(container, legacy) {
   if (host.publishedCollectionRoute !== true) return legacy();
@@ -91,9 +22,9 @@ export async function mountPublishedCollection(container, legacy) {
   const more = container.querySelector('[data-catalog-more]');
   const restart = container.querySelector('[data-catalog-restart]');
   const letters = container.querySelector('[data-catalog-letters]');
-  const results = { list: container.querySelector('[data-catalog-results]'), children: new Map() };
-  let controller, serial = 0, next, count = 0, synthetic = false, letter = '';
-  const reset = () => { results.list.replaceChildren(); results.children.clear(); count = 0; next = null; };
+  const resultList = container.querySelector('[data-catalog-results]');
+  let results, controller, serial = 0, next, count = 0, synthetic = false, letter = '';
+  const reset = () => { results?.clear(); count = 0; next = null; };
   function clearPrivateView() {
     reset();
     freshness.textContent = '';
@@ -157,6 +88,11 @@ export async function mountPublishedCollection(container, legacy) {
         if (append && body.state === 'changed') restart.focus();
         return;
       }
+      if (body.items.length && !results) {
+        const { mountPublishedResults } = await import('./published-results');
+        if (id !== serial) return;
+        results = mountPublishedResults(resultList, origins);
+      }
       synthetic = body.synthetic === true;
       const sources = body.sources ?? [];
       for (const option of form.elements.namedItem('origin').options) {
@@ -175,7 +111,7 @@ export async function mountPublishedCollection(container, legacy) {
       ].filter(Boolean).join(' · '))));
       if (!append) document.dispatchEvent(new CustomEvent('rhea:published-collection-status',
         { detail: { sources, operations: body.operations ?? [], synthetic } }));
-      for (const item of body.items) entry(results, item, synthetic);
+      results?.append(body.items, synthetic);
       count += body.items.length;
       next = body.next;
       status.textContent = messages[body.state] ?? (!count
