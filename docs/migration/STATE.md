@@ -2,7 +2,12 @@
 
 Stage: 4 — `feat/react-drive` under D7 (PLAN section 8). Main includes the S4-R11 checkpoint from PR #250 at 605c67208b13185fb95fe7cd8cf2edf740317d2b.
 
-Status: in progress. S4-R11 passed push 49932210671 and the owner authorized integration through that checkpoint. S4-R18-A1 addresses the three confirmed findings from the independent R18 review. Push 49938339012 passed for S4-R12. Stage 3 (`feat/react-shell`) is paused unmerged; its tip 0788bc5d0f2904317428658f826f557f487d6bfe only records the pause after the last accepted content 4f7a9ce57676b7f12e24fdf10666b17820a123fb: S3-R01 (shared navigation) and S3-R02 (view selection) are accepted with reservations; the remaining shell units have not started.
+Status: ready for review. Stage 4 has passed synthetic runtime verification
+and awaits the owner's integration decision. Stage 3 (`feat/react-shell`)
+remains paused under D7 at 0788bc5d0f2904317428658f826f557f487d6bfe, with
+S3-R01 and S3-R02 accepted with reservations.
+
+Last verified Stage 4 product commit: 5f037c716f463f15361d436405cb46262de56d24.
 
 Last good commit before S4-R09: 94f6ce5914149694fc1046ae961d963f216dd9e3 (push run 49892457133 passed).
 
@@ -82,9 +87,17 @@ Neon approved R18-A1 and R19 statically and requested no patches.
 Pinned push run 50062821614 passed on the reviewed R19 commit. See
 [the verdict and reproduction steps](audit/S4-R18-A1-R19.md).
 
-Next action: obtain independent runtime verification on reviewed commit
-5f037c716f463f15361d436405cb46262de56d24 before proposing Stage 4
-integration. Stage 4 remains open and Stage 3 remains paused under D7.
+S4-R19-A2: both reviewed commits passed from detached clean checkouts.
+Build, typechecks, identity, upload and chunk checks passed. The R18
+baseline reproduces the disconnect, recognition and lens failures, and
+the R18-A1 baseline reproduces the R19 account-conflict batch defect.
+The repeated main/R19 visual comparison matched 97 PNG pairs and 99
+route and state records. Canonical CI passed on the reviewed commits
+and on documentation checkpoint 1f4bb9a with the same application tree.
+See [runtime verification](audit/S4-R18-A1-R19.md#runtime-verification).
+
+Next action: owner review of the Stage 4 integration proposal. Stage 5
+starts after integration into main.
 
 Broken or unverified: candidate artifact 16845120736 was not downloaded by the audit (blocked host). Local Chromium 141 reported an aborted status read during the mobile #telegram redirect. The audit could not reproduce it with Chromium 158, a 153 headless shell or CPU throttling, and pinned CI passed. Whether the initial-load case should tolerate that superseded abort is an owner or stage 3 decision. S2 F4/F5/A2 and paused S3 N2/Q2 remain open.
 
