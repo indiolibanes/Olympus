@@ -9,6 +9,7 @@ export function mountDeferredLibraryRows<Row>(
   list: HTMLElement,
   renderPlainRows: RenderRows<Row>,
   mount: () => Promise<(list: HTMLElement) => Renderer<Row>>,
+  { keepPlainRowsWhileLoading = false } = {},
 ): RenderRows<Row> {
   let rows: readonly Row[] = [];
   let renderer: Renderer<Row> | undefined;
@@ -43,7 +44,8 @@ export function mountDeferredLibraryRows<Row>(
     rows = latest;
     if (renderer) renderer.render(rows);
     else {
-      list.replaceChildren();
+      if (keepPlainRowsWhileLoading) renderPlainRows(rows);
+      else list.replaceChildren();
       if (rows.length && !loading) void loadRenderer();
     }
   };

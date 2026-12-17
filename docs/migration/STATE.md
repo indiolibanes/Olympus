@@ -23,8 +23,11 @@ S7-R02 migrated the read-only catalog results and preserved the correction
 form, its browser storage and the shared episode audit entry point. Local
 flows and the 99-record visual comparison passed. See [S7-R02](log/S7-R02.md).
 
-Next action: migrate the reader preview and receipt lists while preserving
-the written approval contract. See [S7-R03](log/S7-R03.md).
+S7-R03 migrated text lists for reader and mirror approval, receipts,
+imports and forum volume. Approval details stay visible during deferred
+loading. See [S7-R03](log/S7-R03.md).
+
+Next action: migrate the structured metadata and recorded-audit views.
 See [design](design/S7-library-catalog.md) and [round log](log/S7-R01.md).
 
 ## Archived S6 closure at #253

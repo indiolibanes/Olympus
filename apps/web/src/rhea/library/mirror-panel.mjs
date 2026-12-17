@@ -1,3 +1,5 @@
+import { showLibraryTextList } from './text-list.mjs';
+
 const root = document.querySelector('[data-rhea-telegram-library]');
 const get = id => root.querySelector('#mirror-' + id);
 const endpoint = root.dataset.telegramEndpoint;
@@ -65,8 +67,7 @@ function issueMessage(issue) {
   return side + issueMessages[issue.code];
 }
 
-const node = (tag, value) => Object.assign(document.createElement(tag), { textContent: value });
-const rows = (items, prefix = '') => items.map(copy => node('li', prefix + '#' + copy.sourceId + ' → #' + copy.destinationId));
+const rows = items => items.map(copy => '#' + copy.sourceId + ' → #' + copy.destinationId);
 let active;
 let running = false;
 let expected;
@@ -120,8 +121,8 @@ function render(result) {
     const dual = Array.isArray(localCopies);
     get('receipts').hidden = !copies.length && !localCopies?.length;
     get('local-heading').hidden = get('local-mapping').hidden = get('backup-heading').hidden = !dual;
-    get('local-mapping').replaceChildren(...rows(localCopies ?? []));
-    get('mapping').replaceChildren(...rows(copies));
+    showLibraryTextList(get('local-mapping'), rows(localCopies ?? []));
+    showLibraryTextList(get('mapping'), rows(copies));
   }
   buttons();
 }
@@ -137,8 +138,8 @@ async function preview() {
   get('local').textContent = dual ? result.mirror.localDestination : '';
   get('destination-label').textContent = dual ? 'Backup' : 'Destino';
   get('destination').textContent = result.mirror.destination;
-  get('posts').replaceChildren(...result.mirror.posts.map(post =>
-    node('li', ['#' + post.id, labels[post.kind], post.label].filter(Boolean).join(' · '))));
+  showLibraryTextList(get('posts'), result.mirror.posts.map(post =>
+    ['#' + post.id, labels[post.kind], post.label].filter(Boolean).join(' · ')));
   dialog.showModal();
 }
 
@@ -162,10 +163,10 @@ function reset() {
   status.textContent = 'Consulte o progresso quando o adaptador estiver configurado para o piloto.';
   get('source').textContent = get('local').textContent = get('destination').textContent = '';
   get('local-row').hidden = true;
-  get('posts').replaceChildren();
+  showLibraryTextList(get('posts'), []);
   get('receipts').hidden = true;
-  get('local-mapping').replaceChildren();
-  get('mapping').replaceChildren();
+  showLibraryTextList(get('local-mapping'), []);
+  showLibraryTextList(get('mapping'), []);
   buttons();
 }
 

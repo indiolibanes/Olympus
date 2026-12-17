@@ -9,6 +9,7 @@ import { canonicalReleaseName } from './forum-names.mjs';
 import { forumEnrichmentSnapshot, readSourcePage, setForumCaptions, setTopicMetadata } from './forum-panel.mjs';
 import { formatWait, sharedTelegramPause } from './telegram-wait.mjs';
 import { apiPath } from '../host.mjs';
+import { showLibraryTextList } from './text-list.mjs';
 
 const root = document.querySelector('[data-rhea-telegram-library]');
 const get = id => root.querySelector('#catalog-import' + (id ? '-' + id : ''));
@@ -66,7 +67,7 @@ function reset() {
   pending = [];
   status.textContent = '';
   review.hidden = true;
-  list.replaceChildren();
+  showLibraryTextList(list, []);
 }
 
 function sync() {
@@ -129,7 +130,7 @@ function waitThenResume(task, seconds) {
 }
 
 function showReview(titles) {
-  list.replaceChildren(...titles.map(title => Object.assign(document.createElement('li'), { textContent: title })));
+  showLibraryTextList(list, titles);
   review.hidden = !titles.length;
 }
 

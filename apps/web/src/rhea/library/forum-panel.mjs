@@ -3,6 +3,7 @@ import { formatSize } from './sizes.mjs';
 import { formatWait, sharedTelegramPause, retryBusyRead } from './telegram-wait.mjs';
 import { apiPath } from '../host.mjs';
 import { watchRecordedAudit } from './recorded-audit-panel.mjs';
+import { showLibraryTextList } from './text-list.mjs';
 
 const root = document.querySelector('[data-rhea-telegram-library]');
 const get = id => root.querySelector('#forum-' + id);
@@ -324,7 +325,7 @@ function render() {
   const bySeason = get('size-by-season');
   total.hidden = !selected;
   bySeason.hidden = true;
-  get('size-list').replaceChildren();
+  showLibraryTextList(get('size-list'), []);
   if (!selected) { total.textContent = ''; get('items').replaceChildren(); get('more-results').hidden = true; return; }
   const term = get('query').value.trim().toLocaleLowerCase('pt-BR');
   const posts = [...selected.posts.values()].map(post => ({
@@ -337,8 +338,8 @@ function render() {
   if (volumes.groups.length) {
     bySeason.hidden = false;
     const rows = volumes.groups.sort((a, b) => collator.compare(a.series, b.series) || collator.compare(a.section, b.section));
-    get('size-list').replaceChildren(...rows.map(group =>
-      element('li', [group.series, group.section, format(group)].filter(Boolean).join(' · '))));
+    showLibraryTextList(get('size-list'), rows.map(group =>
+      [group.series, group.section, format(group)].filter(Boolean).join(' · ')));
   }
   const filtered = posts.filter(({ post, referenceMatch }) =>
     [post.filename, post.heading, post.caption, referenceMatch?.name].some(value => value?.toLocaleLowerCase('pt-BR').includes(term)) || !term);

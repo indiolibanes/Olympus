@@ -365,8 +365,21 @@ def approval(harness, viewport, result):
         page.locator('#library-sandbox > summary').click()
         preview = page.locator('#mtproto-stagepreview')
         dialog = page.locator('#mtproto-stage-dialog')
+        chunk_path = '**/text-list-rows.*.js'
+        held = Held()
+
+        def hold_renderer(route):
+            path = DIST / urlsplit(route.request.url).path.lstrip('/')
+            held.hold(route, content_type='text/javascript', body=path.read_bytes())
+
+        if result == 'stage_done':
+            page.route(chunk_path, hold_renderer)
         for attempt in (1, 2):
-            preview.click()
+            if attempt == 1 and result == 'stage_done':
+                with page.expect_request(chunk_path) as requested:
+                    preview.click()
+            else:
+                preview.click()
             expect(dialog).to_be_visible()
             expect(dialog.get_by_role('button', name='Voltar')).to_be_focused()
             visible_text(dialog, 'Origin → Target')
@@ -376,6 +389,10 @@ def approval(harness, viewport, result):
                 page.keyboard.press('Escape')
                 expect(dialog).to_be_hidden()
                 expect(dialog.locator('li')).to_have_count(0)
+                if result == 'stage_done':
+                    held.release()
+                    page.evaluate('async url => { await import(url) }', requested.value.url)
+                    expect(dialog.locator('li')).to_have_count(0)
         api.hold = 'stagecopy'
         tab_to(page, '#mtproto-stage-confirm')
         with page.expect_request(harness.base + API + '/telegram-mtproto?op=stagecopy'):
