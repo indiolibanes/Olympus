@@ -17,11 +17,14 @@ S6-R02 typed the published Acervo controller and the host contract
 it uses. The browser checks covered clearing prior results on a 403
 and restarting without a cursor on a 409. See [the round log](log/S6-R02.md).
 
-S6-R03: typed public character references with React results and query
-lifetime checks. Source implemented; final gates and chunk inventory
-refresh are pending. See [round log](log/S6-R03.md).
+S6-R03: typed public character references with deferred React results,
+validated links and query lifetime checks. Final focused browser tests,
+local catalog screenshots, lazy loading and refreshed inventory passed.
+The final pinned CI and independent review remain pending.
+See [round log](log/S6-R03.md).
 
-Next action: finish S6-R03 verification and record the candidate.
+Next action: qualify final CI and review S6-R03; then type the remaining
+Image Catalog controller and model/fingerprint boundaries.
 Further MEGA work remains deferred.
 
 ## Archived S5 closure at #252
