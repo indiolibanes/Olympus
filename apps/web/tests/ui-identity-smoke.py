@@ -513,6 +513,100 @@ DETAIL_CASES = ('origins', 'refresh', 'image-401', 'info-401', 'image-302', 'inf
                 'dispose-image-ok', 'dispose-info-ok', 'dispose-image-401', 'dispose-info-401')
 
 
+def character_references(h, width, race=False):
+    class References(DetailDrive):
+        def __call__(self, action, route, request):
+            if action == 'mobile-drive-characters':
+                query = parse_qs(urlsplit(request.url).query)
+                assert query['mode'] == ['name']
+                term = query['q'][0]
+                if term == 'Error':
+                    route.fulfill(status=503, json=dict(error='Synthetic lookup error'))
+                else:
+                    matches = [] if term == 'Empty' else [
+                        dict(provider='mal', id=index+1, title=term + f' {index+1}',
+                             context='<b>literal</b>', reference=index != 1)
+                        for index in range(9)
+                    ]
+                    route.fulfill(json=dict(matches=matches))
+                return True
+            if action == 'mobile-drive-reference':
+                route.fulfill(status=503, json=dict(error='Synthetic image unavailable'))
+                return True
+            return super().__call__(action, route, request)
+
+    with h.scenario('character references', width, api=References()) as s:
+        p = s.page
+        drive(s, '/rhea/iris/acervo/', A)
+        p.locator('.gd-recog-options summary').click()
+        field = p.locator('#gd-character')
+        found = p.locator('#gd-candidates')
+        find = p.locator('#gd-character-find')
+
+        def search(text):
+            field.fill(text)
+            field.press('Enter')
+
+        def hold(endpoint):
+            p.evaluate("""endpoint => {
+              delete document.documentElement.dataset.referenceHeld
+              const original = window.fetch
+              window.fetch = async (url, options) => {
+                if (!String(url).includes(endpoint)) return original(url, options)
+                window.fetch = original
+                window.referenceSignal = options.signal
+                const response = await original(url, options)
+                const bytes = await response.arrayBuffer()
+                return new Promise(resolve => {
+                  window.releaseReference = () => resolve(new Response(bytes, {status: response.status}))
+                  document.documentElement.dataset.referenceHeld = endpoint
+                })
+              }
+            }""", endpoint)
+
+        def release():
+            p.evaluate("() => { releaseReference(); return new Promise(resolve => setTimeout(resolve, 0)); }")
+
+        if race:
+            hold('mobile-drive-characters')
+            search('Old')
+            expect(p.locator('html')).to_have_attribute('data-reference-held', 'mobile-drive-characters')
+            expect(found).to_have_text('Consultando fontes públicas…')
+            search('Newest')
+            expect(found.get_by_role('button').first).to_have_text('Newest 1 · <b>literal</b>')
+            release()
+            expect(found.get_by_role('button').first).to_have_text('Newest 1 · <b>literal</b>', timeout=500)
+            assert p.evaluate('referenceSignal?.aborted') is True
+            hold('mobile-drive-reference')
+            found.get_by_role('button').first.click()
+            expect(p.locator('html')).to_have_attribute('data-reference-held', 'mobile-drive-reference')
+            p.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', {persisted: false}))")
+            release()
+            expect(found).to_be_empty()
+            expect(p.locator('#gd-recog-status')).not_to_contain_text('Synthetic image unavailable')
+            assert p.evaluate('referenceSignal?.aborted') is True
+        else:
+            field.fill('Trial')
+            find.click()
+            buttons = found.get_by_role('button')
+            expect(buttons).to_have_count(8)
+            expect(buttons.first).to_have_text('Trial 1 · <b>literal</b>')
+            expect(found.locator('b')).to_have_count(0)
+            expect(buttons.first).to_have_attribute('aria-pressed', 'false')
+            expect(buttons.first).to_have_attribute('title', 'Usar como referência visual')
+            expect(buttons.nth(1)).to_be_disabled()
+            expect(buttons.nth(1)).to_have_attribute('title', 'Sem imagem de referência pública')
+            buttons.first.press('Enter')
+            expect(p.locator('#gd-recog-status')).to_have_text('Synthetic image unavailable')
+            expect(buttons.first).to_be_focused()
+            search('Empty')
+            expect(found).to_have_text('Nenhuma referência encontrada.')
+            search('Error')
+            expect(found).to_have_text('Synthetic lookup error')
+        assert not any('image-catalog-embedding' in call['url'] for call in s.requests)
+        s.assert_clean()
+
+
 def recognition_insight(h, width, path):
     class RecognitionDrive(DetailDrive):
         second_photo = True
@@ -1114,6 +1208,8 @@ if __name__ == '__main__':
             explorer_guards(harness, width)
             collection_trail(harness, width)
             row_filter(harness, width)
+            character_references(harness, width)
+            character_references(harness, width, race=True)
             for path in ('/rhea/gdrive/', '/rhea/iris/acervo/'):
                 recognition_insight(harness, width, path)
                 notice_timers(harness, width, path)

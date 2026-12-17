@@ -3,6 +3,7 @@ import { mountNotifications } from './notifications.ts';
 import { mountRows } from './row-view.ts';
 import { mountDetails } from './details.ts';
 import { recognitionInsight } from './insight.ts';
+import { mountCharacterPicker } from './character-picker.ts';
 import { createActions, projectRows } from './rows.ts';
 import { allowed, mountSelection } from './selection.ts';
 import { mountDisplay, preferences } from './display.ts';
@@ -113,6 +114,7 @@ window.addEventListener('pagehide', event => {
   disposed = true;
   cancel();
   resetDrag();
+  characterPicker?.dispose();
   rows.dispose();
   details.dispose();
   disposeNotifications();
@@ -535,48 +537,14 @@ async function useModel() {
   } catch (error) { note.textContent = error.message; }
 }
 
-async function findCharacters() {
-  const text = byId('gd-character').value.trim();
-  const list = byId('gd-candidates');
-  recognizer.character = text;
-  if (text.length < 2) return;
-  list.replaceChildren(element('li', 'meta muted', 'Consultando fontes públicas…'));
-  try {
-    const found = await client.characters(text);
-    list.replaceChildren();
-    for (const candidate of found.matches.slice(0, 8)) {
-      const row = element('li');
-      const choose = element('button', '', candidate.title + (candidate.context ? ' · ' + candidate.context : ''));
-      choose.type = 'button';
-      choose.setAttribute('aria-pressed', 'false');
-      choose.disabled = !candidate.reference;
-      choose.title = candidate.reference ? 'Usar como referência visual' : 'Sem imagem de referência pública';
-      choose.addEventListener('click', async () => {
-        recogStatus('Preparando a referência…');
-        try {
-          await recognizer.setReference(await client.reference(candidate), candidate.title);
-          for (const other of list.querySelectorAll('button')) other.setAttribute('aria-pressed', String(other === choose));
-          recogStatus('Referência: ' + candidate.title + '. Compare as imagens da pasta.');
-          await recognize(state.items.filter(file => file.image && file.preview));
-        } catch (error) { recogStatus(error.message || 'Não foi possível usar esta referência.'); }
-      });
-      row.append(choose);
-      list.append(row);
-    }
-    if (!list.children.length) list.append(element('li', 'meta muted', 'Nenhuma referência encontrada.'));
-  } catch (error) { list.replaceChildren(element('li', 'meta', error.message)); }
-}
-
-async function useReferenceFile() {
-  const file = byId('gd-reference').files[0];
-  if (!file) return;
-  if (file.size > 12 * 1024 ** 2) { recogStatus('Escolha uma imagem de até 12 MiB.'); return; }
-  try {
-    await recognizer.setReference(file, file.name);
-    recogStatus('Referência: ' + file.name + '.');
-    await recognize(state.items.filter(item => item.image && item.preview));
-  } catch (error) { recogStatus(error.message || 'Não foi possível ler esta imagem.'); }
-}
+const characterPicker = collectionMode ? mountCharacterPicker({
+  mount: mountReact, query: byId('gd-character'), search: byId('gd-character-find'),
+  file: byId('gd-reference'), list: byId('gd-candidates'),
+  characters: client.characters, reference: client.reference,
+  setCharacter(text) { recognizer.character = text; },
+  setReference: recognizer.setReference, status: recogStatus,
+  compare: () => recognize(state.items.filter(file => file.image && file.preview)),
+}) : null;
 
 // Pixiv: plan first, move only after the person confirms the list.
 async function organizeByArtist() {
@@ -753,6 +721,9 @@ async function reviewIllustrationDuplicates() {
 // ── connection ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 function showConsent(message, retry = false) {
   if (disposed) return;
+  characterPicker?.reset();
+  recognizer.clearReference();
+  similarity.clear();
   state.items = [];
   state.painted.clear();
   cancel();
@@ -834,10 +805,6 @@ function bindRecognition() {
     byId('gd-model-note').textContent = 'Modelo esquecido neste navegador.';
     refreshBadges();
   });
-  byId('gd-character-find').addEventListener('click', findCharacters);
-  byId('gd-character').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); findCharacters(); } });
-  byId('gd-character').addEventListener('input', event => { recognizer.character = event.target.value; });
-  byId('gd-reference').addEventListener('change', useReferenceFile);
   byId('gd-recognize').addEventListener('click', () => recognize(state.items.filter(file => file.image && file.preview)));
   byId('gd-recognize-stop').addEventListener('click', () => task?.abort());
   byId('gd-artists').addEventListener('click', organizeByArtist);

@@ -55,10 +55,14 @@ export function createRecognizer(client) {
     await Promise.all([deleteValue('models', 'model'), deleteValue('models', 'tags')]);
   }
 
-  async function setReference(blob, label) {
+  async function setReference(blob, label, signal) {
+    signal?.throwIfAborted();
     const { visualEmbedder } = await import('../image-catalog-embedding.mjs');
     embed ??= await visualEmbedder();
-    references = [await embed(blob)];
+    signal?.throwIfAborted();
+    const vector = await embed(blob);
+    signal?.throwIfAborted();
+    references = [vector];
     referenceLabel = label;
     for (const value of results.values()) delete value.vector;
   }
