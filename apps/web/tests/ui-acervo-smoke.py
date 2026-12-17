@@ -77,7 +77,7 @@ class Collection:
             self.held.hold(route, json=dict(contract=CONTRACT, state='ok', items=[item],
                                            synthetic=True, sources=[], next=None))
         else:
-            state = {401: 'access_unavailable', 403: 'access_unavailable', 503: 'unavailable',
+            state = {401: 'access_unavailable', 403: 'access_unavailable', 409: 'changed', 503: 'unavailable',
                      200: 'not_indexed'}[self.mode]
             route.fulfill(status=self.mode, json=dict(contract=CONTRACT, state=state, items=[], sources=[], next=None))
         return True
@@ -374,6 +374,50 @@ def published_results_after_pagehide(harness, base, viewport):
         s.assert_clean()
 
 
+def published_pagination_rejected(harness, base, viewport, status_code):
+    api = Collection(base, 'volume')
+    with harness.scenario(f'Acervo clears published results after pagination returns {status_code}',
+                          viewport, api=api) as s:
+        p = s.page
+        p.goto(harness.base + '/rhea/acervo/')
+        status = p.locator(STATUS)
+        results = p.locator('[data-catalog-results]')
+        sources = p.locator('[data-catalog-source-details]')
+        origin = p.locator('[data-catalog-form] select[name=origin] option[value=primary]')
+        more = p.locator('[data-catalog-more]')
+        restart = p.locator('[data-catalog-restart]')
+        loaded = '24 authorized occurrences loaded. Results are partial.'
+        expect(status).to_have_text(loaded)
+        expect(results).not_to_be_empty()
+        expect(sources).to_be_visible()
+        expect(origin).to_have_js_property('disabled', False)
+
+        api.mode = status_code
+        more.click()
+        message = (MESSAGES[403] if status_code == 403
+                   else 'The published view or your access changed. Restart the search.')
+        expect(status).to_have_text(message)
+        expect(results).to_be_empty()
+        expect(sources).to_be_hidden()
+        expect(origin).to_have_js_property('disabled', True)
+        expect(origin).to_have_js_property('hidden', True)
+        expect(p.locator('[data-published-operations]')).to_be_hidden()
+        expect(more).to_be_hidden()
+        assert api.queries[-1]['cursor']
+        assert not api.fallback
+
+        if status_code == 403:
+            expect(restart).to_be_hidden()
+        else:
+            expect(restart).to_be_focused()
+            api.mode = 'volume'
+            restart.press('Enter')
+            expect(p.get_by_role('searchbox', name='Search titles')).to_be_focused()
+            expect(status).to_have_text(loaded)
+            assert api.queries[-1] == {}
+        s.assert_clean()
+
+
 def run(harness, base, viewport, mode):
     api = Collection(base, mode)
     with harness.scenario(f'Acervo {mode}', viewport, api=api) as s:
@@ -407,4 +451,6 @@ if __name__ == '__main__':
             organized_search(harness, base, viewport)
             organized_search_replaces_pagination(harness, base, viewport)
             published_results_after_pagehide(harness, base, viewport)
+            for status_code in (403, 409):
+                published_pagination_rejected(harness, base, viewport, status_code)
     print('Acervo passed')

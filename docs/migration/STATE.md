@@ -13,8 +13,12 @@ disclosure state on append and pagehide during renderer loading.
 See [the Stage 6 design](design/S6-image-catalog.md) and
 [the round log](log/S6-R01.md).
 
-Next action: type the published Acervo controller in
-`apps/web/src/rhea/cloud/published-collection.mjs`.
+S6-R02 typed the published Acervo controller and the host contract
+it uses. The browser checks covered clearing prior results on a 403
+and restarting without a cursor on a 409. See [the round log](log/S6-R02.md).
+
+Next action: type the public character reference panel in
+`apps/web/src/rhea/character-reference-panel.mjs`.
 Further MEGA work remains deferred.
 
 ## Archived S5 closure at #252

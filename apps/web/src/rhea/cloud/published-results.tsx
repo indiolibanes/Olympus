@@ -6,7 +6,7 @@ const category = { series: 'Series', movie: 'Movie', ova: 'OVA', special: 'Speci
 const identity = { confirmed: 'Confirmed identity', provisional: 'Provisional identity', ambiguous: 'Ambiguous identity', unclassified: 'Unclassified identity' };
 const bytes = new Intl.NumberFormat('en', { notation: 'compact' });
 
-interface PublishedItem {
+export interface PublishedItem {
   key: string;
   workKey: string;
   title: string;
