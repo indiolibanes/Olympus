@@ -2,7 +2,7 @@
 
 Stage: 7 — `feat/react-library-catalog`.
 
-Status: in progress (S7-R02). The owner authorized continuing Stage 7
+Status: in progress (S7-R03). The owner authorized continuing Stage 7
 and integration once the stage is consolidated.
 Stage 3 stays paused under D7 at `0788bc5d0f2904317428658f826f557f487d6bfe`.
 
@@ -24,7 +24,7 @@ form, its browser storage and the shared episode audit entry point. Local
 flows and the 99-record visual comparison passed. See [S7-R02](log/S7-R02.md).
 
 Next action: migrate the reader preview and receipt lists while preserving
-the written approval contract.
+the written approval contract. See [S7-R03](log/S7-R03.md).
 See [design](design/S7-library-catalog.md) and [round log](log/S7-R01.md).
 
 ## Archived S6 closure at #253
