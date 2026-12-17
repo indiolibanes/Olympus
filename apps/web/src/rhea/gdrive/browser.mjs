@@ -24,6 +24,7 @@ import { createRecognizer, pixivFacts, ratingLabels } from './recognize.mjs';
 import { applyPlan, planArtists } from './organize.mjs';
 import { createArtistOrganizer } from './artist-organizer.ts';
 import { createDuplicateReview } from './duplicate-review.ts';
+import { createDriveWrites } from './writes.ts';
 import { findIllustrationLibrary } from './illustration-library.mjs';
 import { scanIllustrationDuplicates, trashIllustrationDuplicates } from './illustration-duplicates.mjs';
 
@@ -47,11 +48,11 @@ const state = {
   collection: null, trail: [root], folder: root, items: [], next: '', selected: new Set(), detail: null, loading: 0, painted: new Set(),
 };
 let disposed = false;
+let writeEpoch = 0;
 let task;
-const { start: startDrag, reset: resetDrag, wireDrop } = createDrag(moveMany, allowed);
+const { start: startDrag, reset: resetDrag, wireDrop } = createDrag((items, destination) => writes.moveMany(items, destination), allowed);
 let similarity = new Map();
 
-const find = id => state.items.find(file => file.id === id);
 const inTrash = () => state.view === 'trash';
 const atCollectionRoot = () => state.collection?.root.id === state.folder.id;
 const collectionEntry = file => Boolean(state.collection) && file.parent === state.collection.root.id && isFolder(file);
@@ -100,6 +101,18 @@ const { load, collectionFiles, cancel } = createLoader({
 const { ask, pickFolder } = createDialogs({
   root, state, client, byId, element, button, fileIcon, isFolder, collectionFiles,
 });
+const writes = createDriveWrites({
+  state, collectionMode, client, ask, pickFolder, isFolder, trailName, toast, failure, paint, openDetail, reload: load,
+  session: () => !disposed && client.account && !byId('gd-app').hidden ? { account: client.account, epoch: writeEpoch } : null,
+  journal(account, type) {
+    const action = movementAction(type);
+    return receipt => recordActivity('drive', account, action, receipt);
+  },
+  markFresh(id) {
+    byId('gd-folders').querySelector('[data-file-id="' + CSS.escape(id) + '"]')?.setAttribute('data-fresh', 'true');
+  },
+});
+const { rename, createFolder, moveWithPicker, trashMany, star, copy, applySuggestedName } = writes;
 const selectedItems = () => state.items.filter(file => state.selected.has(file.id) && !collectionEntry(file));
 const selection = mountSelection(byId('gd-selection'), mountReact, {
   selected: selectedItems, inTrash, move: moveWithPicker, trash: trashMany, star,
@@ -269,155 +282,9 @@ function setView(view) {
   load();
 }
 
-// ── writes ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
-function patch(updated) {
-  const index = state.items.findIndex(file => file.id === updated.id);
-  if (index >= 0) state.items[index] = { ...state.items[index], ...updated };
-  return state.items[index] ?? updated;
-}
-const drop = ids => { state.items = state.items.filter(file => !ids.has(file.id)); for (const id of ids) state.selected.delete(id); };
-
-async function rename(file) {
-  const name = await ask({ title: 'Renomear', note: 'Novo nome para “' + file.name + '”.', name: file.name, confirm: 'Renomear' });
-  if (!name || name === file.name) return;
-  try {
-    const updated = patch(await client.rename({ ...file, parent: file.parent ?? state.folder.id }, name));
-    paint();
-    if (state.detail === file.id) openDetail(updated);
-    toast('Renomeado para “' + updated.name + '”.', { tone: 'green', undo: async () => { await client.rename({ ...updated }, file.name); await load(); } });
-  } catch (error) { failure(error); }
-}
-
-async function createFolder() {
-  const name = await ask({ title: 'Nova pasta', note: 'Em “' + state.folder.name + '”.', name: '', confirm: 'Criar' });
-  if (!name) return;
-  try {
-    const created = await client.createFolder(state.folder.id, name);
-    state.items = [created, ...state.items];
-    paint();
-    byId('gd-folders').querySelector('[data-file-id="' + CSS.escape(created.id) + '"]')?.setAttribute('data-fresh', 'true');
-    toast('Pasta “' + created.name + '” criada.', { tone: 'green', undo: async () => { await client.trash(created, true); await load(); } });
-  } catch (error) { failure(error); }
-}
-
 function trailName(id) {
   const index = state.trail.findIndex(folder => folder.id === id);
   return index < 0 ? id : state.trail.slice(0, index + 1).map(folder => folder.name).join('/');
-}
-
-async function moveGroup(items, route, type) {
-  const account = client.account;
-  const action = movementAction(type);
-  const moved = [];
-  let problem = null;
-  let logError = false;
-  for (const file of items) {
-    if (!account || client.account !== account) {
-      problem = new Error('A conta Google mudou durante a movimentação.');
-      break;
-    }
-    const { origin, destination } = route(file);
-    if (file.id === destination.id || origin.id === destination.id) continue;
-    let error;
-    try {
-      const verified = await client.move(file, destination.id, origin.id);
-      if (verified?.id !== file.id || verified.parent !== destination.id) throw new Error('O Drive não confirmou o destino.');
-      moved.push(verified);
-    } catch (failure) { problem = error = failure; }
-    await recordActivity('drive', account, action, { key: file.id, at: Date.now(), name: file.name, folder: isFolder(file),
-      from: origin.name, to: destination.name, fromId: origin.id, toId: destination.id,
-      result: error ? 'failed' : 'confirmed', note: error?.message }).catch(() => { logError = true; });
-    if (error?.status === 401 || error?.status === 409 && client.account !== account) break;
-  }
-  if (logError) toast('O navegador não conseguiu guardar parte do histórico.', { tone: 'yellow' });
-  return { moved, problem };
-}
-
-async function moveMany(items, destination) {
-  const origins = new Map(items.map(file => {
-    const id = file.parent ?? state.folder.id;
-    return [file.id, { id, name: trailName(id) }];
-  }));
-  const target = { id: destination.id, name: destination.name || destination.id };
-  const { moved, problem } = await moveGroup(items, file => ({ origin: origins.get(file.id), destination: target }), 'move');
-  if (moved.length) {
-    drop(new Set(moved.map(file => file.id)));
-    paint();
-    toast(moved.length === 1 ? '“' + moved[0].name + '” movido para ' + destination.name + '.' : moved.length + ' itens movidos para ' + destination.name + '.', {
-      tone: 'green', undo: async () => {
-        const undo = await moveGroup(moved, file => ({ origin: target, destination: origins.get(file.id) }), 'undo');
-        await load();
-        if (undo.problem) throw undo.problem;
-      },
-    });
-  }
-  if (problem) failure(problem);
-}
-
-async function moveWithPicker(items) {
-  const target = await pickFolder(items.length === 1 ? 'Mover “' + items[0].name + '”' : 'Mover ' + items.length + ' itens', new Set(items.map(file => file.id)));
-  if (target) await moveMany(items, target);
-}
-
-async function trashMany(items, trashed) {
-  if (collectionMode && trashed && !await ask({
-    title: items.length === 1 ? 'Enviar “' + items[0].name + '” à lixeira?' : 'Enviar ' + items.length + ' itens à lixeira?',
-    confirm: 'Enviar à lixeira', danger: true,
-  })) return;
-  const done = [];
-  const account = client.account;
-  const action = collectionMode && trashed ? movementAction('iris-trash') : null;
-  let problem = null;
-  let logFailed = false;
-  for (const file of items) {
-    let failed;
-    try { done.push(await client.trash(file, trashed)); } catch (error) { problem = failed = error; }
-    if (action && account) {
-      await recordActivity('drive', account, action, {
-        key: file.id, at: Date.now(), name: file.name, from: trailName(file.parent ?? state.folder.id),
-        to: 'Lixeira', folder: isFolder(file), result: failed ? 'failed' : 'confirmed', note: failed?.message,
-      }).catch(() => { logFailed = true; });
-    }
-    if (failed?.status === 401 || (collectionMode && client.account !== account)) break;
-  }
-  if (logFailed) toast('O navegador não conseguiu guardar parte do histórico.', { tone: 'yellow' });
-  if (done.length) {
-    drop(new Set(done.map(file => file.id)));
-    paint();
-    closeDetail();
-    const label = done.length === 1 ? '“' + done[0].name + '”' : done.length + ' itens';
-    toast(label + (trashed ? ' enviado à lixeira.' : ' restaurado.'), {
-      tone: trashed ? 'yellow' : 'green', undo: async () => {
-        for (const file of done) await client.trash(file, !trashed);
-        await load();
-      },
-    });
-  }
-  if (problem) failure(problem);
-}
-
-async function star(items, starred) {
-  const done = [];
-  let problem = null;
-  for (const file of items) {
-    try { done.push(await client.star(file, starred)); } catch (error) { problem = error; }
-  }
-  if (done.length) {
-    for (const file of done) patch(file);
-    if (state.view === 'starred' && !starred) drop(new Set(done.map(file => file.id)));
-    paint();
-    if (state.detail && find(state.detail)) openDetail(find(state.detail));
-    toast(starred ? 'Adicionado aos favoritos.' : 'Removido dos favoritos.', { tone: 'yellow', undo: async () => { for (const file of done) await client.star(file, !starred); await load(); } });
-  }
-  if (problem) failure(problem);
-}
-
-async function copy(file) {
-  try {
-    const copied = await client.copy({ ...file, parent: file.parent ?? state.folder.id });
-    if (!state.view && !state.search) { state.items = [...state.items, copied]; paint(); }
-    toast('Cópia criada: “' + copied.name + '”.', { tone: 'green', undo: async () => { await client.trash(copied, true); await load(); } });
-  } catch (error) { failure(error); }
 }
 
 async function download(file) {
@@ -479,24 +346,6 @@ function insightFor(file) {
       ...suggestion, name: proposed, apply: () => applySuggestedName(file, proposed),
     },
   });
-}
-
-async function applySuggestedName(file, proposed) {
-  const account = client.account;
-  try {
-    const renamed = await client.rename({ ...file, parent: file.parent ?? state.folder.id }, proposed);
-    if (disposed || client.account !== account || byId('gd-app').hidden) return;
-    const updated = patch(renamed);
-    paint();
-    if (state.detail === file.id) openDetail(updated);
-    toast('Renomeado para “' + updated.name + '”.', { tone: 'green', undo: async () => {
-      if (client.account !== account) throw new Error('A conta mudou.');
-      await client.rename(updated, file.name);
-      await load();
-    } });
-  } catch (error) {
-    if (!disposed && client.account === account) failure(error);
-  }
 }
 
 // ── recognition ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -598,6 +447,7 @@ function duplicateScope() {
 // ── connection ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 function showConsent(message, retry = false) {
   if (disposed) return;
+  writeEpoch++;
   artistOrganizer?.cancel();
   duplicateReview?.cancel();
   characterPicker?.reset();
@@ -621,6 +471,7 @@ function showConsent(message, retry = false) {
 }
 
 function showApp(session) {
+  writeEpoch++;
   document.dispatchEvent(new CustomEvent('rhea:activity-account', { detail: { account: session.account } }));
   byId('gd-consent').hidden = true;
   byId('gd-app').hidden = false;
@@ -715,6 +566,7 @@ async function start() {
 }
 
 async function checkConnection() {
+  writeEpoch++;
   const retry = byId('gd-retry');
   retry.disabled = true;
   let session;

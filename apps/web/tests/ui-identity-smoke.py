@@ -1170,6 +1170,60 @@ def notice_timers(h, width, path):
         s.assert_clean()
 
 
+def write_session(h, width, path, case):
+    class Renames(DetailDrive):
+        def __call__(self, action, route, request):
+            if action == 'mobile-drive-rename':
+                body = request.post_data_json
+                self.writes.append(body)
+                self.name = body['name']
+                self.version = str(len(self.writes) + 1)
+                route.fulfill(json=dict(id='photo', name=self.name, version=self.version,
+                                        parent=body['folder'], image=True, preview=True,
+                                        mimeType='image/jpeg', can=dict(rename=True, trash=True)))
+                return True
+            return super().__call__(action, route, request)
+
+    api = Renames()
+    with h.scenario('Drive writes ' + case + ' ' + path, width, api=api) as s:
+        p = s.page
+        drive(s, path, A)
+        p.locator('#gd-files .gd-name button').click()
+        expect(p.locator('#gd-facts')).to_contain_text('Test owner')
+        p.locator('#gd-actions button').filter(has_text='Renomear').click()
+        p.locator('#gd-dialog-field').fill('Synthetic renamed.jpg')
+        confirm = p.locator('#gd-dialog-confirm')
+
+        def switch():
+            api.reply = status(B)
+            api.name = B + '.jpg'
+            p.locator('#gd-retry').dispatch_event('click')
+            expect(p.locator('#gd-account')).to_have_text(B)
+
+        if case == 'stale-confirm':
+            switch()
+            confirm.click()
+            expect(p.locator('#gd-toasts')).to_contain_text('A conta ou a sessão do Drive mudou.')
+            assert len(api.writes) == 0
+        else:
+            confirm.click()
+            expect(p.locator('#gd-toasts')).to_contain_text('Renomeado para “Synthetic renamed.jpg”.')
+            expect(p.locator('#gd-facts')).to_contain_text('Test owner')
+            undo = p.locator('#gd-toasts').get_by_role('button', name='Desfazer')
+            if case == 'stale-undo':
+                switch()
+                undo.press('Enter')
+                expect(p.locator('#gd-toasts')).to_contain_text('A conta ou a sessão do Drive mudou.')
+                assert len(api.writes) == 1 and api.writes[0]['account'] == A
+            else:
+                with p.expect_response('**/mobile-drive-rename'):
+                    undo.press('Enter')
+                expect(p.locator('#gd-files')).to_contain_text(A + '.jpg')
+                assert [(b['account'], b['version'], b['name']) for b in api.writes] == [
+                    (A, '1', 'Synthetic renamed.jpg'), (A, '2', A + '.jpg')]
+        s.assert_clean()
+
+
 def notification_undo(h, width, path):
     class StarDrive(DetailDrive):
         def __call__(self, action, route, request):
@@ -1687,6 +1741,8 @@ if __name__ == '__main__':
             for path in ('/rhea/gdrive/', '/rhea/iris/acervo/'):
                 recognition_insight(harness, width, path)
                 notice_timers(harness, width, path)
+                for case in ('normal', 'stale-confirm', 'stale-undo'):
+                    write_session(harness, width, path, case)
                 notification_undo(harness, width, path)
                 preview_lifetime(harness, width, path)
                 for case in DETAIL_CASES:
