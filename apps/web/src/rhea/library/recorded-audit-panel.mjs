@@ -1,3 +1,4 @@
+import { showLibraryEvidence } from './evidence-views.mjs';
 import { alphabeticDestination } from './anime-enrichment.mjs';
 import { forumLetters } from './forum-contract.mjs';
 import { formatWait, sharedTelegramPause } from './telegram-wait.mjs';
@@ -20,7 +21,7 @@ export function watchRecordedAudit(get, endpoint, openDetails) {
     active?.abort();
     active = job = undefined;
     status.textContent = '';
-    report.replaceChildren();
+    showReport([]);
     details.hidden = resume.hidden = true;
     submit.disabled = resume.disabled = false;
   }
@@ -51,28 +52,40 @@ export function watchRecordedAudit(get, endpoint, openDetails) {
     return response.json();
   }
 
+  function showReport(rows) {
+    showLibraryEvidence('recorded', report, rows, current => report.replaceChildren(...current.flatMap(row => {
+      const sections = row.sides.map(side => {
+        const section = node('section', '');
+        const list = node('ul', '');
+        list.append(...side.counts.map(count => node('li', count)));
+        section.append(node('h4', side.title), list);
+        if (side.missing) {
+          const items = node('details', '');
+          items.append(node('summary', 'Referências de origem das publicações ausentes'), node('p', side.missing));
+          section.append(items);
+        }
+        return section;
+      });
+      if (row.notice) sections.push(node('p', row.notice));
+      return sections;
+    })));
+  }
+
   function render({ expected, local, backup, backupIssue }) {
     const sections = [['Tópico organizado', local], ...(backup ? [['Backup', backup]] : [])];
-    report.replaceChildren(...sections.map(([title, side]) => {
-      const section = node('section', '');
-      const counts = [
-        side.present + ' de ' + expected + ' publicações previstas presentes',
-        side.missing.length && side.missing.length + (side.missing.length === 1 ? ' publicação registrada ausente' : ' publicações registradas ausentes'),
-        expected > side.recorded && (expected - side.recorded) + ' ainda sem registro de envio',
-        side.extra && side.extra + ' publicações fora deste registro',
-      ].filter(Boolean);
-      const list = node('ul', '');
-      list.append(...counts.map(count => node('li', count)));
-      section.append(node('h4', title), list);
-      if (side.missing.length) {
-        const items = node('details', '');
-        items.append(node('summary', 'Referências de origem das publicações ausentes'),
-          node('p', side.missing.map(id => '#' + id).join(', ')));
-        section.append(items);
-      }
-      return section;
-    }));
-    if (backupIssue) report.append(node('p', 'O leitor não conseguiu confirmar o backup. Os totais acima cobrem o tópico organizado.'));
+    showReport([{
+      sides: sections.map(([title, side]) => ({
+        title,
+        counts: [
+          side.present + ' de ' + expected + ' publicações previstas presentes',
+          side.missing.length && side.missing.length + (side.missing.length === 1 ? ' publicação registrada ausente' : ' publicações registradas ausentes'),
+          expected > side.recorded && (expected - side.recorded) + ' ainda sem registro de envio',
+          side.extra && side.extra + ' publicações fora deste registro',
+        ].filter(Boolean),
+        missing: side.missing.map(id => '#' + id).join(', '),
+      })),
+      notice: backupIssue ? 'O leitor não conseguiu confirmar o backup. Os totais acima cobrem o tópico organizado.' : '',
+    }]);
   }
 
   select.addEventListener('change', clearResult);

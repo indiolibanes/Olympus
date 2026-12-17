@@ -27,8 +27,10 @@ S7-R03 migrated text lists for reader and mirror approval, receipts,
 imports and forum volume. Approval details stay visible during deferred
 loading. See [S7-R03](log/S7-R03.md).
 
-Next action: migrate the structured metadata and recorded-audit views.
-See [S7-R04](log/S7-R04.md).
+S7-R04 migrated provider and recorded-audit results, including clearing
+across provider and topic changes. See [S7-R04](log/S7-R04.md).
+
+Next action: migrate forum topic posts and series evidence.
 See [design](design/S7-library-catalog.md) and [round log](log/S7-R01.md).
 
 ## Archived S6 closure at #253

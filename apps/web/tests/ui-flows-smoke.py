@@ -466,6 +466,82 @@ class Scripted(Library):
         return super().__call__(action, route, request)
 
 
+def metadata_result(harness, viewport):
+    class MetadataAPI(Library):
+        def __call__(self, action, route, request):
+            if action == 'anime-metadata' and request.method == 'POST':
+                assert request.post_data_json == {'title': 'Aurora'}, request.post_data_json
+                route.fulfill(json={'state': 'candidates', 'candidates': [{
+                    'id': 17, 'titles': ['Aurora <b>literal</b>', 'Aurora'], 'format': 'TV',
+                    'studios': ['Estúdio sintético'], 'genres': ['Drama'],
+                    'url': 'https://example.invalid/anime/17', 'cover': 'https://example.invalid/image.png',
+                }]})
+                return True
+            return super().__call__(action, route, request)
+
+    api = MetadataAPI()
+    with library(harness, viewport, 'metadata result and provider reset', api) as s:
+        page = s.page
+        page.locator('#library-flow-tools').click()
+        page.locator('#anime-metadata > summary').click()
+        cards = page.locator('#anime-lookup-results')
+        page.locator('#anime-provider').select_option('anilist')
+        page.locator('#anime-title').fill('Aurora')
+        submit = page.locator('#anime-lookup-form button[type="submit"]')
+        held = Held()
+        chunk_path = '**/evidence-cards.*.js'
+
+        def hold_renderer(route):
+            file = DIST / urlsplit(route.request.url).path.lstrip('/')
+            held.hold(route, content_type='text/javascript', body=file.read_bytes())
+
+        page.route(chunk_path, hold_renderer)
+        with page.expect_request(chunk_path) as requested:
+            submit.click()
+        page.locator('#anime-provider').select_option('mal')
+        held.release()
+        page.evaluate('async url => { await import(url) }', requested.value.url)
+        expect(cards).to_be_empty()
+        page.locator('#anime-provider').select_option('anilist')
+        submit.click()
+        expect(cards.get_by_role('heading')).to_have_text('Aurora <b>literal</b>')
+        expect(cards.locator('b')).to_have_count(0)
+        expect(cards.get_by_role('link', name='Ver no AniList')).to_have_attribute('href', 'https://anilist.co/anime/17')
+        expect(cards.get_by_role('link', name='Abrir capa')).to_have_count(0)
+        page.locator('#anime-provider').select_option('mal')
+        expect(cards).to_be_empty()
+        assert not api.writes
+
+
+def recorded_audit(harness, viewport):
+    api = Scripted()
+    api.topics = [{'id': 1, 'title': 'Requests'}, {'id': 30, 'title': 'Letter K'},
+                  {'id': 31, 'title': 'Letter K [NEW]'}]
+    with library(harness, viewport, 'recorded audit shows each destination separately', api) as s:
+        page = s.page
+        page.locator('#library-step-history [data-flow-go="2"]').click()
+        form = page.locator('#forum-recorded-audit-form')
+        expect(form).to_be_visible()
+        topic = form.locator('select')
+        topic.select_option('31')
+        result = page.locator('#forum-recorded-audit-report')
+        api.allow('rebuildinspect', 'rebuild_inspect', {'letter': 'K', 'topicId': 31}, report={
+            'expected': 2,
+            'local': {'present': 2, 'recorded': 2, 'missing': [], 'extra': 0},
+            'backup': {'present': 1, 'recorded': 2, 'missing': [101], 'extra': 0},
+        })
+        form.get_by_role('button', name='Conferir registros da cópia').click()
+        expect(result.get_by_role('heading')).to_have_text(['Tópico organizado', 'Backup'])
+        expect(result.locator('section').first).to_contain_text('2 de 2 publicações previstas presentes')
+        backup = result.locator('section').last
+        expect(backup).to_contain_text('1 de 2 publicações previstas presentes')
+        backup.locator('summary').press('Enter')
+        expect(backup.locator('details p')).to_have_text('#101')
+        topic.select_option('30')
+        expect(result).to_be_empty()
+        assert api.pending is None and not api.writes
+
+
 def enrollment(harness, viewport):
     api = Scripted('disconnected')
     with library(harness, viewport, 'synthetic enrollment and disconnect', api) as s:
@@ -662,5 +738,7 @@ if __name__ == '__main__':
             approval(harness, viewport, 'unavailable')
             queue(harness, viewport)
             rebuild(harness, viewport)
+            metadata_result(harness, viewport)
+            recorded_audit(harness, viewport)
             enrollment(harness, viewport)
             mirror(harness, viewport)

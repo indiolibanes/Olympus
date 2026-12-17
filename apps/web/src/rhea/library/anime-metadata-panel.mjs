@@ -1,3 +1,6 @@
+import { catalogMetadataLink } from './catalog-import.mjs';
+import { validMalCover } from './catalog-caption-contract.mjs';
+import { showLibraryEvidence } from './evidence-views.mjs';
 import { animeFormats as formats, animeProviders, lookupAnime, lookupMessage,
   setSessionMalClientId, validMalClientId } from './anime-lookup.mjs';
 import { animeProviderPreference, onAnimeProviderChange, saveAnimeProvider, setMalServerState } from './anime-provider-preference.mjs';
@@ -103,21 +106,38 @@ function link(text, url) {
   return anchor;
 }
 
-function show(candidate) {
-  const card = document.createElement('article');
-  card.append(node('h3', candidate.titles[0]));
-  if (candidate.titles.length > 1) card.append(node('p', candidate.titles.slice(1).join(' · ')));
+function metadataView(candidate) {
+  const url = catalogMetadataLink(candidate);
+  if (!url || !Array.isArray(candidate.titles) || !candidate.titles.length ||
+      !candidate.titles.every(title => typeof title === 'string') ||
+      !Array.isArray(candidate.studios) || !Array.isArray(candidate.genres)) return null;
+  const provider = candidate.provider ?? 'anilist';
+  const paragraphs = [];
+  if (candidate.titles.length > 1) paragraphs.push(candidate.titles.slice(1).join(' · '));
   const summary = [formats[candidate.format], candidate.year, candidate.episodes && candidate.episodes + ' ep.',
     candidate.duration && candidate.duration + ' min por episódio'].filter(Boolean);
-  if (summary.length) card.append(node('p', summary.join(' · ')));
-  if (candidate.studios.length) card.append(node('p', 'Estúdio · ' + candidate.studios.join(', ')));
-  if (candidate.genres.length) card.append(node('p', 'Gêneros · ' + candidate.genres.join(', ')));
-  const links = document.createElement('div');
-  links.className = 'library-actions';
-  links.append(link('Ver no ' + animeProviders[candidate.provider ?? 'anilist'], candidate.url));
-  if (candidate.cover) links.append(link('Abrir capa', candidate.cover));
-  card.append(links);
-  return card;
+  if (summary.length) paragraphs.push(summary.join(' · '));
+  if (candidate.studios.length) paragraphs.push('Estúdio · ' + candidate.studios.join(', '));
+  if (candidate.genres.length) paragraphs.push('Gêneros · ' + candidate.genres.join(', '));
+  const links = [{ label: 'Ver no ' + animeProviders[provider], url }];
+  const cover = candidate.cover;
+  if (provider === 'mal' ? validMalCover(cover) : typeof cover === 'string' && cover.length <= 512 &&
+    /^https:\/\/s4\.anilist\.co\/file\/anilistcdn\/media\/anime\/cover\/large\/[\w.-]+\.(?:png|jpe?g|webp)$/i.test(cover)) {
+    links.push({ label: 'Abrir capa', url: cover });
+  }
+  return { title: candidate.titles[0], paragraphs, links };
+}
+
+function showCards(cards) {
+  showLibraryEvidence('metadata', results, cards, rows => results.replaceChildren(...rows.map(row => {
+    const card = node('article');
+    card.append(node('h3', row.title), ...row.paragraphs.map(text => node('p', text)));
+    const links = node('div');
+    links.className = 'library-actions';
+    links.append(...row.links.map(({ label, url }) => link(label, url)));
+    card.append(links);
+    return card;
+  })));
 }
 
 function useProvider(value) {
@@ -132,7 +152,7 @@ function reset() {
   form.reset();
   useProvider(animeProviderPreference());
   status.textContent = '';
-  results.replaceChildren();
+  showCards([]);
 }
 
 function changeProvider(value) {
@@ -141,7 +161,7 @@ function changeProvider(value) {
   submit.disabled = false;
   useProvider(value);
   status.textContent = '';
-  results.replaceChildren();
+  showCards([]);
 }
 
 providerChoice.addEventListener('change', () => saveAnimeProvider(providerChoice.value));
@@ -156,7 +176,7 @@ form.addEventListener('submit', async event => {
   submit.disabled = true;
   const provider = providerChoice.value;
   status.textContent = 'Consultando o ' + animeProviders[provider] + '…';
-  results.replaceChildren();
+  showCards([]);
   try {
     const result = await lookupAnime(endpoint, input.value, request.signal, provider);
     if (request.signal.aborted) return;
@@ -164,8 +184,13 @@ form.addEventListener('submit', async event => {
       status.textContent = lookupMessage(result, provider);
       return;
     }
-    results.replaceChildren(...result.candidates.map(show));
-    status.textContent = result.candidates.length ? 'Confira a obra e a temporada entre os resultados.' : 'Nenhuma obra encontrada.';
+    const cards = result.candidates.map(metadataView).filter(Boolean);
+    if (!cards.length && result.candidates.length) {
+      status.textContent = lookupMessage({ state: 'unexpected_response' }, provider);
+      return;
+    }
+    showCards(cards);
+    status.textContent = cards.length ? 'Confira a obra e a temporada entre os resultados.' : 'Nenhuma obra encontrada.';
   } catch {
     if (!request.signal.aborted) status.textContent = lookupMessage({ state: 'network' });
   } finally {

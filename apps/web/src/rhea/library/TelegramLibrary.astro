@@ -399,6 +399,8 @@ const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '#'];
   import { installCatalogPreview, installDuplicatePreview } from './preview.mjs';
   import { mountCatalogPreview } from './catalog-preview';
   import { mountDuplicatePreview } from './duplicate-preview';
+  import { installLibraryEvidenceViews } from './evidence-views.mjs';
+  import { libraryEvidenceViews } from './evidence-preview';
   import { installLibraryTextLists } from './text-list.mjs';
   import { mountTextListPreview } from './text-list-preview';
   import './mtproto-panel.mjs';
@@ -412,4 +414,5 @@ const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '#'];
   installCatalogPreview(mountCatalogPreview);
   installDuplicatePreview(mountDuplicatePreview);
   installLibraryTextLists(mountTextListPreview);
+  installLibraryEvidenceViews(libraryEvidenceViews);
 </script>
