@@ -513,6 +513,145 @@ DETAIL_CASES = ('origins', 'refresh', 'image-401', 'info-401', 'image-302', 'inf
                 'dispose-image-ok', 'dispose-info-ok', 'dispose-image-401', 'dispose-info-401')
 
 
+def arrange_artists(h, width, case='confirm'):
+    class Artists(DetailDrive):
+        lookup_count = 0
+
+        def listing(self, route, body):
+            folder = body['folder']['id']
+            body['files'] = [
+                dict(id='base', name=A + '.jpg', mimeType='image/jpeg', image=True, parent=folder),
+                *[dict(id=f'work-{i}', name=f'<b>synthetic</b> 12345_p{i}.jpg',
+                       mimeType='image/jpeg', image=True, version='1', parent=folder)
+                  for i in range(21 if case.startswith('cancel-apply') else 1)]
+            ]
+            route.fulfill(json=body)
+            return True
+
+        def __call__(self, action, route, request):
+            if action == 'mobile-drive-pixiv':
+                self.lookup_count += 1
+                query = parse_qs(urlsplit(request.url).query)
+                assert query['work'] == ['12345']
+                assert query['wanted'] == ['12345']
+                authors = [] if case == 'empty' else [dict(work='12345', artist='76543', name='Synthetic artist')]
+                route.fulfill(json=dict(authors=authors))
+                return True
+            if action == 'mobile-drive-organize':
+                payload = request.post_data_json
+                assert payload['account'] == A and payload['folder'] == 'art'
+                for item in payload['items']:
+                    i = item['id'].split('-')[-1]
+                    assert item == dict(id=f'work-{i}', version='1', name=f'<b>synthetic</b> 12345_p{i}.jpg',
+                                        destination='Synthetic artist (76543)', destinationParent='art')
+                self.writes.append(payload)
+                if case == 'cancel-apply-error':
+                    route.fulfill(status=503, json=dict(error='Synthetic movement failure'))
+                    return True
+                route.fulfill(json=dict(changes=[dict(id=item['id'], state='moved', destinationId='synthetic-artist')
+                                                 for item in payload['items']]))
+                return True
+            return super().__call__(action, route, request)
+
+    api = Artists()
+    with h.scenario('arrange artists ' + case, width, api=api) as s:
+        p = s.page
+        drive(s, '/rhea/iris/acervo/', A)
+        organize = p.locator('#gd-artists')
+        cancel = p.locator('#gd-recognize-stop')
+        dialog = p.locator('#gd-dialog')
+        status = p.locator('#gd-recog-status')
+        confirm = p.locator('#gd-dialog-confirm')
+        count = 21 if case.startswith('cancel-apply') else 1
+
+        def hold(endpoint):
+            p.evaluate("""endpoint => {
+              const original = window.fetch
+              window.fetch = async (url, options) => {
+                if (!String(url).includes('/mobile-drive-' + endpoint)) return original(url, options)
+                window.fetch = original
+                const response = await original(url, options)
+                await response.clone().arrayBuffer()
+                return new Promise(resolve => {
+                  window.releaseArtist = () => resolve(response)
+                  document.documentElement.dataset.artistHeld = endpoint
+                })
+              }
+            }""", endpoint)
+
+        if case == 'cancel-plan':
+            hold('pixiv')
+        organize.click()
+        if case == 'cancel-plan':
+            expect(p.locator('html')).to_have_attribute('data-artist-held', 'pixiv')
+            cancel.click()
+            p.evaluate('releaseArtist()')
+            expect(status).to_have_text('Consulta cancelada.')
+            expect(dialog).to_be_hidden()
+            assert api.writes == []
+        elif case == 'empty':
+            expect(dialog.get_by_role('heading')).to_have_text('Organizar por artista')
+            expect(dialog.locator('.gd-plan li')).to_have_count(0)
+            expect(dialog.locator('#gd-dialog-body')).to_contain_text('1 · Obra indisponível no Pixiv')
+            confirm.click()
+            assert api.writes == []
+        else:
+            expect(dialog.get_by_role('heading')).to_have_text(f'Mover {count} mídias para pastas de artistas?')
+            expect(dialog.locator('.gd-plan li')).to_have_count(count)
+            expect(dialog.locator('.gd-plan li').first).to_have_text(
+                '<b>synthetic</b> 12345_p0.jpg → Illusts/Shaft/Illusts/Synthetic artist (76543)')
+            expect(dialog.locator('b')).to_have_count(0)
+            assert api.writes == []
+            if case == 'stale':
+                p.locator('#gd-trail button').filter(has_text='Shaft').dispatch_event('click')
+                confirm.click()
+                expect(status).to_have_text('A pasta ou a conta mudou. Gere uma nova prévia.')
+                assert api.writes == []
+            elif case.startswith('cancel-apply'):
+                hold('organize')
+                confirm.click()
+                expect(p.locator('html')).to_have_attribute('data-artist-held', 'organize')
+                assert [len(row['items']) for row in api.writes] == [20]
+                cancel.click()
+                expect(status).to_have_text('Cancelando após o lote em andamento…')
+                p.evaluate('releaseArtist()')
+                expect(status).to_have_text('Synthetic movement failure' if case == 'cancel-apply-error'
+                                            else 'Movimentação cancelada. 20 movidas.')
+                assert [len(row['items']) for row in api.writes] == [20]
+            else:
+                p.locator('#gd-dialog-cancel').click()
+                expect(dialog).to_be_hidden()
+                assert api.writes == []
+                organize.click()
+                expect(dialog).to_be_visible()
+                assert api.writes == []
+                confirm.click()
+                expect(status).to_have_text('1 movidas.')
+                assert [len(row['items']) for row in api.writes] == [1]
+                assert api.lookup_count == 1
+        expect(cancel).to_be_hidden()
+        if case != 'stale':
+            expect(organize).to_be_enabled()
+        if api.writes and case != 'cancel-apply-error':
+            receipts = p.evaluate("""([database, account]) => new Promise((resolve, reject) => {
+              const open = indexedDB.open(database, 1)
+              open.onerror = () => reject(open.error)
+              open.onsuccess = () => {
+                const request = open.result.transaction('journal').objectStore('journal').get(['drive', account])
+                request.onsuccess = () => {
+                  const actions = request.result.actions
+                  open.result.close()
+                  resolve(actions)
+                }
+                request.onerror = () => reject(request.error)
+              }
+            })""", [STORAGE + '-activity', A])
+            assert len(receipts) == 1 and receipts[0]['type'] == 'organize'
+            assert len(receipts[0]['receipts']) == len(api.writes[0]['items'])
+            assert all(r['result'] == 'confirmed' and r['toId'] == 'synthetic-artist' for r in receipts[0]['receipts'])
+        s.assert_clean()
+
+
 def model_controls(h, width, extended=True):
     fake_tagger = """export async function createTagger(model) {
       const name = await model.text()
@@ -1333,6 +1472,8 @@ if __name__ == '__main__':
             explorer_guards(harness, width)
             collection_trail(harness, width)
             row_filter(harness, width)
+            for case in ('confirm', 'empty', 'cancel-plan', 'stale', 'cancel-apply', 'cancel-apply-error'):
+                arrange_artists(harness, width, case)
             model_controls(harness, width)
             character_references(harness, width)
             character_references(harness, width, race=True)

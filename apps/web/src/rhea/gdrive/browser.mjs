@@ -21,7 +21,8 @@ import { artworkId } from '../pixiv.mjs';
 import { filenameSource, illustrationCollection } from '../illustration-sources.mjs';
 import { DriveApiError, driveClient } from './api.mjs';
 import { createRecognizer, pixivFacts, ratingLabels } from './recognize.mjs';
-import { applyPlan, planArtists, stateLabels } from './organize.mjs';
+import { applyPlan, planArtists } from './organize.mjs';
+import { createArtistOrganizer } from './artist-organizer.ts';
 import { findIllustrationLibrary } from './illustration-library.mjs';
 import { scanIllustrationDuplicates, trashIllustrationDuplicates } from './illustration-duplicates.mjs';
 
@@ -115,6 +116,7 @@ window.addEventListener('pagehide', event => {
   disposed = true;
   cancel();
   resetDrag();
+  artistOrganizer?.dispose();
   characterPicker?.dispose();
   modelControls?.dispose();
   recognizer.disposeModel();
@@ -189,8 +191,7 @@ function paint() {
   setStatus('');
   byId('gd-new').disabled = atCollectionRoot() || state.view !== '' || Boolean(state.search) || state.folder.can?.addChildren === false;
   if (collectionMode) {
-    byId('gd-recognize').disabled = Boolean(task) || !all.some(file => file.image && file.preview);
-    byId('gd-artists').disabled = Boolean(task) || atCollectionRoot() || Boolean(state.search);
+    syncRecognitionButtons();
     for (const button of byId('gd-rail').querySelectorAll('[data-collection]')) {
       const id = state.collection?.children.get(button.dataset.collection)?.id;
       if ((id && state.trail[1]?.id === id) || (!button.dataset.collection && atCollectionRoot())) {
@@ -520,7 +521,10 @@ async function recognize(images) {
   try {
     await runRecognition({ images, state, signal: mine.signal, byId, refreshBadges, recogStatus, recognizer });
   } finally {
-    if (task === mine) task = null;
+    if (task === mine) {
+      task = null;
+      if (!disposed && collectionMode) syncRecognitionButtons();
+    }
   }
 }
 
@@ -540,68 +544,35 @@ const characterPicker = collectionMode ? mountCharacterPicker({
   compare: () => recognize(state.items.filter(file => file.image && file.preview)),
 }) : null;
 
-// Pixiv: plan first, move only after the person confirms the list.
-async function organizeByArtist() {
-  if (task) return;
-  const mine = task = new AbortController();
-  const account = client.account;
-  const origin = { id: state.folder.id, name: trailName(state.folder.id), label: state.folder.name };
-  const progress = byId('gd-progress');
-  progress.removeAttribute('value');
-  progress.hidden = false;
-  byId('gd-recognize-stop').hidden = false;
-  byId('gd-artists').disabled = true;
-  let plan;
-  try {
-    plan = await planArtists(client, origin.id, { signal: mine.signal, onStep: recogStatus });
-  } catch (error) {
-    recogStatus(error.name === 'AbortError' ? 'Consulta cancelada.' : error.message);
-    return;
-  } finally {
-    task = null;
-    progress.hidden = true;
-    byId('gd-recognize-stop').hidden = true;
-    byId('gd-artists').disabled = false;
-  }
-  if (state.folder.id !== origin.id || client.account !== account) {
-    recogStatus('A pasta ou a conta mudou. Gere uma nova prévia.');
-    return;
-  }
-  const counts = {};
-  for (const row of plan.rows) counts[row.state] = (counts[row.state] ?? 0) + 1;
-  const body = element('div');
-  body.append(element('p', 'meta', Object.entries(counts).map(([key, value]) => value + ' · ' + stateLabels[key]).join('  |  ') || 'Nenhuma mídia com ID do Pixiv nesta pasta.'));
-  if (plan.paused) body.append(element('p', 'meta', plan.paused + ' As autorias já confirmadas ficam guardadas.'));
-  const ready = plan.rows.filter(row => row.state === 'ready' && row.destination);
-  const list = element('ol', 'gd-plan');
-  for (const row of ready.slice(0, 40)) list.append(element('li', '', row.file.name + ' → ' + row.destinationPath));
-  if (ready.length > 40) list.append(element('li', '', '… e mais ' + (ready.length - 40) + '.'));
-  body.append(list);
-  recogStatus(ready.length ? ready.length + ' mídias prontas para mover.' : 'Nada para mover agora.');
-  if (!ready.length) { await ask({ title: 'Organizar por artista', body, confirm: 'Entendi' }); return; }
-  const ok = await ask({
-    title: 'Mover ' + ready.length + ' mídias para pastas de artistas?', body, confirm: 'Mover ' + ready.length, danger: true,
-    note: 'Cada mídia vai para a pasta do artista indicada na prévia, com o nome original. Não há desfazer automático.',
-  });
-  if (!ok) return;
-  const run = task = new AbortController();
-  try {
-    if (client.account !== account) throw new Error('A conta mudou desde a prévia.');
+const artistOrganizer = collectionMode ? createArtistOrganizer({
+  mount: mountReact, trigger: byId('gd-artists'), progress: byId('gd-progress'),
+  stop: byId('gd-recognize-stop'), dialog: byId('gd-dialog'), ask,
+  scope: artistScope,
+  acquire() { return task ? null : (task = new AbortController()); },
+  release(job) { if (task === job) task = null; },
+  syncButtons: syncRecognitionButtons,
+  plan: (origin, options) => planArtists(client, origin.id, options),
+  apply: (origin, rows, options) => applyPlan(client, origin.id, rows, options),
+  journal(origin) {
     const action = movementAction('organize');
-    let logFailed = false;
-    const outcome = await applyPlan(client, origin.id, plan.rows, { signal: run.signal, onStep: recogStatus,
-      onChange: (row, receipt) => recordActivity('drive', account, action, {
-        key: row.file.id, at: Date.now(), name: row.file.name, from: origin.name, fromId: origin.id,
-        to: row.destinationPath, toId: receipt.destinationId,
-        result: receipt.state === 'moved' ? 'confirmed' : receipt.state === 'already_moved' ? 'skipped' : 'failed',
-        note: receipt.reason,
-      }).catch(() => { logFailed = true; }),
+    return (row, receipt) => recordActivity('drive', origin.account, action, {
+      key: row.file.id, at: Date.now(), name: row.file.name, from: origin.name, fromId: origin.id,
+      to: row.destinationPath, toId: receipt.destinationId,
+      result: receipt.state === 'moved' ? 'confirmed' : receipt.state === 'already_moved' ? 'skipped' : 'failed',
+      note: receipt.reason,
     });
-    if (logFailed) toast('O navegador não conseguiu guardar parte do histórico.', { tone: 'yellow' });
-    recogStatus(outcome.moved + ' movidas' + (outcome.already ? ', ' + outcome.already + ' já estavam no lugar' : '') + (outcome.skipped.length ? ', ' + outcome.skipped.length + ' ficaram' : '') + (outcome.retry ? '. Reconecte e repita para o restante.' : '.'));
-    toast(outcome.moved + ' imagens organizadas por artista.', { tone: 'green' });
-    await load();
-  } catch (error) { recogStatus(error.message); failure(error); } finally { task = null; }
+  },
+  status: recogStatus, toast, failure, reload: load,
+}) : null;
+
+function artistScope() {
+  if (disposed || !client.account || !state.collection || byId('gd-app').hidden || atCollectionRoot() || state.search) return null;
+  return { id: state.folder.id, name: trailName(state.folder.id), account: client.account };
+}
+
+function syncRecognitionButtons() {
+  byId('gd-recognize').disabled = Boolean(task) || !state.items.some(file => file.image && file.preview);
+  byId('gd-artists').disabled = Boolean(task) || !artistScope();
 }
 
 function duplicateFileLine(file) {
@@ -715,6 +686,7 @@ async function reviewIllustrationDuplicates() {
 // ── connection ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 function showConsent(message, retry = false) {
   if (disposed) return;
+  artistOrganizer?.cancel();
   characterPicker?.reset();
   recognizer.clearReference();
   similarity.clear();
@@ -792,8 +764,8 @@ function bind() {
 
 function bindRecognition() {
   byId('gd-recognize').addEventListener('click', () => recognize(state.items.filter(file => file.image && file.preview)));
-  byId('gd-recognize-stop').addEventListener('click', () => task?.abort());
-  byId('gd-artists').addEventListener('click', organizeByArtist);
+  byId('gd-recognize-stop').addEventListener('click', () => { if (!artistOrganizer?.cancel()) task?.abort(); });
+  byId('gd-artists').addEventListener('click', () => void artistOrganizer?.run());
   byId('gd-illustration-duplicates').addEventListener('click', reviewIllustrationDuplicates);
   byId('gd-lens').addEventListener('click', event => {
     const target = event.target.closest('[data-lens]');

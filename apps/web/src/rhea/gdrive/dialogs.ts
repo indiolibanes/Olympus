@@ -20,9 +20,10 @@ interface Dependencies {
 export function createDialogs({
   root, state, client, byId, element, button, fileIcon, isFolder, collectionFiles,
 }: Dependencies) {
-  function ask({ title, note = '', name, confirm = 'Confirmar', body, danger = false }: {
-    title: string; note?: string; name?: string; confirm?: string; body?: Node; danger?: boolean;
+  function ask({ title, note = '', name, confirm = 'Confirmar', body, danger = false, signal }: {
+    title: string; note?: string; name?: string; confirm?: string; body?: Node; danger?: boolean; signal?: AbortSignal;
   }) {
+    if (signal?.aborted) return Promise.resolve<Answer>(null);
     const dialog = byId('gd-dialog');
     const field = byId('gd-dialog-field');
     const slot = byId('gd-dialog-body');
@@ -38,11 +39,12 @@ export function createDialogs({
     const opener = document.activeElement;
     return new Promise<Answer>(resolve => {
       const finish = (value: Answer) => {
+        signal?.removeEventListener('abort', cancel);
         dialog.removeEventListener('close', closed);
         byId('gd-dialog-cancel').removeEventListener('click', cancel);
         byId('gd-dialog-form').removeEventListener('submit', submit);
         if (dialog.open) dialog.close();
-        if (opener instanceof HTMLElement) opener.focus();
+        if (!signal?.aborted && opener instanceof HTMLElement) opener.focus();
         resolve(value);
       };
       const closed = () => finish(null);
@@ -53,6 +55,7 @@ export function createDialogs({
         if (name !== undefined && !value) { field.focus(); return; }
         finish(value);
       };
+      signal?.addEventListener('abort', cancel, { once: true });
       dialog.addEventListener('close', closed);
       byId('gd-dialog-cancel').addEventListener('click', cancel);
       byId('gd-dialog-form').addEventListener('submit', submit);
