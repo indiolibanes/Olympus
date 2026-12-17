@@ -69,3 +69,29 @@ invalidates it. A non-persisted pagehide also removes the submit listener
 and unmounts the candidate root; a persisted pagehide retains it. A
 late reply, deferred renderer completion or a detached result cannot
 restore or select a candidate.
+
+### Catalog controller, fingerprints and tagging (R04)
+
+The route owns DOM controls, focused breadcrumbs, listing, image
+cards and the native document dialog. Keep the card nodes around
+while filters change so the review selection, edited name and
+preview state survive. The deferred React root remains responsible
+for public character results. Scope persistent learning to the
+existing Iris operations and storage, using their current adapters.
+
+The listing returns files, a nonempty breadcrumb chain, a page
+cursor and optional collection capabilities. Validate applicable
+reply fields at the browser boundary before committing UI state.
+Rename still requires the editable collection and a native prompt,
+then sends the file ID, name and previous name. The server decides
+the write. Document reads and listing responses apply only to their
+current UI lifetime. Invalidate stale results on folder change or
+final pagehide without undoing explicit operations.
+
+Fingerprinting retains the 24-pixel canvas, white backing, RGB
+distance, aspect/region cutoffs and bitmap lifetime. The WD Tagger
+keeps the local CSV and model limits, input/output shape, BGR
+preprocessing, crop order and cancellation. Retain the JS module
+entry points used by Drive and Iris. Model imports and Wasm stay
+behind their current first-use events. Test with synthetic vectors,
+bitmaps and model responses without changing the CSP.

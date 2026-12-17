@@ -20,11 +20,12 @@ and restarting without a cursor on a 409. See [the round log](log/S6-R02.md).
 S6-R03: typed public character references with deferred React results,
 validated links and query lifetime checks. Final focused browser tests,
 local catalog screenshots, lazy loading and refreshed inventory passed.
-The final pinned CI and independent review remain pending.
+The pinned push run 50103508965 passed. Independent review is pending.
 See [round log](log/S6-R03.md).
 
-Next action: qualify final CI and review S6-R03; then type the remaining
-Image Catalog controller and model/fingerprint boundaries.
+S6-R04 is in progress. Next action: type and qualify the remaining
+Image Catalog controller and model/fingerprint boundaries. See
+[round log](log/S6-R04.md).
 Further MEGA work remains deferred.
 
 ## Archived S5 closure at #252
