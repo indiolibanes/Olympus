@@ -2,7 +2,7 @@
 
 Stage: 7 — `feat/react-library-catalog`.
 
-Status: in progress (S7-R04). The owner authorized continuing Stage 7
+Status: in progress (S7-R05). The owner authorized continuing Stage 7
 and integration once the stage is consolidated.
 Stage 3 stays paused under D7 at `0788bc5d0f2904317428658f826f557f487d6bfe`.
 
@@ -30,7 +30,7 @@ loading. See [S7-R03](log/S7-R03.md).
 S7-R04 migrated provider and recorded-audit results, including clearing
 across provider and topic changes. See [S7-R04](log/S7-R04.md).
 
-Next action: migrate forum topic posts and series evidence.
+Next action: migrate forum topic posts and series evidence. See [S7-R05](log/S7-R05.md).
 See [design](design/S7-library-catalog.md) and [round log](log/S7-R01.md).
 
 ## Archived S6 closure at #253
