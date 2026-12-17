@@ -28,6 +28,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / 'support'))
 from playwright.sync_api import sync_playwright, expect  # noqa: E402
 from rhea_harness import API, DIST, Harness  # noqa: E402
 from workspace_nav import check_workspace_nav, check_lazy_views, check_selection_entries, check_pending_assistant  # noqa: E402
+from workspace_face import (  # noqa: E402
+    check_appearance_startup, check_face_fallback, check_face_lifecycle,
+)
 
 GOLDEN = Path(__file__).resolve().parent / 'support' / 'golden' / 'csp.json'
 OUTPUTS = ['/', '/rhea', '/rhea/arquivos', '/rhea/gdrive', '/rhea/mega', '/rhea/cloud', '/rhea/acervo',
@@ -233,6 +236,14 @@ def main():
                     check_selection_entries(scenario, harness.base, entry, DIST)
             with harness.scenario('return to a pending assistant', viewport=viewport) as scenario:
                 check_pending_assistant(scenario, harness.base, DIST)
+            for entry in ('/rhea', '/rhea/arquivos'):
+                with harness.scenario('face lifecycle ' + entry, viewport=viewport) as scenario:
+                    check_face_lifecycle(scenario, harness.base, entry)
+                with harness.scenario('face SVG fallback ' + entry, viewport=viewport) as scenario:
+                    check_face_fallback(scenario, harness.base, entry)
+            for case in ('saved', 'malformed', 'denied'):
+                with harness.scenario('appearance startup ' + case, viewport=viewport) as scenario:
+                    check_appearance_startup(scenario, harness.base, '/rhea', case)
             fragments(harness, viewport)
             cloud_redirect(harness, viewport)
     print(f'ui-routes-smoke: {len(OUTPUTS)} outputs, fragments and the Cloud redirect passed at 390 and 1200 px')

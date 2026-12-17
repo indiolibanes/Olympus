@@ -2,7 +2,7 @@
 // a hexagonal grid; the lamps that brighten suggest two eyes and a smile.
 //
 // Pure geometry and light (lampField, lightAt) are shared by the static SVG
-// that ships in the HTML and by the canvas animation (initRheaLamps).
+// that ships in the HTML and by the canvas animation (mountWorkspaceFace).
 // Grid unit: a 96 x 96 view box, disc centred at (48, 50).
 
 export const CENTER = { x: 48, y: 50 };
@@ -17,7 +17,19 @@ export const PALETTE = {
   ring: '#c9a13e',
 };
 
-const hash = (x, y) => {
+type Point = { x: number; y: number };
+
+type Lamp = Point & { u: number; v: number; seed: number } & (
+  { antenna: true; k: number } | { antenna: false; unit: number }
+);
+
+type Ripple = { u: number; v: number; age: number };
+type LightState = {
+  gx: number; gy: number; blink: number; smile: number;
+  t: number; ripple: Ripple | null; boot: number; still: boolean;
+};
+
+const hash = (x: number, y: number) => {
   const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
   return s - Math.floor(s);
 };
@@ -25,7 +37,7 @@ const hash = (x, y) => {
 /** Lamps inside the disc, plus three antenna lamps above the ring's gate. */
 export function lampField(rows = 11) {
   const step = DISC / (rows + 0.5);
-  const lamps = [];
+  const lamps: Lamp[] = [];
   const rowStep = step * Math.sqrt(3) / 2;
   for (let j = -rows - 1; j <= rows + 1; j++) {
     const y = j * rowStep;
@@ -36,13 +48,13 @@ export function lampField(rows = 11) {
       lamps.push({ x: CENTER.x + x, y: CENTER.y + y, u: x / DISC, v: y / DISC, seed: hash(x, y), antenna: false, unit: step / DISC });
     }
   }
-  for (const [k, y] of [[0, 16], [1, 10.5], [2, 5]]) {
+  for (const [k, y] of [[0, 16], [1, 10.5], [2, 5]] as const) {
     lamps.push({ x: CENTER.x, y, u: 0, v: (y - CENTER.y) / DISC, seed: hash(k, y), antenna: true, k });
   }
   return { lamps, radius: step * 0.46 };
 }
 
-const smooth = (edge0, edge1, x) => {
+const smooth = (edge0: number, edge1: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
   return t * t * (3 - 2 * t);
 };
@@ -52,7 +64,7 @@ const smooth = (edge0, edge1, x) => {
  * state: { gx, gy } gaze (-1..1), blink (0 open .. 1 closed), smile (0 calm .. 1 open),
  *        t seconds, ripple { u, v, age } or null, boot (0..1, 1 = fully on), still (no flicker).
  */
-export function lightAt(lamp, state = {}) {
+export function lightAt(lamp: Lamp, state: Partial<LightState> = {}) {
   const { gx = 0, gy = 0, blink = 0, smile = 0, t = 0, ripple = null, boot = 1, still = false } = state;
   const r = Math.hypot(lamp.u, lamp.v);
   if (lamp.antenna) {
@@ -106,16 +118,16 @@ export function lightAt(lamp, state = {}) {
   return Math.max(0, Math.min(1, light));
 }
 
-const mix = (a, b, t) => {
-  const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16));
-  const pb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
-  return '#' + pa.map((v, i) => Math.round(v + (pb[i] - v) * t).toString(16).padStart(2, '0')).join('');
-};
+const mix = (a: string, b: string, t: number) => '#' + [1, 3, 5].map(i => {
+  const from = parseInt(a.slice(i, i + 2), 16);
+  const to = parseInt(b.slice(i, i + 2), 16);
+  return Math.round(from + (to - from) * t).toString(16).padStart(2, '0');
+}).join('');
 
-export const lampColor = (light, palette = PALETTE) =>
+export const lampColor = (light: number, palette = PALETTE) =>
   light < 0.5 ? mix(palette.off, palette.on, light / 0.5) : mix(palette.on, palette.core, (light - 0.5) / 0.5);
 
-export const lampSize = (light, radius) => radius * (0.42 + 0.58 * light);
+export const lampSize = (light: number, radius: number) => radius * (0.42 + 0.58 * light);
 
 const RING_PATH = 'M57.37 15.76A35.5 35.5 0 1 1 38.63 15.76';
 
@@ -136,13 +148,11 @@ export function staticSvg({ rows = 11, palette = PALETTE, idPrefix = 'rhea' } = 
 
 // ---------------------------------------------------------------- browser ----
 
-const visibleHosts = new Set();
-let pointer = null;
-
-function makeGlow(color) {
+function makeGlow(color: string) {
   const sprite = document.createElement('canvas');
   sprite.width = sprite.height = 64;
   const ctx = sprite.getContext('2d');
+  if (!ctx) return null;
   const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
   g.addColorStop(0, color + 'aa');
   g.addColorStop(0.35, color + '33');
@@ -152,9 +162,9 @@ function makeGlow(color) {
   return sprite;
 }
 
-function readPalette(host) {
+function readPalette(host: HTMLElement) {
   const css = getComputedStyle(host);
-  const pick = (name, fallback) => (css.getPropertyValue(name).trim() || fallback);
+  const pick = (name: string, fallback: string) => (css.getPropertyValue(name).trim() || fallback);
   return {
     disc: pick('--rhea-lamp-disc', PALETTE.disc),
     off: pick('--rhea-lamp-off', PALETTE.off),
@@ -164,19 +174,26 @@ function readPalette(host) {
   };
 }
 
-function setup(host) {
-  const svg = host.querySelector('svg');
+interface LampEnvironment {
+  signal: AbortSignal;
+  isQuiet(): boolean;
+  isActive(): boolean;
+  getPointer(): Point | null;
+}
+
+function setup(host: HTMLElement, { signal, isQuiet, isActive, getPointer }: LampEnvironment) {
   const rows = Number(host.dataset.rows || 11);
   const { lamps, radius } = lampField(rows);
   const canvas = document.createElement('canvas');
   canvas.className = 'rhea-lamps-canvas';
   canvas.setAttribute('aria-hidden', 'true');
-  host.append(canvas);
   const ctx = canvas.getContext('2d');
-  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  // Still: reduced motion, or a page mode that asks for quiet (data-mode="serio").
-  const reduced = { get matches() { return motion.matches || document.documentElement.dataset.mode === 'serio'; } };
-  const state = { gx: 0, gy: 0, tx: 0, ty: 0, blink: 0, smile: 0.2, smileTarget: 0.2, ripple: null, boot: reduced.matches ? 1 : 0 };
+  if (!ctx) return null;
+  host.append(canvas);
+  const state = {
+    gx: 0, gy: 0, tx: 0, ty: 0, blink: 0, smile: 0.2, smileTarget: 0.2,
+    ripple: null as Ripple | null, boot: isQuiet() ? 1 : 0,
+  };
   let palette = readPalette(host);
   let glow = makeGlow(palette.on);
   let raf = 0;
@@ -185,6 +202,8 @@ function setup(host) {
   let blinkAt = -1;
   let nextGlance = 3;
   let size = 0;
+  let visible = false;
+  let reactionTimer = 0;
 
   const resize = () => {
     const box = host.getBoundingClientRect();
@@ -195,7 +214,7 @@ function setup(host) {
     ctx.setTransform((box.width * dpr) / 96, 0, 0, (box.height * dpr) / 96, 0, 0);
   };
 
-  const draw = (t) => {
+  const draw = (t: number) => {
     ctx.clearRect(0, 0, 96, 96);
     ctx.fillStyle = palette.disc;
     ctx.beginPath();
@@ -208,10 +227,10 @@ function setup(host) {
     ctx.beginPath();
     ctx.arc(CENTER.x, CENTER.y, 35.5, -Math.PI / 2 + 0.27, -Math.PI / 2 - 0.27 + Math.PI * 2);
     ctx.stroke();
-    const still = reduced.matches;
+    const still = isQuiet();
     for (const lamp of lamps) {
       const light = lightAt(lamp, { ...state, t, still, ripple: state.ripple });
-      if (light > 0.45 && size > 48) {
+      if (glow && light > 0.45 && size > 48) {
         const g = radius * 5.2 * light;
         ctx.globalAlpha = Math.min(1, (light - 0.4) * 1.3);
         ctx.drawImage(glow, lamp.x - g, lamp.y - g, g * 2, g * 2);
@@ -224,13 +243,14 @@ function setup(host) {
     }
   };
 
-  const tick = (now) => {
+  const tick = (now: number) => {
     raf = 0;
     const t = now / 1000;
     const dt = Math.min(0.1, last ? t - last : 0.016);
     if (last && t - last < 1 / 32) { schedule(); return; }
     last = t;
 
+    const pointer = getPointer();
     if (pointer) {
       const box = host.getBoundingClientRect();
       const reach = Math.max(box.width, 120) * 2;
@@ -259,60 +279,151 @@ function setup(host) {
     schedule();
   };
 
-  const schedule = () => {
-    if (!raf && visibleHosts.has(host) && !document.hidden && !reduced.matches) raf = requestAnimationFrame(tick);
-  };
-
   const still = () => { state.boot = 1; draw(0); };
 
-  const react = (event) => {
+  function stopAnimation() {
+    cancelAnimationFrame(raf);
+    raf = 0;
+    last = 0;
+  }
+
+  function schedule() {
+    if (!visible || !isActive() || isQuiet()) {
+      if (raf) stopAnimation();
+    } else if (!raf) {
+      raf = requestAnimationFrame(tick);
+    }
+  }
+
+  function react(event?: PointerEvent) {
     const box = host.getBoundingClientRect();
-    const u = event?.clientX ? ((event.clientX - box.left) / box.width * 96 - CENTER.x) / DISC : 0;
-    const v = event?.clientY ? ((event.clientY - box.top) / box.height * 96 - CENTER.y) / DISC : 0;
+    const u = event?.clientX && box.width ? ((event.clientX - box.left) / box.width * 96 - CENTER.x) / DISC : 0;
+    const v = event?.clientY && box.height ? ((event.clientY - box.top) / box.height * 96 - CENTER.y) / DISC : 0;
     state.ripple = { u, v, age: 0 };
     state.smileTarget = 1;
-    setTimeout(() => { if (!host.matches(':hover')) state.smileTarget = 0.2; }, 900);
-    if (reduced.matches) { state.smile = 1; still(); setTimeout(() => { state.smile = 0.2; still(); }, 900); }
+    if (isQuiet()) { state.smile = 1; still(); }
+    window.clearTimeout(reactionTimer);
+    reactionTimer = window.setTimeout(() => {
+      reactionTimer = 0;
+      if (!host.matches(':hover')) state.smileTarget = 0.2;
+      if (isActive() && isQuiet()) { state.smile = 0.2; still(); }
+    }, 900);
     host.dispatchEvent(new CustomEvent('rhea:react', { bubbles: true }));
-  };
+  }
 
-  host.addEventListener('pointerenter', () => { state.smileTarget = 1; if (reduced.matches) { state.smile = 1; still(); } });
-  host.addEventListener('pointerleave', () => { state.smileTarget = 0.2; if (reduced.matches) { state.smile = 0.2; still(); } });
-  host.addEventListener('pointerdown', react);
-  host.addEventListener('rhea:poke', () => react());
+  host.addEventListener('pointerenter', () => {
+    state.smileTarget = 1;
+    if (isQuiet()) { state.smile = 1; still(); }
+  }, { signal });
+  host.addEventListener('pointerleave', () => {
+    state.smileTarget = 0.2;
+    if (isQuiet()) { state.smile = 0.2; still(); }
+  }, { signal });
+  host.addEventListener('pointerdown', react, { signal });
+  host.addEventListener('rhea:poke', () => react(), { signal });
 
-  const refresh = () => { palette = readPalette(host); glow = makeGlow(palette.on); if (reduced.matches) still(); else schedule(); };
-  new MutationObserver(refresh).observe(document.documentElement, { attributes: true, attributeFilter: ['data-tone', 'data-theme', 'data-mode'] });
-  motion.addEventListener?.('change', () => (reduced.matches ? still() : schedule()));
-  new ResizeObserver(() => { resize(); if (reduced.matches) still(); else draw(last); }).observe(host);
-
+  const observer = new ResizeObserver(() => {
+    if (!isActive()) return;
+    resize();
+    if (isQuiet()) still(); else draw(last);
+  });
+  observer.observe(host);
   resize();
   host.classList.add('is-live');
-  if (svg) svg.setAttribute('aria-hidden', 'true');
-  if (reduced.matches) still();
-  return { schedule, still };
+  if (isQuiet()) still();
+
+  function suspend() {
+    stopAnimation();
+    window.clearTimeout(reactionTimer);
+    reactionTimer = 0;
+    state.ripple = null;
+    state.smileTarget = 0.2;
+  }
+
+  return {
+    schedule,
+    suspend,
+    setVisible(intersecting: boolean) { visible = intersecting; schedule(); },
+    refresh() {
+      palette = readPalette(host);
+      glow = makeGlow(palette.on);
+      schedule();
+      if (isActive() && isQuiet()) still();
+    },
+    dispose() {
+      suspend();
+      observer.disconnect();
+      canvas.remove();
+      host.classList.remove('is-live');
+    },
+  };
 }
 
-const controllers = new Map();
+const greetings = [
+  'Os assistentes acessam apenas a pasta autorizada.',
+  'Eu proponho; você decide.',
+  'Pode revogar meu acesso quando quiser.',
+  'Olá, eu sou a Rhea.',
+] as const;
 
-export function initRheaLamps(root = document) {
-  const io = 'IntersectionObserver' in window ? new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (entry.isIntersecting) visibleHosts.add(entry.target);
-      else visibleHosts.delete(entry.target);
-      controllers.get(entry.target)?.schedule();
-    }
+export function mountWorkspaceFace(root = document) {
+  const lifetime = new AbortController();
+  const { signal } = lifetime;
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let suspended = false;
+  let pointer: Point | null = null;
+  const environment = {
+    signal,
+    isQuiet: () => motion.matches || root.documentElement.dataset.mode === 'serio',
+    isActive: () => !suspended && !root.hidden,
+    getPointer: () => pointer,
+  };
+
+  const controllers = new Map<Element, NonNullable<ReturnType<typeof setup>>>();
+  const intersection = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) controllers.get(target)?.setVisible(isIntersecting);
   }) : null;
-  for (const host of root.querySelectorAll('[data-rhea-lamps]')) {
-    if (controllers.has(host)) continue;
-    controllers.set(host, setup(host));
-    if (io) io.observe(host);
-    else { visibleHosts.add(host); controllers.get(host).schedule(); }
+  for (const host of root.querySelectorAll<HTMLElement>('[data-rhea-lamps]')) {
+    const controller = setup(host, environment);
+    if (!controller) continue;
+    controllers.set(host, controller);
+    if (intersection) intersection.observe(host);
+    else controller.setVisible(true);
   }
-  window.addEventListener('pointermove', (event) => {
+
+  const refresh = () => { for (const controller of controllers.values()) controller.refresh(); };
+  const palette = new MutationObserver(refresh);
+  palette.observe(root.documentElement, { attributes: true, attributeFilter: ['data-tone', 'data-theme', 'data-mode'] });
+  motion.addEventListener('change', refresh, { signal });
+  window.addEventListener('pointermove', event => {
     if (event.pointerType === 'mouse') pointer = { x: event.clientX, y: event.clientY };
-  }, { passive: true });
-  document.addEventListener('visibilitychange', () => {
-    for (const c of controllers.values()) c.schedule();
-  });
+  }, { passive: true, signal });
+  root.addEventListener('visibilitychange', () => {
+    for (const controller of controllers.values()) controller.schedule();
+  }, { signal });
+
+  const greeting = root.getElementById('rhea-greeting');
+  const button = root.getElementById('rhea-poke');
+  let line = 0;
+  button?.addEventListener('click', event => {
+    if (event.detail === 0) button.querySelector('[data-rhea-lamps]')?.dispatchEvent(new CustomEvent('rhea:poke'));
+    if (greeting) greeting.textContent = greetings[line++ % greetings.length] ?? greetings[0];
+  }, { signal });
+
+  window.addEventListener('pagehide', event => {
+    suspended = true;
+    pointer = null;
+    for (const controller of controllers.values()) controller.suspend();
+    if (event.persisted) return;
+    lifetime.abort();
+    intersection?.disconnect();
+    palette.disconnect();
+    for (const controller of controllers.values()) controller.dispose();
+    controllers.clear();
+  }, { signal });
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted) return;
+    suspended = false;
+    refresh();
+  }, { signal });
 }
