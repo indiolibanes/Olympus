@@ -2,7 +2,7 @@
 
 Stage: 7 — `feat/react-library-catalog`.
 
-Status: in progress (S7-R06). The owner authorized continuing Stage 7
+Status: ready for audit (S7-R06). The owner authorized continuing Stage 7
 and integration once the stage is consolidated.
 Stage 3 stays paused under D7 at `0788bc5d0f2904317428658f826f557f487d6bfe`.
 
@@ -37,9 +37,13 @@ Library screenshot hashes matched R02. See [S7-R05](log/S7-R05.md).
 S7-R06 typed the test bot status boundary. Its scenarios and the full
 Library suite passed. See [S7-R06](log/S7-R06.md).
 
-Next action: complete the two-tree comparison, the mirror rehearsal and
-the executor review before handing Stage 7 to an independent reviewer.
-See [design](design/S7-library-catalog.md) and [round log](log/S7-R01.md).
+Verified Stage 7 product candidate: `ccbc86024423da9d5f555ecef56f80d2fb3a77a8`.
+The two-tree comparison, synthetic mirror rehearsal and executor review
+passed. See [the verification record](audit/S7.md).
+
+Next action: independent review of Stage 7 using the audited candidate
+and its verification record, followed by any confirmed corrections
+and the owner's integration decision.
 
 ## Archived S6 closure at #253
 
