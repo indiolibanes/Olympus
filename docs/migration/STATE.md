@@ -2,7 +2,7 @@
 
 Stage: 5 — `feat/react-mega-cloud`, from Stage 4 merge e72a010c1a63f4819c235f914f9f449c298cc939.
 
-Status: in progress. Stage 3 stays paused under D7 at
+Status: ready for review. Stage 3 stays paused under D7 at
 0788bc5d0f2904317428658f826f557f487d6bfe. S3-R01 and S3-R02 remain
 accepted with reservations.
 
@@ -29,8 +29,13 @@ covers the late binary response in L1. The browser regression and
 the isolated negative control verified both cases.
 See [the round log](log/S5-R03-A1.md).
 
-Next action: independent revalidation of S5-R03-A1 for the owner's
-integration decision. Further MEGA work remains deferred.
+Neon approved S5-R03-A1 statically with F1 and L1 resolved and
+no new defects. See [the verdict and runtime evidence](audit/S5-R02-R03.md).
+
+Last good product commit: `da16c5c0e011ec9bc2008ee24c329ac25676ccdb`.
+
+Next action: owner decision on Stage 5 integration. The branch includes
+the R01 MEGA migration. Further MEGA work remains deferred.
 
 ## Archived S4 closure at #251
 
