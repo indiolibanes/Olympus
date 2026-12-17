@@ -1,8 +1,10 @@
+import { showLibraryEvidence } from './evidence-views.mjs';
 import { canonicalReleaseName, filenameReference, forumDocumentTotals, registerFansubs } from './forum-names.mjs';
 import { formatSize } from './sizes.mjs';
 import { formatWait, sharedTelegramPause, retryBusyRead } from './telegram-wait.mjs';
 import { apiPath } from '../host.mjs';
 import { watchRecordedAudit } from './recorded-audit-panel.mjs';
+import { showLibraryTextList } from './text-list.mjs';
 
 const root = document.querySelector('[data-rhea-telegram-library]');
 const get = id => root.querySelector('#forum-' + id);
@@ -268,26 +270,42 @@ export async function readSourcePage(topicId, channel, { recoverCursor = false }
   return lastFailure ?? { state: 'unavailable' };
 }
 
-function postLine(post, referenceMatch, topicId) {
-  const line = element('div');
-  const title = element('strong', labels[post.kind] + (post.heading ? ' · ' + post.heading : ''));
-  const link = element('a', 'Abrir no Telegram');
-  link.href = privateLink(channelId, topicId, post.id);
-  link.target = '_blank';
-  link.rel = 'noopener noreferrer';
-  line.append(title);
-  if (post.caption) line.append(element('p', post.caption));
+function postView(post, referenceMatch, topicId) {
   const canonical = post.filename && canonicalReleaseName(post.filename, referenceMatch);
-  if (canonical) {
-    const name = element('p', canonical);
-    line.append(name);
-    if (navigator.clipboard?.writeText) {
+  const details = [];
+  const paragraph = text => details.push({ tag: 'p', text });
+  const annotation = text => details.push({ tag: 'small', text });
+  if (post.filename && canonical !== post.filename) paragraph('No Telegram · ' + post.filename);
+  if (referenceMatch?.name) {
+    if (!canonical) paragraph('Nome de referência · ' + referenceMatch.name);
+    const section = [referenceMatch.series, referenceMatch.section].filter(Boolean).join(' · ');
+    if (section) annotation(section);
+    if (referenceMatch.reason === 'tag') annotation('Sugestão pela etiqueta hexadecimal. Confira o episódio.');
+  } else if (referenceMatch) annotation('Nome original pendente de conferência.');
+  if (post.declaredSize) paragraph('Tamanho informado · ' + post.declaredSize);
+  if (post.sizeBytes !== undefined) paragraph('Tamanho do arquivo · ' + formatSize(post.sizeBytes, { exact: true }));
+  if (post.protected) paragraph('Conteúdo protegido');
+  return {
+    id: post.id, title: labels[post.kind] + (post.heading ? ' · ' + post.heading : ''),
+    caption: post.caption, canonical, allowCopy: Boolean(navigator.clipboard?.writeText), details,
+    link: privateLink(channelId, topicId, post.id),
+    edit: post.filename ? () => root.dispatchEvent(new CustomEvent('rhea:catalog-edit', { detail: post.id })) : undefined,
+  };
+}
+
+function postLine(value) {
+  const line = element('div');
+  line.append(element('strong', value.title));
+  if (value.caption) line.append(element('p', value.caption));
+  if (value.canonical) {
+    line.append(element('p', value.canonical));
+    if (value.allowCopy) {
       const copy = element('button', 'Copiar nome corrigido');
       copy.type = 'button';
       copy.className = 'editorial-action';
       copy.addEventListener('click', async () => {
         try {
-          await navigator.clipboard.writeText(canonical);
+          await navigator.clipboard.writeText(value.canonical);
           copy.textContent = 'Nome copiado';
         } catch {
           copy.textContent = 'Selecione o nome acima para copiar';
@@ -296,26 +314,30 @@ function postLine(post, referenceMatch, topicId) {
       line.append(copy);
     }
   }
-  if (post.filename && canonical !== post.filename) line.append(element('p', 'No Telegram · ' + post.filename));
-  if (referenceMatch?.name) {
-    if (!canonical) line.append(element('p', 'Nome de referência · ' + referenceMatch.name));
-    const section = [referenceMatch.series, referenceMatch.section].filter(Boolean).join(' · ');
-    if (section) line.append(element('small', section));
-    if (referenceMatch.reason === 'tag') line.append(element('small', 'Sugestão pela etiqueta hexadecimal. Confira o episódio.'));
-  } else if (referenceMatch) line.append(element('small', 'Nome original pendente de conferência.'));
-  if (post.declaredSize) line.append(element('p', 'Tamanho informado · ' + post.declaredSize));
-  if (post.sizeBytes !== undefined) line.append(element('p', 'Tamanho do arquivo · ' + formatSize(post.sizeBytes, { exact: true })));
-  if (post.protected) line.append(element('p', 'Conteúdo protegido'));
+  line.append(...value.details.map(({ tag, text }) => element(tag, text)));
+  const link = element('a', 'Abrir no Telegram');
+  Object.assign(link, { href: value.link, target: '_blank', rel: 'noopener noreferrer' });
   line.append(link);
-  if (post.filename) {
+  if (value.edit) {
     const edit = element('button', 'Editar no catálogo');
     edit.type = 'button';
     edit.className = 'editorial-action';
-    edit.setAttribute('aria-label', 'Editar no catálogo · Post #' + post.id);
-    edit.addEventListener('click', () => root.dispatchEvent(new CustomEvent('rhea:catalog-edit', { detail: post.id })));
+    edit.setAttribute('aria-label', 'Editar no catálogo · Post #' + value.id);
+    edit.addEventListener('click', value.edit);
     line.append(' ', edit);
   }
   return line;
+}
+
+function showPosts(cards) {
+  const target = get('items');
+  showLibraryEvidence('forum', target, cards, rows => target.replaceChildren(...rows.flatMap(row => {
+    const posts = row.posts.map(postLine);
+    if (!row.heading) return posts;
+    const album = element('details');
+    album.append(element('summary', row.heading), ...posts);
+    return [album];
+  })));
 }
 
 function render() {
@@ -324,8 +346,8 @@ function render() {
   const bySeason = get('size-by-season');
   total.hidden = !selected;
   bySeason.hidden = true;
-  get('size-list').replaceChildren();
-  if (!selected) { total.textContent = ''; get('items').replaceChildren(); get('more-results').hidden = true; return; }
+  showLibraryTextList(get('size-list'), []);
+  if (!selected) { total.textContent = ''; showPosts([]); get('more-results').hidden = true; return; }
   const term = get('query').value.trim().toLocaleLowerCase('pt-BR');
   const posts = [...selected.posts.values()].map(post => ({
     post, referenceMatch: post.filename ? reference?.match(post.filename) : undefined,
@@ -337,29 +359,31 @@ function render() {
   if (volumes.groups.length) {
     bySeason.hidden = false;
     const rows = volumes.groups.sort((a, b) => collator.compare(a.series, b.series) || collator.compare(a.section, b.section));
-    get('size-list').replaceChildren(...rows.map(group =>
-      element('li', [group.series, group.section, format(group)].filter(Boolean).join(' · '))));
+    showLibraryTextList(get('size-list'), rows.map(group =>
+      [group.series, group.section, format(group)].filter(Boolean).join(' · ')));
   }
   const filtered = posts.filter(({ post, referenceMatch }) =>
     [post.filename, post.heading, post.caption, referenceMatch?.name].some(value => value?.toLocaleLowerCase('pt-BR').includes(term)) || !term);
   const groups = new Map();
-  const nodes = [];
+  const cards = [];
   for (const { post, referenceMatch } of filtered.slice(0, visible)) {
-    const line = postLine(post, referenceMatch, requestsTopicId);
-    if (!post.albumId) { nodes.push(line); continue; }
-    if (!groups.has(post.albumId)) {
-      const group = element('details');
-      group.append(element('summary', 'Lote de arquivos'));
-      groups.set(post.albumId, group);
-      nodes.push(group);
+    const line = postView(post, referenceMatch, requestsTopicId);
+    if (!post.albumId) {
+      cards.push({ key: 'post:' + post.id, posts: [line] });
+      continue;
     }
-    groups.get(post.albumId).append(line);
+    if (!groups.has(post.albumId)) {
+      const card = { key: 'album:' + post.albumId, posts: [] };
+      groups.set(post.albumId, card);
+      cards.push(card);
+    }
+    groups.get(post.albumId).posts.push(line);
   }
-  for (const details of groups.values()) {
-    const count = details.children.length - 1;
-    details.firstChild.textContent += ' · ' + count + (count === 1 ? ' item' : ' itens') + ' nesta lista';
+  for (const card of groups.values()) {
+    const count = card.posts.length;
+    card.heading = 'Lote de arquivos · ' + count + (count === 1 ? ' item' : ' itens') + ' nesta lista';
   }
-  get('items').replaceChildren(...nodes);
+  showPosts(cards);
   get('more-results').hidden = filtered.length <= visible;
 }
 

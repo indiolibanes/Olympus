@@ -1,11 +1,12 @@
 """Built Library flows. Run from apps/web after npm run build."""
 import re
 from contextlib import contextmanager
+from datetime import timedelta
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
-from support.rhea_harness import API, CLOCK, Harness, VIEWPORTS
+from support.rhea_harness import API, CLOCK, DIST, Harness, VIEWPORTS
 from support.ui_helpers import Held, no_horizontal_overflow, offline_listing, tab_to, visible_text
 
 
@@ -19,6 +20,7 @@ class Library:
         self.messages = []
         self.calls = []
         self.topics = []
+        self.forum_posts = [{'id': 501, 'kind': 'document', 'filename': '[Fixture] Kite - 01.mkv', 'sizeBytes': 1000}]
         self.activity = None
         self.copy_result = None
 
@@ -42,8 +44,7 @@ class Library:
         self.calls.append((op, data))
         if request.method == 'POST' and op == 'forumpage' and self.topics and data == {'topicId': 1, 'cursor': None}:
             body = {'state': 'forum_page', 'forum': {'channelId': '22222', 'next': None, 'topicId': 1,
-                    'posts': [{'id': 501, 'kind': 'document', 'filename': '[Fixture] Kite - 01.mkv',
-                               'sizeBytes': 1000}]}}
+                    'posts': self.forum_posts}}
         elif request.method == 'POST' and op == 'stagepreview' and data is None and self.copy_result:
             token = 'A' if self.calls.count((op, None)) == 1 else 'B'
             body = {'state': 'stage_preview', 'stage': {
@@ -154,6 +155,65 @@ def reader(harness, viewport):
         expect(page.locator('#mtproto-inventory')).to_be_enabled()
 
 
+def telegram_check(harness, viewport):
+    base = Library('disconnected')
+    checks = []
+    held = Held()
+    startup = (200, {'state': 'ready'})
+
+    def api(action, route, request):
+        if action != 'telegram' or urlsplit(request.url).query:
+            return base(action, route, request)
+        if request.method == 'GET':
+            code, body = startup
+            if body is None:
+                route.fulfill(status=code, content_type='application/json', body='null')
+            else:
+                route.fulfill(status=code, json=body)
+            return True
+        if request.method != 'POST' or request.post_data is not None:
+            return 'unhandled'
+        checks.append(request.method)
+        if len(checks) == 1:
+            return held.hold(route, status=429, json={'state': 'rate_limited', 'retryAfter': 2})
+        route.fulfill(json={'state': 'verified'})
+        return True
+
+    with library(harness, viewport, 'explicit bot check and rate limit', api) as s:
+        page = s.page
+        button = page.locator('#telegram-check')
+        status = page.locator('#telegram-status')
+        page.locator('#library-flow-tools').click()
+        visible_text(status, 'Ambiente de teste configurado.')
+        assert checks == []
+        page.clock.pause_at(CLOCK + timedelta(minutes=1))
+        tab_to(page, '#telegram-check')
+        page.keyboard.press('Enter')
+        visible_text(status, 'Conferindo o canal no Telegram.')
+        expect(button).to_be_disabled()
+        held.release()
+        visible_text(status, 'Tente novamente em 2 s.')
+        page.clock.run_for(1999)
+        expect(button).to_be_disabled()
+        assert checks == ['POST']
+        page.clock.run_for(1)
+        expect(button).to_be_enabled()
+        button.click()
+        visible_text(status, 'Bot e permissões verificados no canal de teste.')
+        assert checks == ['POST', 'POST']
+
+    for startup, message in [
+        ((401, {'state': 'access_required'}), 'Entre na RHEA para verificar a conexão.'),
+        ((403, {'state': 'not_allowed'}), 'Esta conta não está autorizada a verificar o canal de teste.'),
+        ((200, None), 'A verificação está indisponível.'),
+    ]:
+        with library(harness, viewport, 'bot check unavailable: ' + message, api) as s:
+            s.page.locator('#library-flow-tools').click()
+            visible_text(s.page.locator('#telegram-status'), message)
+            expect(s.page.locator('#telegram-check')).to_be_hidden()
+            assert checks == ['POST', 'POST']
+
+
 def catalog(harness, viewport):
     api = Library()
     api.hold = 'inventory'
@@ -195,6 +255,118 @@ def catalog(harness, viewport):
         assert api.calls.count(('inventory', None)) == 2
 
 
+def catalog_preview_correction(harness, viewport):
+    api = Library()
+    title = 'Aurora <b>literal</b>'
+    api.messages = [{'id': 101, 'caption': f'Series: {title} | S02E01',
+                     'filename': 'Aurora S02E01.mkv', 'copyPolicy': 'unknown'}]
+    chunk = '**/catalog-cards.*.js'
+    with library(harness, viewport, 'catalog renderer, local correction and stale query', api) as s:
+        page = s.page
+        cards = page.locator('#catalog-items')
+        query = page.locator('#library-query')
+        expect(page.locator('#mtproto-inventory')).to_be_enabled()
+        assert not any('/catalog-cards.' in request['url'] for request in s.requests)
+        page.locator('#library-flow-tools').click()
+
+        held = Held()
+
+        def hold_renderer(route):
+            path = DIST / urlsplit(route.request.url).path.lstrip('/')
+            held.hold(route, content_type='text/javascript', body=path.read_bytes())
+
+        page.route(chunk, hold_renderer)
+        with page.expect_request(chunk) as request:
+            page.locator('#mtproto-inventory').click()
+        expect(page.locator('#catalog-result')).to_have_text('1 séries exibidas')
+        query.fill('Sem correspondência')
+        expect(page.locator('#catalog-result')).to_have_text('Nenhuma série corresponde à busca.')
+        held.release()
+        page.evaluate('async url => { await import(url) }', request.value.url)
+        expect(cards).to_be_empty()
+
+        query.clear()
+        summary = cards.locator('details > summary').first
+        expect(summary).to_contain_text(title)
+        expect(cards.locator('b')).to_have_count(0)
+        summary.press('Enter')
+        expect(cards.get_by_role('heading', name='Cobertura · Temporada 2')).to_be_visible()
+        expect(cards.get_by_role('button', name='Conferir numeração')).to_be_visible()
+        post = cards.locator('#post-101')
+        expect(post.get_by_role('link', name='Abrir no Telegram')).to_have_attribute('href', 'https://t.me/c/22222/101')
+        post.get_by_role('button', name='Editar no catálogo · Post #101').click()
+        expect(page.locator('#correction-series + .rhea-combo-trigger')).to_be_focused()
+        expect(page.locator('#correction-id')).to_have_value('101')
+        page.locator('#correction-kind').select_option('special')
+        page.get_by_role('button', name='Salvar correção').click()
+        expect(page.locator('#correction-feedback')).to_contain_text('Salvo neste navegador.')
+        assert page.evaluate("""() => JSON.parse(localStorage.getItem('rhea:telegram:catalog:v1:22222:101')).kind""") == 'special'
+        expect(cards.locator('#post-101 strong')).to_have_text('Especial 1')
+        assert not api.writes
+
+
+def duplicate_suggestions(harness, viewport, *, fail_chunk=False):
+    api = Library()
+    copy = {'caption': 'Series: Aurora | S01E01', 'filename': 'Aurora S01E01.mkv',
+            'sizeBytes': 1000, 'providerMediaId': 'fixture-media', 'copyPolicy': 'unknown'}
+    duplicates = [dict(copy, id=101, sha256='a' * 64), dict(copy, id=102, sha256='A' * 64)]
+    expected = '#101 e #102 · Metadados iguais · Mesma referência de mídia · SHA-256 igual'
+    chunk_path = '**/duplicate-rows.*.js'
+    name = 'duplicate list with unavailable renderer' if fail_chunk else 'duplicate list with delayed renderer'
+    with library(harness, viewport, name, api) as s:
+        page = s.page
+        read = page.locator('#mtproto-inventory')
+        total = page.locator('#duplicate-count')
+        items = page.locator('#duplicate-items')
+        expect(read).to_be_enabled()
+        assert not any(re.search(r'/_astro/(?:duplicate-rows|client)\.', r['url']) for r in s.requests)
+        expect(total).to_have_text('0')
+        expect(items).to_be_empty()
+        page.locator('#library-flow-tools').click()
+
+        held = Held()
+
+        def renderer(route):
+            if fail_chunk:
+                route.fulfill(content_type='text/javascript', body="throw new Error('Synthetic renderer failure')")
+            else:
+                path = DIST / urlsplit(route.request.url).path.lstrip('/')
+                held.hold(route, content_type='text/javascript', body=path.read_bytes())
+
+        page.route(chunk_path, renderer)
+        api.messages = duplicates
+        with page.expect_request(chunk_path) as request:
+            read.click()
+        expect(total).to_have_text('1')
+
+        if not fail_chunk:
+            expect(items).to_be_empty()
+            # A new inventory resets the evidence before the older import settles.
+            api.messages = []
+            read.click()
+            expect(total).to_have_text('0')
+            held.release()
+            page.evaluate('async url => { await import(url) }', request.value.url)
+            expect(items).to_be_empty()
+            api.messages = duplicates
+            read.click()
+
+        expect(total).to_have_text('1')
+        expect(items.get_by_role('listitem')).to_have_text([expected])
+        expect(page.locator('#message-count')).to_have_text('2')
+        assert not api.writes
+        api.messages = []
+        read.click()
+        expect(total).to_have_text('0')
+        expect(items).to_be_empty()
+        api.messages = duplicates
+        read.click()
+        expect(items.get_by_role('listitem')).to_have_text([expected])
+        page.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }))")
+        expect(total).to_have_text('0')
+        expect(items).to_be_empty()
+
+
 def letter_entry(harness, viewport):
     # Characterization of current behaviour, not the intended one. preview.mjs reads a letter from the
     # fragment (/rhea/library#K), but the initial empty snapshot clears it before any series exists, so the
@@ -224,6 +396,8 @@ def letter_entry(harness, viewport):
 def topics(harness, viewport):
     api = Library()
     api.topics = [{'id': 1, 'title': 'Requests'}, {'id': 30, 'title': 'Letter K'}]
+    api.forum_posts = [dict(api.forum_posts[0], id=502, albumId='fixture-album'),
+                       dict(api.forum_posts[0], id=501, albumId='fixture-album', filename='Kite - 02.mkv')]
     with library(harness, viewport, 'topic navigation', api) as s:
         page = s.page
         nav = page.locator('#library-flow')
@@ -234,13 +408,55 @@ def topics(harness, viewport):
         expect(page.locator('#flow-title-2')).to_be_focused()
         expect(nav.locator('[data-flow-go="2"]')).to_have_attribute('aria-current', 'step')
         visible_text(page.locator('#forum-status'), 'Catálogo disponível.')
-        visible_text(page.locator('#forum-items'), 'Kite')
+        items = page.locator('#forum-items')
+        album = items.locator('details > summary')
+        expect(album).to_have_text('Lote de arquivos · 2 itens nesta lista')
+        album.press('Enter')
+        expect(items.get_by_role('link', name='Abrir no Telegram')).to_have_count(2)
+        expect(items.get_by_role('link', name='Abrir no Telegram').first).to_have_attribute(
+            'href', 'https://t.me/c/22222/502')
         page.locator('#forum-query').fill('absent')
         expect(page.locator('#forum-items')).not_to_contain_text('Kite')
         nav.locator('[data-flow-go="1"]').click()
         expect(page.locator('#flow-title-1')).to_be_focused()
         expect(page.locator('#forum-inventory')).to_be_hidden()
         assert ('forumpage', {'topicId': 1, 'cursor': None}) in api.calls
+
+
+def series_evidence(harness, viewport):
+    class SeriesAPI(Library):
+        def __call__(self, action, route, request):
+            if action == 'telegram-reference' and request.method == 'GET':
+                route.fulfill(body='# Animes\n## Kite\n[Fixture] Kite - 01 [1080p]\n', content_type='text/plain')
+                return True
+            return super().__call__(action, route, request)
+
+    api = SeriesAPI()
+    with library(harness, viewport, 'series evidence opens on demand', api) as s:
+        page = s.page
+        page.locator('#library-flow-tools').click()
+        page.locator('#series-library-open').click()
+        dialog = page.locator('#series-library')
+        summary = dialog.locator('#series-library-items details > summary')
+        expect(summary).to_have_text('Kite · 0/1 com link')
+        expect(dialog.locator('#series-library-items li')).to_have_count(0)
+        summary.press('Enter')
+        row = dialog.locator('#series-library-items li')
+        expect(row).to_have_attribute('data-status', 'unchecked')
+        expect(row).to_contain_text('Kite - 01')
+        expect(row).to_contain_text('Aguardando conferência')
+        query = dialog.locator('#series-library-search')
+        query.fill('Ki')
+        expect(dialog.locator('#series-library-items details')).to_have_attribute('open', '')
+        expect(row).to_have_count(1)
+        query.fill('Outra série')
+        expect(summary).to_have_count(0)
+        query.clear()
+        expect(summary).to_have_count(1)
+        expect(row).to_have_count(0)
+        page.keyboard.press('Escape')
+        expect(dialog).to_be_hidden()
+        assert not api.writes
 
 
 def approval(harness, viewport, result):
@@ -253,8 +469,21 @@ def approval(harness, viewport, result):
         page.locator('#library-sandbox > summary').click()
         preview = page.locator('#mtproto-stagepreview')
         dialog = page.locator('#mtproto-stage-dialog')
+        chunk_path = '**/text-list-rows.*.js'
+        held = Held()
+
+        def hold_renderer(route):
+            path = DIST / urlsplit(route.request.url).path.lstrip('/')
+            held.hold(route, content_type='text/javascript', body=path.read_bytes())
+
+        if result == 'stage_done':
+            page.route(chunk_path, hold_renderer)
         for attempt in (1, 2):
-            preview.click()
+            if attempt == 1 and result == 'stage_done':
+                with page.expect_request(chunk_path) as requested:
+                    preview.click()
+            else:
+                preview.click()
             expect(dialog).to_be_visible()
             expect(dialog.get_by_role('button', name='Voltar')).to_be_focused()
             visible_text(dialog, 'Origin → Target')
@@ -264,6 +493,10 @@ def approval(harness, viewport, result):
                 page.keyboard.press('Escape')
                 expect(dialog).to_be_hidden()
                 expect(dialog.locator('li')).to_have_count(0)
+                if result == 'stage_done':
+                    held.release()
+                    page.evaluate('async url => { await import(url) }', requested.value.url)
+                    expect(dialog.locator('li')).to_have_count(0)
         api.hold = 'stagecopy'
         tab_to(page, '#mtproto-stage-confirm')
         with page.expect_request(harness.base + API + '/telegram-mtproto?op=stagecopy'):
@@ -335,6 +568,82 @@ class Scripted(Library):
                 route.fulfill(json=body)
                 return True
         return super().__call__(action, route, request)
+
+
+def metadata_result(harness, viewport):
+    class MetadataAPI(Library):
+        def __call__(self, action, route, request):
+            if action == 'anime-metadata' and request.method == 'POST':
+                assert request.post_data_json == {'title': 'Aurora'}, request.post_data_json
+                route.fulfill(json={'state': 'candidates', 'candidates': [{
+                    'id': 17, 'titles': ['Aurora <b>literal</b>', 'Aurora'], 'format': 'TV',
+                    'studios': ['Estúdio sintético'], 'genres': ['Drama'],
+                    'url': 'https://example.invalid/anime/17', 'cover': 'https://example.invalid/image.png',
+                }]})
+                return True
+            return super().__call__(action, route, request)
+
+    api = MetadataAPI()
+    with library(harness, viewport, 'metadata result and provider reset', api) as s:
+        page = s.page
+        page.locator('#library-flow-tools').click()
+        page.locator('#anime-metadata > summary').click()
+        cards = page.locator('#anime-lookup-results')
+        page.locator('#anime-provider').select_option('anilist')
+        page.locator('#anime-title').fill('Aurora')
+        submit = page.locator('#anime-lookup-form button[type="submit"]')
+        held = Held()
+        chunk_path = '**/evidence-cards.*.js'
+
+        def hold_renderer(route):
+            file = DIST / urlsplit(route.request.url).path.lstrip('/')
+            held.hold(route, content_type='text/javascript', body=file.read_bytes())
+
+        page.route(chunk_path, hold_renderer)
+        with page.expect_request(chunk_path) as requested:
+            submit.click()
+        page.locator('#anime-provider').select_option('mal')
+        held.release()
+        page.evaluate('async url => { await import(url) }', requested.value.url)
+        expect(cards).to_be_empty()
+        page.locator('#anime-provider').select_option('anilist')
+        submit.click()
+        expect(cards.get_by_role('heading')).to_have_text('Aurora <b>literal</b>')
+        expect(cards.locator('b')).to_have_count(0)
+        expect(cards.get_by_role('link', name='Ver no AniList')).to_have_attribute('href', 'https://anilist.co/anime/17')
+        expect(cards.get_by_role('link', name='Abrir capa')).to_have_count(0)
+        page.locator('#anime-provider').select_option('mal')
+        expect(cards).to_be_empty()
+        assert not api.writes
+
+
+def recorded_audit(harness, viewport):
+    api = Scripted()
+    api.topics = [{'id': 1, 'title': 'Requests'}, {'id': 30, 'title': 'Letter K'},
+                  {'id': 31, 'title': 'Letter K [NEW]'}]
+    with library(harness, viewport, 'recorded audit shows each destination separately', api) as s:
+        page = s.page
+        page.locator('#library-step-history [data-flow-go="2"]').click()
+        form = page.locator('#forum-recorded-audit-form')
+        expect(form).to_be_visible()
+        topic = form.locator('select')
+        topic.select_option('31')
+        result = page.locator('#forum-recorded-audit-report')
+        api.allow('rebuildinspect', 'rebuild_inspect', {'letter': 'K', 'topicId': 31}, report={
+            'expected': 2,
+            'local': {'present': 2, 'recorded': 2, 'missing': [], 'extra': 0},
+            'backup': {'present': 1, 'recorded': 2, 'missing': [101], 'extra': 0},
+        })
+        form.get_by_role('button', name='Conferir registros da cópia').click()
+        expect(result.get_by_role('heading')).to_have_text(['Tópico organizado', 'Backup'])
+        expect(result.locator('section').first).to_contain_text('2 de 2 publicações previstas presentes')
+        backup = result.locator('section').last
+        expect(backup).to_contain_text('1 de 2 publicações previstas presentes')
+        backup.locator('summary').press('Enter')
+        expect(backup.locator('details p')).to_have_text('#101')
+        topic.select_option('30')
+        expect(result).to_be_empty()
+        assert api.pending is None and not api.writes
 
 
 def enrollment(harness, viewport):
@@ -523,12 +832,19 @@ if __name__ == '__main__':
     with sync_playwright() as pw, Harness(pw) as harness:
         for viewport in VIEWPORTS:
             reader(harness, viewport)
+            telegram_check(harness, viewport)
             catalog(harness, viewport)
+            catalog_preview_correction(harness, viewport)
+            duplicate_suggestions(harness, viewport)
+            duplicate_suggestions(harness, viewport, fail_chunk=True)
             letter_entry(harness, viewport)
             topics(harness, viewport)
+            series_evidence(harness, viewport)
             approval(harness, viewport, 'stage_done')
             approval(harness, viewport, 'unavailable')
             queue(harness, viewport)
             rebuild(harness, viewport)
+            metadata_result(harness, viewport)
+            recorded_audit(harness, viewport)
             enrollment(harness, viewport)
             mirror(harness, viewport)

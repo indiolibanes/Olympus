@@ -1,5 +1,57 @@
 # Migration state
 
+Stage: 7 — `feat/react-library-catalog`.
+
+Status: ready for review (S7-R06). Neon approved the stage statically
+with an environment reservation.
+Stage 3 stays paused under D7 at `0788bc5d0f2904317428658f826f557f487d6bfe`.
+
+Last good commit: `8c02ac907eaade895be13d915c455f392c24e3e9` (PR #253 merge).
+The [post-merge UI check](https://github.com/indiolibanes/RHEA/actions/runs/50130366260) passed.
+
+S7-R01 migrated read-only duplicate suggestions to TypeScript and a
+deferred React view. The three standalone mirrored smokes and the bundled Library flows
+passed. The stale-snapshot negative control, build, typechecks, web,
+adapter, MCP and lazy checks also passed. The one
+desktop approval screenshot discrepancy matched on three isolated
+rechecks per tree. Canonical screenshots were preserved.
+
+The S7-R01 [pinned UI workflow](https://github.com/indiolibanes/RHEA/actions/runs/50134148541)
+passed on `9b6887acc3a849728fd18aa4bd83378e1504e3de` on its second attempt.
+
+S7-R02 migrated the read-only catalog results and preserved the correction
+form, its browser storage and the shared episode audit entry point. Local
+flows and the 99-record visual comparison passed. See [S7-R02](log/S7-R02.md).
+
+S7-R03 migrated text lists for reader and mirror approval, receipts,
+imports and forum volume. Approval details stay visible during deferred
+loading. See [S7-R03](log/S7-R03.md).
+
+S7-R04 migrated provider and recorded-audit results, including clearing
+across provider and topic changes. See [S7-R04](log/S7-R04.md).
+
+S7-R05 migrated forum topic posts and series evidence. Built Library
+flows and the standalone letter rebuild smoke passed. All eight local
+Library screenshot hashes matched R02. See [S7-R05](log/S7-R05.md).
+
+S7-R06 typed the test bot status boundary. Its scenarios and the full
+Library suite passed. See [S7-R06](log/S7-R06.md).
+
+Verified Stage 7 product candidate: `ccbc86024423da9d5f555ecef56f80d2fb3a77a8`.
+The two-tree comparison, synthetic mirror rehearsal and executor review
+passed. Neon reviewed the exact candidate and requested no patch.
+See [the verdict and verification record](audit/S7.md).
+
+The owner authorized integration. [S7-R06-A1](log/S7-R06-A1.md)
+aligns the mobile smoke fixture with the metadata endpoint.
+Next action: complete PR #254 checks and integrate Stage 7.
+
+## Archived S6 closure at #253
+
+[PR #253](https://github.com/indiolibanes/RHEA/pull/253) is merged. F1, F2
+and H1 were fixed with regression coverage at both widths.
+The historical entry below predates integration.
+
 Stage: 6 — `feat/react-image-catalog`, from Stage 5 merge
 `b942563e064a5c929e9cb4e1b3bd57cf822459df`.
 
