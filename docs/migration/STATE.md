@@ -3,7 +3,7 @@
 Stage: 6 — `feat/react-image-catalog`, from Stage 5 merge
 `b942563e064a5c929e9cb4e1b3bd57cf822459df`.
 
-Status: ready for audit, pending the closing push UI check. Stage 3 stays paused under D7 at
+Status: ready for audit. Stage 3 stays paused under D7 at
 0788bc5d0f2904317428658f826f557f487d6bfe. S3-R01 and S3-R02 remain
 accepted with reservations.
 
@@ -31,8 +31,12 @@ retry. Local web, adapter, MCP, typechecks and browser validation
 passed. The synthetic host mirror and its rollback verified. See
 [round log](log/S6-R04.md) for results and known gaps.
 
-Next action: review S6-R01 through R04 independently after the
-closing push UI check, starting with `docs/migration/log/S6-R04.md`.
+Last good commit: `6472015c8fd9df7b819e9b44e6f63c1584b6d547`. The
+[pinned UI workflow](https://github.com/indiolibanes/RHEA/actions/runs/50115448647)
+passed on this commit.
+
+Next action: review S6-R01 through R04 independently, starting with
+`docs/migration/log/S6-R04.md`.
 Further MEGA work remains deferred.
 
 ## Archived S5 closure at #252
