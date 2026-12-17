@@ -53,6 +53,10 @@ const viewChanged = 'A pasta ou a visualização mudou. Abra a ação novamente.
 const expired = (error: unknown) => error instanceof Error && 'status' in error && error.status === 401;
 const labelFor = (files: Entry[]) => files.length === 1 ? '“' + files[0]?.name + '”' : files.length + ' itens';
 
+export function isDriveAccountConflict(error: unknown) {
+  return error instanceof Error && 'status' in error && error.status === 409 && /conta mudou/i.test(error.message);
+}
+
 export function createDriveWrites(options: Options) {
   const { state, client, ask, toast, paint, openDetail } = options;
   const view = () => JSON.stringify([state.folder.id, state.view, state.search, state.kind]);
@@ -125,7 +129,7 @@ export function createDriveWrites(options: Options) {
       if (journal) {
         try { await journal(item, failed); } catch { logFailed = true; }
       }
-      if (expired(failed)) break;
+      if (expired(failed) || isDriveAccountConflict(failed)) break;
     }
     if (logFailed && current(context)) toast('O navegador não conseguiu guardar parte do histórico.', { tone: 'yellow' });
     return { done, error };

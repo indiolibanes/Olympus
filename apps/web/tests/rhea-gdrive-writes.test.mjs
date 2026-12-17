@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { DriveApiError } from '../src/rhea/gdrive/api.mjs';
 import { createDriveWrites } from '../src/rhea/gdrive/writes.ts';
 
 const folder = { id: 'origin', name: 'Origin' };
@@ -74,6 +75,53 @@ test('keeps the original receipt when the account changes during a batch', async
   assert.equal(receipts[0].result, 'confirmed');
   assert.deepEqual(state.items, [file, second]);
   assert.deepEqual(notices, []);
+});
+
+test('an account conflict stops a move batch and preserves its confirmed receipts', async () => {
+  const failures = [];
+  const { state, client, writes, receipts, calls, notices } = setup({ failure: error => failures.push(error) });
+  const third = { ...file, id: 'third' };
+  state.items.push(third);
+  const conflict = new DriveApiError('A conta mudou.', 409);
+  const move = client.move;
+  client.move = async (item, destination, parent) => {
+    if (item === second) {
+      calls.push(['move', item.id, destination, parent]);
+      throw conflict;
+    }
+    return move(item, destination, parent);
+  };
+
+  await writes.moveMany([file, second, third], target);
+
+  assert.deepEqual(calls.map(([, id]) => id), [file.id, second.id]);
+  assert.deepEqual(receipts.map(({ key, account, result }) => [key, account, result]),
+    [[file.id, 'synthetic-a', 'confirmed'], [second.id, 'synthetic-a', 'failed']]);
+  assert.deepEqual(state.items, [second, third]);
+  assert.match(notices[0].message, /movido para/);
+  assert.deepEqual(failures, [conflict]);
+});
+
+test('a file revision conflict does not stop the rest of a move batch', async () => {
+  const failures = [];
+  const { state, client, writes, receipts, calls } = setup({ failure: error => failures.push(error) });
+  const conflict = new DriveApiError('O arquivo mudou desde a leitura.', 409);
+  const move = client.move;
+  client.move = async (item, destination, parent) => {
+    if (item === file) {
+      calls.push(['move', item.id, destination, parent]);
+      throw conflict;
+    }
+    return move(item, destination, parent);
+  };
+
+  await writes.moveMany([file, second], target);
+
+  assert.deepEqual(calls.map(([, id]) => id), [file.id, second.id]);
+  assert.deepEqual(receipts.map(({ key, result }) => [key, result]),
+    [[file.id, 'failed'], [second.id, 'confirmed']]);
+  assert.deepEqual(state.items, [file]);
+  assert.deepEqual(failures, [conflict]);
 });
 
 test('move undo uses the captured origin and refuses a different session', async () => {

@@ -1392,6 +1392,46 @@ def write_session(h, width, path, case):
         s.assert_clean()
 
 
+def write_batch_account_conflict(h, width, path):
+    class Stars(Explorer):
+        def __init__(self):
+            super().__init__()
+            self.writes = []
+
+        def listing(self, route, body):
+            body['files'] = [
+                dict(id=f'image-{index}', name=f'{A}.jpg {index}', mimeType='image/jpeg',
+                     image=True, parent=body['folder']['id'])
+                for index in range(3)
+            ]
+            route.fulfill(json=body)
+            return True
+
+        def __call__(self, action, route, request):
+            if action != 'mobile-drive-star':
+                return super().__call__(action, route, request)
+            body = request.post_data_json
+            self.writes.append(body)
+            if len(self.writes) == 1:
+                route.fulfill(json=dict(id=body['fileId'], starred=True))
+            else:
+                route.fulfill(status=409, json=dict(error='A conta mudou.'))
+            return True
+
+    api = Stars()
+    with h.scenario('Drive batch account conflict ' + path, width, api=api) as s:
+        p = s.page
+        drive(s, path, A)
+        for box in p.locator('#gd-files .gd-check').all():
+            box.check()
+        expect(p.locator('#gd-selection-count')).to_have_text('3 itens selecionados')
+        p.locator('#gd-bulk-star').click()
+        expect(p.locator('#gd-toasts')).to_contain_text('A conta mudou. Recarregando…')
+        assert len(api.writes) == 2
+        assert all(write['account'] == A and write['starred'] for write in api.writes)
+        s.assert_clean()
+
+
 def notification_undo(h, width, path):
     class StarDrive(DetailDrive):
         def __call__(self, action, route, request):
@@ -1915,6 +1955,7 @@ if __name__ == '__main__':
                 superseded_drive_session(harness, width, path)
                 for case in ('normal', 'stale-confirm', 'stale-undo'):
                     write_session(harness, width, path, case)
+                write_batch_account_conflict(harness, width, path)
                 notification_undo(harness, width, path)
                 preview_lifetime(harness, width, path)
                 for case in DETAIL_CASES:

@@ -71,10 +71,15 @@ in both the UI and the API account cache. See log/S4-R18.md.
 
 S4-R18-A1: Neon F1 through F3 fixed. Disconnect settlement and recognition
 results respect their originating generation, and workspace boundaries
-clear the recognition lens. See log/S4-R18-A1.md.
+clear the recognition lens. Pinned push run 49953413145 passed.
+See log/S4-R18-A1.md.
 
-Next action: validate the R18 corrections in the pinned workflow and
-reconcile the independent review before proposing Stage 4 integration.
+S4-R19: shared Drive and Acervo batches stop when the server reports an
+account change. Prior receipts and ordinary revision-conflict behavior
+are preserved. See log/S4-R19.md.
+
+Next action: verify the cumulative workflow for R19 and reconcile the
+independent review of R18-A1 and R19 before proposing Stage 4 integration.
 Stage 4 remains open and Stage 3 remains paused.
 
 Broken or unverified: candidate artifact 16845120736 was not downloaded by the audit (blocked host). Local Chromium 141 reported an aborted status read during the mobile #telegram redirect. The audit could not reproduce it with Chromium 158, a 153 headless shell or CPU throttling, and pinned CI passed. Whether the initial-load case should tolerate that superseded abort is an owner or stage 3 decision. S2 F4/F5/A2 and paused S3 N2/Q2 remain open.

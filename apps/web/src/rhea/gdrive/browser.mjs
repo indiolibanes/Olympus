@@ -19,12 +19,12 @@ import { formatSize } from '../library/sizes.mjs';
 import { needsImageName } from '../iris/naming.mjs';
 import { artworkId } from '../pixiv.mjs';
 import { filenameSource, illustrationCollection } from '../illustration-sources.mjs';
-import { DriveApiError, driveClient } from './api.mjs';
+import { driveClient } from './api.mjs';
 import { createRecognizer, pixivFacts, ratingLabels } from './recognize.mjs';
 import { applyPlan, planArtists } from './organize.mjs';
 import { createArtistOrganizer } from './artist-organizer.ts';
 import { createDuplicateReview } from './duplicate-review.ts';
-import { createDriveWrites } from './writes.ts';
+import { createDriveWrites, isDriveAccountConflict } from './writes.ts';
 import { createDriveConnection } from './connection.ts';
 import { createDriveNavigation } from './navigation.ts';
 import { findIllustrationLibrary } from './illustration-library.mjs';
@@ -82,7 +82,7 @@ function failure(error) {
     connection.consent('A sessão do Drive expirou. Autorize de novo.');
     return;
   }
-  if (error?.status === 409 && /conta mudou/i.test(error.message)) {
+  if (isDriveAccountConflict(error)) {
     toast(error.message + ' Recarregando…', { tone: 'yellow' });
     setTimeout(() => location.reload(), 1200);
     return;
