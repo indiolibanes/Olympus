@@ -25,6 +25,7 @@ class Assistant:
         self.hold_grants = False
         self.hold_plans = False
         self.grants_unavailable = False
+        self.review_missing = False
         self.plan_state = 'PROPOSED'
 
     def __call__(self, action, route, request):
@@ -44,6 +45,9 @@ class Assistant:
             return True
         if action == 'mcp-review' and self.consent and request.method == 'GET':
             assert parse_qs(urlsplit(request.url).query) == {'id': [REQUEST]}
+            if self.review_missing:
+                route.fulfill(status=404, json={'error': 'Solicitação expirada.'})
+                return True
             route.fulfill(json=dict(id=REQUEST, client='ChatGPT', label='Conexão sintética', account='Drive sintético',
                                     redirectOrigin='https://assistant.example.test', redirectPath='/callback',
                                     canOrganize=True, canPropose=False, proof=PROOF))
@@ -115,7 +119,7 @@ def legacy_namespace(scenario, base):
     scenario.assert_clean()
 
 
-def consent(scenario, base, mock, *, revalidate=False):
+def consent(scenario, base, mock, *, revalidate=False, accepted=True):
     page = scenario.page
     page.goto(base + '/rhea/?mcp_request=' + REQUEST + '#mcp-review')
     approve = page.locator('#mcp-approve')
@@ -134,9 +138,10 @@ def consent(scenario, base, mock, *, revalidate=False):
         expect(page.locator('#mcp-deny')).to_be_disabled()
         mock.pending.release()
         expect(approve).to_be_enabled()
-    approve.click()
+    decision = approve if accepted else page.locator('#mcp-deny')
+    decision.click()
     page.wait_for_url(base + '/rhea/#assistente')
-    assert mock.posts == [('mcp-approve', {'id': REQUEST, 'accepted': True, 'proof': PROOF})]
+    assert mock.posts == [('mcp-approve', {'id': REQUEST, 'accepted': accepted, 'proof': PROOF})]
     assert page.evaluate("sessionStorage.getItem('rhea-mcp-request')") is None
     scenario.assert_clean()
 
@@ -156,6 +161,17 @@ def stale_plans(scenario, base, mock):
     scenario.assert_clean()
 
 
+def expired_consent(scenario, base, mock):
+    mock.review_missing = True
+    page = scenario.page
+    page.goto(base + '/rhea/?mcp_request=' + REQUEST + '#mcp-review')
+    expect(page.locator('#mcp-notice')).to_have_text('Solicitação expirada.')
+    expect(page.locator('#mcp-approval')).to_be_hidden()
+    assert page.evaluate("sessionStorage.getItem('rhea-mcp-request')") is None
+    assert not mock.posts
+    scenario.assert_clean()
+
+
 def check_assistant(harness, viewport, *, revalidate=True, snapshot=None):
     api = Assistant()
     with harness.scenario('Assistant providers and plans', viewport, api=api) as scenario:
@@ -165,6 +181,12 @@ def check_assistant(harness, viewport, *, revalidate=True, snapshot=None):
     api = Assistant(consent=True)
     with harness.scenario('Assistant explicit consent', viewport, api=api) as scenario:
         consent(scenario, harness.base, api, revalidate=revalidate)
+    api = Assistant(consent=True)
+    with harness.scenario('Assistant consent declined', viewport, api=api) as scenario:
+        consent(scenario, harness.base, api, accepted=False)
+    api = Assistant(consent=True)
+    with harness.scenario('Assistant consent expired', viewport, api=api) as scenario:
+        expired_consent(scenario, harness.base, api)
     if revalidate:
         api = Assistant()
         with harness.scenario('Assistant superseded proposal response', viewport, api=api) as scenario:
