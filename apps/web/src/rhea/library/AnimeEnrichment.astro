@@ -286,7 +286,11 @@
   </div>
 </dialog>
 <script>
+  import { installOperationFigures } from './operation-view.mjs';
+  import { mountOperationFiguresPreview } from './operation-figures-preview';
   import './anime-enrichment-panel.mjs';
+
+  installOperationFigures(mountOperationFiguresPreview);
 </script>
 <style>
   #enrich-form .library-actions, .library-field-row { grid-column: 1 / -1; }

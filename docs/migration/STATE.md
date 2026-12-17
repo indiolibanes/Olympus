@@ -3,9 +3,14 @@
 Stage: 8 — `feat/react-library-rebuild`, from Stage 7 merge
 `ffd5ae536998e9cc578ac566a4402aa0a9e0e1e1`.
 
-Status: in progress. S8-R01 starts with the figures in the letter
-rebuild review. See [the design](design/S8-library-rebuild.md) and
-[round log](log/S8-R01.md).
+Status: in progress. S8-R01 migrated the plan and metadata figures
+in the letter rebuild review to a deferred typed React view. The
+native numbers stay visible while the view loads. See [the design](design/S8-library-rebuild.md)
+and [round log](log/S8-R01.md).
+
+Next action: migrate the rebuild activity presentation while preserving
+its existing controls and separate receipts in
+`apps/web/src/rhea/library/rebuild-activity.mjs`.
 
 Stage 3 remains paused under D7. Checked on 17 December 2026:
 `0788bc5d0f2904317428658f826f557f487d6bfe` is the tip of
@@ -23,6 +28,8 @@ and [web and MCP](https://github.com/indiolibanes/RHEA/actions/runs/50158366207)
 passed. The [post-merge UI workflow](https://github.com/indiolibanes/RHEA/actions/runs/50160317692)
 verifies main. Neon approved the product candidate statically with an
 environment reservation.
+The synthetic host rehearsal verified the 270-file merge mirror and
+restored the exact previous manifest on rollback.
 
 Stage 7 base: `8c02ac907eaade895be13d915c455f392c24e3e9` (PR #253 merge).
 The [post-merge UI check](https://github.com/indiolibanes/RHEA/actions/runs/50130366260) passed.

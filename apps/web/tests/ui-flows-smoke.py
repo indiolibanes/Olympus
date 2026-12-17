@@ -798,15 +798,42 @@ def rebuild(harness, viewport):
     api = Rebuild()
     with library(harness, viewport, 'letter approval, reload and receipts', api) as s:
         page = s.page
+        chunk_path = '**/operation-figures.*.js'
+        held = Held()
+
+        def hold_figures(route):
+            path = DIST / urlsplit(route.request.url).path.lstrip('/')
+            held.hold(route, content_type='text/javascript', body=path.read_bytes())
+
         page.get_by_role('button', name='Continuar para os tópicos').click()
         page.locator('#forum-organize').click()
         expect(page.locator('#enrich-letter-title')).to_be_focused()
-        page.get_by_role('button', name='Organizar letra K').click()
+        assert not any('/operation-figures.' in request['url'] for request in s.requests)
+        page.route(chunk_path, hold_figures)
+        with page.expect_request(chunk_path) as chunk:
+            page.get_by_role('button', name='Organizar letra K').click()
+
         expect(page.locator('#enrich-rebuild-title')).to_be_focused()
         authorize = page.get_by_role('button', name='Autorizar escrita', exact=True)
-        expect(authorize).to_be_enabled(timeout=12000)
-        visible_text(page.locator('#enrich-op-state'), 'Pronta para autorizar')
-        assert api.plan and not api.approvals
+        counts = page.locator('#enrich-plan-counts')
+        enrichment = page.locator('#enrich-plan-enrichment')
+        try:
+            expect(authorize).to_be_enabled(timeout=12000)
+            visible_text(page.locator('#enrich-op-state'), 'Pronta para autorizar')
+            expect(counts).to_be_visible()
+            expect(counts.locator('li')).to_have_text(['2 blocos de obras', '2 publicações'])
+            expect(enrichment.locator('li')).to_have_text(['1 ficha'])
+            counts.locator('li').first.evaluate("item => item.setAttribute('data-test-native', '')")
+            assert api.plan and not api.approvals
+        finally:
+            held.release()
+
+        page.evaluate('async url => { await import(url) }', chunk.value.url)
+        expect(counts.locator('[data-test-native]')).to_have_count(0)
+        expect(counts.locator('li')).to_have_text(['2 blocos de obras', '2 publicações'])
+        expect(counts.locator('li > b')).to_have_text(['2', '2'])
+        expect(enrichment.locator('li')).to_have_text(['1 ficha'])
+        assert not api.approvals
         api.authorizing = True
         authorize.click()
         expect(authorize).to_be_disabled()
