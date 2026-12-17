@@ -2,6 +2,7 @@ import { createDrag } from './drag.ts';
 import { mountNotifications } from './notifications.ts';
 import { mountRows } from './row-view.ts';
 import { mountDetails } from './details.ts';
+import { recognitionInsight } from './insight.ts';
 import { createActions, projectRows } from './rows.ts';
 import { allowed, mountSelection } from './selection.ts';
 import { mountDisplay, preferences } from './display.ts';
@@ -432,7 +433,7 @@ const details = mountDetails({
   mount: mountReact, byId, state, client, collectionMode, isFolder, inTrash, shortDate, actionsFor, failure,
   kind: file => kindLabel(fileKind(file)),
   size: bytes => formatSize(bytes, { exact: true }),
-  paintInsight, recognize: file => recognizeOne(file), recognized: file => Boolean(recognizer.result(file.id)?.sample),
+  insight: insightFor, recognize: file => recognizeOne(file), recognized: file => Boolean(recognizer.result(file.id)?.sample),
   sources(file) {
     const links = [];
     const pixiv = pixivFacts(file, parentName(file));
@@ -464,35 +465,37 @@ function suggestedName(file, suggestion) {
   return (fresh ? suggestion.name + extension : suggestion.name + ' - ' + stem + extension).slice(0, 200);
 }
 
-function paintInsight(file) {
-  const box = byId('gd-insight');
+function insightFor(file) {
   const { value, facts } = recognizer.describe(file, parentName(file), similarity);
-  box.replaceChildren();
-  if (!value.analysis && !value.sample && !facts.length) { box.hidden = true; return; }
-  box.hidden = false;
-  box.append(element('h3', '', 'O que a RHEA reconheceu'));
-  const list = element('ul');
-  const { analysis } = value;
-  if (analysis?.characters?.length) list.append(element('li', '', 'Personagens: ' + analysis.characters.slice(0, 5).map(item => item.name.replaceAll('_', ' ') + ' (' + Math.round(item.score * 100) + '%)').join(', ')));
-  if (analysis?.works?.length) list.append(element('li', '', 'Obras: ' + analysis.works.slice(0, 3).map(item => item.name.replaceAll('_', ' ')).join(', ')));
-  if (analysis?.traits?.length) list.append(element('li', '', 'Traços: ' + analysis.traits.slice(0, 8).map(item => item.name ?? item).join(', ')));
-  if (analysis?.rating) list.append(element('li', '', 'Conteúdo: ' + ratingLabels[analysis.rating]));
-  if (similarity.has(file.id)) list.append(element('li', '', 'Semelhança com ' + recognizer.referenceLabel + ': ' + Math.round(similarity.get(file.id) * 100) + '%'));
-  for (const item of facts.filter(item => ['duplicate', 'quality'].includes(item.lens))) list.append(element('li', '', item.text));
-  if (value.sample) list.append(element('li', '', 'Impressão visual calculada no navegador.'));
-  box.append(list);
+  const analysis = value.analysis;
   const suggestion = analysis?.suggestion;
-  if (suggestion) {
-    const proposed = suggestedName(file, suggestion);
-    box.append(element('p', 'meta', 'Nome sugerido (' + suggestion.kind + ', ' + Math.round(suggestion.score * 100) + '%): ' + proposed));
-    box.append(button('Aplicar nome sugerido', async () => {
-      try {
-        const updated = patch(await client.rename({ ...file, parent: file.parent ?? state.folder.id }, proposed));
-        paint();
-        openDetail(updated);
-        toast('Renomeado para “' + updated.name + '”.', { tone: 'green', undo: async () => { await client.rename(updated, file.name); await load(); } });
-      } catch (error) { failure(error); }
-    }, 'gd-btn gd-green'));
+  const proposed = suggestion && suggestedName(file, suggestion);
+  const score = similarity.get(file.id);
+  return recognitionInsight({
+    analysis, fingerprint: Boolean(value.sample), facts,
+    ratingLabel: analysis?.rating ? ratingLabels[analysis.rating] : undefined,
+    reference: score == null ? undefined : { score, label: recognizer.referenceLabel },
+    suggestion: suggestion && {
+      ...suggestion, name: proposed, apply: () => applySuggestedName(file, proposed),
+    },
+  });
+}
+
+async function applySuggestedName(file, proposed) {
+  const account = client.account;
+  try {
+    const renamed = await client.rename({ ...file, parent: file.parent ?? state.folder.id }, proposed);
+    if (disposed || client.account !== account || byId('gd-app').hidden) return;
+    const updated = patch(renamed);
+    paint();
+    if (state.detail === file.id) openDetail(updated);
+    toast('Renomeado para “' + updated.name + '”.', { tone: 'green', undo: async () => {
+      if (client.account !== account) throw new Error('A conta mudou.');
+      await client.rename(updated, file.name);
+      await load();
+    } });
+  } catch (error) {
+    if (!disposed && client.account === account) failure(error);
   }
 }
 
@@ -502,7 +505,7 @@ function refreshBadges() {
   recognizer.refresh(state.items);
   similarity = recognizer.hasReference ? recognizer.scores(state.items) : new Map();
   paint();
-  if (state.detail && find(state.detail)) paintInsight(find(state.detail));
+  details.refreshInsight();
   byId('gd-lens').hidden = false;
 }
 

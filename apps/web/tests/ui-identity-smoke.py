@@ -513,6 +513,49 @@ DETAIL_CASES = ('origins', 'refresh', 'image-401', 'info-401', 'image-302', 'inf
                 'dispose-image-ok', 'dispose-info-ok', 'dispose-image-401', 'dispose-info-401')
 
 
+def recognition_insight(h, width, path):
+    class RecognitionDrive(DetailDrive):
+        second_photo = True
+
+        def listing(self, route, body):
+            class Reply:
+                def fulfill(self, json):
+                    json['files'][1]['name'] = 'Synthetic 123456789_p0.jpg'
+                    route.fulfill(json=json)
+            return super().listing(Reply(), body)
+
+    with h.scenario('recognition results ' + path, width, api=RecognitionDrive()) as s:
+        p = s.page
+        drive(s, path, A)
+        insight = p.locator('#gd-insight')
+        files = p.locator('#gd-files .gd-name button')
+        main = files.filter(has_text=A + '.jpg')
+        other = files.filter(has_text='Synthetic 123456789_p0.jpg')
+        main.click()
+        expect(p.locator('#gd-facts')).to_contain_text('Test owner')
+        expect(insight).to_be_hidden()
+        expect(insight).to_be_empty()
+        if 'acervo' in path:
+            p.get_by_role('button', name='Reconhecer esta imagem').click()
+            expect(insight.get_by_role('heading')).to_have_text('O que a RHEA reconheceu')
+            expect(insight).to_contain_text('Impressão visual calculada no navegador.')
+        other.press('Enter')
+        expect(p.locator('#gd-detail-name')).to_have_text('Synthetic 123456789_p0.jpg')
+        expect(p.locator('#gd-facts')).to_contain_text('Second owner')
+        expect(insight).not_to_contain_text('Impressão visual calculada no navegador.')
+        if 'acervo' in path:
+            expect(insight.get_by_role('heading')).to_be_visible()
+            expect(insight.locator('ul li')).to_have_count(0)
+        else:
+            expect(insight).to_be_hidden()
+            expect(insight).to_be_empty()
+        p.locator('#gd-detail-close').click()
+        expect(insight).to_be_hidden()
+        expect(insight).to_be_empty()
+        assert s.api.writes == []
+        s.assert_clean()
+
+
 def notice_timers(h, width, path):
     class Downloads(DetailDrive):
         def __call__(self, action, route, request):
@@ -1072,6 +1115,7 @@ if __name__ == '__main__':
             collection_trail(harness, width)
             row_filter(harness, width)
             for path in ('/rhea/gdrive/', '/rhea/iris/acervo/'):
+                recognition_insight(harness, width, path)
                 notice_timers(harness, width, path)
                 notification_undo(harness, width, path)
                 preview_lifetime(harness, width, path)
