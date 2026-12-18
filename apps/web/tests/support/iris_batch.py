@@ -82,6 +82,12 @@ def batch_retries(h, viewport, png):
         expect(origin).to_have_attribute('rel', 'noopener noreferrer')
         expect(results.locator('li > p').first).to_have_text(ERROR)
         expect(results.locator('li > p').last).to_contain_text('Incluído em um ZIP disponível')
+        expect(p.locator('#iris-resume-zip')).to_have_text('Abrir ZIP guardado')
+        p.locator('#iris-diagnose').press('Enter')
+        diagnosis = p.locator('#iris-diagnosis')
+        visible_text(diagnosis, '1 original guardado')
+        expect(diagnosis).to_contain_text('2 originais com falha de preparação.')
+        expect(diagnosis).to_contain_text('Abra o ZIP guardado para preparar outro só com os faltantes.')
         assert api.requested == [1, 2, 3]
 
         rights.uncheck()

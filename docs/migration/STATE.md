@@ -30,8 +30,14 @@ S9-R05 moved the Íris result cards to React. The browser checks covered
 selection through pagination and hidden results, saved history badges,
 and reopening a ZIP at both widths. See [the round log](log/S9-R05.md).
 
-Next action: characterize the saved ZIP recovery and diagnosis views
-in `src/rhea/iris/panel.mjs`.
+S9-R06 characterized the ZIP recovery panel and diagnosis at both
+viewport widths. A checkpoint produced by the stage base survived a
+reload and an explicit pause. Resumption fetched only the missing
+originals, and reopening the completed ZIP fetched none. See
+[the round log](log/S9-R06.md).
+
+Next action: use the S9-R06 characterization to migrate the saved ZIP
+recovery presentation in `src/rhea/iris/panel.mjs`.
 
 ## Archived S8 closure at #257
 

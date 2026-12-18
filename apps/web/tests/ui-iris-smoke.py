@@ -251,6 +251,7 @@ class Flows(Iris):
         super().__init__(case)
         self.files = []
         self.checks = 0
+        self.archive_check = Held()
 
     def __call__(self, action, route, request):
         query = urlsplit(request.url).query
@@ -271,6 +272,8 @@ class Flows(Iris):
         if self.case == 'zip':
             if d == dict(mode='archive-check', token='file-1'):
                 self.checks += 1
+                if self.checks == 1:
+                    return self.archive_check.hold(route, json={'ready': True})
                 route.fulfill(json={'ready': True})
                 return True
             for i in (1, 2, 3):
@@ -385,6 +388,8 @@ def resume_zip(h, viewport, base_dist=None):
     api = Flows('zip')
     with h.scenario('resume ZIP after interruption', viewport, api=api) as s, start_on_base(h, base_dist) as use_candidate:
         p = open_iris(s)
+        recovery = p.locator('#iris-resume-panel')
+        expect(recovery).to_be_hidden()
         search(p, 3)
         p.locator('#iris-select').click()
         p.locator('#iris-prefer-pixiv').uncheck()
@@ -417,9 +422,52 @@ def resume_zip(h, viewport, base_dist=None):
         visible_text(p.locator('#iris-resume-status'), '1 de 3 arquivos verificados')
         assert records(p, '-zip', stores, 'job') == job
         resume = p.locator('#iris-resume-zip')
-        resume.click()
+        pause = p.locator('#iris-resume-pause')
+        live = p.locator('#iris-resume-live')
+        diagnose = p.locator('#iris-diagnose')
+        diagnosis = p.locator('#iris-diagnosis')
+        discard = p.locator('#iris-discard-zip')
+        expect(recovery).to_have_attribute('aria-labelledby', 'iris-resume-status')
+        expect(p.locator('#iris-resume-status')).to_have_attribute('role', 'status')
+        expect(resume).to_have_text('Retomar ZIP')
+        expect(pause).to_be_hidden()
+        expect(diagnosis).to_be_hidden()
+        expect(diagnose).to_have_attribute('aria-controls', 'iris-diagnosis')
+        expect(diagnosis).to_have_attribute('role', 'status')
+        diagnose.press('Enter')
+        visible_text(diagnosis, '1 original guardado')
+        expect(diagnosis).to_contain_text('2 originais ainda aguardam leitura.')
+        expect(diagnosis).to_contain_text('Use Retomar ZIP para continuar do ponto salvo.')
+        assert records(p, '-zip', stores, 'job') == job
+        assert api.files == [1, 2] and api.checks == 0
+        no_horizontal_overflow(p)
+
+        with p.expect_request(lambda r: r.url == h.base + API + '/iris'
+                              and r.post_data_json.get('mode') == 'archive-check'):
+            resume.press('Enter')
+        try:
+            visible_text(live, 'Abrindo o ponto salvo…')
+            expect(recovery).to_have_attribute('data-running', 'true')
+            for action in (resume, diagnose, discard):
+                expect(action).to_be_disabled()
+            expect(diagnosis).to_be_hidden()
+            expect(pause).to_be_visible()
+            s.expected_failures.append((re.escape(h.base + API + '/iris'), 'net::ERR_ABORTED'))
+            with p.expect_event('requestfailed', predicate=lambda r: r == api.archive_check.route.request):
+                pause.press('Enter')
+        finally:
+            api.archive_check.release()
+        visible_text(p.locator('#iris-resume-status'), 'Preparação pausada. O progresso anterior foi preservado.')
+        expect(resume).to_be_focused()
+        expect(resume).to_be_enabled()
+        expect(pause).to_be_hidden()
+        expect(live).to_be_empty()
+        assert records(p, '-zip', stores, 'job') == job
+        assert api.files == [1, 2] and api.checks == 1
+
+        resume.press('Enter')
         visible_text(p.locator('#iris-pack-status'), 'ZIP pronto com 3 arquivos')
-        assert api.files == [1, 2, 2, 3] and api.checks == 1, (api.files, api.checks)
+        assert api.files == [1, 2, 2, 3] and api.checks == 2, (api.files, api.checks)
         done = records(p, '-zip', stores, 'job')['state']
         assert done['done'] and done['next'] == 3 and done['id'] == job['state']['id']
         with p.expect_download() as download:
@@ -436,11 +484,28 @@ def resume_zip(h, viewport, base_dist=None):
         assert all(row['favoritedAt'] for row in history.values())
         p.reload()
         expect(resume).to_have_text('Abrir ZIP guardado')
-        resume.click()
+        visible_text(p.locator('#iris-resume-status'), 'ZIP guardado neste navegador. 3 de 3 arquivos verificados.')
+        resume.press('Enter')
         visible_text(p.locator('#iris-pack-status'), 'ZIP pronto com 3 arquivos')
-        assert api.files == [1, 2, 2, 3] and api.checks == 2
+        other = s.context.new_page()
+        other.goto(h.base + '/rhea/iris/')
+        other_discard = other.get_by_role('button', name='Descartar ZIP guardado')
+        other.once('dialog', lambda confirmation: confirmation.dismiss())
+        other_discard.press('Enter')
+        expect(other_discard).to_be_visible()
+        assert records(other, '-zip', stores, 'job')['state'] == done
+        other.once('dialog', lambda confirmation: confirmation.accept())
+        other_discard.press('Enter')
+        expect(other.locator('#iris-resume-panel')).to_be_hidden()
+        assert records(other, '-zip', stores, 'job') == {}
+        assert records(other, '-zip', stores, 'entries') == {}
+        other.close()
+        diagnose.press('Enter')
+        visible_text(diagnosis, 'O ZIP guardado mudou em outra aba.')
+        expect(diagnose).to_be_enabled()
+        assert api.files == [1, 2, 2, 3] and api.checks == 3
         s.assert_clean()
-        print(viewport, 'ZIP resume and reopen')
+        print(viewport, 'saved ZIP diagnosis, pause, resume, reopen and stale checkpoint')
 
 
 if __name__ == '__main__':
