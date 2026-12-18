@@ -288,11 +288,13 @@
 <script>
   import { installOperationFigures } from './operation-view.mjs';
   import { mountOperationFiguresPreview } from './operation-figures-preview';
-  import { installRebuildTargetProgress } from './rebuild-activity.mjs';
+  import { installRebuildActivityDetail, installRebuildTargetProgress } from './rebuild-activity.mjs';
+  import { mountRebuildActivityDetailPreview } from './rebuild-activity-detail-preview';
   import { mountRebuildTargetProgressPreview } from './rebuild-target-progress-preview';
   import './anime-enrichment-panel.mjs';
 
   installOperationFigures(mountOperationFiguresPreview);
+  installRebuildActivityDetail(mountRebuildActivityDetailPreview);
   installRebuildTargetProgress(mountRebuildTargetProgressPreview);
 </script>
 <style>

@@ -22,6 +22,7 @@ class Library:
         self.topics = []
         self.forum_posts = [{'id': 501, 'kind': 'document', 'filename': '[Fixture] Kite - 01.mkv', 'sizeBytes': 1000}]
         self.activity = None
+        self.activity_unavailable = False
         self.copy_result = None
 
     @property
@@ -57,6 +58,8 @@ class Library:
             body = {'state': self.copy_result}
             if self.copy_result == 'stage_done':
                 body['copies'] = [{'sourceId': i, 'destinationId': i + 40} for i in (11, 12, 13)]
+        elif request.method == 'GET' and op == 'rebuildqueue' and self.activity_unavailable:
+            body = {'state': 'unavailable'}
         elif request.method == 'GET' and op == 'rebuildqueue' and self.activity:
             body = {'state': 'rebuild_queue', 'activity': self.activity}
         elif request.method == 'POST' and op == 'rebuildcancel' and self.activity:
@@ -605,6 +608,134 @@ def rebuild_target_progress(harness, viewport):
         assert not api.writes
 
 
+def rebuild_activity_availability(harness, viewport):
+    api = Library()
+    api.activity_unavailable = True
+    with library(harness, viewport, 'reader unavailable preserves verified rebuild progress', api) as s:
+        page = s.page
+        panel = page.locator('#enrich-activity')
+        status = panel.locator('#enrich-activity-status')
+        estimate = panel.locator('#enrich-activity-estimate')
+        counts = panel.locator('#enrich-activity-counts')
+        local = panel.locator('#enrich-activity-local-text')
+        backup = panel.locator('#enrich-activity-backup-text')
+        overall = panel.locator('#enrich-activity-percent')
+        suspend = panel.locator('#enrich-activity-suspend')
+        resume = panel.locator('#enrich-activity-resume')
+
+        def refresh():
+            page.evaluate("window.dispatchEvent(new Event('online'))")
+
+        expect(panel).to_have_attribute('data-phase', 'unavailable')
+        expect(status).to_have_attribute('role', 'status')
+        visible_text(status, 'Aguardando conexão com o leitor para consultar a reconstrução.')
+        expect(counts).to_be_hidden()
+        expect(estimate).to_be_hidden()
+
+        api.activity = {'job': 'a' * 64, 'phase': 'running', 'letter': 'K', 'total': 12,
+                        'local': 4, 'backup': 2, 'estimate': 74}
+        api.activity_unavailable = False
+        refresh()
+        expect(panel).to_have_attribute('data-phase', 'running')
+        visible_text(status, 'Letra K · Reconstrução em andamento na nuvem. Pode fechar esta aba.')
+        visible_text(estimate, 'Tempo estimado cerca de 2 min')
+        expect(estimate.locator(':scope > span')).to_have_text('Tempo estimado')
+        expect(estimate.locator(':scope > strong')).to_have_text('cerca de 2 min')
+        visible_text(overall, '25%')
+        expect(suspend).to_be_enabled()
+
+        api.activity_unavailable = True
+        refresh()
+        expect(panel).to_have_attribute('data-phase', 'unavailable')
+        visible_text(status, 'Painel desconectado. O progresso abaixo é o último confirmado pelo leitor.')
+        expect(counts).to_be_visible()
+        visible_text(overall, '25%')
+        visible_text(local, '4 de 12 verificadas')
+        visible_text(backup, '2 de 12 verificadas')
+        expect(panel.locator('#enrich-activity-local')).to_have_attribute('value', '4')
+        expect(panel.locator('#enrich-activity-backup')).to_have_attribute('value', '2')
+        visible_text(estimate, 'Tempo estimado cerca de 2 min')
+        expect(suspend).to_be_disabled()
+        expect(resume).to_be_disabled()
+
+        api.activity = {**api.activity, 'local': 12, 'backup': 3, 'estimate': 42}
+        api.activity_unavailable = False
+        refresh()
+        expect(panel).to_have_attribute('data-phase', 'running')
+        visible_text(status, 'Letra K · Reconstrução em andamento na nuvem.')
+        visible_text(overall, '62%')
+        visible_text(local, '12 de 12 verificadas')
+        visible_text(backup, '3 de 12 verificadas')
+        expect(estimate.locator(':scope > strong')).to_have_text('menos de 1 min')
+        expect(suspend).to_be_enabled()
+
+        api.activity = {'phase': 'idle'}
+        refresh()
+        expect(panel).to_have_attribute('data-phase', 'idle')
+        visible_text(status, 'Nenhuma reconstrução em andamento.')
+        expect(counts).to_be_hidden()
+        expect(estimate).to_be_hidden()
+        expect(local).to_be_empty()
+        expect(backup).to_be_empty()
+        assert not api.writes
+
+
+def rebuild_activity_detail(harness, viewport, *, fail_chunk=False):
+    api = Library()
+    api.activity = {'job': 'a' * 64, 'phase': 'running', 'letter': 'K', 'total': 12,
+                    'local': 4, 'backup': 2, 'estimate': 74}
+    name = 'unavailable activity detail renderer' if fail_chunk else 'delayed activity detail renderer'
+    with harness.scenario('Library ' + name, viewport, api=api) as s:
+        page = s.page
+        chunk_path = '**/rebuild-activity-detail.*.js'
+        held = Held()
+
+        def renderer(route):
+            if fail_chunk:
+                route.fulfill(content_type='text/javascript', body="throw new Error('Synthetic activity detail failure')")
+            else:
+                path = DIST / urlsplit(route.request.url).path.lstrip('/')
+                held.hold(route, content_type='text/javascript', body=path.read_bytes())
+
+        page.route(chunk_path, renderer)
+        with page.expect_request(chunk_path) as requested:
+            load_library(s, lambda: page.goto(harness.base + '/rhea/library'))
+        panel = page.locator('#enrich-activity')
+        status = panel.locator('#enrich-activity-status')
+        estimate = panel.locator('#enrich-activity-estimate')
+        try:
+            visible_text(status, 'Letra K · Reconstrução em andamento na nuvem.')
+            visible_text(estimate, 'Tempo estimado cerca de 2 min')
+            api.activity_unavailable = True
+            page.evaluate("window.dispatchEvent(new Event('online'))")
+            visible_text(status, 'Painel desconectado. O progresso abaixo é o último confirmado pelo leitor.')
+            estimate.locator('strong').evaluate("item => item.setAttribute('data-test-native', '')")
+        finally:
+            if not fail_chunk:
+                held.release()
+
+        loaded = page.evaluate('async url => import(url).then(() => true, () => false)', requested.value.url)
+        assert loaded is not fail_chunk
+        if not fail_chunk:
+            expect(estimate.locator('[data-test-native]')).to_have_count(0)
+        visible_text(status, 'Painel desconectado. O progresso abaixo é o último confirmado pelo leitor.')
+        expect(status).to_have_attribute('role', 'status')
+        visible_text(estimate, 'Tempo estimado cerca de 2 min')
+
+        api.activity_unavailable = False
+        api.activity = {**api.activity, 'local': 12, 'backup': 3, 'estimate': 0}
+        page.evaluate("window.dispatchEvent(new Event('online'))")
+        visible_text(status, 'Letra K · Reconstrução em andamento na nuvem.')
+        visible_text(panel.locator('#enrich-activity-local-text'), '12 de 12 verificadas')
+        visible_text(panel.locator('#enrich-activity-backup-text'), '3 de 12 verificadas')
+        expect(estimate).to_be_hidden()
+        expect(estimate).to_be_empty()
+        assert not api.writes
+        no_horizontal_overflow(page)
+        s.assert_clean()
+        print(viewport, name)
+
+
 class Scripted(Library):
     """Allow each extra POST only after its corresponding user action is armed."""
 
@@ -928,6 +1059,9 @@ if __name__ == '__main__':
             approval(harness, viewport, 'unavailable')
             queue(harness, viewport)
             rebuild_target_progress(harness, viewport)
+            rebuild_activity_availability(harness, viewport)
+            rebuild_activity_detail(harness, viewport)
+            rebuild_activity_detail(harness, viewport, fail_chunk=True)
             rebuild(harness, viewport)
             metadata_result(harness, viewport)
             recorded_audit(harness, viewport)

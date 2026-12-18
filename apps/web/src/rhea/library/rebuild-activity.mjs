@@ -8,14 +8,26 @@ const formatCalls = new Intl.NumberFormat('pt-BR');
 const fieldNames = { text: 'texto', format: 'formatação', attachment: 'anexo', reply: 'resposta', album: 'álbum' };
 
 let mountTargetProgress;
+let mountActivityDetail;
 
 export function installRebuildTargetProgress(mount) {
   mountTargetProgress = mount;
 }
 
-function targetLabel(label) {
+export function installRebuildActivityDetail(mount) {
+  mountActivityDetail = mount;
+}
+
+function activityView(element, plain, preview) {
   let render;
-  const plain = ([progress]) => {
+  return rows => {
+    if (!render && rows.length) render = preview()?.(element, plain);
+    (render ?? plain)(rows);
+  };
+}
+
+function targetLabel(label) {
+  return activityView(label, ([progress]) => {
     if (!progress) {
       label.replaceChildren();
       return;
@@ -24,11 +36,23 @@ function targetLabel(label) {
     const verified = Object.assign(document.createElement('b'), { textContent: count });
     const planned = Object.assign(document.createElement('b'), { textContent: total });
     label.replaceChildren(title, ' · ', verified, ' de ', planned, ' verificadas');
-  };
-  return rows => {
-    if (!render && rows.length && mountTargetProgress) render = mountTargetProgress(label, plain);
-    (render ?? plain)(rows);
-  };
+  }, () => mountTargetProgress);
+}
+
+function activityDetail(element, kind) {
+  const render = activityView(element, ([detail]) => {
+    if (kind === 'status') {
+      const text = detail?.text ?? '';
+      if (element.textContent !== text) element.textContent = text;
+    } else if (detail) {
+      const label = Object.assign(document.createElement('span'), { textContent: 'Tempo estimado' });
+      const time = Object.assign(document.createElement('strong'), { textContent: detail.text });
+      element.replaceChildren(label, ' ', time);
+    } else {
+      element.replaceChildren();
+    }
+  }, () => mountActivityDetail);
+  return text => render(text ? [{ kind, text }] : []);
 }
 
 // Names the part that differs. Positions and entity kinds only: the reader never sends caption text.
@@ -78,11 +102,12 @@ export function interruptionReason(issue, hasBackup) {
 
 export function watchRebuildActivity(get, endpoint, onUpdate) {
   const panel = get('activity');
-  const status = get('activity-status');
+  const showStatus = activityDetail(get('activity-status'), 'status');
   const wait = get('activity-wait');
   const counts = get('activity-counts');
   const stage = get('activity-stage');
   const estimate = get('activity-estimate');
+  const showEstimate = activityDetail(estimate, 'estimate');
   const io = get('activity-io');
   const cancel = get('activity-cancel');
   const suspend = get('activity-suspend');
@@ -138,8 +163,7 @@ export function watchRebuildActivity(get, endpoint, onUpdate) {
       suspending: 'Suspensão solicitada. O envio em curso pode terminar.',
       suspended: 'Operação suspensa. O leitor preservou o progresso. Use Verificar e retomar para continuar.',
     };
-    const text = (value.letter ? 'Letra ' + value.letter + ' · ' : '') + messages[value.phase];
-    if (status.textContent !== text) status.textContent = text;
+    showStatus((value.letter ? 'Letra ' + value.letter + ' · ' : '') + messages[value.phase]);
     telegram.hidden = value.phase !== 'done' || !value.destination;
     promote.hidden = telegram.hidden || !value.repairOfTopicId;
     promote.disabled = promoting;
@@ -152,13 +176,8 @@ export function watchRebuildActivity(get, endpoint, onUpdate) {
     if (active) stage.textContent = value.repairOfTopicId ? 'Destino atual · Tópico de reparo' :
       value.backup !== undefined && value.local === value.total ? 'Destino atual · Backup' : 'Destino atual · [NEW]';
     estimate.hidden = !active || !value.estimate;
-    if (!estimate.hidden) {
-      const label = document.createElement('span');
-      label.textContent = 'Tempo estimado';
-      const time = document.createElement('strong');
-      time.textContent = value.estimate < 60 ? 'menos de 1 min' : 'cerca de ' + Math.ceil(value.estimate / 60) + ' min';
-      estimate.replaceChildren(label, ' ', time);
-    }
+    showEstimate(estimate.hidden ? '' :
+      value.estimate < 60 ? 'menos de 1 min' : 'cerca de ' + Math.ceil(value.estimate / 60) + ' min');
     io.hidden = !value.io;
     if (value.io) {
       for (const kind of ['read', 'write']) get('activity-' + kind + '-text').textContent = formatCalls.format(value.io[kind]);
@@ -223,10 +242,11 @@ export function watchRebuildActivity(get, endpoint, onUpdate) {
   function reportUnavailable() {
     panel.hidden = false;
     panel.dataset.phase = 'unavailable';
+    // Leave the last verified counts, bars and estimate in place until the reader responds.
     setSolarProgress(undefined, 'unavailable');
     suspend.disabled = resume.disabled = true;
-    status.textContent = current ? 'Painel desconectado. O progresso abaixo é o último confirmado pelo leitor.' :
-      'Aguardando conexão com o leitor para consultar a reconstrução.';
+    showStatus(current ? 'Painel desconectado. O progresso abaixo é o último confirmado pelo leitor.' :
+      'Aguardando conexão com o leitor para consultar a reconstrução.');
   }
 
   function refresh() {
@@ -388,6 +408,8 @@ export function watchRebuildActivity(get, endpoint, onUpdate) {
       clearInterval(clock);
       if (dialog.open) dialog.close();
       panel.hidden = counts.hidden = wait.hidden = stage.hidden = estimate.hidden = io.hidden = true;
+      showStatus('');
+      showEstimate('');
     },
     get current() { return current; },
     get blocks() { return Boolean(current && !['idle', 'archived', 'done', 'legacy'].includes(current.phase)); },
