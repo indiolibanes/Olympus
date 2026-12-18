@@ -384,7 +384,30 @@ def lesson(h, viewport, base_dist=None):
         print(viewport, 'catalog lesson retained, original name unchanged')
 
 
-def resume_zip(h, viewport, base_dist=None):
+def diagnose_discarded_zip(s, done):
+    other = s.context.new_page()
+    try:
+        other.goto(s.harness.base + '/rhea/iris/')
+        discard = other.get_by_role('button', name='Descartar ZIP guardado')
+        other.once('dialog', lambda confirmation: confirmation.dismiss())
+        discard.press('Enter')
+        expect(discard).to_be_visible()
+        stores = ['entries', 'job']
+        assert records(other, '-zip', stores, 'job')['state'] == done
+        other.once('dialog', lambda confirmation: confirmation.accept())
+        discard.press('Enter')
+        expect(other.locator('#iris-resume-panel')).to_be_hidden()
+        assert records(other, '-zip', stores, 'job') == {}
+        assert records(other, '-zip', stores, 'entries') == {}
+    finally:
+        other.close()
+    diagnose = s.page.locator('#iris-diagnose')
+    diagnose.press('Enter')
+    visible_text(s.page.locator('#iris-diagnosis'), 'O ZIP guardado mudou em outra aba.')
+    expect(diagnose).to_be_enabled()
+
+
+def resume_zip(h, viewport, base_dist=None, *, discard_after_reopen=False):
     api = Flows('zip')
     with h.scenario('resume ZIP after interruption', viewport, api=api) as s, start_on_base(h, base_dist) as use_candidate:
         p = open_iris(s)
@@ -487,25 +510,13 @@ def resume_zip(h, viewport, base_dist=None):
         visible_text(p.locator('#iris-resume-status'), 'ZIP guardado neste navegador. 3 de 3 arquivos verificados.')
         resume.press('Enter')
         visible_text(p.locator('#iris-pack-status'), 'ZIP pronto com 3 arquivos')
-        other = s.context.new_page()
-        other.goto(h.base + '/rhea/iris/')
-        other_discard = other.get_by_role('button', name='Descartar ZIP guardado')
-        other.once('dialog', lambda confirmation: confirmation.dismiss())
-        other_discard.press('Enter')
-        expect(other_discard).to_be_visible()
-        assert records(other, '-zip', stores, 'job')['state'] == done
-        other.once('dialog', lambda confirmation: confirmation.accept())
-        other_discard.press('Enter')
-        expect(other.locator('#iris-resume-panel')).to_be_hidden()
-        assert records(other, '-zip', stores, 'job') == {}
-        assert records(other, '-zip', stores, 'entries') == {}
-        other.close()
-        diagnose.press('Enter')
-        visible_text(diagnosis, 'O ZIP guardado mudou em outra aba.')
-        expect(diagnose).to_be_enabled()
+        # The identity suite reuses this journey and reads the completed ZIP afterward.
+        if discard_after_reopen:
+            diagnose_discarded_zip(s, done)
+            print(viewport, 'discard from another tab and stale ZIP diagnosis')
         assert api.files == [1, 2, 2, 3] and api.checks == 3
         s.assert_clean()
-        print(viewport, 'saved ZIP diagnosis, pause, resume, reopen and stale checkpoint')
+        print(viewport, 'saved ZIP diagnosis, pause, resume and reopen')
 
 
 if __name__ == '__main__':
@@ -520,4 +531,4 @@ if __name__ == '__main__':
             pixiv_curation(harness, viewport, swatch(1))
             media_cards(harness, viewport, swatch(1))
             lesson(harness, viewport, base_dist)
-            resume_zip(harness, viewport, base_dist)
+            resume_zip(harness, viewport, base_dist, discard_after_reopen=True)
