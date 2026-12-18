@@ -86,3 +86,21 @@ including the state restored from a saved ZIP. Keep the existing
 bookmark and download timestamps and their labels. Verify manual and
 bulk selection, same-card retention on append, hidden-row removal,
 download history updates, and history reload at both widths.
+
+## Saved ZIP recovery and diagnosis
+
+Characterize the recovery region in the built Íris page before moving
+its markup. The native status announces the saved position. An incomplete
+ZIP offers resumption, a completed ZIP offers reopening, and a partial
+archive's diagnosis points to the missing-only operation. While resuming,
+the workbench exposes a pause control and blocks competing actions. After
+a pause, focus returns to the resumption button.
+
+The diagnosis reads the saved checkpoint in the existing version 1
+database. Check waiting originals, prepared bytes, preparation failures
+and the recovery guidance without modifying the checkpoint or requesting
+originals. Exercise the error shown when another tab discards the saved
+job. Resume a checkpoint made by the base build at both reference
+widths, checking the request sequence and ZIP contents after completion.
+Keep the separate Drive-stage diagnosis under the existing standalone
+checks.
