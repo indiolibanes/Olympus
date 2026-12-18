@@ -2,6 +2,7 @@ import { insertedCovers, organizationInput, rebuildDeadline, rebuildIntakeScan, 
 import { formatWait } from './telegram-wait.mjs';
 import { activityDetail, watchRebuildActivity } from './rebuild-activity.mjs';
 import { letterTopicTitle, repairTopicTitle } from './forum-contract.mjs';
+import { showLibraryTextList } from './text-list.mjs';
 
 const previewRetryLimit = 2;
 const checkInProgress = phase => ['queued', 'checking', 'waiting'].includes(phase);
@@ -31,6 +32,7 @@ export async function publicationResponse(response) {
 export function organizationPublication(get, endpoint, { onState = () => {} } = {}) {
   const container = get('publish');
   const dialog = get('publish-dialog');
+  const files = get('publish-files');
   const review = get('publish-review');
   const run = get('publish-run');
   const pause = get('publish-pause');
@@ -736,8 +738,7 @@ export function organizationPublication(get, endpoint, { onState = () => {} } = 
               notify('ready', { notice });
             }
           } else {
-            get('publish-files').replaceChildren(...preview.posts.map(post =>
-              Object.assign(document.createElement('li'), { textContent: '#' + post.id + ' · ' + post.label })));
+            showLibraryTextList(files, preview.posts.map(post => '#' + post.id + ' · ' + post.label));
             status.textContent = 'Confira a ordem e confirme a cópia no diálogo.';
             dialog.showModal();
           }
@@ -804,7 +805,11 @@ export function organizationPublication(get, endpoint, { onState = () => {} } = 
   }
 
   // Closing the dialog returns focus to the control that opened it, or to the next action after approval.
-  dialog.addEventListener('close', () => { if (selection && !approved) review.focus(); });
+  dialog.addEventListener('close', () => {
+    if (dialog.open) return;
+    showLibraryTextList(files, []);
+    if (selection && !approved) review.focus();
+  });
   // The approval covers the destination publications already included in the preview.
   function authorize() {
       if (!isAutomaticRebuild() || !approval || active || activity.blocks || approved) return;

@@ -1004,6 +1004,112 @@ def mirror(harness, viewport):
         assert api.pending is None
 
 
+class ManualPublication(Library):
+    plan = {'sourceTopicId': 1, 'localTopicId': 30, 'backupTopicId': 80, 'letter': 'K', 'ids': [501, 410]}
+
+    def __init__(self):
+        super().__init__()
+        self.topics = [{'id': 1, 'title': 'Requests'}, {'id': 30, 'title': 'Letter K'}]
+        self.forum_posts = [dict(self.forum_posts[0], id=410, filename='[Fixture] Kite - 02.mkv'), self.forum_posts[0]]
+        self.previews = self.approvals = self.copies = 0
+
+    def __call__(self, action, route, request):
+        if action != 'telegram-mtproto' or request.method != 'POST':
+            return super().__call__(action, route, request)
+        op = urlsplit(request.url).query
+        data = request.post_data_json if request.post_data else None
+        if op == 'op=forumtopics' and data == {'cursor': None, 'scope': 'backup'}:
+            body = {'state': 'forum_topics', 'forum': {'channelId': '11111', 'next': None, 'scope': 'backup',
+                    'topics': [{'id': 80, 'title': 'Letra "K"'}]}}
+        elif op == 'op=forumpage' and data == {'topicId': 30, 'cursor': None}:
+            body = {'state': 'forum_page', 'forum': {'channelId': '22222', 'next': None, 'topicId': 30, 'posts': []}}
+        elif op == 'op=organizepreview':
+            assert data == self.plan
+            self.previews += 1
+            body = {'state': 'mirror_preview', 'mirror': {
+                'approval': str(self.previews) * 43, 'expiresAt': int(CLOCK.timestamp() * 1000) + 300000,
+                'localDestination': 'Letter K', 'destination': 'Backup',
+                'posts': [{'id': i, 'label': f'Fixture {self.previews} <b>{n}</b>'}
+                          for n, i in enumerate(self.plan['ids'], 1)]}}
+        elif op == 'op=organizeapprove':
+            assert data == {**self.plan, 'approval': '2' * 43, 'confirm': True}
+            self.approvals += 1
+            body = {'state': 'mirror_progress', 'mirror': {'total': 2, 'copies': [], 'localCopies': []}}
+        elif op == 'op=organizenext':
+            assert self.approvals == 1 and data == self.plan
+            self.copies += 1
+            body = {'state': 'mirror_done', 'mirror': {'total': 2,
+                    'copies': [{'sourceId': i, 'destinationId': 800 + n} for n, i in enumerate(self.plan['ids'])],
+                    'localCopies': [{'sourceId': i, 'destinationId': 400 + n} for n, i in enumerate(self.plan['ids'])]}}
+        else:
+            return super().__call__(action, route, request)
+        route.fulfill(json=body)
+        return True
+
+
+def manual_publication(harness, viewport, deferred=True):
+    api = ManualPublication()
+    with library(harness, viewport, 'manual publication order and approval', api) as s:
+        page = s.page
+        page.get_by_role('button', name='Continuar para os tópicos').click()
+        page.locator('#forum-organize').click()
+        page.locator('#enrich-use-title').click()
+        page.locator('#enrich-check-destinations').click()
+        review = page.locator('#enrich-publish-review')
+        dialog = page.locator('#enrich-publish-dialog')
+        files = dialog.locator('#enrich-publish-files')
+        back = dialog.get_by_role('button', name='Voltar')
+        chunk_path = '**/text-list-rows.*.js'
+        held = Held()
+
+        def hold_renderer(route):
+            path = DIST / urlsplit(route.request.url).path.lstrip('/')
+            held.hold(route, content_type='text/javascript', body=path.read_bytes())
+
+        def expect_preview(attempt):
+            expect(dialog).to_be_visible()
+            expect(back).to_be_focused()
+            expect(dialog.locator('#enrich-publish-targets')).to_have_text('Letter K · Backup')
+            expect(files.locator('li')).to_have_text([f'#501 · Fixture {attempt} <b>1</b>', f'#410 · Fixture {attempt} <b>2</b>'])
+            expect(files.locator('b')).to_have_count(0)
+            assert api.previews == attempt and not api.approvals and not api.copies
+
+        assert not any('/text-list-rows.' in request['url'] for request in s.requests)
+        if deferred:
+            page.route(chunk_path, hold_renderer)
+            with page.expect_request(chunk_path) as chunk:
+                review.click()
+        else:
+            review.click()
+        try:
+            expect_preview(1)
+            page.keyboard.press('Escape')
+            expect(dialog).to_be_hidden()
+            expect(review).to_be_focused()
+            if deferred:
+                expect(files.locator('li')).to_have_count(0)
+            review.click()
+            expect_preview(2)
+            if deferred:
+                files.locator('li').first.evaluate("item => item.setAttribute('data-test-native', '')")
+        finally:
+            if deferred:
+                held.release()
+        if deferred:
+            page.evaluate('async url => { await import(url) }', chunk.value.url)
+            expect(files.locator('[data-test-native]')).to_have_count(0)
+            expect_preview(2)
+        dialog.get_by_role('button', name='Aprovar cópia').click()
+        run = page.locator('#enrich-publish-run')
+        expect(run).to_be_focused()
+        assert api.approvals == 1 and not api.copies
+        run.click()
+        visible_text(page.locator('#enrich-publish-status'), 'Cópia concluída e conferida')
+        for side in ('local', 'backup'):
+            expect(page.locator(f'#enrich-progress-{side}-text')).to_have_text('2 de 2 verificadas · concluído')
+        assert api.approvals == api.copies == 1
+
+
 class Rebuild(Library):
     """Two episodes and one inserted cover. No write is accepted before the UI is ready."""
 
@@ -1195,6 +1301,7 @@ if __name__ == '__main__':
             rebuild_activity_detail(harness, viewport)
             rebuild_activity_detail(harness, viewport, fail_chunk=True)
             rebuild_activity_stop(harness, viewport)
+            manual_publication(harness, viewport)
             rebuild(harness, viewport)
             metadata_result(harness, viewport)
             recorded_audit(harness, viewport)
