@@ -41,3 +41,19 @@ thumbnail loading, referrer policy and text-only row for items without
 a CDN thumbnail. Check pre-existing follow rows, keyboard actions,
 thumbnail loading, filter changes and partial and final removal at
 both reference widths.
+
+## Batch results
+
+Render the children of `iris-batch-list` with React. The workbench
+controller supplies the file label, origin, outcome and original batch
+index. Missing files precede prepared or requested files. Retain the
+native disclosure, summary and aggregate retry controls. Individual
+actions use the existing download handler and restore focus to the
+same file after a success or error, including when its row moves.
+
+The existing rights checkbox and active job gate control all download
+and retry actions. The controller owns the ZIP, Drive and Pixiv state.
+Check a partial batch, an archive retry restricted to missing files,
+an individual failure and recovery, and a new ZIP for the full batch
+at 390 and 1200 px. Use synthetic originals and compare the open list
+in both builds.
