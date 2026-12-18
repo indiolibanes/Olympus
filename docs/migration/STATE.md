@@ -33,9 +33,14 @@ read-only receipt labels. The native bars track separate destinations
 while the deferred view loads. The browser verified one explicit
 approval, the wait, and completion after reload. See [S8-R06](log/S8-R06.md).
 
-Next action: characterize the manual publication dialog's ordered
-preview in `apps/web/src/rhea/library/organization-panel.mjs`.
-Keep its confirmation and focus behavior under the native dialog.
+S8-R07 migrated the manual publication preview's ordered list to the
+existing deferred text renderer. The native dialog still owns focus and
+explicit confirmation. The browser verified that reopening while the
+renderer loads shows only the latest preview. See [S8-R07](log/S8-R07.md).
+
+Next action: characterize the manual copy's pause and reopen controls
+through a reader cooldown. Keep persistence and write control in the
+organization controller.
 
 ## Archived S3 closure at #256
 
