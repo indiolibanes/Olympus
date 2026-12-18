@@ -114,11 +114,15 @@ def batch_retries(h, viewport, png):
                               and request.post_data_json == dict(mode='file', token='batch-3', resume=True)):
             individual.press('Enter')
         visible_text(summary, 'Preparando Sample-3.png…')
+        transfer_cancel = p.locator('#iris-pack-cancel')
+        visible_text(transfer_cancel, 'Cancelar download')
+        expect(p.locator('#iris-progress')).to_be_hidden()
         for action in (retry_all, retry_missing, individual):
             expect(action).to_be_disabled()
         api.held.release()
         expect(individual).to_be_enabled()
         expect(individual).to_be_focused()
+        expect(transfer_cancel).to_be_hidden()
         expect(results.locator('li > p').first).to_have_text(f'{ERROR} {ERROR}')
 
         api.available.add(3)

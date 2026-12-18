@@ -535,9 +535,41 @@ with sync_playwright() as playwright:
     page.locator("#iris-save-drive").click()
     expect(page.locator("#iris-pack-status")).to_contain_text("Conecte o Meu Drive")
     expect(page.locator("#iris-pack-status")).to_have_attribute("data-state", "error")
+    expect(page.locator("#iris-progress")).to_be_hidden()
+    expect(page.locator("#iris-pack-cancel")).to_be_hidden()
     drive_connected = True
-    page.locator("#iris-save-drive").click()
+    upload_chunk = "**/api/rhea/mobile-drive-iris-chunk"
+    held_chunks = []
+
+    def hold_chunk(route):
+        held_chunks.append(route)
+
+    page.route(upload_chunk, hold_chunk)
+    with page.expect_request(upload_chunk):
+        page.locator("#iris-save-drive").click()
+    progress = page.locator("#iris-progress")
+    transfer_status = page.locator("#iris-pack-status")
+    cancel_transfer = page.locator("#iris-pack-cancel")
+    for confirmed in range(2):
+        expect(transfer_status).to_contain_text(
+            f"Arquivos salvos no Drive: {confirmed} · Enviando arquivo {confirmed + 1} de 2")
+        expect(transfer_status).to_have_attribute("data-state", "working")
+        expect(progress).to_be_visible()
+        expect(progress).to_have_attribute("aria-label", "Arquivos salvos no Drive")
+        expect(progress).to_have_js_property("value", confirmed)
+        expect(progress).to_have_js_property("max", 2)
+        expect(cancel_transfer).to_have_text("Pausar envio ao Drive")
+        expect(cancel_transfer).to_be_visible()
+        if confirmed == 0:
+            with page.expect_request(upload_chunk):
+                mock_drive(held_chunks.pop(0))
+        else:
+            mock_drive(held_chunks.pop(0))
+    page.unroute(upload_chunk, hold_chunk)
     expect(page.locator("#iris-pack-status")).to_contain_text("2 ilustrações confirmadas no Drive", timeout=15_000)
+    expect(transfer_status).to_have_attribute("data-state", "success")
+    expect(progress).to_be_hidden()
+    expect(cancel_transfer).to_be_hidden()
     expect(page.locator("[data-activity=iris] [data-activity-status]")).to_contain_text("Última atividade")
     activity = page.locator("[data-activity=iris]")
     history = page.locator("[data-activity-list]")
@@ -746,6 +778,10 @@ with sync_playwright() as playwright:
     launch.locator("#iris-rights").check()
     launch.locator("#iris-save-drive").click()
     expect(launch.locator("#iris-background-status")).to_contain_text("aba minimizada")
+    expect(launch.locator("#iris-background-status")).to_have_attribute("role", "status")
+    expect(launch.locator("#iris-background-cancel")).to_be_visible()
+    expect(launch.locator("#iris-progress")).to_be_hidden()
+    expect(launch.locator("#iris-pack-cancel")).to_be_hidden()
     launch.close()
     background_state["job"].update(state="finished", next=1, confirmed=1, receipts=[{
         "index": 0, "at": int(time() * 1000), "historyKey": "background-fixture",

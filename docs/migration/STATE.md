@@ -41,8 +41,13 @@ Browser checks retained the keyboard focus target and status region
 through pause and resumption, reopened the saved ZIP, and covered
 discarding it in another tab. See [the round log](log/S9-R07.md).
 
-Next action: characterize the active transfer status and progress in
-`src/rhea/iris/panel.mjs`.
+S9-R08 characterized active transfer feedback. The browser checks
+covered ZIP progress and focus, a pause before the results reopen,
+the individual download cancel label, and Drive progress before
+and after a receipt. See [the round log](log/S9-R08.md).
+
+Next action: migrate the characterized foreground transfer
+presentation in `src/rhea/iris/panel.mjs`.
 
 ## Archived S8 closure at #257
 

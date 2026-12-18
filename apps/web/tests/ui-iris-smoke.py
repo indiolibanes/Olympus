@@ -418,9 +418,15 @@ def resume_zip(h, viewport, base_dist=None, *, discard_after_reopen=False):
         p.locator('#iris-prefer-pixiv').uncheck()
         save = p.locator('#iris-save-drive')
         pack = p.locator('#iris-pack')
+        pack_status = p.locator('#iris-pack-status')
+        progress = p.locator('#iris-progress')
+        cancel_transfer = p.locator('#iris-pack-cancel')
         expect(save).to_have_text('Salvar na pasta do artista')
         expect(save).to_have_attribute('aria-describedby', 'iris-pack-status')
-        expect(p.locator('#iris-pack-status')).to_have_attribute('role', 'status')
+        expect(pack_status).to_have_attribute('role', 'status')
+        expect(pack_status).to_have_attribute('aria-atomic', 'true')
+        expect(progress).to_be_hidden()
+        expect(cancel_transfer).to_be_hidden()
         expect(pack).to_have_text('Preparar ZIP')
         expect(save).to_be_disabled()
         expect(pack).to_be_disabled()
@@ -431,6 +437,14 @@ def resume_zip(h, viewport, base_dist=None, *, discard_after_reopen=False):
                               and r.post_data_json.get('token') == 'file-2'):
             p.locator('#iris-pack').click()
         visible_text(p.locator('#iris-resume-status'), '1 de 3 arquivos verificados')
+        visible_text(pack_status, 'Preparando arquivo 2 de 3…')
+        expect(progress).to_be_visible()
+        expect(progress).to_have_attribute('aria-label', 'Preparação do ZIP')
+        expect(progress).to_have_js_property('value', 1)
+        expect(progress).to_have_js_property('max', 3)
+        expect(cancel_transfer).to_have_text('Pausar ZIP')
+        expect(cancel_transfer).to_be_visible()
+        expect(p.locator('#iris-download')).to_be_hidden()
         stores = ['entries', 'job']
         job = records(p, '-zip', stores, 'job')
         assert job['state']['next'] == 1 and job['plan']['id'] == job['state']['id']
@@ -485,6 +499,11 @@ def resume_zip(h, viewport, base_dist=None, *, discard_after_reopen=False):
         finally:
             api.archive_check.release()
         visible_text(p.locator('#iris-resume-status'), 'Preparação pausada. O progresso anterior foi preservado.')
+        expect(pack_status).to_contain_text('Preparação pausada.')
+        expect(pack_status).to_be_hidden()
+        expect(progress).to_be_hidden()
+        expect(cancel_transfer).to_be_hidden()
+        expect(p.locator('#iris-download')).to_be_hidden()
         expect(resume).to_be_focused()
         expect(resume).to_be_enabled()
         expect(pause).to_be_hidden()
@@ -495,7 +514,10 @@ def resume_zip(h, viewport, base_dist=None, *, discard_after_reopen=False):
         assert api.files == [1, 2] and api.checks == 1
 
         resume.press('Enter')
-        visible_text(p.locator('#iris-pack-status'), 'ZIP pronto com 3 arquivos')
+        visible_text(pack_status, 'ZIP pronto com 3 arquivos')
+        expect(progress).to_be_hidden()
+        expect(cancel_transfer).to_be_hidden()
+        expect(p.locator('#iris-download')).to_be_focused()
         assert api.files == [1, 2, 2, 3] and api.checks == 2, (api.files, api.checks)
         done = records(p, '-zip', stores, 'job')['state']
         assert done['done'] and done['next'] == 3 and done['id'] == job['state']['id']
