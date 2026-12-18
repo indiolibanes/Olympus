@@ -142,3 +142,16 @@ prepared or confirmed count, maximum, label, visibility and feedback.
 The existing prepare, Drive and cancel actions remain connected to
 their current handlers. Retain the background and following status
 regions and the separate saved ZIP recovery flow.
+
+## Background and followed transfer feedback
+
+Characterize the background status, interruption action and last
+transfer disclosure with synthetic server receipts. Check a failed
+status read, a failed interruption request, the accepted request
+while the current file finishes, and the stopped job after reopening
+the page. Verify that confirmed receipts reach the gallery history.
+
+Characterize the separate export status and pause action for followed
+illustrations. Check the rights confirmation, an in-flight resume
+that the operator pauses, and the transition from a partial export
+to completion without requesting duplicates.
