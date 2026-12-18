@@ -57,3 +57,17 @@ Check a partial batch, an archive retry restricted to missing files,
 an individual failure and recovery, and a new ZIP for the full batch
 at 390 and 1200 px. Use synthetic originals and compare the open list
 in both builds.
+
+## Pixiv curation
+
+Render the children of `iris-pixiv-curation-list` with React. Show one
+row per Pixiv work after its download is requested. Preserve the three
+local states, the work link with its separate tab and the existing
+instructions in the Astro shell.
+
+Keep `favoritedAt` and `sourceAt` in the existing download history. The
+controller records the curatorial confirmation first and requires the
+link for that work to have been opened in the current page before the
+second confirmation. This confirmation records what the user reports
+doing on Pixiv. Verify the per-work prerequisite, duplicate pages and
+both saved states after reload at both reference widths.
