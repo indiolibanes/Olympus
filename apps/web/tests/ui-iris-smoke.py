@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
+from support.iris_following import following_saved
 from support.rhea_harness import API, Harness, MEDIAPIPE_MODEL, STORAGE, VIEWPORTS
 from support.ui_helpers import Held, no_horizontal_overflow, offline_listing, tab_to, visible_text
 
@@ -446,5 +447,6 @@ if __name__ == '__main__':
             states(harness, viewport)
             omissions(harness, viewport)
             pagination(harness, viewport)
+            following_saved(harness, viewport)
             lesson(harness, viewport, base_dist)
             resume_zip(harness, viewport, base_dist)
