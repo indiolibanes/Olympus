@@ -1007,11 +1007,12 @@ def mirror(harness, viewport):
 class ManualPublication(Library):
     plan = {'sourceTopicId': 1, 'localTopicId': 30, 'backupTopicId': 80, 'letter': 'K', 'ids': [501, 410]}
 
-    def __init__(self, cooldown=False):
+    def __init__(self, cooldown=False, recovery=False):
         super().__init__()
         self.topics = [{'id': 1, 'title': 'Requests'}, {'id': 30, 'title': 'Letter K'}]
         self.forum_posts = [dict(self.forum_posts[0], id=410, filename='[Fixture] Kite - 02.mkv'), self.forum_posts[0]]
         self.cooldown = cooldown
+        self.recovery = recovery
         self.preview_requests = self.previews = self.approvals = self.copies = 0
 
     def __call__(self, action, route, request):
@@ -1045,6 +1046,11 @@ class ManualPublication(Library):
             self.copies += 1
             backup, local = ([{'sourceId': i, 'destinationId': start + n} for n, i in enumerate(self.plan['ids'])]
                              for start in (800, 400))
+            if self.recovery:
+                route.fulfill(status=409, json={'state': 'mirror_recovery',
+                              'mirror': {'total': 2, 'copies': [], 'localCopies': local[:1]},
+                              'issue': {'code': 'receipt_unconfirmed', 'side': 'destination', 'postId': 501}})
+                return True
             if self.cooldown and self.copies == 1:
                 body = {'state': 'mirror_progress', 'mirror': {'total': 2, 'copies': [], 'localCopies': local[:1]}}
             elif self.cooldown and self.copies == 2:
@@ -1122,6 +1128,65 @@ def manual_publication(harness, viewport, deferred=True):
         visible_text(page.locator('#enrich-publish-status'), 'Cópia concluída e conferida')
         for side in ('local', 'backup'):
             expect(page.locator(f'#enrich-progress-{side}-text')).to_have_text('2 de 2 verificadas · concluído')
+        assert api.approvals == api.copies == 1
+
+
+def manual_publication_recovery(harness, viewport, deferred=True):
+    api = ManualPublication(recovery=True)
+    with library(harness, viewport, 'manual publication recovery notice and receipts', api) as s:
+        page = s.page
+        open_manual_publication(page)
+        review = page.locator('#enrich-publish-review')
+        run = page.locator('#enrich-publish-run')
+        notice = page.locator('#enrich-publish-status')
+        chunk_path = '**/rebuild-activity-detail.*.js'
+        held = Held()
+
+        def hold_renderer(route):
+            path = DIST / urlsplit(route.request.url).path.lstrip('/')
+            held.hold(route, content_type='text/javascript', body=path.read_bytes())
+
+        def check_recovery():
+            expect(notice).to_have_text('A RHEA não conseguiu confirmar no backup a cópia da publicação de origem #501. '
+                                        'Preserve as cópias encontradas até concluir a conferência.')
+            expect(notice).to_be_visible()
+            expect(notice).to_have_attribute('role', 'status')
+            expect(notice).to_have_attribute('tabindex', '-1')
+            expect(notice).to_have_attribute('data-test-notice', '')
+            expect(run).to_be_hidden()
+            for side, count in (('local', 1), ('backup', 0)):
+                expect(page.locator(f'#enrich-progress-{side}-text')).to_have_text(f'{count} de 2 verificadas · verificação interrompida')
+                expect(page.locator(f'#enrich-progress-{side}')).to_have_attribute('value', str(count))
+            assert api.approvals == api.copies == 1
+
+        notice.evaluate("element => element.setAttribute('data-test-notice', '')")
+        review.click()
+        approve = page.locator('#enrich-publish-approve')
+        expect(approve).to_be_visible()
+        assert not any('/rebuild-activity-detail.' in request['url'] for request in s.requests)
+        if deferred:
+            page.route(chunk_path, hold_renderer)
+            with page.expect_request(chunk_path) as chunk:
+                approve.click()
+        else:
+            approve.click()
+        try:
+            expect(run).to_be_focused()
+            run.press('Enter')
+            check_recovery()
+            if deferred:
+                notice.evaluate('element => { element.firstChild.nativeNotice = true }')
+        finally:
+            if deferred:
+                held.release()
+        if deferred:
+            page.evaluate('async url => { await import(url) }', chunk.value.url)
+            page.wait_for_function("() => !document.getElementById('enrich-publish-status').firstChild?.nativeNotice")
+            check_recovery()
+
+        page.locator('#enrich-check-destinations').click()
+        expect(review).to_be_visible()
+        expect(notice).to_be_empty()
         assert api.approvals == api.copies == 1
 
 
@@ -1404,6 +1469,7 @@ if __name__ == '__main__':
             rebuild_activity_stop(harness, viewport)
             manual_publication(harness, viewport)
             manual_publication_cooldown(harness, viewport)
+            manual_publication_recovery(harness, viewport)
             rebuild(harness, viewport)
             metadata_result(harness, viewport)
             recorded_audit(harness, viewport)
