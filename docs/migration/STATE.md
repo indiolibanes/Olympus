@@ -36,8 +36,13 @@ reload and an explicit pause. Resumption fetched only the missing
 originals, and reopening the completed ZIP fetched none. See
 [the round log](log/S9-R06.md).
 
-Next action: use the S9-R06 characterization to migrate the saved ZIP
-recovery presentation in `src/rhea/iris/panel.mjs`.
+S9-R07 moved the recovery and diagnosis presentation to React.
+Browser checks retained the keyboard focus target and status region
+through pause and resumption, reopened the saved ZIP, and covered
+discarding it in another tab. See [the round log](log/S9-R07.md).
+
+Next action: characterize the active transfer status and progress in
+`src/rhea/iris/panel.mjs`.
 
 ## Archived S8 closure at #257
 

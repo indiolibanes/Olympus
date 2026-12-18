@@ -450,8 +450,12 @@ def resume_zip(h, viewport, base_dist=None, *, discard_after_reopen=False):
         diagnose = p.locator('#iris-diagnose')
         diagnosis = p.locator('#iris-diagnosis')
         discard = p.locator('#iris-discard-zip')
+        checkpoint_status = p.locator('#iris-resume-status')
+        status_node = checkpoint_status.element_handle()
+        resume_node = resume.element_handle()
         expect(recovery).to_have_attribute('aria-labelledby', 'iris-resume-status')
-        expect(p.locator('#iris-resume-status')).to_have_attribute('role', 'status')
+        expect(checkpoint_status).to_have_attribute('role', 'status')
+        expect(live).to_have_attribute('aria-live', 'off')
         expect(resume).to_have_text('Retomar ZIP')
         expect(pause).to_be_hidden()
         expect(diagnosis).to_be_hidden()
@@ -485,6 +489,8 @@ def resume_zip(h, viewport, base_dist=None, *, discard_after_reopen=False):
         expect(resume).to_be_enabled()
         expect(pause).to_be_hidden()
         expect(live).to_be_empty()
+        assert resume.evaluate('(current, previous) => current === previous', resume_node)
+        assert checkpoint_status.evaluate('(current, previous) => current === previous', status_node)
         assert records(p, '-zip', stores, 'job') == job
         assert api.files == [1, 2] and api.checks == 1
 

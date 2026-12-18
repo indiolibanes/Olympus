@@ -17,6 +17,7 @@ import { irisApi, pause, transientIrisError } from './engine.mjs';
 import { mountBatchResults } from './BatchResults.tsx';
 import { mountPixivCuration } from './PixivCuration.tsx';
 import { mountMediaCards } from './MediaCards.tsx';
+import { mountZipRecovery } from './ZipRecovery.tsx';
 
 const find = name => document.getElementById('iris-' + name);
 const form = find('form');
@@ -63,19 +64,20 @@ const batchList = find('batch-list');
 const downloadDetails = find('download-details');
 const retryAll = find('retry-all');
 const retryMissing = find('retry-missing');
-const resumePanel = find('resume-panel');
-const resumeStatus = find('resume-status');
-const resumeZip = find('resume-zip');
-const discardZip = find('discard-zip');
-const diagnose = find('diagnose');
-const diagnosis = find('diagnosis');
-const resumeLive = find('resume-live');
-const pauseResume = find('resume-pause');
+const recoveryView = mountZipRecovery(find('resume-panel'), {
+  resume: resumeSavedZip,
+  pause: () => active?.abort(),
+  diagnose: () => { if (!recoveryBlocked()) void diagnoseSavedZip(); },
+  discard: discardSavedZip,
+});
 let phase = '';
 let resuming = false;
 const driveStallMs = 45_000;
 let driveRun;
 let diagnosisRequest;
+let recoveryStatus = '';
+let recoveryProgress = '';
+let recoveryDiagnosis;
 
 let sourceUrl = '';
 let collection = null;
@@ -565,34 +567,41 @@ async function downloadIndividual(row) {
 }
 
 const pendingDriveRecovery = job => job?.driveOnly && (!job.done || job.drivePending !== false || job.driveIssue);
+const recoveryBlocked = () => Boolean(active) && !driveRun?.stalled;
+const resumeBlocked = () => recoveryBlocked() || Boolean(driveRun?.restart);
 
 function updateRecoveryControls() {
   const stalled = driveRun?.stalled === true;
   const running = Boolean(active);
-  resumeZip.disabled = (running && !stalled) || Boolean(driveRun?.restart);
-  diagnose.disabled = (running && !stalled) || Boolean(diagnosisRequest);
-  discardZip.disabled = running;
-  pauseResume.hidden = !running || (!resuming && !stalled);
-  resumePanel.dataset.running = String(resuming && running && !stalled);
-  resumeZip.textContent = stalled || pendingDriveRecovery(savedZip) ? 'Diagnosticar e retomar'
+  const resumeLabel = stalled || pendingDriveRecovery(savedZip) ? 'Diagnosticar e retomar'
     : savedZip?.fromFollowing ? 'Retomar envio das novidades' : savedZip?.driveOnly ? 'Retomar envio ao Drive'
       : savedZip?.done ? 'Abrir ZIP guardado' : 'Retomar ZIP';
+  recoveryView.render({
+    status: recoveryStatus,
+    progress: recoveryProgress,
+    diagnosis: recoveryDiagnosis,
+    hasJob: Boolean(savedZip),
+    running: resuming && running && !stalled,
+    showResume: Boolean(savedZip && (!savedZip.fromFollowing || savedZip.drivePending)),
+    resumeLabel,
+    resumeDisabled: resumeBlocked(),
+    showPause: running && (resuming || stalled),
+    diagnosisDisabled: recoveryBlocked() || Boolean(diagnosisRequest),
+    discardLabel: savedZip?.driveOnly ? 'Descartar lote guardado' : 'Descartar ZIP guardado',
+    discardDisabled: running,
+  });
 }
 
 function showSavedZip(job, message = '') {
   if (job?.id !== savedZip?.id) clearDiagnosis();
   savedZip = job;
-  resumePanel.hidden = !job && !message;
-  diagnose.hidden = discardZip.hidden = !job;
-  if (!job) diagnosis.hidden = true;
-  discardZip.textContent = job?.driveOnly ? 'Descartar lote guardado' : 'Descartar ZIP guardado';
-  resumeZip.hidden = !job || (job.fromFollowing && !job.drivePending);
+  if (!job) recoveryDiagnosis = undefined;
   const checkpoint = job && (job.done && !job.driveOnly ? 'ZIP guardado neste navegador. ' : 'Lote guardado neste navegador. ') +
     job.next + ' de ' + (job.total ?? job.indices.length) + (job.driveOnly ? ' originais processados.' : ' arquivos verificados.');
   const received = job?.driveSaved && !pendingDriveRecovery(job)
     ? count(job.driveSaved, 'arquivo confirmado no Drive', 'arquivos confirmados no Drive') + '.' : '';
   const conflicts = job?.driveConflicts ? count(job.driveConflicts, 'conflito de nome para revisar', 'conflitos de nome para revisar') + '.' : '';
-  resumeStatus.textContent = [message, checkpoint, received, conflicts].filter(Boolean).join(' ');
+  recoveryStatus = [message, checkpoint, received, conflicts].filter(Boolean).join(' ');
   updateRecoveryControls();
   following.syncControls();
 }
@@ -605,7 +614,7 @@ function watchDriveProgress() {
   run.timer = setTimeout(() => {
     if (driveRun !== run || document.hidden || run.controller.signal.aborted) return;
     run.stalled = true;
-    resumeLive.textContent = 'O lote está sem progresso. Última etapa: ' + run.step;
+    recoveryProgress = 'O lote está sem progresso. Última etapa: ' + run.step;
     updateRecoveryControls();
     void diagnoseSavedZip();
   }, delay);
@@ -746,14 +755,14 @@ async function finishZip(job, rows, entries, signal) {
 function reportUpload(message, state, fromFollowing = false) {
   const target = fromFollowing ? followingExportStatus : packStatus;
   if (state === 'working') {
-    if (resuming) resumeLive.textContent = message;
-    else if (driveRun?.stalled) resumeLive.textContent = '';
+    if (resuming) recoveryProgress = message;
+    else if (driveRun?.stalled) recoveryProgress = '';
     if (driveRun) {
       if (driveRun.stalled) clearDiagnosis();
       Object.assign(driveRun, { lastProgress: Date.now(), step: message, stalled: false });
       watchDriveProgress();
-      updateRecoveryControls();
     }
+    if (resuming || driveRun) updateRecoveryControls();
   }
   target.dataset.state = state;
   target.textContent = message;
@@ -803,7 +812,7 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
     const message = 'Retome ou descarte o lote guardado antes de começar outro.';
     showSavedZip(savedZip, message);
     if (uploading) reportUpload(message, 'error', fromFollowing);
-    if (!fromFollowing) resumeZip.focus();
+    if (!fromFollowing) recoveryView.focusResume();
     return;
   }
   if (!resumeId && !fromFollowing && !missingOnly && rows !== batch) {
@@ -812,7 +821,7 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
   }
   clearDiagnosis();
   resuming = Boolean(resumeId);
-  resumeLive.textContent = resuming ? 'Abrindo o ponto salvo…' : '';
+  recoveryProgress = resuming ? 'Abrindo o ponto salvo…' : '';
   const controller = new AbortController();
   const { signal } = controller;
   active = controller;
@@ -882,7 +891,10 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
           if (uploading) reportUpload(preparing, 'working', fromFollowing);
           else {
             packStatus.textContent = preparing;
-            if (resuming) resumeLive.textContent = preparing;
+            if (resuming) {
+              recoveryProgress = preparing;
+              updateRecoveryControls();
+            }
           }
           let entry;
           let blocked;
@@ -1020,8 +1032,8 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
       ? 'O navegador ficou sem espaço para guardar o próximo arquivo.'
       : error.message || 'O navegador não conseguiu guardar a preparação.';
     showSavedZip(saved, message + (saved && !saved.done ? ' O progresso anterior foi preservado.' : ''));
-    if (uploading) reportUpload(resumeStatus.textContent, signal.aborted ? 'paused' : 'error', fromFollowing);
-    else packStatus.textContent = resumeStatus.textContent;
+    if (uploading) reportUpload(recoveryStatus, signal.aborted ? 'paused' : 'error', fromFollowing);
+    else packStatus.textContent = recoveryStatus;
   } finally {
     const restart = driveRun?.restart && driveRun.id === savedZip?.id;
     clearTimeout(driveRun?.timer);
@@ -1030,13 +1042,13 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
     phase = '';
     progress.hidden = true;
     resuming = false;
-    resumeLive.textContent = '';
+    recoveryProgress = '';
     renderBatch();
     updateControls();
     if (restart) void prepareZip([], { resumeId: savedZip.id, repair: true });
     else {
       if (uploading && pendingDriveRecovery(savedZip)) void diagnoseSavedZip();
-      if (signal.aborted && savedZip && !fromFollowing) resumeZip.focus();
+      if (signal.aborted && savedZip && !fromFollowing) recoveryView.focusResume();
     }
   }
 }
@@ -1124,7 +1136,7 @@ retryMissing.addEventListener('click', () => void prepareZip(missingRows(), { mi
 function clearDiagnosis() {
   diagnosisRequest?.abort();
   diagnosisRequest = undefined;
-  diagnosis.hidden = true;
+  recoveryDiagnosis = undefined;
 }
 
 async function diagnoseSavedZip() {
@@ -1134,9 +1146,8 @@ async function diagnoseSavedZip() {
   const request = new AbortController();
   diagnosisRequest = request;
   const current = () => diagnosisRequest === request && savedZip?.id === id;
+  recoveryDiagnosis = 'Verificando o lote guardado…';
   updateRecoveryControls();
-  diagnosis.hidden = false;
-  diagnosis.textContent = 'Verificando o lote guardado…';
   try {
     const { job, entries } = await loadZipJob(id, true);
     const files = entries.filter(entry => entry.blob);
@@ -1173,7 +1184,7 @@ async function diagnoseSavedZip() {
     const guidance = job.driveOnly
       ? reserved ? 'A retomada confere as reservas no Drive antes de reenviar.' : ''
       : job.done ? ' Abra o ZIP guardado para preparar outro só com os faltantes.' : ' Use Retomar ZIP para continuar do ponto salvo.';
-    diagnosis.textContent = [
+    recoveryDiagnosis = [
       count(files.length, 'original guardado', 'originais guardados') + ' (' + formatSize(bytes / 1_000_000) + ').',
       job.driveOnly ? count(confirmed, 'arquivo confirmado', 'arquivos confirmados') + ' nos recibos locais.' : '',
       reserved ? count(reserved, 'reserva a conferir', 'reservas a conferir') + ' no Drive.' : '',
@@ -1186,7 +1197,7 @@ async function diagnoseSavedZip() {
       accountNote.trim(), guidance.trim(),
     ].filter(Boolean).join(' ');
   } catch (error) {
-    if (current()) diagnosis.textContent = error.message || 'Não foi possível verificar o lote guardado.';
+    if (current()) recoveryDiagnosis = error.message || 'Não foi possível verificar o lote guardado.';
   } finally {
     if (diagnosisRequest === request) {
       diagnosisRequest = undefined;
@@ -1195,14 +1206,11 @@ async function diagnoseSavedZip() {
   }
 }
 
-diagnose.addEventListener('click', () => {
-  if (!active || driveRun?.stalled) void diagnoseSavedZip();
-});
-resumeZip.addEventListener('click', () => {
-  if (!savedZip || resumeZip.disabled) return;
+function resumeSavedZip() {
+  if (!savedZip || resumeBlocked()) return;
   if (driveRun?.stalled) {
     driveRun.restart = true;
-    resumeLive.textContent = 'Encerrando a tentativa atual para conferir o ponto salvo…';
+    recoveryProgress = 'Encerrando a tentativa atual para conferir o ponto salvo…';
     updateRecoveryControls();
     driveRun.controller.abort();
     return;
@@ -1212,7 +1220,7 @@ resumeZip.addEventListener('click', () => {
     find('following-export').focus();
   }
   void prepareZip([], { resumeId: savedZip.id, repair: savedZip.driveOnly });
-});
+}
 async function sendArchive(job, files, signal, reconcile = false) {
   const fromFollowing = job.fromFollowing === true;
   reportUpload('Localizando as pastas dos artistas no Meu Drive…', 'working', fromFollowing);
@@ -1304,7 +1312,7 @@ async function saveSelectedToDrive() {
     updateControls();
   }
 }
-discardZip.addEventListener('click', async () => {
+async function discardSavedZip() {
   if (active || !savedZip || !window.confirm('Descartar o lote guardado neste navegador?')) return;
   const id = savedZip.id;
   try {
@@ -1312,13 +1320,13 @@ discardZip.addEventListener('click', async () => {
     resetBatch();
     showSavedZip(await readZipJob());
   } catch (error) { showSavedZip(savedZip, error.message); }
-});
+}
 void readZipJob().then(job => {
   if (active) return;
   showSavedZip(job, job?.driveIssue ? 'Envio pausado. ' + job.driveIssue : '');
   if (pendingDriveRecovery(job)) void diagnoseSavedZip();
 }).catch(() => {});
-for (const button of [cancel, pageCancel, packCancel, pauseResume]) button.addEventListener('click', () => active?.abort());
+for (const button of [cancel, pageCancel, packCancel]) button.addEventListener('click', () => active?.abort());
 document.addEventListener('visibilitychange', watchDriveProgress);
 window.addEventListener('pagehide', () => {
   if (driveRun) driveRun.restart = false;
