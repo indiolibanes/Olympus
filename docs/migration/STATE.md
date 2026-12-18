@@ -8,8 +8,14 @@ in the letter rebuild review to a deferred typed React view. The
 native numbers stay visible while the view loads. See [the design](design/S8-library-rebuild.md)
 and [round log](log/S8-R01.md).
 
-Next action: migrate each destination's verified progress label in
-`apps/web/src/rhea/library/rebuild-activity.mjs`. See [S8-R02](log/S8-R02.md).
+S8-R02 reconciled the original Stage 8 branch with the Stage 3 merge
+and migrated the verified progress labels for the local and backup
+destinations. Browser checks covered updated and removed targets
+while the renderer loads. See [S8-R02](log/S8-R02.md).
+
+Next action: migrate the rebuild activity status and estimate
+presentation in `apps/web/src/rhea/library/rebuild-activity.mjs`.
+Characterize the last verified snapshot when the reader is unavailable.
 
 ## Archived S3 closure at #256
 
@@ -20,6 +26,8 @@ Operations Center, Activity and Assistant/MCP after Neon's independent review.
 and [Web and MCP](https://github.com/indiolibanes/RHEA/actions/runs/50189023576)
 passed on `52a1a2803bc53fa6e038569c8e382be3edc422dc`. The merge
 `c5881baf026048cf6427e4288df90c9b2f4302a5` has the same tree.
+The [post-merge UI workflow](https://github.com/indiolibanes/RHEA/actions/runs/50190960938)
+passed on main.
 See [S3-POST-255](log/S3-POST-255.md).
 
 ## Archived S7 closure at #254
