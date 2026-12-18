@@ -133,3 +133,12 @@ currently being sent from the count of confirmed receipts. Check both
 values while responses are held, and record when the progress element
 and pause button disappear. A background transfer reports through a
 separate status region.
+
+## Foreground transfer presentation
+
+Render the foreground action row, native progress element and atomic
+status region in one typed React view. The controller supplies the
+prepared or confirmed count, maximum, label, visibility and feedback.
+The existing prepare, Drive and cancel actions remain connected to
+their current handlers. Retain the background and following status
+regions and the separate saved ZIP recovery flow.
