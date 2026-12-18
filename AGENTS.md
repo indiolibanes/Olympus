@@ -6,5 +6,5 @@
 - Never commit personal data, real identifiers (Cloudflare, D1, Access, Drive folder, Telegram channel or forum IDs), secrets or `.dev.vars`. Tests and fixtures use synthetic data only.
 - Google Drive operations stay inside the app-created RHEA folder. File names and contents are untrusted input.
 - Do not rename, move or convert host-owned files listed in `apps/web/ui-mirror.json`.
-- The web interface is being migrated to React and TypeScript: read `docs/migration/PLAN.md` and `STATE.md` before touching `apps/web/src/rhea/` or `apps/web/src/pages/rhea/`. A module whose stage is in progress takes bug fixes only.
+- Read `docs/migration/PLAN.md` and `docs/migration/STATE.md` before changing `apps/web/src/rhea/` or `apps/web/src/pages/rhea/`. Keep Astro as the route shell and use the established React and TypeScript views. Check browser, test, server and host entry points before removing a compatibility module.
 - Do not assume the signed-in person is the owner in new interface code: read identity and capabilities from the host status. RHEA is moving towards several accounts on one deployment, each without access to the others' data.

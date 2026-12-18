@@ -37,9 +37,9 @@ a portfolio subdomain later — serve an exact copy.
 
 - The Telegram reconstruction panel uses `three@0.185.0` at build time. Install it in the host before mirroring.
 
-- The Acervo Shaft controls on the Íris page use `react@19.3.1` and `react-dom@19.3.1`. Install both
-  in the host before mirroring. The TypeScript React entry is bundled by Astro's page script. It uses
-  the existing full-Drive session for the local index and the existing Meu Drive comparison for duplicates.
+- The mirrored views use `react@19.3.1` and `react-dom@19.3.1`. Install both in the host before
+  mirroring. Astro bundles the TypeScript views from the page scripts. The Acervo Shaft controls
+  use the host's full-Drive session for the local index and Meu Drive comparison for duplicates.
 
 - Íris uses `fflate@0.8.2` and requires a protected `POST /<host API prefix>/iris` route calling the mirrored `irisRequest` with the verified Access subject, host cookie key, and optional `RHEA_IRIS_GALLERIES`.
   For general web discovery, run the handler with public-only global fetch routing
@@ -100,6 +100,17 @@ that were never mirrored, files that do not exist at that commit and files of an
 
 Open the host's pull request with the mirrored files only. A fix needed in the host is made
 in RHEA first and mirrored again.
+
+### Rehearsing rollback
+
+Record the source commit and save the previous host stamp before updating a disposable host checkout.
+Verify the initial and candidate stamps with both tools above. Check the installed UI dependencies,
+build and run the mirrored smokes with synthetic fixtures.
+
+To roll back, run `mirror-ui.mjs` from a clean checkout of the source commit recorded in the previous
+stamp. Run the host verifier and source audit again. Compare the restored stamp and file hashes with
+the initial snapshot, including the host-owned paths. This exercises UI rollback in isolation. Follow
+the separate host approval process for a Private update.
 
 ## A new host
 

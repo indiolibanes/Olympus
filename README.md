@@ -123,7 +123,7 @@ The separate `/rhea/cloud` workspace uses Telegram as storage rather than the Li
 
 | Component | Purpose |
 | --- | --- |
-| [Web workspace](apps/web) | Astro interface, Cloudflare Access boundary, Drive explorer, connection settings and Telegram Library views. |
+| [Web workspace](apps/web) | Astro route shells, React and TypeScript views, Cloudflare Access boundary, Drive explorer, connection settings and Telegram Library views. |
 | [Remote MCP implementation](apps/web/src/rhea/mcp) | OAuth, scoped Drive tools, grant enforcement and the remote gateway runtime. |
 | [D1 migrations](apps/web/mcp-gateway) | Gateway credentials, approvals, Drive links and Library schema, applied in numerical order. |
 | [Íris](apps/web/src/rhea/iris) | Visual discovery, naming, local learning and persistent ZIP preparation. |
@@ -153,7 +153,7 @@ From a clean RHEA checkout, run the mirror script from `apps/web` against the in
 node scripts/mirror-ui.mjs /path/to/host
 ~~~
 
-The script records the source commit and per-file SHA-256 hashes in `rhea-mirror.json`. The host runs `node scripts/verify-rhea-mirror.mjs` in CI to detect local divergence. See the [mirror runbook](apps/web/MIRROR.md) before creating a host PR. A UI mirror does not deploy or upgrade the remote reader or other server components.
+The script records the source commit and per-file SHA-256 hashes in `rhea-mirror.json`. Run the host verifier and the source-side audit to check that the files match the named RHEA revision. The [mirror runbook](apps/web/MIRROR.md) describes those checks and how to restore the previous UI revision.
 
 ## Getting started
 
@@ -283,7 +283,7 @@ Text in the SVG files is converted to outlines from Source Serif 4, EB Garamond 
 
 ## Verification and contributing
 
-From `apps/web`, run `npm ci`, `npm test` and `npm run build`. The [web tests](apps/web/tests) include Drive boundaries, metadata imports, naming, reconstruction contracts, waits, UI mirroring and browser smoke scenarios. The isolated [MTProto tests](apps/web/telegram-mtproto) cover copy validation, native caption entities, receipts and reconstruction bounds. Follow the linked runbooks for live acceptance; synthetic tests do not prove an individual Telegram or cloud deployment is healthy.
+From `apps/web`, run `npm ci`, `npm test`, `npm run build`, `npm run typecheck:ui` and `npm run typecheck:iris`. The UI safety net checks route, screenshot, bundle, storage and lazy-loading contracts with pinned browser tooling. See the [web tests](apps/web/tests) and the [migration state](docs/migration/STATE.md). The isolated [MTProto tests](apps/web/telegram-mtproto) cover copy validation, native caption entities, receipts and reconstruction bounds. Use the linked runbooks to qualify a live deployment separately.
 
 Keep changes scoped, protect all credentials and private forum identifiers, and make interface fixes in the canonical repository before mirroring them into hosts.
 
