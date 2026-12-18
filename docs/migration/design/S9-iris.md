@@ -104,3 +104,18 @@ job. Resume a checkpoint made by the base build at both reference
 widths, checking the request sequence and ZIP contents after completion.
 Keep the separate Drive-stage diagnosis under the existing standalone
 checks.
+
+## Saved ZIP recovery presentation
+
+Use a typed React view inside the existing recovery section. Render the
+status, live progress, diagnosis and the four native buttons. Keep the
+IDs, label relationships, visibility rules and focus after pausing.
+The same button nodes should remain available across checkpoint and
+diagnosis updates.
+
+The workbench controller supplies the displayed state and handles every
+action. Keep the checkpoint format, Web Lock, archive access request,
+abort handling, discard confirmation and Drive receipt reconciliation
+on their existing paths. Compare the recovery captures and run the
+cross-build, shared-browser identity and standalone Drive checks from
+the previous round.
