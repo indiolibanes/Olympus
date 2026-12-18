@@ -23,9 +23,14 @@ the deferred activity view. The native and React paths preserve the
 verified snapshot during an outage. Stopping the panel discards
 pending presentation before reopening. See [S8-R04](log/S8-R04.md).
 
-Next action: characterize and migrate the solar progress presentation
-in `apps/web/src/rhea/library/solar-progress.mjs`. Keep the existing
-motion preferences, canvas fallback and deferred 3D scene.
+S8-R05 migrated the solar caption and controls to deferred React.
+The scale and keyboard focus survive the native-to-React handoff.
+The controller retains the verified orbit, motion behavior, canvas
+fallback and deferred 3D scene. See [S8-R05](log/S8-R05.md).
+
+Next action: characterize the read-only organization operation
+presentation in `apps/web/src/rhea/library/organization-panel.mjs`
+before migrating it. Preserve the reader's approval and receipt gates.
 
 ## Archived S3 closure at #256
 
