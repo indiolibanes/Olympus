@@ -71,3 +71,18 @@ link for that work to have been opened in the current page before the
 second confirmation. This confirmation records what the user reports
 doing on Pixiv. Verify the per-work prerequisite, duplicate pages and
 both saved states after reload at both reference widths.
+
+## Search result media cards
+
+Render the children of the native `iris-grid` with React. Keep the
+thumbnail, name and tooltip, source link, availability and content
+labels. Give every displayed card a stable key for the lifetime of its
+search. A later page keeps the cards that are still visible and adds
+new results. Hidden keys remove their cards from the gallery.
+
+The controller owns the selection set, request lifetime, archive
+reset and rights checkbox. Use those values to render the checkboxes,
+including the state restored from a saved ZIP. Keep the existing
+bookmark and download timestamps and their labels. Verify manual and
+bulk selection, same-card retention on append, hidden-row removal,
+download history updates, and history reload at both widths.
