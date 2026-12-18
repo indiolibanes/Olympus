@@ -25,3 +25,19 @@ Chromium. Compare route and screenshot outputs against the build from
 `main`. Reuse the same origin and browser database to verify that the
 branch can read a lesson and resume an unfinished ZIP created by `main`.
 Use synthetic service responses for both builds.
+
+## Followed tags and recent illustrations
+
+Render the children of `iris-following-tags` and `iris-following-grid`
+with React. Preserve the native disclosures and action controls. The
+controller supplies the saved tags and the already filtered and ordered
+items, limits the displayed thumbnails, opens a source and handles tag
+removal. Once removal is saved, focus moves to the first remaining tag
+action or to the follow summary when the list is empty.
+
+The existing storage reader, refresh timing, history lookup, URL rules,
+filters and approval gate remain in the controller. Keep the label,
+thumbnail loading, referrer policy and text-only row for items without
+a CDN thumbnail. Check pre-existing follow rows, keyboard actions,
+thumbnail loading, filter changes and partial and final removal at
+both reference widths.

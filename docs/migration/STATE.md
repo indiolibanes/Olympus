@@ -13,8 +13,10 @@ with the same browser storage. The local two-tree comparison matched
 97 image captures and two redirects. See the [stage design](design/S9-iris.md)
 and [S9-R01](log/S9-R01.md).
 
-Next action: characterize and migrate the followed-tag and recent-item
-views in `src/rhea/iris/following.mjs`.
+S9-R02 starts from `c3b6e9a75f5a643e8f8de2611d40932d6e8214f1`, after
+the [pinned S9-R01 UI run](https://github.com/indiolibanes/RHEA/actions/runs/50316027259).
+The [round log](log/S9-R02.md) records the followed-tag and recent-item
+view migration in `src/rhea/iris/following.mjs`.
 
 ## Archived S8 closure at #257
 
