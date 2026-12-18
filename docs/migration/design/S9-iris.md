@@ -119,3 +119,17 @@ abort handling, discard confirmation and Drive receipt reconciliation
 on their existing paths. Compare the recovery captures and run the
 cross-build, shared-browser identity and standalone Drive checks from
 the previous round.
+
+## Active transfer feedback
+
+Characterize the workbench's native progress element, live status,
+pause button and download actions before migrating their presentation.
+Check a ZIP while the next original is in flight, during a resumed
+pause and after the ZIP is ready. An individual download uses its own
+outcome and cancel label.
+
+For a foreground Drive upload, distinguish the position of the file
+currently being sent from the count of confirmed receipts. Check both
+values while responses are held, and record when the progress element
+and pause button disappear. A background transfer reports through a
+separate status region.
