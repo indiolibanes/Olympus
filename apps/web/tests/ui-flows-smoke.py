@@ -616,6 +616,10 @@ def rebuild_activity_availability(harness, viewport):
         panel = page.locator('#enrich-activity')
         status = panel.locator('#enrich-activity-status')
         estimate = panel.locator('#enrich-activity-estimate')
+        stage = panel.locator('#enrich-activity-stage')
+        io = panel.locator('#enrich-activity-io')
+        reads = io.locator('#enrich-activity-read-text')
+        writes = io.locator('#enrich-activity-write-text')
         counts = panel.locator('#enrich-activity-counts')
         local = panel.locator('#enrich-activity-local-text')
         backup = panel.locator('#enrich-activity-backup-text')
@@ -631,9 +635,10 @@ def rebuild_activity_availability(harness, viewport):
         visible_text(status, 'Aguardando conexão com o leitor para consultar a reconstrução.')
         expect(counts).to_be_hidden()
         expect(estimate).to_be_hidden()
+        expect(io).to_be_hidden()
 
         api.activity = {'job': 'a' * 64, 'phase': 'running', 'letter': 'K', 'total': 12,
-                        'local': 4, 'backup': 2, 'estimate': 74}
+                        'local': 4, 'backup': 2, 'estimate': 74, 'io': {'read': 12345, 'write': 0}}
         api.activity_unavailable = False
         refresh()
         expect(panel).to_have_attribute('data-phase', 'running')
@@ -641,6 +646,9 @@ def rebuild_activity_availability(harness, viewport):
         visible_text(estimate, 'Tempo estimado cerca de 2 min')
         expect(estimate.locator(':scope > span')).to_have_text('Tempo estimado')
         expect(estimate.locator(':scope > strong')).to_have_text('cerca de 2 min')
+        visible_text(stage, 'Destino atual · [NEW]')
+        visible_text(reads, '12.345')
+        expect(writes).to_have_text('0')
         visible_text(overall, '25%')
         expect(suspend).to_be_enabled()
 
@@ -655,10 +663,14 @@ def rebuild_activity_availability(harness, viewport):
         expect(panel.locator('#enrich-activity-local')).to_have_attribute('value', '4')
         expect(panel.locator('#enrich-activity-backup')).to_have_attribute('value', '2')
         visible_text(estimate, 'Tempo estimado cerca de 2 min')
+        visible_text(stage, 'Destino atual · [NEW]')
+        visible_text(reads, '12.345')
+        expect(writes).to_have_text('0')
         expect(suspend).to_be_disabled()
         expect(resume).to_be_disabled()
 
-        api.activity = {**api.activity, 'local': 12, 'backup': 3, 'estimate': 42}
+        api.activity = {**api.activity, 'local': 12, 'backup': 3, 'estimate': 42,
+                        'io': {'read': 12346, 'write': 4321}}
         api.activity_unavailable = False
         refresh()
         expect(panel).to_have_attribute('data-phase', 'running')
@@ -667,7 +679,16 @@ def rebuild_activity_availability(harness, viewport):
         visible_text(local, '12 de 12 verificadas')
         visible_text(backup, '3 de 12 verificadas')
         expect(estimate.locator(':scope > strong')).to_have_text('menos de 1 min')
+        visible_text(stage, 'Destino atual · Backup')
+        visible_text(reads, '12.346')
+        visible_text(writes, '4.321')
         expect(suspend).to_be_enabled()
+
+        api.activity = {**api.activity, 'repairOfTopicId': 31}
+        del api.activity['io']
+        refresh()
+        visible_text(stage, 'Destino atual · Tópico de reparo')
+        expect(io).to_be_hidden()
 
         api.activity = {'phase': 'idle'}
         refresh()
@@ -675,6 +696,7 @@ def rebuild_activity_availability(harness, viewport):
         visible_text(status, 'Nenhuma reconstrução em andamento.')
         expect(counts).to_be_hidden()
         expect(estimate).to_be_hidden()
+        expect(stage).to_be_hidden()
         expect(local).to_be_empty()
         expect(backup).to_be_empty()
         assert not api.writes
@@ -683,7 +705,7 @@ def rebuild_activity_availability(harness, viewport):
 def rebuild_activity_detail(harness, viewport, *, fail_chunk=False):
     api = Library()
     api.activity = {'job': 'a' * 64, 'phase': 'running', 'letter': 'K', 'total': 12,
-                    'local': 4, 'backup': 2, 'estimate': 74}
+                    'local': 4, 'backup': 2, 'estimate': 74, 'io': {'read': 12345, 'write': 0}}
     name = 'unavailable activity detail renderer' if fail_chunk else 'delayed activity detail renderer'
     with harness.scenario('Library ' + name, viewport, api=api) as s:
         page = s.page
@@ -703,13 +725,21 @@ def rebuild_activity_detail(harness, viewport, *, fail_chunk=False):
         panel = page.locator('#enrich-activity')
         status = panel.locator('#enrich-activity-status')
         estimate = panel.locator('#enrich-activity-estimate')
+        stage = panel.locator('#enrich-activity-stage')
+        reads = panel.locator('#enrich-activity-read-text')
+        writes = panel.locator('#enrich-activity-write-text')
         try:
             visible_text(status, 'Letra K · Reconstrução em andamento na nuvem.')
             visible_text(estimate, 'Tempo estimado cerca de 2 min')
+            visible_text(stage, 'Destino atual · [NEW]')
+            visible_text(reads, '12.345')
+            expect(writes).to_have_text('0')
             api.activity_unavailable = True
             page.evaluate("window.dispatchEvent(new Event('online'))")
             visible_text(status, 'Painel desconectado. O progresso abaixo é o último confirmado pelo leitor.')
             estimate.locator('strong').evaluate("item => item.setAttribute('data-test-native', '')")
+            for element in (stage, reads, writes):
+                element.evaluate('item => { item.firstChild.testNative = true }')
         finally:
             if not fail_chunk:
                 held.release()
@@ -718,18 +748,90 @@ def rebuild_activity_detail(harness, viewport, *, fail_chunk=False):
         assert loaded is not fail_chunk
         if not fail_chunk:
             expect(estimate.locator('[data-test-native]')).to_have_count(0)
+            for element in (stage, reads, writes):
+                assert not element.evaluate('item => item.firstChild.testNative === true')
         visible_text(status, 'Painel desconectado. O progresso abaixo é o último confirmado pelo leitor.')
         expect(status).to_have_attribute('role', 'status')
         visible_text(estimate, 'Tempo estimado cerca de 2 min')
+        visible_text(stage, 'Destino atual · [NEW]')
+        visible_text(reads, '12.345')
+        expect(writes).to_have_text('0')
 
         api.activity_unavailable = False
-        api.activity = {**api.activity, 'local': 12, 'backup': 3, 'estimate': 0}
+        api.activity = {**api.activity, 'local': 12, 'backup': 3, 'estimate': 0,
+                        'io': {'read': 12346, 'write': 4321}}
         page.evaluate("window.dispatchEvent(new Event('online'))")
         visible_text(status, 'Letra K · Reconstrução em andamento na nuvem.')
         visible_text(panel.locator('#enrich-activity-local-text'), '12 de 12 verificadas')
         visible_text(panel.locator('#enrich-activity-backup-text'), '3 de 12 verificadas')
         expect(estimate).to_be_hidden()
         expect(estimate).to_be_empty()
+        visible_text(stage, 'Destino atual · Backup')
+        visible_text(reads, '12.346')
+        visible_text(writes, '4.321')
+        assert not api.writes
+        no_horizontal_overflow(page)
+        s.assert_clean()
+        print(viewport, name)
+
+
+def rebuild_activity_stop(harness, viewport):
+    api = Library()
+    api.activity = {'job': 'a' * 64, 'phase': 'waiting', 'letter': 'K', 'total': 12,
+                    'local': 12, 'backup': 2, 'estimate': 74, 'io': {'read': 12345, 'write': 6789},
+                    'retryAt': int(CLOCK.timestamp() * 1000) + 60000}
+    name = 'hiding rebuild activity discards pending views'
+    with harness.scenario('Library ' + name, viewport, api=api) as s:
+        page = s.page
+        detail_path = '**/rebuild-activity-detail.*.js'
+        target_path = '**/rebuild-target-progress.*.js'
+        detail, target = Held(), Held()
+
+        def hold(route, pending):
+            path = DIST / urlsplit(route.request.url).path.lstrip('/')
+            pending.hold(route, content_type='text/javascript', body=path.read_bytes())
+
+        page.route(detail_path, lambda route: hold(route, detail))
+        page.route(target_path, lambda route: hold(route, target))
+        with page.expect_request(detail_path) as detail_request, page.expect_request(target_path) as target_request:
+            load_library(s, lambda: page.goto(harness.base + '/rhea/library'))
+        root = page.locator('[data-rhea-telegram-library]')
+        panel = page.locator('#enrich-activity')
+        stage = panel.locator('#enrich-activity-stage')
+        reads = panel.locator('#enrich-activity-read-text')
+        writes = panel.locator('#enrich-activity-write-text')
+        status = panel.locator('#enrich-activity-status')
+        estimate = panel.locator('#enrich-activity-estimate')
+        local = panel.locator('#enrich-activity-local-text')
+        backup = panel.locator('#enrich-activity-backup-text')
+        try:
+            visible_text(stage, 'Destino atual · Backup')
+            visible_text(reads, '12.345')
+            visible_text(writes, '6.789')
+            visible_text(local, '12 de 12 verificadas')
+            visible_text(backup, '2 de 12 verificadas')
+            visible_text(panel.get_by_role('timer'), 'Retomada em')
+            root.dispatch_event('rhea:telegram-hide')
+            expect(panel).to_be_hidden()
+        finally:
+            detail.release()
+            target.release()
+
+        page.evaluate('async urls => { await Promise.all(urls.map(url => import(url))) }',
+                      [detail_request.value.url, target_request.value.url])
+        for element in (stage, reads, writes, status, estimate, local, backup):
+            expect(element).to_be_empty()
+        expect(panel).to_be_hidden()
+
+        api.activity = {'job': 'b' * 64, 'phase': 'running', 'letter': 'L', 'total': 5,
+                        'local': 1, 'io': {'read': 10, 'write': 0}}
+        root.dispatch_event('rhea:telegram-show')
+        visible_text(status, 'Letra L · Reconstrução em andamento')
+        visible_text(stage, 'Destino atual · [NEW]')
+        visible_text(reads, '10')
+        expect(writes).to_have_text('0')
+        visible_text(local, '1 de 5 verificadas')
+        expect(backup).to_be_empty()
         assert not api.writes
         no_horizontal_overflow(page)
         s.assert_clean()
@@ -1062,6 +1164,7 @@ if __name__ == '__main__':
             rebuild_activity_availability(harness, viewport)
             rebuild_activity_detail(harness, viewport)
             rebuild_activity_detail(harness, viewport, fail_chunk=True)
+            rebuild_activity_stop(harness, viewport)
             rebuild(harness, viewport)
             metadata_result(harness, viewport)
             recorded_audit(harness, viewport)

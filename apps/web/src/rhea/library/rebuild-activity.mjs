@@ -39,9 +39,9 @@ function targetLabel(label) {
   }, () => mountTargetProgress);
 }
 
-function activityDetail(element, kind) {
+function activityDetail(element, kind = 'text') {
   const render = activityView(element, ([detail]) => {
-    if (kind === 'status') {
+    if (kind === 'text') {
       const text = detail?.text ?? '';
       if (element.textContent !== text) element.textContent = text;
     } else if (detail) {
@@ -102,13 +102,16 @@ export function interruptionReason(issue, hasBackup) {
 
 export function watchRebuildActivity(get, endpoint, onUpdate) {
   const panel = get('activity');
-  const showStatus = activityDetail(get('activity-status'), 'status');
+  const showStatus = activityDetail(get('activity-status'));
   const wait = get('activity-wait');
   const counts = get('activity-counts');
   const stage = get('activity-stage');
+  const showStage = activityDetail(stage);
   const estimate = get('activity-estimate');
   const showEstimate = activityDetail(estimate, 'estimate');
   const io = get('activity-io');
+  const showReads = activityDetail(get('activity-read-text'));
+  const showWrites = activityDetail(get('activity-write-text'));
   const cancel = get('activity-cancel');
   const suspend = get('activity-suspend');
   const resume = get('activity-resume');
@@ -173,15 +176,15 @@ export function watchRebuildActivity(get, endpoint, onUpdate) {
     panel.toggleAttribute('data-featured', active || ['cancelling', 'suspending'].includes(value.phase));
     panel.toggleAttribute('data-dashboard', active || ['cancelling', 'suspending', 'suspended', 'stopped', 'archived', 'done'].includes(value.phase));
     stage.hidden = !active;
-    if (active) stage.textContent = value.repairOfTopicId ? 'Destino atual · Tópico de reparo' :
-      value.backup !== undefined && value.local === value.total ? 'Destino atual · Backup' : 'Destino atual · [NEW]';
+    const destination = value.repairOfTopicId ? 'Tópico de reparo' :
+      value.backup !== undefined && value.local === value.total ? 'Backup' : '[NEW]';
+    showStage(active ? 'Destino atual · ' + destination : '');
     estimate.hidden = !active || !value.estimate;
     showEstimate(estimate.hidden ? '' :
       value.estimate < 60 ? 'menos de 1 min' : 'cerca de ' + Math.ceil(value.estimate / 60) + ' min');
     io.hidden = !value.io;
-    if (value.io) {
-      for (const kind of ['read', 'write']) get('activity-' + kind + '-text').textContent = formatCalls.format(value.io[kind]);
-    }
+    showReads(value.io ? formatCalls.format(value.io.read) : '');
+    showWrites(value.io ? formatCalls.format(value.io.write) : '');
     const pending = cancellingRequest || suspendingRequest || resumingRequest || value.job === cancelJob;
     suspend.hidden = !value.job || !active;
     suspend.disabled = pending;
@@ -242,7 +245,7 @@ export function watchRebuildActivity(get, endpoint, onUpdate) {
   function reportUnavailable() {
     panel.hidden = false;
     panel.dataset.phase = 'unavailable';
-    // Leave the last verified counts, bars and estimate in place until the reader responds.
+    // Keep the last verified progress and activity details until the reader responds.
     setSolarProgress(undefined, 'unavailable');
     suspend.disabled = resume.disabled = true;
     showStatus(current ? 'Painel desconectado. O progresso abaixo é o último confirmado pelo leitor.' :
@@ -409,7 +412,11 @@ export function watchRebuildActivity(get, endpoint, onUpdate) {
       if (dialog.open) dialog.close();
       panel.hidden = counts.hidden = wait.hidden = stage.hidden = estimate.hidden = io.hidden = true;
       showStatus('');
+      showStage('');
       showEstimate('');
+      showReads('');
+      showWrites('');
+      for (const { label } of targets) label([]);
     },
     get current() { return current; },
     get blocks() { return Boolean(current && !['idle', 'archived', 'done', 'legacy'].includes(current.phase)); },
