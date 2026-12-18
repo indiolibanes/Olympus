@@ -286,7 +286,19 @@
   </div>
 </dialog>
 <script>
+  import { installOperationFigures } from './operation-view.mjs';
+  import { mountOperationFiguresPreview } from './operation-figures-preview';
+  import { installRebuildActivityDetail, installRebuildTargetProgress } from './rebuild-activity.mjs';
+  import { mountRebuildActivityDetailPreview } from './rebuild-activity-detail-preview';
+  import { mountRebuildTargetProgressPreview } from './rebuild-target-progress-preview';
+  import { installSolarProgressControls } from './solar-progress.mjs';
+  import { mountSolarControlsPreview } from './solar-controls-preview';
   import './anime-enrichment-panel.mjs';
+
+  installOperationFigures(mountOperationFiguresPreview);
+  installRebuildActivityDetail(mountRebuildActivityDetailPreview);
+  installRebuildTargetProgress(mountRebuildTargetProgressPreview);
+  installSolarProgressControls(mountSolarControlsPreview);
 </script>
 <style>
   #enrich-form .library-actions, .library-field-row { grid-column: 1 / -1; }

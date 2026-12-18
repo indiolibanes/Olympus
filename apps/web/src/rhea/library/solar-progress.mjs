@@ -179,15 +179,19 @@ function canvasScene(canvas, invalidate) {
   };
 }
 
+let mountControlsPreview;
+
+export function installSolarProgressControls(mount) {
+  mountControlsPreview = mount;
+}
+
 export function watchSolarProgress(figure) {
   const fallback = figure.querySelector('canvas');
   const sky = fallback.parentElement;
-  const toggle = figure.querySelector('[data-solar-toggle]');
-  const scale = figure.querySelector('[data-solar-scale]');
-  const tools = figure.querySelector('[data-solar-controls]');
-  const views = tools.querySelectorAll('[data-solar-view]');
+  const caption = figure.querySelector('figcaption');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const state = { fraction: 0, spin: 0, trueScale: false, view: 'system' };
+  let renderControls;
   let verified;
   let transition;
   let inView = false;
@@ -196,6 +200,23 @@ export function watchSolarProgress(figure) {
   let webgl;
   let animation;
   let previous;
+
+  function renderPlainControls([controls]) {
+    caption.querySelector('[data-solar-toggle]').setAttribute('aria-pressed', String(controls.trueScale));
+    caption.querySelector('[data-solar-scale]').textContent = controls.scaleLabel;
+    const tools = caption.querySelector('[data-solar-controls]');
+    tools.hidden = !controls.sceneAvailable;
+    for (const button of tools.querySelectorAll('[data-solar-view]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.solarView === controls.view));
+    }
+  }
+
+  function renderCaption() {
+    renderControls ??= mountControlsPreview?.(caption, renderPlainControls);
+    const { trueScale, view } = state;
+    const scaleLabel = trueScale ? 'Raios e distância à mesma escala' : 'Astros e excentricidade ampliados';
+    (renderControls ?? renderPlainControls)([{ trueScale, view, scaleLabel, sceneAvailable: Boolean(webgl) }]);
+  }
 
   const paintFallback = canvasScene(fallback, () => {
     if (inView && !webgl) paintFallback(state);
@@ -241,13 +262,12 @@ export function watchSolarProgress(figure) {
   }
 
   function showControls(enabled) {
-    tools.hidden = !enabled;
     if (enabled) sky.removeAttribute('aria-hidden');
     if (!enabled) {
       sky.setAttribute('aria-hidden', 'true');
       state.view = 'system';
-      for (const button of views) button.setAttribute('aria-pressed', String(button.dataset.solarView === state.view));
     }
+    renderCaption();
   }
 
   async function loadScene() {
@@ -261,7 +281,9 @@ export function watchSolarProgress(figure) {
       sky.append(canvas);
       showControls(true);
       canvas.addEventListener('webglcontextlost', () => {
-        if (canvas === document.activeElement || tools.contains(document.activeElement)) toggle.focus();
+        if (canvas === document.activeElement || caption.querySelector('[data-solar-controls]')?.contains(document.activeElement)) {
+          caption.querySelector('[data-solar-toggle]')?.focus();
+        }
         webgl?.dispose();
         webgl = undefined;
         canvas.remove();
@@ -284,21 +306,25 @@ export function watchSolarProgress(figure) {
   const observer = new IntersectionObserver(([entry]) => {
     inView = entry.isIntersecting;
     schedule();
-    if (inView && !pending) void loadScene();
+    if (inView && !pending) {
+      renderCaption();
+      void loadScene();
+    }
   });
   observer.observe(figure);
-  toggle.addEventListener('click', () => {
-    state.trueScale = !state.trueScale;
-    toggle.setAttribute('aria-pressed', String(state.trueScale));
-    scale.textContent = state.trueScale ? 'Raios e distância à mesma escala' : 'Astros e excentricidade ampliados';
-    schedule();
-  });
-  tools.addEventListener('click', event => {
+  caption.addEventListener('click', event => {
     const button = event.target.closest('button');
-    if (!button || !webgl) return;
+    if (!button) return;
+    if (button.hasAttribute('data-solar-toggle')) {
+      state.trueScale = !state.trueScale;
+      renderCaption();
+      schedule();
+      return;
+    }
+    if (!webgl) return;
     if (button.dataset.solarView) {
       state.view = button.dataset.solarView;
-      for (const view of views) view.setAttribute('aria-pressed', String(view === button));
+      renderCaption();
       webgl.resetView();
       schedule();
     } else if (button.dataset.solarZoom) {

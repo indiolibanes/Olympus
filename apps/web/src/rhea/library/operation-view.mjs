@@ -63,17 +63,37 @@ export function renderOperation(get, facts) {
     facts.destinations.backup === 'checking' ? 'busy' : places.state === 'done' ? 'idle' : places.state);
 }
 
-// Figures such as "36 blocos de obras": the number is set large, the sentence stays whole for assistive technology.
-export function renderFigures(list, items) {
-  if (list.children.length === items.length && items.every((item, index) => list.children[index].textContent === item)) return;
-  list.replaceChildren(...items.map(text => {
+let mountOperationFigures;
+const figureViews = new WeakMap();
+
+export function installOperationFigures(mount) {
+  mountOperationFigures = mount;
+}
+
+function renderPlainFigures(list, rows) {
+  list.replaceChildren(...rows.map(({ figure, words }) => {
     const item = document.createElement('li');
-    const [, figure, words] = /^([\d.]+)\s+(.*)$/.exec(text) ?? [, '', text];
     const strong = Object.assign(document.createElement('b'), { textContent: figure });
     const label = Object.assign(document.createElement('span'), { textContent: words });
     item.append(strong, figure ? ' ' : '', label);
     return item;
   }));
+}
+
+// Keep the number and its description together for assistive technology.
+export function renderFigures(list, items) {
+  if (list.children.length === items.length && items.every((item, index) => list.children[index].textContent === item)) return;
+  const rows = items.map(text => {
+    const [, figure, words] = /^([\d.]+)\s+(.*)$/.exec(text) ?? [, '', text];
+    return { figure, words };
+  });
+  let render = figureViews.get(list);
+  if (!render && mountOperationFigures && rows.length) {
+    render = mountOperationFigures(list, current => renderPlainFigures(list, current));
+    figureViews.set(list, render);
+  }
+  if (render) render(rows);
+  else renderPlainFigures(list, rows);
 }
 
 // Splits "#18368, #18369 — motivo" into plain text and publication numbers.

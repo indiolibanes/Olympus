@@ -7,6 +7,54 @@ const formatCalls = new Intl.NumberFormat('pt-BR');
 
 const fieldNames = { text: 'texto', format: 'formatação', attachment: 'anexo', reply: 'resposta', album: 'álbum' };
 
+let mountTargetProgress;
+let mountActivityDetail;
+
+export function installRebuildTargetProgress(mount) {
+  mountTargetProgress = mount;
+}
+
+export function installRebuildActivityDetail(mount) {
+  mountActivityDetail = mount;
+}
+
+function activityView(element, plain, preview) {
+  let render;
+  return (rows, { loadRenderer = true } = {}) => {
+    if (!render && loadRenderer && rows.length) render = preview()?.(element, plain);
+    (render ?? plain)(rows);
+  };
+}
+
+function targetLabel(label) {
+  return activityView(label, ([progress]) => {
+    if (!progress) {
+      label.replaceChildren();
+      return;
+    }
+    const { title, count, total } = progress;
+    const verified = Object.assign(document.createElement('b'), { textContent: count });
+    const planned = Object.assign(document.createElement('b'), { textContent: total });
+    label.replaceChildren(title, ' · ', verified, ' de ', planned, ' verificadas');
+  }, () => mountTargetProgress);
+}
+
+export function activityDetail(element, kind = 'text') {
+  const render = activityView(element, ([detail]) => {
+    if (kind === 'text') {
+      const text = detail?.text ?? '';
+      if (element.textContent !== text) element.textContent = text;
+    } else if (detail) {
+      const label = Object.assign(document.createElement('span'), { textContent: 'Tempo estimado' });
+      const time = Object.assign(document.createElement('strong'), { textContent: detail.text });
+      element.replaceChildren(label, ' ', time);
+    } else {
+      element.replaceChildren();
+    }
+  }, () => mountActivityDetail);
+  return (text, options) => render(text ? [{ kind, text }] : [], options);
+}
+
 // Names the part that differs. Positions and entity kinds only: the reader never sends caption text.
 function differingFields(issue) {
   const parts = (issue.fields ?? []).map(field => field === 'text' && issue.textAt !== undefined ? 'texto (posição ' + issue.textAt + ')' :
@@ -54,12 +102,16 @@ export function interruptionReason(issue, hasBackup) {
 
 export function watchRebuildActivity(get, endpoint, onUpdate) {
   const panel = get('activity');
-  const status = get('activity-status');
+  const showStatus = activityDetail(get('activity-status'));
   const wait = get('activity-wait');
   const counts = get('activity-counts');
   const stage = get('activity-stage');
+  const showStage = activityDetail(stage);
   const estimate = get('activity-estimate');
+  const showEstimate = activityDetail(estimate, 'estimate');
   const io = get('activity-io');
+  const showReads = activityDetail(get('activity-read-text'));
+  const showWrites = activityDetail(get('activity-write-text'));
   const cancel = get('activity-cancel');
   const suspend = get('activity-suspend');
   const resume = get('activity-resume');
@@ -69,8 +121,8 @@ export function watchRebuildActivity(get, endpoint, onUpdate) {
   const dialog = get('activity-confirm');
   const confirm = get('activity-submit');
   const targets = [
-    { name: '[NEW]', bar: get('activity-local'), label: get('activity-local-text'), percent: get('activity-local-percent') },
-    { name: 'Backup', bar: get('activity-backup'), label: get('activity-backup-text'), percent: get('activity-backup-percent') },
+    { name: '[NEW]', bar: get('activity-local'), label: targetLabel(get('activity-local-text')), percent: get('activity-local-percent') },
+    { name: 'Backup', bar: get('activity-backup'), label: targetLabel(get('activity-backup-text')), percent: get('activity-backup-percent') },
   ];
   const setSolarProgress = watchSolarProgress(get('activity-earth'));
   const percent = get('activity-percent');
@@ -114,8 +166,7 @@ export function watchRebuildActivity(get, endpoint, onUpdate) {
       suspending: 'Suspensão solicitada. O envio em curso pode terminar.',
       suspended: 'Operação suspensa. O leitor preservou o progresso. Use Verificar e retomar para continuar.',
     };
-    const text = (value.letter ? 'Letra ' + value.letter + ' · ' : '') + messages[value.phase];
-    if (status.textContent !== text) status.textContent = text;
+    showStatus((value.letter ? 'Letra ' + value.letter + ' · ' : '') + messages[value.phase]);
     telegram.hidden = value.phase !== 'done' || !value.destination;
     promote.hidden = telegram.hidden || !value.repairOfTopicId;
     promote.disabled = promoting;
@@ -125,20 +176,15 @@ export function watchRebuildActivity(get, endpoint, onUpdate) {
     panel.toggleAttribute('data-featured', active || ['cancelling', 'suspending'].includes(value.phase));
     panel.toggleAttribute('data-dashboard', active || ['cancelling', 'suspending', 'suspended', 'stopped', 'archived', 'done'].includes(value.phase));
     stage.hidden = !active;
-    if (active) stage.textContent = value.repairOfTopicId ? 'Destino atual · Tópico de reparo' :
-      value.backup !== undefined && value.local === value.total ? 'Destino atual · Backup' : 'Destino atual · [NEW]';
+    const destination = value.repairOfTopicId ? 'Tópico de reparo' :
+      value.backup !== undefined && value.local === value.total ? 'Backup' : '[NEW]';
+    showStage(active ? 'Destino atual · ' + destination : '');
     estimate.hidden = !active || !value.estimate;
-    if (!estimate.hidden) {
-      const label = document.createElement('span');
-      label.textContent = 'Tempo estimado';
-      const time = document.createElement('strong');
-      time.textContent = value.estimate < 60 ? 'menos de 1 min' : 'cerca de ' + Math.ceil(value.estimate / 60) + ' min';
-      estimate.replaceChildren(label, ' ', time);
-    }
+    showEstimate(estimate.hidden ? '' :
+      value.estimate < 60 ? 'menos de 1 min' : 'cerca de ' + Math.ceil(value.estimate / 60) + ' min');
     io.hidden = !value.io;
-    if (value.io) {
-      for (const kind of ['read', 'write']) get('activity-' + kind + '-text').textContent = formatCalls.format(value.io[kind]);
-    }
+    showReads(value.io ? formatCalls.format(value.io.read) : '');
+    showWrites(value.io ? formatCalls.format(value.io.write) : '');
     const pending = cancellingRequest || suspendingRequest || resumingRequest || value.job === cancelJob;
     suspend.hidden = !value.job || !active;
     suspend.disabled = pending;
@@ -170,7 +216,10 @@ export function watchRebuildActivity(get, endpoint, onUpdate) {
     targets.forEach(({ name, bar, label, percent }, index) => {
       const count = index ? value.backup : value.local;
       bar.closest('li').hidden = count === undefined;
-      if (count === undefined) return;
+      if (count === undefined) {
+        label([]);
+        return;
+      }
       const done = share(count, value.total);
       percent.textContent = done + '%';
       bar.closest('li').style.setProperty('--done', done);
@@ -180,12 +229,7 @@ export function watchRebuildActivity(get, endpoint, onUpdate) {
       bar.max = value.total;
       bar.value = count;
       // The counts are set in bold; the words around them stay as one sentence for assistive technology.
-      const [shownCount, shownTotal] = [count, value.total].map(figure => {
-        const strong = document.createElement('b');
-        strong.textContent = figure;
-        return strong;
-      });
-      label.replaceChildren((index ? 'Backup · ' : '') + target + ' · ', shownCount, ' de ', shownTotal, ' verificadas');
+      label([{ title: (index ? 'Backup · ' : '') + target, count, total: value.total }]);
     });
     wait.hidden = value.phase !== 'waiting';
     if (!wait.hidden) {
@@ -195,16 +239,20 @@ export function watchRebuildActivity(get, endpoint, onUpdate) {
       };
       tick();
       clock = setInterval(tick, 1000);
+    } else {
+      wait.textContent = '';
     }
   }
 
   function reportUnavailable() {
     panel.hidden = false;
     panel.dataset.phase = 'unavailable';
+    // Keep the last verified progress and activity details until the reader responds.
     setSolarProgress(undefined, 'unavailable');
     suspend.disabled = resume.disabled = true;
-    status.textContent = current ? 'Painel desconectado. O progresso abaixo é o último confirmado pelo leitor.' :
+    const notice = current?.total ? 'O progresso abaixo é o último confirmado pelo leitor.' :
       'Aguardando conexão com o leitor para consultar a reconstrução.';
+    showStatus(current ? 'Painel desconectado. ' + notice : notice);
   }
 
   function refresh() {
@@ -366,6 +414,13 @@ export function watchRebuildActivity(get, endpoint, onUpdate) {
       clearInterval(clock);
       if (dialog.open) dialog.close();
       panel.hidden = counts.hidden = wait.hidden = stage.hidden = estimate.hidden = io.hidden = true;
+      wait.textContent = '';
+      showStatus('');
+      showStage('');
+      showEstimate('');
+      showReads('');
+      showWrites('');
+      for (const { label } of targets) label([]);
     },
     get current() { return current; },
     get blocks() { return Boolean(current && !['idle', 'archived', 'done', 'legacy'].includes(current.phase)); },

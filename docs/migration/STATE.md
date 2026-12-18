@@ -1,25 +1,89 @@
 # Migration state
 
-Stage: 3 — `feat/react-shell`.
+Stage: 8 — `feat/react-library-rebuild`, reconciled with main after
+[PR #256](https://github.com/indiolibanes/RHEA/pull/256).
 
-Status: in progress. S3-R03 is on main through PR #255. The local
-`candidate/s3-shell-continuation` recovers the face and appearance checks,
-Operations Center, Activity, and Assistant/MCP on top of that merge.
-It preserves the existing upload markup and behavior. See
-[S3-POST-255](log/S3-POST-255.md) for evidence and restoration.
+Status: in progress. S8-R01 migrated the plan and metadata figures
+in the letter rebuild review to a deferred typed React view. The
+native numbers stay visible while the view loads. See [the design](design/S8-library-rebuild.md)
+and [round log](log/S8-R01.md).
 
-Stage 8 is paused at `c522df8f253ab6dd247d7fd59055498db1324668`.
-Next action: independently review the continuation candidate and run the
-actual GitHub Actions workflow at its published HEAD before integration.
+S8-R02 reconciled the original Stage 8 branch with the Stage 3 merge
+and migrated the verified progress labels for the local and backup
+destinations. Browser checks covered updated and removed targets
+while the renderer loads. See [S8-R02](log/S8-R02.md).
+
+S8-R03 migrated the rebuild activity status and estimate to deferred
+React. The browser checks confirmed that the panel keeps its last
+verified progress through reader unavailability and updates after
+recovery. See [S8-R03](log/S8-R03.md).
+
+S8-R04 migrated the current destination and reader call counters into
+the deferred activity view. The native and React paths preserve the
+verified snapshot during an outage. Stopping the panel discards
+pending presentation before reopening. See [S8-R04](log/S8-R04.md).
+
+S8-R05 migrated the solar caption and controls to deferred React.
+The scale and keyboard focus survive the native-to-React handoff.
+The controller retains the verified orbit, motion behavior, canvas
+fallback and deferred 3D scene. See [S8-R05](log/S8-R05.md).
+
+S8-R06 characterized the organization operation and migrated its
+read-only receipt labels. The native bars track separate destinations
+while the deferred view loads. The browser verified one explicit
+approval, the wait, and completion after reload. See [S8-R06](log/S8-R06.md).
+
+S8-R07 migrated the manual publication preview's ordered list to the
+existing deferred text renderer. The native dialog still owns focus and
+explicit confirmation. The browser verified that reopening while the
+renderer loads shows only the latest preview. See [S8-R07](log/S8-R07.md).
+
+S8-R08 migrated the manual publication review and copy action labels to
+the existing deferred text renderer. The browser verified the reader
+cooldown, an explicitly paused copy across reload, and recovery after the
+deadline. See [S8-R08](log/S8-R08.md).
+
+S8-R09 migrated the organization panel's result and recovery notices to
+the deferred text renderer. The native live region and controller retain
+their roles. The browser verified the latest notice, the separate
+receipts and the reset after an interrupted copy. See [S8-R09](log/S8-R09.md).
+
+S8-R10 fixed the duplicated pause notice during a pending batch, the
+disconnect message after an idle snapshot, and stale wait text after
+stopping. Browser coverage includes the publication notice and receipts
+when their view fails or when a reset supersedes an in-flight import,
+plus destination-check cancellation and retry with the original run ID.
+See [S8-R10](log/S8-R10.md).
+
+Next action: independent review of the R01–R10 evidence and pinned CI on
+the published candidate. Stage 4 R19 is already in main through #251.
+
+## Archived S3 closure at #256
+
+[PR #255](https://github.com/indiolibanes/RHEA/pull/255) integrated navigation.
+[PR #256](https://github.com/indiolibanes/RHEA/pull/256) integrated appearance,
+Operations Center, Activity and Assistant/MCP after Neon's independent review.
+[UI safety net](https://github.com/indiolibanes/RHEA/actions/runs/50189023516)
+and [Web and MCP](https://github.com/indiolibanes/RHEA/actions/runs/50189023576)
+passed on `52a1a2803bc53fa6e038569c8e382be3edc422dc`. The merge
+`c5881baf026048cf6427e4288df90c9b2f4302a5` has the same tree.
+The [post-merge UI workflow](https://github.com/indiolibanes/RHEA/actions/runs/50190960938)
+passed on main.
+See [S3-POST-255](log/S3-POST-255.md).
 
 ## Archived S7 closure at #254
 
-Stage 7 merged into main through [PR #254](https://github.com/indiolibanes/RHEA/pull/254).
-The [post-merge UI check](https://github.com/indiolibanes/RHEA/actions/runs/50160317692)
-passed. Neon approved the candidate statically with an environment
-reservation.
+Stage 7 merged into main with the owner's authorization in
+[#254](https://github.com/indiolibanes/RHEA/pull/254). The merge tree
+equals the checked PR head. Both [PR UI](https://github.com/indiolibanes/RHEA/actions/runs/50158366167)
+and [web and MCP](https://github.com/indiolibanes/RHEA/actions/runs/50158366207)
+passed. The [post-merge UI workflow](https://github.com/indiolibanes/RHEA/actions/runs/50160317692)
+verifies main. Neon approved the product candidate statically with an
+environment reservation.
+The synthetic host rehearsal verified the 270-file merge mirror and
+restored the exact previous manifest on rollback.
 
-Last good commit: `8c02ac907eaade895be13d915c455f392c24e3e9` (PR #253 merge).
+Stage 7 base: `8c02ac907eaade895be13d915c455f392c24e3e9` (PR #253 merge).
 The [post-merge UI check](https://github.com/indiolibanes/RHEA/actions/runs/50130366260) passed.
 
 S7-R01 migrated read-only duplicate suggestions to TypeScript and a
@@ -55,8 +119,8 @@ The two-tree comparison, synthetic mirror rehearsal and executor review
 passed. Neon reviewed the exact candidate and requested no patch.
 See [the verdict and verification record](audit/S7.md).
 
-The owner authorized integration. [S7-R06-A1](log/S7-R06-A1.md)
-aligns the mobile smoke fixture with the metadata endpoint.
+[S7-R06-A1](log/S7-R06-A1.md) aligned the mobile smoke fixture with the
+metadata endpoint.
 
 ## Archived S6 closure at #253
 
