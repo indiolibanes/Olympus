@@ -188,14 +188,16 @@ def omissions(h, viewport):
 
 
 @contextmanager
-def start_on_base(h):
+def start_on_base(h, base_dist):
     """Switch the static build without changing the origin or browser storage."""
+    if not base_dist:
+        yield lambda: None
+        return
+
+    base = Path(base_dist).resolve()
+    assert (base / 'rhea/iris/index.html').is_file(), f'Missing base Íris build at {base}'
     candidate = h.server.RequestHandlerClass
-    base = environ.get('RHEA_IRIS_BASE_DIST')
-    if base:
-        base = Path(base).resolve()
-        assert (base / 'rhea/iris/index.html').is_file(), f'Missing base Íris build at {base}'
-        h.server.RequestHandlerClass = partial(candidate, directory=str(base))
+    h.server.RequestHandlerClass = partial(candidate, directory=str(base))
 
     def use_candidate():
         h.server.RequestHandlerClass = candidate
@@ -340,7 +342,7 @@ def pagination(h, viewport):
         print(viewport, 'pagination and stored follow')
 
 
-def lesson(h, viewport):
+def lesson(h, viewport, base_dist=None):
     api = Flows('lesson')
     model = MEDIAPIPE_MODEL + 'image_embedder/mobilenet_v3_small/float32/1/mobilenet_v3_small.tflite'
 
@@ -349,7 +351,7 @@ def lesson(h, viewport):
         route.fulfill(status=404, headers={'Access-Control-Allow-Origin': '*'}, content_type='text/plain', body='Unavailable')
 
     with h.scenario('catalog lesson retained across original-name scans', viewport, api=api,
-                    mocks={model: unavailable}) as s, start_on_base(h) as use_candidate:
+                    mocks={model: unavailable}) as s, start_on_base(h, base_dist) as use_candidate:
         p = s.page
         p.set_default_timeout(6000)
         p.goto(h.base + '/rhea/image-catalog/')
@@ -375,9 +377,9 @@ def lesson(h, viewport):
         print(viewport, 'catalog lesson retained, original name unchanged')
 
 
-def resume_zip(h, viewport):
+def resume_zip(h, viewport, base_dist=None):
     api = Flows('zip')
-    with h.scenario('resume ZIP after interruption', viewport, api=api) as s, start_on_base(h) as use_candidate:
+    with h.scenario('resume ZIP after interruption', viewport, api=api) as s, start_on_base(h, base_dist) as use_candidate:
         p = open_iris(s)
         search(p, 3)
         p.locator('#iris-select').click()
@@ -438,10 +440,11 @@ def resume_zip(h, viewport):
 
 
 if __name__ == '__main__':
+    base_dist = environ.get('RHEA_IRIS_BASE_DIST')
     with sync_playwright() as pw, Harness(pw) as harness:
         for viewport in VIEWPORTS:
             states(harness, viewport)
             omissions(harness, viewport)
             pagination(harness, viewport)
-            lesson(harness, viewport)
-            resume_zip(harness, viewport)
+            lesson(harness, viewport, base_dist)
+            resume_zip(harness, viewport, base_dist)
