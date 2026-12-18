@@ -155,3 +155,16 @@ Characterize the separate export status and pause action for followed
 illustrations. Check the rights confirmation, an in-flight resume
 that the operator pauses, and the transition from a partial export
 to completion without requesting duplicates.
+
+## Background and followed transfer presentation
+
+Render the background status, interruption action and last transfer
+with a typed React view. Keep the native disclosure and its open
+state while a finished job remains visible. The observer supplies the
+visible state and status text and owns account binding, polling,
+interruption and receipt persistence.
+
+Render the followed export action, pause and atomic status with a
+typed React view in their existing locations. The following controller
+keeps the rights checkbox, focus and export eligibility. The workbench
+continues to own checkpoints, reservations and resume or abort actions.
