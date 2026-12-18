@@ -18,9 +18,14 @@ React. The browser checks confirmed that the panel keeps its last
 verified progress through reader unavailability and updates after
 recovery. See [S8-R03](log/S8-R03.md).
 
-Next action: migrate the current destination and reader I/O indicators
-in `apps/web/src/rhea/library/rebuild-activity.mjs`, preserving the
-wait timer and its controls.
+S8-R04 migrated the current destination and reader call counters into
+the deferred activity view. The native and React paths preserve the
+verified snapshot during an outage. Stopping the panel discards
+pending presentation before reopening. See [S8-R04](log/S8-R04.md).
+
+Next action: characterize and migrate the solar progress presentation
+in `apps/web/src/rhea/library/solar-progress.mjs`. Keep the existing
+motion preferences, canvas fallback and deferred 3D scene.
 
 ## Archived S3 closure at #256
 
