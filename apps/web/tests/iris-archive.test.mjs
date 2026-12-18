@@ -1,9 +1,25 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { publicationFilename, archiveFilename, archiveFolders, uniqueArchivePath } from '../src/rhea/iris/archive.mjs';
+import { irisArchiveProperties, irisReceiptName } from '../src/rhea/iris/artist-order.mjs';
 import { contentMetadata, visibleContent } from '../src/rhea/iris/content.mjs';
 import { mergeHistory } from '../src/rhea/iris/history.mjs';
 import { structuredEvidence } from '../src/rhea/iris/strategies.mjs';
+
+test('the host receipt contract recognizes ranked Iris originals with a matching archive marker', () => {
+  const id = 'fixture-file';
+  const properties = { ...irisArchiveProperties(id), irisRank: '003' };
+  assert.deepEqual(properties, { irisArchive: id, irisRank: '003' });
+  assert.equal(irisReceiptName({ name: 'original.jpg' }, 'original.jpg'), true);
+
+  const ranked = { id, properties, name: '003-Character [42].jpg',
+    description: 'https://danbooru.donmai.us/posts/42' };
+  assert.equal(irisReceiptName(ranked, '001-Character [42].jpg'), true);
+  assert.equal(irisReceiptName({ ...ranked, properties: { ...properties, irisArchive: 'other' } }, '001-Character [42].jpg'), false);
+  assert.equal(irisReceiptName({ ...ranked, description: ranked.description + ' https://danbooru.donmai.us/posts/43' }, '001-Character [42].jpg'), false);
+  assert.equal(irisReceiptName({ ...ranked, name: '003-42_p0.jpg',
+    description: 'https://www.pixiv.net/en/artworks/42' }, '42_p0.jpg'), true);
+});
 
 test('archive folders keep artist attribution across classifications without using character names as paths', () => {
   const folder = archiveFolders();

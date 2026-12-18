@@ -2,7 +2,7 @@
 
 Stage: 10 — `chore/react-cleanup`.
 
-Status: ready for audit. The base is `e41e85eeea665e248c6bb630316b6974ba031c64`,
+Status: merged. The base is `e41e85eeea665e248c6bb630316b6974ba031c64`,
 the merge of [PR #259](https://github.com/indiolibanes/RHEA/pull/259).
 
 S10-R01 removes the unreferenced Iris model store and Telegram collection panel.
@@ -10,7 +10,14 @@ The README, contributor guidance and mirror runbook describe the current
 architecture and the rollback procedure. See the [stage design](design/S10-cleanup.md)
 and [round log](log/S10-R01.md).
 
-Next action: complete CI on the stage pull request and submit the candidate for final independent review.
+Neon approved `dd992617cf7ae2d9e95eb516fdeedecca7664163` after static review.
+[PR #260](https://github.com/indiolibanes/RHEA/pull/260) integrated the audited tree
+in `c47d60e6159779c394581684baa50dc51cadc5ed`. The [post-merge UI workflow](https://github.com/indiolibanes/RHEA/actions/runs/50400368758)
+passed. The owner authorized the separate Private mirror update under D1.
+
+Host rehearsal found two runtime paths still used by Private. The mirror
+retains the Iris receipt helpers and the JavaScript entry for the MEGA link
+parser. The React views continue to use the existing TypeScript interface.
 
 ## Archived S9 closure at #259
 
