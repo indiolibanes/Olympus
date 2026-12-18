@@ -35,6 +35,8 @@ export function organizationPublication(get, endpoint, { onState = () => {} } = 
   const files = get('publish-files');
   const review = get('publish-review');
   const run = get('publish-run');
+  const showReviewLabel = activityDetail(review);
+  const showRunLabel = activityDetail(run);
   const pause = get('publish-pause');
   const reopen = get('publish-reopen');
   const status = get('publish-status');
@@ -175,7 +177,8 @@ export function organizationPublication(get, endpoint, { onState = () => {} } = 
     showProgress(0, 0, 0, '');
     review.hidden = review.disabled = false;
     status.textContent = '';
-    run.textContent = 'Executar cópia';
+    showReviewLabel('Revisar publicação', { loadRenderer: false });
+    showRunLabel('Executar cópia', { loadRenderer: false });
     notify('idle');
   }
 
@@ -211,14 +214,13 @@ export function organizationPublication(get, endpoint, { onState = () => {} } = 
     status.textContent = recovery ? 'Letra ' + selection.letter + ' · Reabra a cópia salva para continuar.' : copying && resumeAfterWait ?
       'O Telegram pediu uma pausa. A cópia será retomada automaticamente nesta aba.' :
       'O Telegram pediu uma pausa. Aguarde o intervalo para continuar.';
-    const countdownButton = copying ? run : review;
-    const actionLabel = copying ? 'Retomar cópia' : isAutomaticRebuild() ? 'Autorizar reconstrução' :
-      rebuild ? 'Revisar reconstrução' : 'Revisar publicação';
+    const showCountdown = copying ? showRunLabel : showReviewLabel;
+    const actionLabel = copying ? 'Retomar cópia' : rebuild ? 'Revisar reconstrução' : 'Revisar publicação';
     const tick = () => {
       const remaining = Math.max(0, Math.ceil((retryUntil - Date.now()) / 1000));
       review.disabled = run.disabled = remaining > 0 || Boolean(active || recovery);
       run.hidden = !copying || (!remaining && Boolean(recovery));
-      countdownButton.textContent = remaining ? 'Aguarde ' + remaining + ' s' : actionLabel;
+      showCountdown(remaining ? 'Aguarde ' + remaining + ' s' : actionLabel);
       if (remaining) return;
       clearInterval(retryTimer);
       pause.hidden = true;
@@ -273,7 +275,8 @@ export function organizationPublication(get, endpoint, { onState = () => {} } = 
     get('publish-title').textContent = rebuild ? 'Aprovar reconstrução da letra' : 'Aprovar cópia para os dois tópicos';
     // An automatic letter is authorized by the buttons beside the letter, not by this one.
     review.hidden = isAutomaticRebuild();
-    review.textContent = isAutomaticRebuild() ? 'Autorizar e executar' : rebuild ? 'Revisar reconstrução' : 'Revisar publicação';
+    showReviewLabel(isAutomaticRebuild() ? 'Autorizar e executar' : rebuild ? 'Revisar reconstrução' : 'Revisar publicação',
+      { loadRenderer: false });
     get('publish-approve').textContent = isAutomaticRebuild() ? 'Autorizar e executar' : 'Aprovar cópia';
     container.hidden = false;
   }

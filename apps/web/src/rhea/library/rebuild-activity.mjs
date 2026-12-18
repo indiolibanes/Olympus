@@ -20,8 +20,8 @@ export function installRebuildActivityDetail(mount) {
 
 function activityView(element, plain, preview) {
   let render;
-  return rows => {
-    if (!render && rows.length) render = preview()?.(element, plain);
+  return (rows, { loadRenderer = true } = {}) => {
+    if (!render && loadRenderer && rows.length) render = preview()?.(element, plain);
     (render ?? plain)(rows);
   };
 }
@@ -52,7 +52,7 @@ export function activityDetail(element, kind = 'text') {
       element.replaceChildren();
     }
   }, () => mountActivityDetail);
-  return text => render(text ? [{ kind, text }] : []);
+  return (text, options) => render(text ? [{ kind, text }] : [], options);
 }
 
 // Names the part that differs. Positions and entity kinds only: the reader never sends caption text.

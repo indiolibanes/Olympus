@@ -1007,11 +1007,12 @@ def mirror(harness, viewport):
 class ManualPublication(Library):
     plan = {'sourceTopicId': 1, 'localTopicId': 30, 'backupTopicId': 80, 'letter': 'K', 'ids': [501, 410]}
 
-    def __init__(self):
+    def __init__(self, cooldown=False):
         super().__init__()
         self.topics = [{'id': 1, 'title': 'Requests'}, {'id': 30, 'title': 'Letter K'}]
         self.forum_posts = [dict(self.forum_posts[0], id=410, filename='[Fixture] Kite - 02.mkv'), self.forum_posts[0]]
-        self.previews = self.approvals = self.copies = 0
+        self.cooldown = cooldown
+        self.preview_requests = self.previews = self.approvals = self.copies = 0
 
     def __call__(self, action, route, request):
         if action != 'telegram-mtproto' or request.method != 'POST':
@@ -1025,6 +1026,10 @@ class ManualPublication(Library):
             body = {'state': 'forum_page', 'forum': {'channelId': '22222', 'next': None, 'topicId': 30, 'posts': []}}
         elif op == 'op=organizepreview':
             assert data == self.plan
+            self.preview_requests += 1
+            if self.cooldown and self.preview_requests == 1:
+                route.fulfill(status=429, json={'state': 'rate_limited', 'retryAfter': 5})
+                return True
             self.previews += 1
             body = {'state': 'mirror_preview', 'mirror': {
                 'approval': str(self.previews) * 43, 'expiresAt': int(CLOCK.timestamp() * 1000) + 300000,
@@ -1032,29 +1037,39 @@ class ManualPublication(Library):
                 'posts': [{'id': i, 'label': f'Fixture {self.previews} <b>{n}</b>'}
                           for n, i in enumerate(self.plan['ids'], 1)]}}
         elif op == 'op=organizeapprove':
-            assert data == {**self.plan, 'approval': '2' * 43, 'confirm': True}
+            assert self.previews and data == {**self.plan, 'approval': str(self.previews) * 43, 'confirm': True}
             self.approvals += 1
             body = {'state': 'mirror_progress', 'mirror': {'total': 2, 'copies': [], 'localCopies': []}}
         elif op == 'op=organizenext':
             assert self.approvals == 1 and data == self.plan
             self.copies += 1
-            body = {'state': 'mirror_done', 'mirror': {'total': 2,
-                    'copies': [{'sourceId': i, 'destinationId': 800 + n} for n, i in enumerate(self.plan['ids'])],
-                    'localCopies': [{'sourceId': i, 'destinationId': 400 + n} for n, i in enumerate(self.plan['ids'])]}}
+            backup, local = ([{'sourceId': i, 'destinationId': start + n} for n, i in enumerate(self.plan['ids'])]
+                             for start in (800, 400))
+            if self.cooldown and self.copies == 1:
+                body = {'state': 'mirror_progress', 'mirror': {'total': 2, 'copies': [], 'localCopies': local[:1]}}
+            elif self.cooldown and self.copies == 2:
+                route.fulfill(status=429, json={'state': 'rate_limited', 'retryAfter': 30})
+                return True
+            else:
+                body = {'state': 'mirror_done', 'mirror': {'total': 2, 'copies': backup, 'localCopies': local}}
         else:
             return super().__call__(action, route, request)
         route.fulfill(json=body)
         return True
 
 
+def open_manual_publication(page):
+    page.get_by_role('button', name='Continuar para os tópicos').click()
+    page.locator('#forum-organize').click()
+    page.locator('#enrich-use-title').click()
+    page.locator('#enrich-check-destinations').click()
+
+
 def manual_publication(harness, viewport, deferred=True):
     api = ManualPublication()
     with library(harness, viewport, 'manual publication order and approval', api) as s:
         page = s.page
-        page.get_by_role('button', name='Continuar para os tópicos').click()
-        page.locator('#forum-organize').click()
-        page.locator('#enrich-use-title').click()
-        page.locator('#enrich-check-destinations').click()
+        open_manual_publication(page)
         review = page.locator('#enrich-publish-review')
         dialog = page.locator('#enrich-publish-dialog')
         files = dialog.locator('#enrich-publish-files')
@@ -1108,6 +1123,92 @@ def manual_publication(harness, viewport, deferred=True):
         for side in ('local', 'backup'):
             expect(page.locator(f'#enrich-progress-{side}-text')).to_have_text('2 de 2 verificadas · concluído')
         assert api.approvals == api.copies == 1
+
+
+def manual_publication_cooldown(harness, viewport, deferred=True):
+    api = ManualPublication(cooldown=True)
+    with library(harness, viewport, 'manual copy pauses and reopens after cooldown', api) as s:
+        page = s.page
+        open_manual_publication(page)
+        review = page.locator('#enrich-publish-review')
+        run = page.locator('#enrich-publish-run')
+        pause = page.locator('#enrich-publish-pause')
+        reopen = page.locator('#enrich-publish-reopen')
+        feedback = page.locator('#enrich-publish-status')
+        storage_key = 'rhea:telegram:copy:v1:' + API + '/telegram-mtproto'
+
+        review.click()
+        expect(review).to_have_text(re.compile(r'^Aguarde \d+ s$'))
+        expect(review).to_be_disabled()
+        page.clock.run_for(6_000)
+        expect(review).to_have_text('Revisar publicação')
+        expect(review).to_be_enabled()
+        assert api.preview_requests == 1 and not api.approvals
+
+        review.click()
+        page.locator('#enrich-publish-approve').click()
+        expect(run).to_be_focused()
+        run.click()
+        expect(pause).to_have_text('Pausar retomada automática')
+        expect(pause).to_be_visible()
+        expect(run).to_have_text(re.compile(r'^Aguarde \d+ s$'))
+        expect(run).to_be_disabled()
+        for side, count in (('local', 1), ('backup', 0)):
+            expect(page.locator(f'#enrich-progress-{side}-text')).to_have_text(f'{count} de 2 verificadas · pausado')
+            expect(page.locator(f'#enrich-progress-{side}')).to_have_attribute('value', str(count))
+        pause.click()
+        visible_text(feedback, 'Retomada automática pausada.')
+        expect(pause).to_be_hidden()
+        saved = page.evaluate('key => JSON.parse(localStorage.getItem(key))', storage_key)
+        assert saved['selection'] == api.plan and saved['automatic'] is False
+        assert api.approvals == 1 and api.copies == 2
+
+        chunk_path = '**/rebuild-activity-detail.*.js'
+        held = Held()
+
+        def hold_renderer(route):
+            path = DIST / urlsplit(route.request.url).path.lstrip('/')
+            held.hold(route, content_type='text/javascript', body=path.read_bytes())
+
+        if deferred:
+            page.route(chunk_path, hold_renderer)
+            with page.expect_request(chunk_path) as chunk:
+                load_library(s, page.reload)
+        else:
+            load_library(s, page.reload)
+        try:
+            expect(reopen).to_be_visible()
+            expect(run).to_have_text(re.compile(r'^Aguarde \d+ s$'))
+            expect(run).to_be_disabled()
+            visible_text(feedback, 'Reabra a cópia salva para continuar.')
+            assert api.copies == 2
+
+            page.clock.run_for(31_000)
+            expect(run).to_be_hidden()
+            expect(reopen).to_be_visible()
+            assert api.copies == 2
+            reopen.click()
+            expect(reopen).to_be_hidden()
+            expect(run).to_have_text('Retomar cópia')
+            expect(run).to_be_focused()
+            assert api.copies == 2
+            if deferred:
+                run.evaluate('button => { button.firstChild.nativeLabel = true }')
+        finally:
+            if deferred:
+                held.release()
+        if deferred:
+            page.evaluate('async url => { await import(url) }', chunk.value.url)
+            page.wait_for_function("() => !document.getElementById('enrich-publish-run').firstChild?.nativeLabel")
+            expect(run).to_have_text('Retomar cópia')
+            expect(run).to_be_focused()
+
+        run.press('Enter')
+        visible_text(feedback, 'Cópia concluída e conferida.')
+        for side in ('local', 'backup'):
+            expect(page.locator(f'#enrich-progress-{side}-text')).to_have_text('2 de 2 verificadas · concluído')
+        assert api.approvals == 1 and api.copies == 3
+        assert page.evaluate('key => localStorage.getItem(key)', storage_key) is None
 
 
 class Rebuild(Library):
@@ -1302,6 +1403,7 @@ if __name__ == '__main__':
             rebuild_activity_detail(harness, viewport, fail_chunk=True)
             rebuild_activity_stop(harness, viewport)
             manual_publication(harness, viewport)
+            manual_publication_cooldown(harness, viewport)
             rebuild(harness, viewport)
             metadata_result(harness, viewport)
             recorded_audit(harness, viewport)
