@@ -7,9 +7,14 @@ the merge of [PR #258](https://github.com/indiolibanes/RHEA/pull/258).
 The [post-merge UI workflow](https://github.com/indiolibanes/RHEA/actions/runs/50310074355)
 passed on that tree.
 
-Next action: characterize the existing Íris browser flows and migrate
-the scan omissions list. See the [stage design](design/S9-iris.md) and
-[S9-R01](log/S9-R01.md).
+S9-R01 migrated the scan omissions list to React. At both viewports,
+the candidate reopened a lesson and resumed a ZIP created on `main`
+with the same browser storage. The local two-tree comparison matched
+97 image captures and two redirects. See the [stage design](design/S9-iris.md)
+and [S9-R01](log/S9-R01.md).
+
+Next action: characterize and migrate the followed-tag and recent-item
+views in `src/rhea/iris/following.mjs`.
 
 ## Archived S8 closure at #257
 
