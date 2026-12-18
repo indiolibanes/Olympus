@@ -123,6 +123,7 @@
 }
 .iris-dock .iris-footer { margin-block-start: .5rem; }
 .iris-dock p { margin-block: .4rem 0; }
+#iris-active-transfer, .iris-transfer-contents { display: contents; }
 .iris-transfer-status:empty { margin: 0; }
 .iris-transfer-status[data-state]:not(:empty) {
   padding: .55rem .7rem;
@@ -320,7 +321,10 @@
 #iris-following[open] > summary::after { transform: rotate(225deg); }
 #iris-following :is(p, ul) { margin-block: .65rem 0; }
 .iris-follow-actions, .iris-shaft-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-block: .9rem .55rem; }
-:is(.iris-follow-actions, .iris-shaft-actions) > * { justify-content: center; text-align: center; }
+:is(.iris-follow-actions, .iris-shaft-actions, .iris-follow-actions > .iris-transfer-contents) > * {
+  justify-content: center;
+  text-align: center;
+}
 #iris-following-tags {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
@@ -401,7 +405,9 @@
 .iris-shaft-progress span { font-size: .875rem; font-variant-numeric: tabular-nums; }
 .iris-view-links { display: flex; flex-wrap: wrap; gap: .55rem; margin-block-start: .65rem; align-items: center; }
 @media (max-width: 480px) {
-  :is(.iris-follow-actions, .iris-shaft-actions) > * { inline-size: 100%; }
+  :is(.iris-follow-actions, .iris-shaft-actions, .iris-follow-actions > .iris-transfer-contents) > * {
+    inline-size: 100%;
+  }
 }
 
 #iris-drive-action { display: contents; }

@@ -1,5 +1,85 @@
 # Migration state
 
+Stage: 9 — `feat/react-iris`.
+
+Status: ready for audit. The base is `16f127a815c48a4121c8503babcced8c2860bd0d`,
+the merge of [PR #258](https://github.com/indiolibanes/RHEA/pull/258).
+The [post-merge UI workflow](https://github.com/indiolibanes/RHEA/actions/runs/50310074355)
+passed on that tree.
+
+S9-R01 migrated the scan omissions list to React. At both viewports,
+the candidate reopened a lesson and resumed a ZIP created on `main`
+with the same browser storage. The local two-tree comparison matched
+97 image captures and two redirects. See the [stage design](design/S9-iris.md)
+and [S9-R01](log/S9-R01.md).
+
+S9-R02 moved the followed-tag and recent-illustration lists to React.
+The built-page checks preserved saved follows, filters, the rights
+gate and keyboard focus when removing tags. The two list captures match
+at both viewport widths. See [the round log](log/S9-R02.md).
+
+S9-R03 moved the file results of an Íris batch to React. The browser
+checks passed for partial ZIPs, retries, the rights gate and keyboard
+focus at both reference widths. See [the round log](log/S9-R03.md).
+
+S9-R04 moved Pixiv curation to React. The browser checks preserved
+one row per work, the manual confirmation sequence and both saved
+states across reloads at both widths. See [the round log](log/S9-R04.md).
+
+S9-R05 moved the Íris result cards to React. The browser checks covered
+selection through pagination and hidden results, saved history badges,
+and reopening a ZIP at both widths. See [the round log](log/S9-R05.md).
+
+S9-R06 characterized the ZIP recovery panel and diagnosis at both
+viewport widths. A checkpoint produced by the stage base survived a
+reload and an explicit pause. Resumption fetched only the missing
+originals, and reopening the completed ZIP fetched none. See
+[the round log](log/S9-R06.md).
+
+S9-R07 moved the recovery and diagnosis presentation to React.
+Browser checks retained the keyboard focus target and status region
+through pause and resumption, reopened the saved ZIP, and covered
+discarding it in another tab. See [the round log](log/S9-R07.md).
+
+S9-R08 characterized active transfer feedback. The browser checks
+covered ZIP progress and focus, a pause before the results reopen,
+the individual download cancel label, and Drive progress before
+and after a receipt. See [the round log](log/S9-R08.md).
+
+S9-R09 moved the foreground transfer controls, native progress
+element and atomic status to React. The browser checks exercised the
+foreground pause button, then resumed the same checkpoint and
+distinguished active Drive uploads from confirmed receipts.
+See [the round log](log/S9-R09.md).
+
+S9-R10 characterized the background status and last-transfer
+receipt, including a failed status read and the interruption
+request. The followed export checks exercised a local pause and
+resumed a partial upload with its existing reservations. See
+[the round log](log/S9-R10.md).
+
+S9-R11 moved the background and followed transfer feedback to React.
+Browser checks retained the background status and stop-button nodes,
+confirmed that the completed receipt survives reopening the page, and
+exercised the followed export's mobile layout, pause and resumption.
+The cross-build checks preserved a saved lesson and resumed and reopened
+a ZIP from the stage base with the same browser storage.
+See [the round log](log/S9-R11.md).
+
+Next action: independently review the S9 changes and verify CI on the
+stage pull request. Continue the migration after the stage audit.
+
+## Archived S8 closure at #257
+
+[PR #257](https://github.com/indiolibanes/RHEA/pull/257) integrated S8
+after independent static review and successful
+[UI](https://github.com/indiolibanes/RHEA/actions/runs/50301510015) and
+[Web and MCP](https://github.com/indiolibanes/RHEA/actions/runs/50301510019)
+checks on `df5c32239dd19f20486874f31eaed3ad76523288`.
+The merge `6e814fdfa588e119b8174fbc5f4b70ded65b2ca7` has the same tree.
+The [post-merge UI workflow](https://github.com/indiolibanes/RHEA/actions/runs/50303862663)
+passed. The historical entries below predate integration.
+
 Stage: 8 — `feat/react-library-rebuild`, reconciled with main after
 [PR #256](https://github.com/indiolibanes/RHEA/pull/256).
 

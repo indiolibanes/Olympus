@@ -535,9 +535,41 @@ with sync_playwright() as playwright:
     page.locator("#iris-save-drive").click()
     expect(page.locator("#iris-pack-status")).to_contain_text("Conecte o Meu Drive")
     expect(page.locator("#iris-pack-status")).to_have_attribute("data-state", "error")
+    expect(page.locator("#iris-progress")).to_be_hidden()
+    expect(page.locator("#iris-pack-cancel")).to_be_hidden()
     drive_connected = True
-    page.locator("#iris-save-drive").click()
+    upload_chunk = "**/api/rhea/mobile-drive-iris-chunk"
+    held_chunks = []
+
+    def hold_chunk(route):
+        held_chunks.append(route)
+
+    page.route(upload_chunk, hold_chunk)
+    with page.expect_request(upload_chunk):
+        page.locator("#iris-save-drive").click()
+    progress = page.locator("#iris-progress")
+    transfer_status = page.locator("#iris-pack-status")
+    cancel_transfer = page.locator("#iris-pack-cancel")
+    for confirmed in range(2):
+        expect(transfer_status).to_contain_text(
+            f"Arquivos salvos no Drive: {confirmed} · Enviando arquivo {confirmed + 1} de 2")
+        expect(transfer_status).to_have_attribute("data-state", "working")
+        expect(progress).to_be_visible()
+        expect(progress).to_have_attribute("aria-label", "Arquivos salvos no Drive")
+        expect(progress).to_have_js_property("value", confirmed)
+        expect(progress).to_have_js_property("max", 2)
+        expect(cancel_transfer).to_have_text("Pausar envio ao Drive")
+        expect(cancel_transfer).to_be_visible()
+        if confirmed == 0:
+            with page.expect_request(upload_chunk):
+                mock_drive(held_chunks.pop(0))
+        else:
+            mock_drive(held_chunks.pop(0))
+    page.unroute(upload_chunk, hold_chunk)
     expect(page.locator("#iris-pack-status")).to_contain_text("2 ilustrações confirmadas no Drive", timeout=15_000)
+    expect(transfer_status).to_have_attribute("data-state", "success")
+    expect(progress).to_be_hidden()
+    expect(cancel_transfer).to_be_hidden()
     expect(page.locator("[data-activity=iris] [data-activity-status]")).to_contain_text("Última atividade")
     activity = page.locator("[data-activity=iris]")
     history = page.locator("[data-activity-list]")
@@ -610,12 +642,17 @@ with sync_playwright() as playwright:
     expect(page.locator("#iris-following-export")).to_have_text("Baixar todas no Drive")
     expect(page.locator("#iris-following-export")).to_be_disabled()
     page.locator("#iris-following-rights").check()
-    page.locator("#iris-following-export").click()
+    news_cancel = page.locator("#iris-following-cancel")
     news_status = page.locator("#iris-following-export-status")
+    expect(news_status).to_have_attribute("role", "status")
+    expect(news_status).to_have_attribute("aria-atomic", "true")
+    expect(news_cancel).to_be_hidden()
+    page.locator("#iris-following-export").click()
     expect(news_status).to_contain_text("Conferindo novidade")
     expect(news_status).to_have_attribute("data-state", "partial")
     expect(news_status).to_contain_text("1 ilustração confirmada no Drive")
     expect(news_status).to_contain_text("Falha de envio sintética.")
+    expect(news_cancel).to_be_hidden()
     expect(page.locator("#iris-following-grid li")).to_have_count(1)
     expect(page.locator("#iris-following-grid")).to_contain_text("Illustration 44")
     assert len(drive_uploads) == 6
@@ -625,7 +662,40 @@ with sync_playwright() as playwright:
                                       if folder["name"] == f"artist_{post}")
     page.reload()
     page.locator("#iris-following-title").click()
-    page.get_by_role("button", name="Retomar envio das novidades", exact=True).last.click()
+    news_resume = page.locator("#iris-following-export")
+    expect(news_resume).to_have_text("Retomar envio das novidades")
+    expect(page.locator("#iris-following-rights-label")).to_be_hidden()
+    held_checks = []
+
+    def hold_news_archive_check(route):
+        if route.request.post_data_json.get("mode") == "archive-check":
+            held_checks.append(route)
+        else:
+            route.fallback()
+
+    page.route("**/api/rhea/iris", hold_news_archive_check)
+    with page.expect_request(lambda request: request.url.endswith("/api/rhea/iris")
+                             and request.post_data_json.get("mode") == "archive-check"):
+        news_resume.press("Enter")
+    expect(news_status).to_have_attribute("data-state", "working")
+    expect(news_cancel).to_have_text("Pausar envio")
+    expect(news_cancel).to_be_visible()
+    update_box = page.locator("#iris-following-update").bounding_box()
+    pause_box = news_cancel.bounding_box()
+    assert update_box and pause_box and update_box["width"] == pause_box["width"], (update_box, pause_box)
+    expect(news_resume).to_be_disabled()
+    expect(page.locator("#iris-progress")).to_be_hidden()
+    expect(page.locator("#iris-pack-cancel")).to_be_hidden()
+    with page.expect_event("requestfailed", predicate=lambda request: request == held_checks[0].request):
+        news_cancel.press("Enter")
+    held_checks.pop().fulfill(json={"ready": True})
+    page.unroute("**/api/rhea/iris", hold_news_archive_check)
+    expect(news_status).to_have_attribute("data-state", "paused")
+    expect(news_status).to_contain_text("Envio pausado.")
+    expect(news_cancel).to_be_hidden()
+    expect(news_resume).to_be_enabled()
+    assert len(drive_uploads) == 6
+    news_resume.press("Enter")
     expect(news_status).to_have_attribute("data-state", "success")
     expect(news_status).to_contain_text("1 já confirmada neste lote")
     expect(page.locator("#iris-following-grid li")).to_have_count(0)
@@ -746,6 +816,10 @@ with sync_playwright() as playwright:
     launch.locator("#iris-rights").check()
     launch.locator("#iris-save-drive").click()
     expect(launch.locator("#iris-background-status")).to_contain_text("aba minimizada")
+    expect(launch.locator("#iris-background-status")).to_have_attribute("role", "status")
+    expect(launch.locator("#iris-background-cancel")).to_be_visible()
+    expect(launch.locator("#iris-progress")).to_be_hidden()
+    expect(launch.locator("#iris-pack-cancel")).to_be_hidden()
     launch.close()
     background_state["job"].update(state="finished", next=1, confirmed=1, receipts=[{
         "index": 0, "at": int(time() * 1000), "historyKey": "background-fixture",

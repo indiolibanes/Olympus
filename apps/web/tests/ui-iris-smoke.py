@@ -3,11 +3,20 @@ import json
 import re
 import struct
 import zlib
+from contextlib import contextmanager
+from functools import partial
+from os import environ
+from pathlib import Path
 from zipfile import ZipFile
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
+from support.iris_background import background_transfer
+from support.iris_batch import batch_retries
+from support.iris_curation import pixiv_curation
+from support.iris_following import following_saved
+from support.iris_media_cards import media_cards
 from support.rhea_harness import API, Harness, MEDIAPIPE_MODEL, STORAGE, VIEWPORTS
 from support.ui_helpers import Held, no_horizontal_overflow, offline_listing, tab_to, visible_text
 
@@ -132,6 +141,78 @@ def states(h, viewport):
             print(viewport, case)
 
 
+def omissions(h, viewport):
+    replies = iter([
+        {'items': [dict(name='Large.png', page=URL)], 'omissions': [
+            {'postId': 19, 'reason': 'missing_original', 'page': URL},
+        ]},
+        {'items': [], 'omissions': [{'postId': 20, 'reason': 'restricted'}]},
+        {'items': []},
+    ])
+
+    def api(action, route, request):
+        if action != 'iris' or request.method != 'POST' or request.post_data_json.get('mode') != 'scan':
+            return False
+        route.fulfill(json=dict(platform='danbooru', label='Synthetic', next=None, **next(replies)))
+        return True
+
+    with h.scenario('iris scan omissions', viewport, api=api) as s:
+        p = open_iris(s)
+        list_items = p.locator('#iris-omissions-list li')
+        disclosure = p.locator('#iris-omissions')
+        summary = p.locator('#iris-omissions-count')
+        status = p.locator('#iris-status')
+        results = p.locator('#iris-results')
+        p.locator('#iris-url').fill(URL)
+        p.locator('#iris-scan').click()
+        expect(status).to_contain_text('2 publicações sem seleção.')
+        expect(summary).to_have_text('2 publicações sem seleção')
+        summary.click()
+        expect(list_items).to_have_text([
+            '#19 · A fonte não disponibilizou o arquivo original.',
+            'Large.png · O original excede o limite de 60 MB por arquivo.',
+        ])
+        origin = list_items.first.get_by_role('link', name='#19')
+        expect(origin).to_have_attribute('href', URL)
+        expect(origin).to_have_attribute('target', '_blank')
+        expect(origin).to_have_attribute('rel', 'noopener noreferrer')
+
+        p.locator('#iris-scan').click()
+        expect(status).to_contain_text('1 publicação sem seleção.')
+        expect(results).to_be_visible()
+        expect(disclosure).to_have_js_property('open', True)
+        expect(list_items).to_have_text(['#20 · Publicação restrita na origem.'])
+        expect(list_items.get_by_role('link')).to_have_count(0)
+
+        p.locator('#iris-scan').click()
+        expect(status).to_have_text('Nenhuma imagem ou GIF identificável neste lote.')
+        expect(results).to_be_hidden()
+        expect(list_items).to_have_count(0)
+        s.assert_clean()
+        print(viewport, 'omissions and clearing after a new scan')
+
+
+@contextmanager
+def start_on_base(h, base_dist):
+    """Switch the static build without changing the origin or browser storage."""
+    if not base_dist:
+        yield lambda: None
+        return
+
+    base = Path(base_dist).resolve()
+    assert (base / 'rhea/iris/index.html').is_file(), f'Missing base Íris build at {base}'
+    candidate = h.server.RequestHandlerClass
+    h.server.RequestHandlerClass = partial(candidate, directory=str(base))
+
+    def use_candidate():
+        h.server.RequestHandlerClass = candidate
+
+    try:
+        yield use_candidate
+    finally:
+        use_candidate()
+
+
 def swatch(index):
     def chunk(kind, data):
         return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
@@ -171,6 +252,7 @@ class Flows(Iris):
         super().__init__(case)
         self.files = []
         self.checks = 0
+        self.archive_check = Held()
 
     def __call__(self, action, route, request):
         query = urlsplit(request.url).query
@@ -191,6 +273,8 @@ class Flows(Iris):
         if self.case == 'zip':
             if d == dict(mode='archive-check', token='file-1'):
                 self.checks += 1
+                if self.checks == 1:
+                    return self.archive_check.hold(route, json={'ready': True})
                 route.fulfill(json={'ready': True})
                 return True
             for i in (1, 2, 3):
@@ -266,7 +350,7 @@ def pagination(h, viewport):
         print(viewport, 'pagination and stored follow')
 
 
-def lesson(h, viewport):
+def lesson(h, viewport, base_dist=None):
     api = Flows('lesson')
     model = MEDIAPIPE_MODEL + 'image_embedder/mobilenet_v3_small/float32/1/mobilenet_v3_small.tflite'
 
@@ -274,7 +358,8 @@ def lesson(h, viewport):
         assert route.request.url == model and route.request.method == 'GET'
         route.fulfill(status=404, headers={'Access-Control-Allow-Origin': '*'}, content_type='text/plain', body='Unavailable')
 
-    with h.scenario('catalog lesson retained across original-name scans', viewport, api=api, mocks={model: unavailable}) as s:
+    with h.scenario('catalog lesson retained across original-name scans', viewport, api=api,
+                    mocks={model: unavailable}) as s, start_on_base(h, base_dist) as use_candidate:
         p = s.page
         p.set_default_timeout(6000)
         p.goto(h.base + '/rhea/image-catalog/')
@@ -285,6 +370,7 @@ def lesson(h, viewport):
         correction, = saved.values()
         assert correction['name'] == 'Celeste' and correction['source'] == 'corrected'
         assert [alias['name'] for alias in correction['from']] == ['Aurora']
+        use_candidate()
         open_iris(s)
         search(p, 1)
         visible_text(p.locator('#iris-grid .iris-file'), 'Aurora.png')
@@ -299,18 +385,49 @@ def lesson(h, viewport):
         print(viewport, 'catalog lesson retained, original name unchanged')
 
 
-def resume_zip(h, viewport):
+def diagnose_discarded_zip(s, done):
+    other = s.context.new_page()
+    try:
+        other.goto(s.harness.base + '/rhea/iris/')
+        discard = other.get_by_role('button', name='Descartar ZIP guardado')
+        other.once('dialog', lambda confirmation: confirmation.dismiss())
+        discard.press('Enter')
+        expect(discard).to_be_visible()
+        stores = ['entries', 'job']
+        assert records(other, '-zip', stores, 'job')['state'] == done
+        other.once('dialog', lambda confirmation: confirmation.accept())
+        discard.press('Enter')
+        expect(other.locator('#iris-resume-panel')).to_be_hidden()
+        assert records(other, '-zip', stores, 'job') == {}
+        assert records(other, '-zip', stores, 'entries') == {}
+    finally:
+        other.close()
+    diagnose = s.page.locator('#iris-diagnose')
+    diagnose.press('Enter')
+    visible_text(s.page.locator('#iris-diagnosis'), 'O ZIP guardado mudou em outra aba.')
+    expect(diagnose).to_be_enabled()
+
+
+def resume_zip(h, viewport, base_dist=None, *, discard_after_reopen=False):
     api = Flows('zip')
-    with h.scenario('resume ZIP after interruption', viewport, api=api) as s:
+    with h.scenario('resume ZIP after interruption', viewport, api=api) as s, start_on_base(h, base_dist) as use_candidate:
         p = open_iris(s)
+        recovery = p.locator('#iris-resume-panel')
+        expect(recovery).to_be_hidden()
         search(p, 3)
         p.locator('#iris-select').click()
         p.locator('#iris-prefer-pixiv').uncheck()
         save = p.locator('#iris-save-drive')
         pack = p.locator('#iris-pack')
+        pack_status = p.locator('#iris-pack-status')
+        progress = p.locator('#iris-progress')
+        cancel_transfer = p.locator('#iris-pack-cancel')
         expect(save).to_have_text('Salvar na pasta do artista')
         expect(save).to_have_attribute('aria-describedby', 'iris-pack-status')
-        expect(p.locator('#iris-pack-status')).to_have_attribute('role', 'status')
+        expect(pack_status).to_have_attribute('role', 'status')
+        expect(pack_status).to_have_attribute('aria-atomic', 'true')
+        expect(progress).to_be_hidden()
+        expect(cancel_transfer).to_be_hidden()
         expect(pack).to_have_text('Preparar ZIP')
         expect(save).to_be_disabled()
         expect(pack).to_be_disabled()
@@ -321,22 +438,95 @@ def resume_zip(h, viewport):
                               and r.post_data_json.get('token') == 'file-2'):
             p.locator('#iris-pack').click()
         visible_text(p.locator('#iris-resume-status'), '1 de 3 arquivos verificados')
+        visible_text(pack_status, 'Preparando arquivo 2 de 3…')
+        expect(progress).to_be_visible()
+        expect(progress).to_have_attribute('aria-label', 'Preparação do ZIP')
+        expect(progress).to_have_js_property('value', 1)
+        expect(progress).to_have_js_property('max', 3)
+        expect(cancel_transfer).to_have_text('Pausar ZIP')
+        expect(cancel_transfer).to_be_visible()
+        expect(p.locator('#iris-download')).to_be_hidden()
         stores = ['entries', 'job']
         job = records(p, '-zip', stores, 'job')
         assert job['state']['next'] == 1 and job['plan']['id'] == job['state']['id']
         assert list(records(p, '-zip', stores, 'entries')) == ['0']
         assert api.files == [1, 2]
-        # Interrupt exactly the second original, then reload before the fetch retry.
+        # Pause through the foreground button while the second original is in flight.
         s.expected_failures.append((re.escape(h.base + API + '/iris'), 'net::ERR_ABORTED'))
-        with p.expect_event('requestfailed', predicate=lambda r: r == api.held.route.request):
-            api.held.route.abort('aborted')
+        try:
+            with p.expect_event('requestfailed', predicate=lambda r: r == api.held.route.request):
+                cancel_transfer.press('Enter')
+        finally:
+            api.held.release()
+        visible_text(pack_status, 'Preparação pausada.')
+        expect(progress).to_be_hidden()
+        expect(cancel_transfer).to_be_hidden()
+        assert records(p, '-zip', stores, 'job') == job
+        use_candidate()
         p.reload()
         visible_text(p.locator('#iris-resume-status'), '1 de 3 arquivos verificados')
         assert records(p, '-zip', stores, 'job') == job
         resume = p.locator('#iris-resume-zip')
-        resume.click()
-        visible_text(p.locator('#iris-pack-status'), 'ZIP pronto com 3 arquivos')
-        assert api.files == [1, 2, 2, 3] and api.checks == 1, (api.files, api.checks)
+        pause = p.locator('#iris-resume-pause')
+        live = p.locator('#iris-resume-live')
+        diagnose = p.locator('#iris-diagnose')
+        diagnosis = p.locator('#iris-diagnosis')
+        discard = p.locator('#iris-discard-zip')
+        checkpoint_status = p.locator('#iris-resume-status')
+        status_node = checkpoint_status.element_handle()
+        resume_node = resume.element_handle()
+        expect(recovery).to_have_attribute('aria-labelledby', 'iris-resume-status')
+        expect(checkpoint_status).to_have_attribute('role', 'status')
+        expect(live).to_have_attribute('aria-live', 'off')
+        expect(resume).to_have_text('Retomar ZIP')
+        expect(pause).to_be_hidden()
+        expect(diagnosis).to_be_hidden()
+        expect(diagnose).to_have_attribute('aria-controls', 'iris-diagnosis')
+        expect(diagnosis).to_have_attribute('role', 'status')
+        diagnose.press('Enter')
+        visible_text(diagnosis, '1 original guardado')
+        expect(diagnosis).to_contain_text('2 originais ainda aguardam leitura.')
+        expect(diagnosis).to_contain_text('Use Retomar ZIP para continuar do ponto salvo.')
+        assert records(p, '-zip', stores, 'job') == job
+        assert api.files == [1, 2] and api.checks == 0
+        no_horizontal_overflow(p)
+
+        with p.expect_request(lambda r: r.url == h.base + API + '/iris'
+                              and r.post_data_json.get('mode') == 'archive-check'):
+            resume.press('Enter')
+        try:
+            visible_text(live, 'Abrindo o ponto salvo…')
+            expect(recovery).to_have_attribute('data-running', 'true')
+            for action in (resume, diagnose, discard):
+                expect(action).to_be_disabled()
+            expect(diagnosis).to_be_hidden()
+            expect(pause).to_be_visible()
+            s.expected_failures.append((re.escape(h.base + API + '/iris'), 'net::ERR_ABORTED'))
+            with p.expect_event('requestfailed', predicate=lambda r: r == api.archive_check.route.request):
+                pause.press('Enter')
+        finally:
+            api.archive_check.release()
+        visible_text(p.locator('#iris-resume-status'), 'Preparação pausada. O progresso anterior foi preservado.')
+        expect(pack_status).to_contain_text('Preparação pausada.')
+        expect(pack_status).to_be_hidden()
+        expect(progress).to_be_hidden()
+        expect(cancel_transfer).to_be_hidden()
+        expect(p.locator('#iris-download')).to_be_hidden()
+        expect(resume).to_be_focused()
+        expect(resume).to_be_enabled()
+        expect(pause).to_be_hidden()
+        expect(live).to_be_empty()
+        assert resume.evaluate('(current, previous) => current === previous', resume_node)
+        assert checkpoint_status.evaluate('(current, previous) => current === previous', status_node)
+        assert records(p, '-zip', stores, 'job') == job
+        assert api.files == [1, 2] and api.checks == 1
+
+        resume.press('Enter')
+        visible_text(pack_status, 'ZIP pronto com 3 arquivos')
+        expect(progress).to_be_hidden()
+        expect(cancel_transfer).to_be_hidden()
+        expect(p.locator('#iris-download')).to_be_focused()
+        assert api.files == [1, 2, 2, 3] and api.checks == 2, (api.files, api.checks)
         done = records(p, '-zip', stores, 'job')['state']
         assert done['done'] and done['next'] == 3 and done['id'] == job['state']['id']
         with p.expect_download() as download:
@@ -353,17 +543,29 @@ def resume_zip(h, viewport):
         assert all(row['favoritedAt'] for row in history.values())
         p.reload()
         expect(resume).to_have_text('Abrir ZIP guardado')
-        resume.click()
+        visible_text(p.locator('#iris-resume-status'), 'ZIP guardado neste navegador. 3 de 3 arquivos verificados.')
+        resume.press('Enter')
         visible_text(p.locator('#iris-pack-status'), 'ZIP pronto com 3 arquivos')
-        assert api.files == [1, 2, 2, 3] and api.checks == 2
+        # The identity suite reuses this journey and reads the completed ZIP afterward.
+        if discard_after_reopen:
+            diagnose_discarded_zip(s, done)
+            print(viewport, 'discard from another tab and stale ZIP diagnosis')
+        assert api.files == [1, 2, 2, 3] and api.checks == 3
         s.assert_clean()
-        print(viewport, 'ZIP resume and reopen')
+        print(viewport, 'saved ZIP diagnosis, pause, resume and reopen')
 
 
 if __name__ == '__main__':
+    base_dist = environ.get('RHEA_IRIS_BASE_DIST')
     with sync_playwright() as pw, Harness(pw) as harness:
         for viewport in VIEWPORTS:
             states(harness, viewport)
+            omissions(harness, viewport)
             pagination(harness, viewport)
-            lesson(harness, viewport)
-            resume_zip(harness, viewport)
+            following_saved(harness, viewport)
+            batch_retries(harness, viewport, swatch(1))
+            background_transfer(harness, viewport)
+            pixiv_curation(harness, viewport, swatch(1))
+            media_cards(harness, viewport, swatch(1))
+            lesson(harness, viewport, base_dist)
+            resume_zip(harness, viewport, base_dist, discard_after_reopen=True)
