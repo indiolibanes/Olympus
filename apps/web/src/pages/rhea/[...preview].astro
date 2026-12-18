@@ -35,23 +35,9 @@ Astro.csp?.insertDirective("media-src 'self' blob:");
   <script defer src="/rhea-ui/combo.js"></script>
   <script>
     import "../../rhea/rhea.mjs";
-    import { initRheaLamps } from "../../rhea/lamps.mjs";
+    import { mountWorkspaceFace } from "../../rhea/lamps.ts";
 
-    initRheaLamps();
-    // Rhea answers when poked, with the promises the workspace keeps.
-    const lines = [
-      'Os assistentes acessam apenas a pasta autorizada.',
-      'Eu proponho; você decide.',
-      'Pode revogar meu acesso quando quiser.',
-      'Olá, eu sou a Rhea.',
-    ];
-    const greeting = document.getElementById('rhea-greeting');
-    const poke = document.getElementById('rhea-poke');
-    let line = 0;
-    poke?.addEventListener('click', (event) => {
-      if (event.detail === 0) poke.querySelector('[data-rhea-lamps]')?.dispatchEvent(new CustomEvent('rhea:poke'));
-      if (greeting) greeting.textContent = lines[line++ % lines.length];
-    });
+    mountWorkspaceFace();
   </script>
 </head>
 <body id="inicio">

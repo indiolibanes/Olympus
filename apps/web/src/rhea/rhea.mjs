@@ -1,5 +1,6 @@
 import { selectWorkspaceView } from './workspace-view.ts';
-import { clearMediaPreview, enqueueFiles, openOnDrive, setUpTools, showMediaPreview } from './tools.mjs';
+import { clearMediaPreview, enqueueFiles, json, openOnDrive, request, setUpTools, showMediaPreview } from './tools.mjs';
+import { host } from './host.mjs';
 
 const byId = id => document.getElementById(id);
 const dialog = byId('file-dialog');
@@ -124,7 +125,7 @@ function reflectView() {
   }
   if (view === 'assistente') {
     if (assistant) activateWhenReady(assistant, 'rhea-assistant-activated', revision);
-    else assistant = import('./assistant-connect.mjs').then(module => module.mountAssistantConnect());
+    else assistant = import('./assistant-connect.ts').then(module => module.mountAssistantConnect({ host, json, request }));
   }
 }
 
