@@ -52,7 +52,13 @@ foreground pause button, then resumed the same checkpoint and
 distinguished active Drive uploads from confirmed receipts.
 See [the round log](log/S9-R09.md).
 
-Next action: characterize the remaining background and followed
+S9-R10 characterized the background status and last-transfer
+receipt, including a failed status read and the interruption
+request. The followed export checks exercised a local pause and
+resumed a partial upload with its existing reservations. See
+[the round log](log/S9-R10.md).
+
+Next action: migrate the characterized background and followed
 transfer feedback in `src/rhea/iris/background-client.mjs` and
 `src/rhea/iris/panel.mjs` before the stage audit.
 

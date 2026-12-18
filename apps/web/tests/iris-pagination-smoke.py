@@ -642,12 +642,17 @@ with sync_playwright() as playwright:
     expect(page.locator("#iris-following-export")).to_have_text("Baixar todas no Drive")
     expect(page.locator("#iris-following-export")).to_be_disabled()
     page.locator("#iris-following-rights").check()
-    page.locator("#iris-following-export").click()
+    news_cancel = page.locator("#iris-following-cancel")
     news_status = page.locator("#iris-following-export-status")
+    expect(news_status).to_have_attribute("role", "status")
+    expect(news_status).to_have_attribute("aria-atomic", "true")
+    expect(news_cancel).to_be_hidden()
+    page.locator("#iris-following-export").click()
     expect(news_status).to_contain_text("Conferindo novidade")
     expect(news_status).to_have_attribute("data-state", "partial")
     expect(news_status).to_contain_text("1 ilustração confirmada no Drive")
     expect(news_status).to_contain_text("Falha de envio sintética.")
+    expect(news_cancel).to_be_hidden()
     expect(page.locator("#iris-following-grid li")).to_have_count(1)
     expect(page.locator("#iris-following-grid")).to_contain_text("Illustration 44")
     assert len(drive_uploads) == 6
@@ -657,7 +662,37 @@ with sync_playwright() as playwright:
                                       if folder["name"] == f"artist_{post}")
     page.reload()
     page.locator("#iris-following-title").click()
-    page.get_by_role("button", name="Retomar envio das novidades", exact=True).last.click()
+    news_resume = page.locator("#iris-following-export")
+    expect(news_resume).to_have_text("Retomar envio das novidades")
+    expect(page.locator("#iris-following-rights-label")).to_be_hidden()
+    held_checks = []
+
+    def hold_news_archive_check(route):
+        if route.request.post_data_json.get("mode") == "archive-check":
+            held_checks.append(route)
+        else:
+            route.fallback()
+
+    page.route("**/api/rhea/iris", hold_news_archive_check)
+    with page.expect_request(lambda request: request.url.endswith("/api/rhea/iris")
+                             and request.post_data_json.get("mode") == "archive-check"):
+        news_resume.press("Enter")
+    expect(news_status).to_have_attribute("data-state", "working")
+    expect(news_cancel).to_have_text("Pausar envio")
+    expect(news_cancel).to_be_visible()
+    expect(news_resume).to_be_disabled()
+    expect(page.locator("#iris-progress")).to_be_hidden()
+    expect(page.locator("#iris-pack-cancel")).to_be_hidden()
+    with page.expect_event("requestfailed", predicate=lambda request: request == held_checks[0].request):
+        news_cancel.press("Enter")
+    held_checks.pop().fulfill(json={"ready": True})
+    page.unroute("**/api/rhea/iris", hold_news_archive_check)
+    expect(news_status).to_have_attribute("data-state", "paused")
+    expect(news_status).to_contain_text("Envio pausado.")
+    expect(news_cancel).to_be_hidden()
+    expect(news_resume).to_be_enabled()
+    assert len(drive_uploads) == 6
+    news_resume.press("Enter")
     expect(news_status).to_have_attribute("data-state", "success")
     expect(news_status).to_contain_text("1 já confirmada neste lote")
     expect(page.locator("#iris-following-grid li")).to_have_count(0)
