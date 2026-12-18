@@ -43,9 +43,14 @@ the existing deferred text renderer. The browser verified the reader
 cooldown, an explicitly paused copy across reload, and recovery after the
 deadline. See [S8-R08](log/S8-R08.md).
 
-Next action: characterize the organization panel's result and recovery
-notices before migrating their presentation. Preserve their content, live
-region, focus and controller decisions.
+S8-R09 migrated the organization panel's result and recovery notices to
+the deferred text renderer. The native live region and controller retain
+their roles. The browser verified the latest notice, the separate
+receipts and the reset after an interrupted copy. See [S8-R09](log/S8-R09.md).
+
+Next action: characterize the destination-check summary and cancellation
+feedback in the organization panel. Preserve the existing check IDs,
+operator approval and cancellation behavior.
 
 ## Archived S3 closure at #256
 
