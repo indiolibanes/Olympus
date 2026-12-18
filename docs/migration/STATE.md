@@ -2,7 +2,7 @@
 
 Stage: 9 — `feat/react-iris`.
 
-Status: in progress. The base is `16f127a815c48a4121c8503babcced8c2860bd0d`,
+Status: ready for audit. The base is `16f127a815c48a4121c8503babcced8c2860bd0d`,
 the merge of [PR #258](https://github.com/indiolibanes/RHEA/pull/258).
 The [post-merge UI workflow](https://github.com/indiolibanes/RHEA/actions/runs/50310074355)
 passed on that tree.
@@ -58,9 +58,16 @@ request. The followed export checks exercised a local pause and
 resumed a partial upload with its existing reservations. See
 [the round log](log/S9-R10.md).
 
-Next action: migrate the characterized background and followed
-transfer feedback in `src/rhea/iris/background-client.mjs` and
-`src/rhea/iris/panel.mjs` before the stage audit.
+S9-R11 moved the background and followed transfer feedback to React.
+Browser checks retained the background status and stop-button nodes,
+confirmed that the completed receipt survives reopening the page, and
+exercised the followed export's mobile layout, pause and resumption.
+The cross-build checks preserved a saved lesson and resumed and reopened
+a ZIP from the stage base with the same browser storage.
+See [the round log](log/S9-R11.md).
+
+Next action: independently review the S9 changes and verify CI on the
+stage pull request. Continue the migration after the stage audit.
 
 ## Archived S8 closure at #257
 

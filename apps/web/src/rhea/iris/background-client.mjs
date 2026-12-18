@@ -21,7 +21,7 @@ export function unconfirmed({ total, next, failed, pending = failed, issue }) {
     (failed && issue ? ' ' + issue : '');
 }
 
-export function mountBackgroundArchive(status, cancel, { onChange, saveHistory }) {
+export function mountBackgroundArchive(show, { onChange, saveHistory }) {
   let available = false;
   let job;
   let boundAccount;
@@ -31,20 +31,21 @@ export function mountBackgroundArchive(status, cancel, { onChange, saveHistory }
   let submission;
   let cursor = 0;
   let observed;
+  let feedback = { active: false, cancelDisabled: false, message: '', previous: null };
   const busy = () => ['queued', 'running'].includes(job?.state);
 
   function render() {
-    const previous = document.getElementById('iris-last-transfer');
-    previous.hidden = !job || busy();
-    if (previous.hidden) previous.open = false;
-    status.hidden = !busy();
-    cancel.hidden = !busy();
-    cancel.disabled = Boolean(job?.cancelRequested);
+    const active = busy();
     const progress = job ? 'Arquivos salvos no Drive: ' + job.confirmed + ' de ' + job.total + '.' : '';
-    status.textContent = busy() ? 'Em segundo plano · ' + progress +
-      (job.cancelRequested ? ' Encerrando após o arquivo atual…' : ' O envio continua com a aba minimizada.') : '';
-    previous.querySelector('p').textContent = previous.hidden ? '' : progress + unconfirmed(job) +
-      ({ canceled: ' Envio interrompido.', expired: ' Sessão do envio expirada.' }[job.state] ?? '');
+    feedback = {
+      active,
+      cancelDisabled: Boolean(job?.cancelRequested),
+      message: active ? 'Em segundo plano · ' + progress +
+        (job.cancelRequested ? ' Encerrando após o arquivo atual…' : ' O envio continua com a aba minimizada.') : '',
+      previous: job && !active ? progress + unconfirmed(job) +
+        ({ canceled: ' Envio interrompido.', expired: ' Sessão do envio expirada.' }[job.state] ?? '') : null,
+    };
+    show(feedback);
     onChange();
   }
 
@@ -84,7 +85,10 @@ export function mountBackgroundArchive(status, cancel, { onChange, saveHistory }
       }
       render();
     } catch {
-      if (busy()) status.textContent = 'O estado do envio será conferido quando a conexão voltar.';
+      if (busy()) {
+        feedback = { ...feedback, message: 'O estado do envio será conferido quando a conexão voltar.' };
+        show(feedback);
+      }
     } finally {
       polling = false;
       if (busy() || (job && cursor < job.next)) timer = setTimeout(refresh, 4000);
@@ -110,20 +114,22 @@ export function mountBackgroundArchive(status, cancel, { onChange, saveHistory }
     void refresh();
   }
 
-  cancel.addEventListener('click', async () => {
+  async function cancel() {
     if (!busy()) return;
-    cancel.disabled = true;
+    feedback = { ...feedback, cancelDisabled: true };
+    show(feedback);
     try {
       await request('cancel', { account: boundAccount, value: { id: job.id } });
       void refresh();
     } catch (error) {
-      status.textContent = error.message;
-      cancel.disabled = false;
+      feedback = { ...feedback, message: error.message, cancelDisabled: false };
+      show(feedback);
     }
-  });
+  }
+  show(feedback);
   document.addEventListener('visibilitychange', refresh);
   window.addEventListener('online', refresh);
   window.addEventListener('pagehide', () => { closed = true; clearTimeout(timer); });
   window.addEventListener('pageshow', () => { closed = false; void refresh(); });
-  return { start, busy, available: () => available };
+  return { start, cancel, busy, available: () => available };
 }

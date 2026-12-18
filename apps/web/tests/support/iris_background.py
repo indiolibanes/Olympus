@@ -89,6 +89,8 @@ def background_transfer(h, viewport):
         expect(previous).to_be_hidden()
         expect(cancel).to_have_text('Interromper envio ao Drive')
         expect(cancel).to_be_enabled()
+        status_node = status.element_handle()
+        cancel_node = cancel.element_handle()
         for element in ('#iris-progress', '#iris-pack-cancel', '#iris-following-export-status'):
             expect(p.locator(element)).to_be_hidden()
 
@@ -113,6 +115,8 @@ def background_transfer(h, viewport):
         expect(cancel).to_be_disabled()
         expect(status).to_contain_text('0 de 2')
         expect(previous).to_be_hidden()
+        assert status.evaluate('(current, previous) => current === previous', status_node)
+        assert cancel.evaluate('(current, previous) => current === previous', cancel_node)
 
         api.job.update(state='canceled', confirmed=1, next=1, receipts=[
             dict(index=0, at=1780000000000, historyKey=TOKENS[0],

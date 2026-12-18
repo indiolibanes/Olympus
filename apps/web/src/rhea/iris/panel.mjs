@@ -18,6 +18,7 @@ import { mountBatchResults } from './BatchResults.tsx';
 import { mountPixivCuration } from './PixivCuration.tsx';
 import { mountMediaCards } from './MediaCards.tsx';
 import { mountZipRecovery } from './ZipRecovery.tsx';
+import { mountBackgroundTransfer } from './BackgroundTransfer.tsx';
 
 const find = name => document.getElementById('iris-' + name);
 const form = find('form');
@@ -59,7 +60,6 @@ const renderActiveTransfer = mountActiveTransfer(find('active-transfer'), {
 });
 const transferProgress = { hidden: true, label: 'Preparação do ZIP', value: undefined, max: undefined };
 const transferStatus = { message: '', state: null };
-const followingExportStatus = find('following-export-status');
 const download = find('download');
 const downloadMissing = find('download-missing');
 const batchPanel = find('batch');
@@ -111,7 +111,8 @@ const mediaView = mountMediaCards(find('grid'), {
   changeSelection: changeMediaSelection,
 });
 const eligible = () => collection?.items.filter(item => item.token) ?? [];
-const backgroundArchive = mountBackgroundArchive(find('background-status'), find('background-cancel'), {
+const backgroundView = mountBackgroundTransfer(find('background-transfer'), () => void backgroundArchive.cancel());
+const backgroundArchive = mountBackgroundArchive(backgroundView, {
   onChange: updateControls,
   saveHistory: async (keys, changes) => {
     await saveHistory(keys, changes);
@@ -787,10 +788,8 @@ function reportUpload(message, state, fromFollowing = false) {
     }
     if (resuming || driveRun) updateRecoveryControls();
   }
-  if (fromFollowing) {
-    followingExportStatus.dataset.state = state;
-    followingExportStatus.textContent = message;
-  } else setTransferStatus(message, state);
+  if (fromFollowing) following.reportExport(message, state);
+  else setTransferStatus(message, state);
 }
 
 async function loadNews(items, signal) {
@@ -1233,7 +1232,7 @@ function resumeSavedZip() {
   }
   if (savedZip.fromFollowing) {
     find('following').open = true;
-    find('following-export').focus();
+    following.focusExport();
   }
   void prepareZip([], { resumeId: savedZip.id, repair: savedZip.driveOnly });
 }

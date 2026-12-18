@@ -1,6 +1,7 @@
 import { visibleContent } from './content.mjs';
 import { maxFollowRecent, maxZipItems } from './limits.mjs';
 import { mountFollowingLists } from './FollowingLists.tsx';
+import { mountFollowedTransfer } from './FollowedTransfer.tsx';
 
 const interval = 15 * 60_000;
 const maxFollows = 20;
@@ -46,13 +47,17 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
   const status = get('following-status'), list = get('following-tags'), grid = get('following-grid');
   const seen = get('following-seen'), empty = get('following-empty');
   const photos = get('following-photos'), photosTitle = get('following-photos-title');
-  const manage = get('following-manage'), save = get('following-export'), cancel = get('following-cancel');
+  const manage = get('following-manage');
   const rights = get('following-rights'), rightsLabel = get('following-rights-label');
   const field = get('url'), bundleToggle = get('bundle-toggle'), bundlePanel = get('bundle-panel');
   const bundle = get('following-bundle'), links = get('following-links'), sendRecent = get('following-send-recent');
   const add = get('following-add'), bundleStatus = get('following-bundle-status'), bundleErrors = get('following-bundle-errors');
   const key = storage + '-iris-following-v1';
   const renderLists = mountFollowingLists(list, grid, { open, unfollow });
+  const exportView = mountFollowedTransfer(get('following-transfer'), get('following-pause-action'), {
+    send: sendFollowed,
+    pause: exportBatch.cancel,
+  });
   let current = null, job = null, lastCheck = 0, downloaded = new Set();
   let rows = [];
 
@@ -101,6 +106,8 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
 
   function syncControls(items = visibleItems()) {
     const { running, resumable } = exportBatch.state();
+    const locked = Boolean(job) || isBusy();
+    const visible = items.length > 0 || resumable;
     follow.hidden = !current;
     const followed = rows.some(row => row.url === current?.url);
     follow.textContent = followed ? 'Tag acompanhada' : 'Acompanhar esta tag';
@@ -111,12 +118,9 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
     sendRecent.disabled = Boolean(job) || isBusy();
     update.disabled = Boolean(job) || isBusy() || !rows.length;
     seen.disabled = Boolean(job) || isBusy() || !items.length;
-    save.hidden = !items.length && !resumable;
-    rightsLabel.hidden = save.hidden || resumable;
-    rights.disabled = isBusy() || Boolean(job);
-    save.disabled = isBusy() || Boolean(job) || (!resumable && !rights.checked);
-    save.textContent = resumable ? 'Retomar envio das novidades' : 'Baixar todas no Drive';
-    cancel.hidden = !running;
+    rightsLabel.hidden = !visible || resumable;
+    rights.disabled = locked;
+    exportView.show({ visible, running, resumable, disabled: locked || (!resumable && !rights.checked) });
   }
 
   function render({ syncTags = false } = {}) {
@@ -317,15 +321,14 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
   });
   update.addEventListener('click', () => void refresh(true));
   rights.addEventListener('change', () => syncControls());
-  save.addEventListener('click', () => {
+  function sendFollowed() {
     if (isBusy() || job) return;
     if (exportBatch.state().resumable) void exportBatch.resume();
     else if (rights.checked) {
       const items = visibleItems();
       if (items.length) void exportBatch.start(items);
     }
-  });
-  cancel.addEventListener('click', exportBatch.cancel);
+  }
   seen.addEventListener('click', () => {
     readRows();
     const marked = new Set(visibleItems().slice(0, maxZipItems).map(item => item.historyKey));
@@ -346,6 +349,8 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
   return {
     setSource(source) { current = source; render(); },
     refreshView: render,
+    reportExport: exportView.report,
+    focusExport: exportView.focus,
     syncControls,
     syncHistory,
   };
