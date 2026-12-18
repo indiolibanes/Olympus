@@ -14,6 +14,7 @@ import { mergeHistory, readHistory, recordHistory } from './history.mjs';
 import { mountFollowing } from './following.mjs';
 import { mergeContent } from './content.mjs';
 import { irisApi, pause, transientIrisError } from './engine.mjs';
+import { mountBatchResults } from './BatchResults.tsx';
 
 const find = name => document.getElementById('iris-' + name);
 const form = find('form');
@@ -71,6 +72,10 @@ let sourceUrl = '';
 let collection = null;
 let active = null;
 let batch = [];
+const batchResults = mountBatchResults(batchList, index => {
+  const row = batch[index];
+  if (row) void downloadIndividual(row);
+});
 let savedZip;
 let directDriveId;
 const driveSource = value => ['danbooru', 'pixiv'].includes(value);
@@ -165,7 +170,7 @@ function updateControls() {
   for (const button of pixivCurationList.querySelectorAll('button')) button.disabled = busy ||
     (button.dataset.openWork && !openedPixiv.has(button.dataset.openWork));
   updateRecoveryControls();
-  for (const button of batchList.querySelectorAll('button')) button.disabled = busy || !rights.checked;
+  batchResults.setDisabled(busy || !rights.checked);
   following.syncControls();
   updateSelection();
 }
@@ -547,32 +552,22 @@ function renderBatch() {
   const unresolved = new Set(missing);
   const ordered = [...missing, ...batch.filter(row => !unresolved.has(row))];
   const available = new Set([...archives.values()].flatMap(archive => archive.rows));
-  batchList.replaceChildren(...ordered.map(row => {
+  batchResults.show(ordered.map(row => {
     const { item } = row;
-    const li = document.createElement('li');
-    const filename = publicationFilename(item.name, null, item, batch.indexOf(row) + 1);
+    const index = batch.indexOf(row);
+    const filename = publicationFilename(item.name, null, item, index + 1);
     const label = item.title && filename === item.name ? item.title + ' (' + filename + ')' : filename;
-    const note = document.createElement('p');
-    note.className = 'meta';
     const prepared = row.uploaded ? 'Confirmado no Drive' : savedZip?.driveOnly ? 'Preparado para o Drive'
       : available.has(row) ? 'Incluído em um ZIP disponível' : 'Incluído em um ZIP anterior';
-    note.textContent = [
+    const note = [
       row.started ? 'Download solicitado ao navegador.' : '',
       row.entry ? prepared + ' · ' + row.entry + '.' : '',
       row.reason || '',
       row.pixivReason ? 'Usado o Danbooru. ' + (pixivReasons[row.pixivReason] ?? '') : '',
       row.individualError || '',
     ].filter(Boolean).join(' ');
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'editorial-action';
-    button.textContent = 'Baixar individualmente';
-    button.setAttribute('aria-label', button.textContent + ' · ' + filename);
-    button.dataset.batchIndex = batch.indexOf(row);
-    button.addEventListener('click', () => void downloadIndividual(row));
-    li.append(originLink(item, label), note, button);
-    return li;
-  }));
+    return { index, filename, label, note, page: item.page };
+  }), Boolean(active) || !rights.checked);
 }
 
 function markDownload(rows) {
