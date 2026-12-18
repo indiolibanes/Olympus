@@ -1,4 +1,5 @@
 import { mountDriveAction } from './DriveAction.tsx';
+import { mountOmissionsList } from './OmissionsList.tsx';
 import { mountBackgroundArchive } from './background-client.mjs';
 import { saveIrisArchive } from '../activity/iris-drive.mjs';
 import { irisTransfers, recordActivity } from '../activity/journal.mjs';
@@ -35,6 +36,7 @@ const favoriteSource = find('favorite-source');
 const historyStatus = find('history-status');
 const rights = find('rights');
 const renderDriveAction = mountDriveAction(find('drive-action'));
+const renderOmissionsList = mountOmissionsList(find('omissions-list'));
 const preferPixiv = find('prefer-pixiv');
 const pixivCuration = find('pixiv-curation');
 const pixivCurationList = find('pixiv-curation-list');
@@ -327,6 +329,7 @@ function showCollection(value, append = false) {
   const omissions = renderOmissions();
   find('results').hidden = !collection.items.length && !collection.next && !omissions;
   if (!append) heading.focus();
+  return omissions;
 }
 
 async function readScanPage(url, before, signal) {
@@ -357,6 +360,7 @@ async function scan(url, before, selection = null) {
   try {
     let value;
     let filtered = 0;
+    let excluded = 0;
     let skipped = false;
     let pages = 0;
     const cursors = new Set();
@@ -368,7 +372,7 @@ async function scan(url, before, selection = null) {
       if (value.next && cursors.has(value.next)) {
         throw new Error('A fonte repetiu uma página. A seleção já carregada foi mantida.');
       }
-      showCollection(value, Boolean(before));
+      excluded = showCollection(value, Boolean(before));
       sourceUrl = url;
       if (selection) applySelectionMode(selection);
       updateControls();
@@ -387,7 +391,6 @@ async function scan(url, before, selection = null) {
     else if (value.next && moreDanbooru()) status.textContent += ' Role para carregar mais ou use a seleção em lote.';
     else if (value.next) status.textContent += ' Continue a busca para consultar outras páginas.';
     if (value.limited) status.textContent += ' A busca atingiu um limite de páginas, links ou imagens.';
-    const excluded = find('omissions-list').childElementCount;
     if (excluded) status.textContent += ' ' + count(excluded, 'publicação sem seleção', 'publicações sem seleção') + '.';
     if (filtered && !collection.omissions?.length) status.textContent += ' ' + count(filtered, 'imagem filtrada', 'imagens filtradas') + '.';
     if (skipped) status.textContent += ' Alguns itens ou páginas da fonte estavam indisponíveis.';
@@ -427,19 +430,6 @@ async function fetchImage(item, limit, signal, resume = false, { optional = fals
   }
 }
 
-const omissionReasons = {
-  deleted: 'Publicação marcada como excluída na origem, sem original disponível para a Íris.',
-  deleted_available: 'Publicação marcada como excluída na origem. Ative a inclusão de excluídas para tentar baixar o original.',
-  restricted: 'Publicação restrita na origem.',
-  unknown_rating: 'Classificação desconhecida.',
-  missing_original: 'A fonte não disponibilizou o arquivo original.',
-  invalid_original: 'O endereço do original não é aceito pela Íris.',
-  unsupported_format: 'O formato do original não é suportado.',
-  adult_filter: 'Ocultada pelo filtro de conteúdo adulto ou sensível.',
-  ai_filter: 'Ocultada pelo filtro de ilustrações marcadas como IA na origem.',
-  file_limit: 'O original excede o limite de 60 MB por arquivo.',
-};
-
 function originLink(item, label) {
   if (!item.page) return document.createTextNode(label);
   const link = document.createElement('a');
@@ -456,11 +446,7 @@ function renderOmissions() {
   const omissions = [...(collection.omissions ?? []), ...unavailable];
   find('omissions').hidden = !omissions.length;
   find('omissions-count').textContent = count(omissions.length, 'publicação sem seleção', 'publicações sem seleção');
-  find('omissions-list').replaceChildren(...omissions.map(item => {
-    const row = document.createElement('li');
-    row.append(originLink(item, item.postId ? '#' + item.postId : item.name), ' · ' + omissionReasons[item.reason]);
-    return row;
-  }));
+  renderOmissionsList(omissions);
   return omissions.length;
 }
 

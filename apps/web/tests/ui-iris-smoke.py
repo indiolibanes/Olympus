@@ -3,6 +3,10 @@ import json
 import re
 import struct
 import zlib
+from contextlib import contextmanager
+from functools import partial
+from os import environ
+from pathlib import Path
 from zipfile import ZipFile
 from urllib.parse import urlsplit
 
@@ -130,6 +134,76 @@ def states(h, viewport):
             no_horizontal_overflow(p)
             s.assert_clean()
             print(viewport, case)
+
+
+def omissions(h, viewport):
+    replies = iter([
+        {'items': [dict(name='Large.png', page=URL)], 'omissions': [
+            {'postId': 19, 'reason': 'missing_original', 'page': URL},
+        ]},
+        {'items': [], 'omissions': [{'postId': 20, 'reason': 'restricted'}]},
+        {'items': []},
+    ])
+
+    def api(action, route, request):
+        if action != 'iris' or request.method != 'POST' or request.post_data_json.get('mode') != 'scan':
+            return False
+        route.fulfill(json=dict(platform='danbooru', label='Synthetic', next=None, **next(replies)))
+        return True
+
+    with h.scenario('iris scan omissions', viewport, api=api) as s:
+        p = open_iris(s)
+        list_items = p.locator('#iris-omissions-list li')
+        disclosure = p.locator('#iris-omissions')
+        summary = p.locator('#iris-omissions-count')
+        status = p.locator('#iris-status')
+        results = p.locator('#iris-results')
+        p.locator('#iris-url').fill(URL)
+        p.locator('#iris-scan').click()
+        expect(status).to_contain_text('2 publicações sem seleção.')
+        expect(summary).to_have_text('2 publicações sem seleção')
+        summary.click()
+        expect(list_items).to_have_text([
+            '#19 · A fonte não disponibilizou o arquivo original.',
+            'Large.png · O original excede o limite de 60 MB por arquivo.',
+        ])
+        origin = list_items.first.get_by_role('link', name='#19')
+        expect(origin).to_have_attribute('href', URL)
+        expect(origin).to_have_attribute('target', '_blank')
+        expect(origin).to_have_attribute('rel', 'noopener noreferrer')
+
+        p.locator('#iris-scan').click()
+        expect(status).to_contain_text('1 publicação sem seleção.')
+        expect(results).to_be_visible()
+        expect(disclosure).to_have_js_property('open', True)
+        expect(list_items).to_have_text(['#20 · Publicação restrita na origem.'])
+        expect(list_items.get_by_role('link')).to_have_count(0)
+
+        p.locator('#iris-scan').click()
+        expect(status).to_have_text('Nenhuma imagem ou GIF identificável neste lote.')
+        expect(results).to_be_hidden()
+        expect(list_items).to_have_count(0)
+        s.assert_clean()
+        print(viewport, 'omissions and clearing after a new scan')
+
+
+@contextmanager
+def start_on_base(h):
+    """Switch the static build without changing the origin or browser storage."""
+    candidate = h.server.RequestHandlerClass
+    base = environ.get('RHEA_IRIS_BASE_DIST')
+    if base:
+        base = Path(base).resolve()
+        assert (base / 'rhea/iris/index.html').is_file(), f'Missing base Íris build at {base}'
+        h.server.RequestHandlerClass = partial(candidate, directory=str(base))
+
+    def use_candidate():
+        h.server.RequestHandlerClass = candidate
+
+    try:
+        yield use_candidate
+    finally:
+        use_candidate()
 
 
 def swatch(index):
@@ -274,7 +348,8 @@ def lesson(h, viewport):
         assert route.request.url == model and route.request.method == 'GET'
         route.fulfill(status=404, headers={'Access-Control-Allow-Origin': '*'}, content_type='text/plain', body='Unavailable')
 
-    with h.scenario('catalog lesson retained across original-name scans', viewport, api=api, mocks={model: unavailable}) as s:
+    with h.scenario('catalog lesson retained across original-name scans', viewport, api=api,
+                    mocks={model: unavailable}) as s, start_on_base(h) as use_candidate:
         p = s.page
         p.set_default_timeout(6000)
         p.goto(h.base + '/rhea/image-catalog/')
@@ -285,6 +360,7 @@ def lesson(h, viewport):
         correction, = saved.values()
         assert correction['name'] == 'Celeste' and correction['source'] == 'corrected'
         assert [alias['name'] for alias in correction['from']] == ['Aurora']
+        use_candidate()
         open_iris(s)
         search(p, 1)
         visible_text(p.locator('#iris-grid .iris-file'), 'Aurora.png')
@@ -301,7 +377,7 @@ def lesson(h, viewport):
 
 def resume_zip(h, viewport):
     api = Flows('zip')
-    with h.scenario('resume ZIP after interruption', viewport, api=api) as s:
+    with h.scenario('resume ZIP after interruption', viewport, api=api) as s, start_on_base(h) as use_candidate:
         p = open_iris(s)
         search(p, 3)
         p.locator('#iris-select').click()
@@ -330,6 +406,7 @@ def resume_zip(h, viewport):
         s.expected_failures.append((re.escape(h.base + API + '/iris'), 'net::ERR_ABORTED'))
         with p.expect_event('requestfailed', predicate=lambda r: r == api.held.route.request):
             api.held.route.abort('aborted')
+        use_candidate()
         p.reload()
         visible_text(p.locator('#iris-resume-status'), '1 de 3 arquivos verificados')
         assert records(p, '-zip', stores, 'job') == job
@@ -364,6 +441,7 @@ if __name__ == '__main__':
     with sync_playwright() as pw, Harness(pw) as harness:
         for viewport in VIEWPORTS:
             states(harness, viewport)
+            omissions(harness, viewport)
             pagination(harness, viewport)
             lesson(harness, viewport)
             resume_zip(harness, viewport)
