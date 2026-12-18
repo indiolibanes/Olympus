@@ -28,9 +28,14 @@ The scale and keyboard focus survive the native-to-React handoff.
 The controller retains the verified orbit, motion behavior, canvas
 fallback and deferred 3D scene. See [S8-R05](log/S8-R05.md).
 
-Next action: characterize the read-only organization operation
-presentation in `apps/web/src/rhea/library/organization-panel.mjs`
-before migrating it. Preserve the reader's approval and receipt gates.
+S8-R06 characterized the organization operation and migrated its
+read-only receipt labels. The native bars track separate destinations
+while the deferred view loads. The browser verified one explicit
+approval, the wait, and completion after reload. See [S8-R06](log/S8-R06.md).
+
+Next action: characterize the manual publication dialog's ordered
+preview in `apps/web/src/rhea/library/organization-panel.mjs`.
+Keep its confirmation and focus behavior under the native dialog.
 
 ## Archived S3 closure at #256
 
