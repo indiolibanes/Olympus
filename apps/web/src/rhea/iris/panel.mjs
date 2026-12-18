@@ -15,6 +15,7 @@ import { mountFollowing } from './following.mjs';
 import { mergeContent } from './content.mjs';
 import { irisApi, pause, transientIrisError } from './engine.mjs';
 import { mountBatchResults } from './BatchResults.tsx';
+import { mountPixivCuration } from './PixivCuration.tsx';
 
 const find = name => document.getElementById('iris-' + name);
 const form = find('form');
@@ -40,8 +41,16 @@ const renderDriveAction = mountDriveAction(find('drive-action'));
 const renderOmissionsList = mountOmissionsList(find('omissions-list'));
 const preferPixiv = find('prefer-pixiv');
 const pixivCuration = find('pixiv-curation');
-const pixivCurationList = find('pixiv-curation-list');
 const openedPixiv = new Set();
+const confirmingPixiv = new Set();
+const pixivResults = mountPixivCuration(find('pixiv-curation-list'), {
+  open(key) {
+    openedPixiv.add(key);
+    pixivResults.refreshControls();
+  },
+  canConfirm: canConfirmPixiv,
+  confirm: (key, curated) => void confirmPixivCuration(key, curated),
+});
 const pack = find('pack');
 const packStatus = find('pack-status');
 const followingExportStatus = find('following-export-status');
@@ -167,8 +176,7 @@ function updateControls() {
   for (const control of controls.values()) control.disabled = busy;
   retryAll.disabled = retryMissing.disabled = busy || !rights.checked;
   preferPixiv.disabled = busy;
-  for (const button of pixivCurationList.querySelectorAll('button')) button.disabled = busy ||
-    (button.dataset.openWork && !openedPixiv.has(button.dataset.openWork));
+  pixivResults.setBusy(busy);
   updateRecoveryControls();
   batchResults.setDisabled(busy || !rights.checked);
   following.syncControls();
@@ -435,16 +443,6 @@ async function fetchImage(item, limit, signal, resume = false, { optional = fals
   }
 }
 
-function originLink(item, label) {
-  if (!item.page) return document.createTextNode(label);
-  const link = document.createElement('a');
-  link.href = item.page;
-  link.target = '_blank';
-  link.rel = 'noopener noreferrer';
-  link.textContent = label;
-  return link;
-}
-
 function renderOmissions() {
   const unavailable = collection.items.filter(item => !item.token)
     .map(item => ({ ...item, reason: 'file_limit' }));
@@ -474,41 +472,32 @@ const pixivReasons = {
   original_pixiv_indisponivel: 'Original do Pixiv indisponível nesta tentativa.',
 };
 
+function canConfirmPixiv(key, curated) {
+  const state = history.get(key);
+  return !confirmingPixiv.has(key) && !state?.sourceAt && Boolean(state?.favoritedAt) === curated &&
+    (!curated || openedPixiv.has(key));
+}
+
+async function confirmPixivCuration(key, curated) {
+  if (active || !canConfirmPixiv(key, curated)) return;
+  confirmingPixiv.add(key);
+  pixivResults.refreshControls();
+  try {
+    await saveHistory([key], curated ? { sourceAt: Date.now() } : { favoritedAt: Date.now() });
+  } finally {
+    confirmingPixiv.delete(key);
+    renderPixivCuration();
+  }
+}
+
 function renderPixivCuration() {
   const works = new Map();
   for (const row of batch) if (row.started && row.pixiv) works.set(row.pixiv.key, row.pixiv);
   pixivCuration.hidden = !works.size;
-  pixivCurationList.replaceChildren(...[...works.values()].map(work => {
+  pixivResults.show([...works.values()].map(work => {
     const state = history.get(work.key) ?? {};
-    const li = document.createElement('li');
-    const text = document.createElement('p');
-    text.className = 'meta';
-    text.textContent = (work.title || 'Obra #' + work.work) + ' · ' + (state.sourceAt ? 'Coração privado confirmado por você'
-      : state.favoritedAt ? 'Curadoria confirmada · coração privado pendente' : 'Curadoria pendente');
-    li.append(text);
-    if (state.favoritedAt && !state.sourceAt) {
-      const link = originLink(work, 'Abrir obra no Pixiv');
-      link.addEventListener('click', () => {
-        openedPixiv.add(work.key);
-        updateControls();
-      });
-      li.append(link);
-    }
-    if (!state.sourceAt) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'editorial-action';
-      if (state.favoritedAt) button.dataset.openWork = work.key;
-      button.disabled = Boolean(active) || (state.favoritedAt && !openedPixiv.has(work.key));
-      button.textContent = state.favoritedAt ? 'Confirmei o coração privado' : 'Confirmar curadoria';
-      button.addEventListener('click', async () => {
-        button.disabled = true;
-        await saveHistory([work.key], state.favoritedAt ? { sourceAt: Date.now() } : { favoritedAt: Date.now() });
-        renderPixivCuration();
-      });
-      li.append(button);
-    }
-    return li;
+    return { key: work.key, title: work.title || 'Obra #' + work.work, page: work.page,
+      state: state.sourceAt ? 'confirmed' : state.favoritedAt ? 'curated' : 'pending' };
   }));
 }
 
