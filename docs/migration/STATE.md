@@ -38,9 +38,14 @@ existing deferred text renderer. The native dialog still owns focus and
 explicit confirmation. The browser verified that reopening while the
 renderer loads shows only the latest preview. See [S8-R07](log/S8-R07.md).
 
-Next action: characterize the manual copy's pause and reopen controls
-through a reader cooldown. Keep persistence and write control in the
-organization controller.
+S8-R08 migrated the manual publication review and copy action labels to
+the existing deferred text renderer. The browser verified the reader
+cooldown, an explicitly paused copy across reload, and recovery after the
+deadline. See [S8-R08](log/S8-R08.md).
+
+Next action: characterize the organization panel's result and recovery
+notices before migrating their presentation. Preserve their content, live
+region, focus and controller decisions.
 
 ## Archived S3 closure at #256
 
