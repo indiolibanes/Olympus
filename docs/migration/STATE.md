@@ -1,5 +1,26 @@
 # Migration state
 
+Stage: 10 — `chore/react-cleanup`.
+
+Status: ready for audit. The base is `e41e85eeea665e248c6bb630316b6974ba031c64`,
+the merge of [PR #259](https://github.com/indiolibanes/RHEA/pull/259).
+
+S10-R01 removes the unreferenced Iris model store and Telegram collection panel.
+The README, contributor guidance and mirror runbook describe the current
+architecture and the rollback procedure. See the [stage design](design/S10-cleanup.md)
+and [round log](log/S10-R01.md).
+
+Next action: complete CI on the stage pull request and submit the candidate for final independent review.
+
+## Archived S9 closure at #259
+
+Neon approved the S9 candidate `7bfd02b4977643abe93d07088049d9985a127788`
+statically with environment reservations. [PR #259](https://github.com/indiolibanes/RHEA/pull/259)
+integrated that tree. The [post-merge UI workflow](https://github.com/indiolibanes/RHEA/actions/runs/50387517273)
+passed. The synthetic D1 rehearsal verified 292 mirrored files, preserved 18 host-owned
+files and restored the 283-file base mirror and stamp byte for byte. The following
+round notes describe the work before the merge.
+
 Stage: 9 — `feat/react-iris`.
 
 Status: ready for audit. The base is `16f127a815c48a4121c8503babcced8c2860bd0d`,
@@ -65,9 +86,6 @@ exercised the followed export's mobile layout, pause and resumption.
 The cross-build checks preserved a saved lesson and resumed and reopened
 a ZIP from the stage base with the same browser storage.
 See [the round log](log/S9-R11.md).
-
-Next action: independently review the S9 changes and verify CI on the
-stage pull request. Continue the migration after the stage audit.
 
 ## Archived S8 closure at #257
 
