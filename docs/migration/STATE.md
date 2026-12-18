@@ -18,9 +18,12 @@ The built-page checks preserved saved follows, filters, the rights
 gate and keyboard focus when removing tags. The two list captures match
 at both viewport widths. See [the round log](log/S9-R02.md).
 
-S9-R03 starts from `ea931184faa8041fbeea334da1da625cf108d96e`, after
-the [pinned S9-R02 UI run](https://github.com/indiolibanes/RHEA/actions/runs/50319981550).
-See the [round log](log/S9-R03.md) for the batch-results migration.
+S9-R03 moved the file results of an Íris batch to React. The browser
+checks passed for partial ZIPs, retries, the rights gate and keyboard
+focus at both reference widths. See [the round log](log/S9-R03.md).
+
+Next action: characterize and migrate the Pixiv curation list in
+`src/rhea/iris/panel.mjs`.
 
 ## Archived S8 closure at #257
 
