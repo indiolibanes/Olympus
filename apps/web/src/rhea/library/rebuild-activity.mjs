@@ -39,7 +39,7 @@ function targetLabel(label) {
   }, () => mountTargetProgress);
 }
 
-function activityDetail(element, kind = 'text') {
+export function activityDetail(element, kind = 'text') {
   const render = activityView(element, ([detail]) => {
     if (kind === 'text') {
       const text = detail?.text ?? '';

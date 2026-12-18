@@ -1095,6 +1095,14 @@ def rebuild(harness, viewport):
             path = DIST / urlsplit(route.request.url).path.lstrip('/')
             held.hold(route, content_type='text/javascript', body=path.read_bytes())
 
+        def copy_progress(local, backup, state):
+            for side, count, name in (('local', local, 'Tópico [NEW]'), ('backup', backup, 'Backup')):
+                expect(page.locator(f'#enrich-progress-{side}-text')).to_have_text(f'{count} de 3 verificadas · {state}')
+                bar = page.get_by_role('progressbar', name=name, exact=True)
+                expect(bar).to_be_visible()
+                expect(bar).to_have_attribute('value', str(count))
+                expect(bar).to_have_attribute('max', '3')
+
         page.get_by_role('button', name='Continuar para os tópicos').click()
         page.locator('#forum-organize').click()
         expect(page.locator('#enrich-letter-title')).to_be_focused()
@@ -1124,15 +1132,38 @@ def rebuild(harness, viewport):
         expect(counts.locator('li > b')).to_have_text(['2', '2'])
         expect(enrichment.locator('li')).to_have_text(['1 ficha'])
         assert not api.approvals
+        expect(page.locator('#enrich-progress')).to_be_hidden()
+        assert not any('/rebuild-activity-detail.' in request['url'] for request in s.requests)
+        progress_held = Held()
+        progress_path = '**/rebuild-activity-detail.*.js'
+
+        def hold_progress(route):
+            path = DIST / urlsplit(route.request.url).path.lstrip('/')
+            progress_held.hold(route, content_type='text/javascript', body=path.read_bytes())
+
+        page.route(progress_path, hold_progress)
         api.authorizing = True
-        authorize.click()
-        expect(authorize).to_be_disabled()
-        visible_text(page.locator('#enrich-progress-local-text'), '2 de 3 verificadas')
-        visible_text(page.locator('#enrich-progress-backup-text'), '1 de 3 verificadas')
-        page.clock.run_for(2500)
+        with page.expect_request(progress_path) as progress_chunk:
+            authorize.click()
         wait = page.locator('#enrich-publish-wait')
-        expect(wait).to_be_visible()
+        receipt_labels = '#enrich-progress strong'
+        try:
+            expect(authorize).to_be_disabled()
+            copy_progress(2, 1, 'pausado')
+            page.clock.run_for(2500)
+            expect(wait).to_be_visible()
+            copy_progress(2, 1, 'pausado')
+            assert api.approvals == api.polls == 1
+            page.locator(receipt_labels).evaluate_all('labels => labels.forEach(label => { label.firstChild.nativeReceipt = true })')
+        finally:
+            progress_held.release()
+        page.evaluate('async url => { await import(url) }', progress_chunk.value.url)
+        page.wait_for_function("""selector => [...document.querySelectorAll(selector)].every(
+            label => label.firstChild && !label.firstChild.nativeReceipt)""", arg=receipt_labels)
+        copy_progress(2, 1, 'pausado')
         assert api.approvals == api.polls == 1
+        page.unroute(progress_path, hold_progress)
+
         api.authorizing = False
         load_library(s, page.reload)
         expect(wait).to_be_visible()
@@ -1140,8 +1171,7 @@ def rebuild(harness, viewport):
         assert api.polls == 1
         page.clock.run_for(30000)
         visible_text(page.locator('#enrich-publish-status'), 'Cópia concluída')
-        for side in ('local', 'backup'):
-            visible_text(page.locator(f'#enrich-progress-{side}-text'), '3 de 3 verificadas · concluído')
+        copy_progress(3, 3, 'concluído')
         assert api.approvals == 1 and api.polls == 2
 
 

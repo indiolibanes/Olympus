@@ -1,6 +1,6 @@
 import { insertedCovers, organizationInput, rebuildDeadline, rebuildIntakeScan, rebuildLimit } from './organization-contract.mjs';
 import { formatWait } from './telegram-wait.mjs';
-import { watchRebuildActivity } from './rebuild-activity.mjs';
+import { activityDetail, watchRebuildActivity } from './rebuild-activity.mjs';
 import { letterTopicTitle, repairTopicTitle } from './forum-contract.mjs';
 
 const previewRetryLimit = 2;
@@ -41,8 +41,8 @@ export function organizationPublication(get, endpoint, { onState = () => {} } = 
   const isAutomaticRebuild = () => rebuild && Array.isArray(selection?.order);
   const storageKey = 'rhea:telegram:copy:v1:' + endpoint;
   const rows = {
-    local: { bar: get('progress-local'), text: get('progress-local-text') },
-    backup: { bar: get('progress-backup'), text: get('progress-backup-text') },
+    local: { bar: get('progress-local'), showText: activityDetail(get('progress-local-text')) },
+    backup: { bar: get('progress-backup'), showText: activityDetail(get('progress-backup-text')) },
   };
   let selection;
   let checkId;
@@ -148,7 +148,7 @@ export function organizationPublication(get, endpoint, { onState = () => {} } = 
     for (const [key, count] of [['local', local], ['backup', backup]]) {
       rows[key].bar.max = Math.max(total, 1);
       rows[key].bar.value = count;
-      rows[key].text.textContent = total ? label(count, count === total) : '';
+      rows[key].showText(total ? label(count, count === total) : '');
     }
   }
 
