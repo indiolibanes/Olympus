@@ -13,10 +13,13 @@ with the same browser storage. The local two-tree comparison matched
 97 image captures and two redirects. See the [stage design](design/S9-iris.md)
 and [S9-R01](log/S9-R01.md).
 
-S9-R02 starts from `c3b6e9a75f5a643e8f8de2611d40932d6e8214f1`, after
-the [pinned S9-R01 UI run](https://github.com/indiolibanes/RHEA/actions/runs/50316027259).
-The [round log](log/S9-R02.md) records the followed-tag and recent-item
-view migration in `src/rhea/iris/following.mjs`.
+S9-R02 moved the followed-tag and recent-illustration lists to React.
+The built-page checks preserved saved follows, filters, the rights
+gate and keyboard focus when removing tags. The two list captures match
+at both viewport widths. See [the round log](log/S9-R02.md).
+
+Next action: characterize the batch results and retry controls in
+`src/rhea/iris/panel.mjs` before migrating their view.
 
 ## Archived S8 closure at #257
 
