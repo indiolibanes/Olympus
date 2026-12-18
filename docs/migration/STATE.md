@@ -1,23 +1,26 @@
 # Migration state
 
-Stage: 8 — `feat/react-library-rebuild`, from Stage 7 merge
-`ffd5ae536998e9cc578ac566a4402aa0a9e0e1e1`.
+Stage: 8 — `feat/react-library-rebuild`, reconciled with main after
+[PR #256](https://github.com/indiolibanes/RHEA/pull/256).
 
 Status: in progress. S8-R01 migrated the plan and metadata figures
 in the letter rebuild review to a deferred typed React view. The
 native numbers stay visible while the view loads. See [the design](design/S8-library-rebuild.md)
 and [round log](log/S8-R01.md).
 
-Next action: migrate the rebuild activity presentation while preserving
-its existing controls and separate receipts in
-`apps/web/src/rhea/library/rebuild-activity.mjs`.
+Next action: migrate each destination's verified progress label in
+`apps/web/src/rhea/library/rebuild-activity.mjs`. See [S8-R02](log/S8-R02.md).
 
-Stage 3 remains paused under D7. Checked on 17 December 2026:
-`0788bc5d0f2904317428658f826f557f487d6bfe` is the tip of
-`feat/react-shell` and is outside the ancestry of main.
-S3-R01 and S3-R02 were accepted with reservations. The navigation
-template and typed workspace selector are still on the Stage 3 branch.
-See [its checkpoint](https://github.com/indiolibanes/RHEA/blob/0788bc5d0f2904317428658f826f557f487d6bfe/docs/migration/STATE.md).
+## Archived S3 closure at #256
+
+[PR #255](https://github.com/indiolibanes/RHEA/pull/255) integrated navigation.
+[PR #256](https://github.com/indiolibanes/RHEA/pull/256) integrated appearance,
+Operations Center, Activity and Assistant/MCP after Neon's independent review.
+[UI safety net](https://github.com/indiolibanes/RHEA/actions/runs/50189023516)
+and [Web and MCP](https://github.com/indiolibanes/RHEA/actions/runs/50189023576)
+passed on `52a1a2803bc53fa6e038569c8e382be3edc422dc`. The merge
+`c5881baf026048cf6427e4288df90c9b2f4302a5` has the same tree.
+See [S3-POST-255](log/S3-POST-255.md).
 
 ## Archived S7 closure at #254
 

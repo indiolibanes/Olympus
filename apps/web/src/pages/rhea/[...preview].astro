@@ -12,6 +12,7 @@ import '../../rhea/explorer.css';
 import '../../rhea/upload-abyss.css';
 import RheaFace from '../../rhea/RheaFace.astro';
 import BrandIcon from '../../rhea/BrandIcon.astro';
+import WorkspaceNav from '../../rhea/WorkspaceNav.astro';
 import UploadAbyss from '../../rhea/UploadAbyss.astro';
 import { apiPath, host, pageTitle } from '../../rhea/host.mjs';
 import { rheaPages } from '../../rhea/host-site';
@@ -34,23 +35,9 @@ Astro.csp?.insertDirective("media-src 'self' blob:");
   <script defer src="/rhea-ui/combo.js"></script>
   <script>
     import "../../rhea/rhea.mjs";
-    import { initRheaLamps } from "../../rhea/lamps.mjs";
+    import { mountWorkspaceFace } from "../../rhea/lamps.ts";
 
-    initRheaLamps();
-    // Rhea answers when poked, with the promises the workspace keeps.
-    const lines = [
-      'Os assistentes acessam apenas a pasta autorizada.',
-      'Eu proponho; você decide.',
-      'Pode revogar meu acesso quando quiser.',
-      'Olá, eu sou a Rhea.',
-    ];
-    const greeting = document.getElementById('rhea-greeting');
-    const poke = document.getElementById('rhea-poke');
-    let line = 0;
-    poke?.addEventListener('click', (event) => {
-      if (event.detail === 0) poke.querySelector('[data-rhea-lamps]')?.dispatchEvent(new CustomEvent('rhea:poke'));
-      if (greeting) greeting.textContent = lines[line++ % lines.length];
-    });
+    mountWorkspaceFace();
   </script>
 </head>
 <body id="inicio">
@@ -58,15 +45,7 @@ Astro.csp?.insertDirective("media-src 'self' blob:");
   <div class="shell">
     <aside class="sidebar prism-surface">
       <a class="brand" href={host.home} aria-label={host.homeLabel}><RheaFace rows={7} /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
-      <nav class="side-nav" aria-label="Navegação da RHEA">
-        <a href="#explorador" aria-current="location"><BrandIcon provider="drive" />Google Drive</a>
-        <a href="#assistente"><span class="rhea-brand-stack" aria-hidden="true"><BrandIcon provider="gpt" /><BrandIcon provider="claude" /><BrandIcon provider="gemini" /></span>Assistente</a>
-        <a href="/rhea/mega"><BrandIcon provider="mega" />MEGA</a>
-        <a href="/rhea/iris"><BrandIcon provider="iris" />Íris</a>
-        <a href="/rhea/library"><BrandIcon provider="telegram" />Telegram</a>
-        <a href="/rhea/acervo"><BrandIcon provider="telegram" />Nuvem</a>
-        <a href="/rhea/gdrive"><BrandIcon provider="drive" />Meu Drive</a>
-      </nav>
+      <WorkspaceNav class="side-nav" />
       <div class="side-bottom">
         <p class="overline">Aparência</p>
         <div class="view-options"></div>
@@ -81,15 +60,7 @@ Astro.csp?.insertDirective("media-src 'self' blob:");
             <div class="view-options prism-surface"></div>
           </details>
         </div>
-        <nav class="section-nav" aria-label="Navegação da RHEA">
-          <a href="#explorador" aria-current="location"><BrandIcon provider="drive" />Google Drive</a>
-          <a href="#assistente"><span class="rhea-brand-stack" aria-hidden="true"><BrandIcon provider="gpt" /><BrandIcon provider="claude" /><BrandIcon provider="gemini" /></span>Assistente</a>
-          <a href="/rhea/mega"><BrandIcon provider="mega" />MEGA</a>
-          <a href="/rhea/iris"><BrandIcon provider="iris" />Íris</a>
-          <a href="/rhea/library"><BrandIcon provider="telegram" />Telegram</a>
-          <a href="/rhea/acervo"><BrandIcon provider="telegram" />Nuvem</a>
-        <a href="/rhea/gdrive"><BrandIcon provider="drive" />Meu Drive</a>
-        </nav>
+        <WorkspaceNav class="section-nav" />
       </header>
       <main id="conteudo" tabindex="-1">
         <header class="intro">

@@ -1,7 +1,5 @@
-import { host } from './host.mjs';
-import { mountMcpPanel } from './mcp-panel.mjs';
+import { byId, mountMcpPanel, type AssistantServices } from './mcp-panel';
 
-const byId = id => document.getElementById(id);
 const instructions = {
   gpt: {
     name: 'ChatGPT', guide: 'https://developers.openai.com/plugins/deploy/connect-chatgpt', url: 'https://chatgpt.com/', link: 'Abrir ChatGPT ↗',
@@ -24,29 +22,30 @@ const instructions = {
   },
 };
 
-export function mountAssistantConnect() {
-  const selector = byId('assistant-provider');
-  const endpoint = byId('mcp-endpoint');
-  const tabs = byId('assistant-brand-tabs');
-  const buttons = [...(tabs?.querySelectorAll('button[data-provider]') ?? [])];
+export function mountAssistantConnect(services: AssistantServices) {
+  const { host } = services;
+  const selector = byId<HTMLSelectElement>('assistant-provider');
+  const endpoint = byId<HTMLInputElement>('mcp-endpoint');
+  const tabs = document.getElementById('assistant-brand-tabs');
+  const buttons = [...(tabs?.querySelectorAll<HTMLButtonElement>('button[data-provider]') ?? [])];
   const steps = byId('mcp-steps');
-  const message = byId('mcp-message-text');
-  const cli = byId('mcp-cli-json');
+  const message = byId<HTMLTextAreaElement>('mcp-message-text');
+  const cli = byId<HTMLTextAreaElement>('mcp-cli-json');
   const status = byId('mcp-copy-status');
-  const copy = byId('mcp-copy-prompt');
+  const copy = byId<HTMLButtonElement>('mcp-copy-prompt');
   function render() {
-    const provider = instructions[selector.value];
-    if (!provider) return;
+    if (!Object.hasOwn(instructions, selector.value)) return;
+    const provider = instructions[selector.value as keyof typeof instructions];
     for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.provider === selector.value));
-    byId('assistant-brand-logo').src = '/rhea-ui/brands/' + selector.value + '.svg';
+    byId<HTMLImageElement>('assistant-brand-logo').src = '/rhea-ui/brands/' + selector.value + '.svg';
     byId('assistant-brand-name').textContent = provider.name;
     const url = endpoint.value;
     const namespace = endpoint.dataset.namespace || host.tools || 'rhea';
-    const tool = name => namespace + '_' + name;
-    byId('mcp-setup-guide').href = provider.guide;
-    byId('mcp-setup-guide').textContent = 'Guia oficial · ' + provider.name;
-    byId('assistant-external').href = provider.url;
-    byId('assistant-external').textContent = provider.link;
+    const tool = (name: string) => namespace + '_' + name;
+    byId<HTMLAnchorElement>('mcp-setup-guide').href = provider.guide;
+    byId<HTMLAnchorElement>('mcp-setup-guide').textContent = 'Guia oficial · ' + provider.name;
+    byId<HTMLAnchorElement>('assistant-external').href = provider.url;
+    byId<HTMLAnchorElement>('assistant-external').textContent = provider.link;
     steps.replaceChildren(...(url ? provider.steps : []).map(step => {
       const item = document.createElement('li');
       item.textContent = step;
@@ -68,7 +67,7 @@ export function mountAssistantConnect() {
       await navigator.clipboard.writeText(message.value);
       status.textContent = 'Mensagem copiada.';
     } catch {
-      byId('mcp-message').open = true;
+      byId<HTMLDetailsElement>('mcp-message').open = true;
       message.focus();
       message.select();
       status.textContent = 'Mensagem selecionada. Use Copiar no navegador.';
@@ -77,8 +76,9 @@ export function mountAssistantConnect() {
 
   selector.addEventListener('change', render);
   for (const button of buttons) button.addEventListener('click', () => {
-    if (selector.value === button.dataset.provider) return;
-    selector.value = button.dataset.provider;
+    const provider = button.dataset.provider;
+    if (!provider || selector.value === provider) return;
+    selector.value = provider;
     selector.dispatchEvent(new Event('change', { bubbles: true }));
   });
   if (tabs && buttons.length === 3) {
@@ -89,5 +89,5 @@ export function mountAssistantConnect() {
   endpoint.addEventListener('change', render);
   copy.addEventListener('click', () => void copyPrompt());
   render();
-  mountMcpPanel();
+  mountMcpPanel(services);
 }

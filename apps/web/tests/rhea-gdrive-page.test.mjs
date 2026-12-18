@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
+import { workspaceLinks } from '../src/rhea/workspace-links.ts';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const page = read('src/rhea/gdrive/Explorer.astro');
@@ -49,7 +50,9 @@ test('the three Drive colours drive the interface', () => {
 });
 
 test('every page of the RHEA links to the Drive browser, and it is never cached', () => {
-  for (const path of ['src/pages/rhea/[...preview].astro', 'src/pages/rhea/library/[...entry].astro', 'src/pages/rhea/iris/[...entry].astro', 'src/pages/rhea/mega/[...entry].astro', 'src/pages/rhea/acervo/[...entry].astro']) {
+  assert.match(read('src/pages/rhea/[...preview].astro'), /<WorkspaceNav\b/);
+  assert.ok(workspaceLinks.some(([href]) => href === '/rhea/gdrive'));
+  for (const path of ['src/pages/rhea/library/[...entry].astro', 'src/pages/rhea/iris/[...entry].astro', 'src/pages/rhea/mega/[...entry].astro', 'src/pages/rhea/acervo/[...entry].astro']) {
     assert.match(read(path), /\/rhea\/gdrive/, path);
   }
   const headers = read('public/_headers');

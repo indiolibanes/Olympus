@@ -1,4 +1,6 @@
-import { clearMediaPreview, enqueueFiles, openOnDrive, setUpTools, showMediaPreview } from './tools.mjs';
+import { selectWorkspaceView } from './workspace-view.ts';
+import { clearMediaPreview, enqueueFiles, json, openOnDrive, request, setUpTools, showMediaPreview } from './tools.mjs';
+import { host } from './host.mjs';
 
 const byId = id => document.getElementById(id);
 const dialog = byId('file-dialog');
@@ -14,6 +16,8 @@ let opener;
 let explorer;
 let assistant;
 let currentView;
+let viewRevision = 0;
+let redirecting = false;
 
 function formattedSize(bytes) {
   if (bytes < 1024) return bytes + ' B';
@@ -81,16 +85,29 @@ drop.addEventListener('drop', event => {
   addFiles(event.dataTransfer.files);
 });
 
+function hasPendingRequest() {
+  try { return Boolean(sessionStorage.getItem('rhea-mcp-request')); }
+  catch { return false; }
+}
+
+function activateWhenReady(mounting, eventName, revision) {
+  void mounting.then(() => {
+    if (viewRevision === revision) window.dispatchEvent(new Event(eventName));
+  }, () => {});
+}
+
 function reflectView() {
   const hash = location.hash;
-  // The Telegram library has its own page; old links to #telegram land there.
-  if (hash === '#telegram') { location.replace('/rhea/library'); return; }
-  const params = new URLSearchParams(location.search);
-  let request = params.has('mcp_request');
-  if (!request && hash === '#armazenamento' && params.get('drive') === 'connected') {
-    try { request = Boolean(sessionStorage.getItem('rhea-mcp-request')); } catch { /* Storage is optional. */ }
+  const view = selectWorkspaceView(hash, location.search, hasPendingRequest);
+  if (view === 'telegram') {
+    if (!redirecting) {
+      redirecting = true;
+      viewRevision++;
+      location.replace('/rhea/library');
+    }
+    return;
   }
-  const view = hash === '#assistente' || hash === '#mcp-review' || request ? 'assistente' : 'explorador';
+  redirecting = false;
   if (view === 'explorador' && hash === '#enviar') byId('enviar').open = true;
   const changed = currentView !== view;
   currentView = view;
@@ -101,13 +118,14 @@ function reflectView() {
     else link.removeAttribute('aria-current');
   }
   if (!changed) return;
+  const revision = ++viewRevision;
   if (view === 'explorador') {
-    if (explorer) window.dispatchEvent(new Event('rhea-explorer-activated'));
+    if (explorer) activateWhenReady(explorer, 'rhea-explorer-activated', revision);
     else explorer = import('./explorer.mjs').then(module => module.mountExplorer(showFile));
   }
   if (view === 'assistente') {
-    if (assistant) window.dispatchEvent(new Event('rhea-assistant-activated'));
-    else assistant = import('./assistant-connect.mjs').then(module => module.mountAssistantConnect());
+    if (assistant) activateWhenReady(assistant, 'rhea-assistant-activated', revision);
+    else assistant = import('./assistant-connect.ts').then(module => module.mountAssistantConnect({ host, json, request }));
   }
 }
 
@@ -119,7 +137,10 @@ window.addEventListener('pagehide', () => {
   byId('dialog-actions').replaceChildren();
 });
 window.addEventListener('pageshow', event => {
-  if (event.persisted) reflectView();
+  if (event.persisted) {
+    redirecting = false;
+    reflectView();
+  }
 });
 setUpTools();
 reflectView();

@@ -1,6 +1,7 @@
 import { apiPath } from '../host.mjs';
 import { operationPayload } from './contract.mjs';
 
+export { recoverableStates } from './contract.mjs';
 export async function operationsRequest({ query, command, signal } = {}) {
   const params = new URLSearchParams(query);
   const endpoint = apiPath('operations') + (params.size ? '?' + params : '');
