@@ -13,9 +13,14 @@ and migrated the verified progress labels for the local and backup
 destinations. Browser checks covered updated and removed targets
 while the renderer loads. See [S8-R02](log/S8-R02.md).
 
-Next action: migrate the rebuild activity status and estimate
-presentation in `apps/web/src/rhea/library/rebuild-activity.mjs`.
-Characterize the last verified snapshot when the reader is unavailable.
+S8-R03 migrated the rebuild activity status and estimate to deferred
+React. The browser checks confirmed that the panel keeps its last
+verified progress through reader unavailability and updates after
+recovery. See [S8-R03](log/S8-R03.md).
+
+Next action: migrate the current destination and reader I/O indicators
+in `apps/web/src/rhea/library/rebuild-activity.mjs`, preserving the
+wait timer and its controls.
 
 ## Archived S3 closure at #256
 
