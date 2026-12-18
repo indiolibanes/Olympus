@@ -123,6 +123,7 @@
 }
 .iris-dock .iris-footer { margin-block-start: .5rem; }
 .iris-dock p { margin-block: .4rem 0; }
+#iris-active-transfer { display: contents; }
 .iris-transfer-status:empty { margin: 0; }
 .iris-transfer-status[data-state]:not(:empty) {
   padding: .55rem .7rem;

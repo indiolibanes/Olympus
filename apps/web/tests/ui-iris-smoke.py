@@ -450,10 +450,17 @@ def resume_zip(h, viewport, base_dist=None, *, discard_after_reopen=False):
         assert job['state']['next'] == 1 and job['plan']['id'] == job['state']['id']
         assert list(records(p, '-zip', stores, 'entries')) == ['0']
         assert api.files == [1, 2]
-        # Interrupt exactly the second original, then reload before the fetch retry.
+        # Pause through the foreground button while the second original is in flight.
         s.expected_failures.append((re.escape(h.base + API + '/iris'), 'net::ERR_ABORTED'))
-        with p.expect_event('requestfailed', predicate=lambda r: r == api.held.route.request):
-            api.held.route.abort('aborted')
+        try:
+            with p.expect_event('requestfailed', predicate=lambda r: r == api.held.route.request):
+                cancel_transfer.press('Enter')
+        finally:
+            api.held.release()
+        visible_text(pack_status, 'Preparação pausada.')
+        expect(progress).to_be_hidden()
+        expect(cancel_transfer).to_be_hidden()
+        assert records(p, '-zip', stores, 'job') == job
         use_candidate()
         p.reload()
         visible_text(p.locator('#iris-resume-status'), '1 de 3 arquivos verificados')

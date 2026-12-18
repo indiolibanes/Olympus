@@ -46,8 +46,15 @@ covered ZIP progress and focus, a pause before the results reopen,
 the individual download cancel label, and Drive progress before
 and after a receipt. See [the round log](log/S9-R08.md).
 
-Next action: migrate the characterized foreground transfer
-presentation in `src/rhea/iris/panel.mjs`.
+S9-R09 moved the foreground transfer controls, native progress
+element and atomic status to React. The browser checks exercised the
+foreground pause button, then resumed the same checkpoint and
+distinguished active Drive uploads from confirmed receipts.
+See [the round log](log/S9-R09.md).
+
+Next action: characterize the remaining background and followed
+transfer feedback in `src/rhea/iris/background-client.mjs` and
+`src/rhea/iris/panel.mjs` before the stage audit.
 
 ## Archived S8 closure at #257
 

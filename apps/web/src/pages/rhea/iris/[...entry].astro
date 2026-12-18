@@ -160,13 +160,7 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
               <label id="iris-rights-label" class="iris-check">
                 <input type="checkbox" id="iris-rights"> Tenho permissão para salvar os itens selecionados e repetir seus downloads.
               </label>
-              <div class="iris-actions iris-footer">
-                <button type="button" class="iris-primary" id="iris-pack" disabled>Preparar ZIP</button>
-                <div class="iris-actions" id="iris-drive-action"></div>
-                <button type="button" class="editorial-action" id="iris-pack-cancel" hidden>Cancelar ZIP</button>
-              </div>
-              <progress id="iris-progress" aria-label="Preparação do ZIP" hidden></progress>
-              <p id="iris-pack-status" class="meta iris-transfer-status" role="status" aria-atomic="true"></p>
+              <div id="iris-active-transfer"></div>
               <div class="iris-actions">
                 <a class="iris-primary iris-download" id="iris-download" hidden>Baixar ZIP</a>
                 <a class="iris-primary iris-download" id="iris-download-missing" hidden>Baixar ZIP dos faltantes</a>
