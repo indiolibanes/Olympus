@@ -48,9 +48,15 @@ the deferred text renderer. The native live region and controller retain
 their roles. The browser verified the latest notice, the separate
 receipts and the reset after an interrupted copy. See [S8-R09](log/S8-R09.md).
 
-Next action: characterize the destination-check summary and cancellation
-feedback in the organization panel. Preserve the existing check IDs,
-operator approval and cancellation behavior.
+S8-R10 fixed the duplicated pause notice during a pending batch, the
+disconnect message after an idle snapshot, and stale wait text after
+stopping. Browser coverage includes the publication notice and receipts
+when their view fails or when a reset supersedes an in-flight import,
+plus destination-check cancellation and retry with the original run ID.
+See [S8-R10](log/S8-R10.md).
+
+Next action: independent review of the R01–R10 evidence and pinned CI on
+the published candidate. Stage 4 R19 is already in main through #251.
 
 ## Archived S3 closure at #256
 
