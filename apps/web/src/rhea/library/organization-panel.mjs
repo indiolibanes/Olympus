@@ -5,6 +5,7 @@ import { letterTopicTitle, repairTopicTitle } from './forum-contract.mjs';
 import { showLibraryTextList } from './text-list.mjs';
 
 const previewRetryLimit = 2;
+const pausedNotice = 'Cópia pausada.';
 const checkInProgress = phase => ['queued', 'checking', 'waiting'].includes(phase);
 
 // Name the post that crosses the cover and what ties it to the other side, when the reader could tell.
@@ -565,7 +566,7 @@ export function organizationPublication(get, endpoint, { onState = () => {} } = 
       lastProgress = details;
       const { local, backup } = renderProgress(details, result.state === 'mirror_done' ? 'done' : paused ? 'paused' : 'running');
       showStatus(result.state === 'mirror_done' ? 'Cópia concluída e conferida.' :
-        queued ? 'Cópia em andamento no servidor.' : paused ? 'Cópia pausada.' : 'Cópia em andamento.', { loadRenderer: true });
+        queued ? 'Cópia em andamento no servidor.' : paused ? pausedNotice : 'Cópia em andamento.', { loadRenderer: true });
       if (isAutomaticRebuild()) {
         const complete = result.state === 'mirror_done' && details.total > 0 &&
           local === details.total && (!hasBackup() || backup === details.total);
@@ -688,8 +689,8 @@ export function organizationPublication(get, endpoint, { onState = () => {} } = 
           if (result.state === 'rate_limited') pauseForTelegram(result, action);
         } while (result.state === 'mirror_progress' && !paused && --remaining > 0);
         if (isAutomaticRebuild() && ['busy', 'unavailable', 'mirror_progress'].includes(result.state)) nextAction = action;
-        if (paused && result.state === 'mirror_progress') {
-          showStatus(statusText + ' Cópia pausada.');
+        if (paused && result.state === 'mirror_progress' && statusText !== pausedNotice) {
+          showStatus(statusText + ' ' + pausedNotice);
         }
       } else {
         const checking = action === 'preview' && !approveAfterPreview;

@@ -239,6 +239,8 @@ export function watchRebuildActivity(get, endpoint, onUpdate) {
       };
       tick();
       clock = setInterval(tick, 1000);
+    } else {
+      wait.textContent = '';
     }
   }
 
@@ -248,8 +250,9 @@ export function watchRebuildActivity(get, endpoint, onUpdate) {
     // Keep the last verified progress and activity details until the reader responds.
     setSolarProgress(undefined, 'unavailable');
     suspend.disabled = resume.disabled = true;
-    showStatus(current ? 'Painel desconectado. O progresso abaixo é o último confirmado pelo leitor.' :
-      'Aguardando conexão com o leitor para consultar a reconstrução.');
+    const notice = current?.total ? 'O progresso abaixo é o último confirmado pelo leitor.' :
+      'Aguardando conexão com o leitor para consultar a reconstrução.';
+    showStatus(current ? 'Painel desconectado. ' + notice : notice);
   }
 
   function refresh() {
@@ -411,6 +414,7 @@ export function watchRebuildActivity(get, endpoint, onUpdate) {
       clearInterval(clock);
       if (dialog.open) dialog.close();
       panel.hidden = counts.hidden = wait.hidden = stage.hidden = estimate.hidden = io.hidden = true;
+      wait.textContent = '';
       showStatus('');
       showStage('');
       showEstimate('');

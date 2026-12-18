@@ -689,6 +689,8 @@ def rebuild_activity_availability(harness, viewport):
         refresh()
         visible_text(stage, 'Destino atual · Tópico de reparo')
         expect(io).to_be_hidden()
+        expect(reads).to_be_empty()
+        expect(writes).to_be_empty()
 
         api.activity = {'phase': 'idle'}
         refresh()
@@ -699,6 +701,12 @@ def rebuild_activity_availability(harness, viewport):
         expect(stage).to_be_hidden()
         expect(local).to_be_empty()
         expect(backup).to_be_empty()
+
+        api.activity_unavailable = True
+        refresh()
+        expect(panel).to_have_attribute('data-phase', 'unavailable')
+        expect(counts).to_be_hidden()
+        visible_text(status, 'Painel desconectado. Aguardando conexão com o leitor para consultar a reconstrução.')
         assert not api.writes
 
 
@@ -804,13 +812,14 @@ def rebuild_activity_stop(harness, viewport):
         estimate = panel.locator('#enrich-activity-estimate')
         local = panel.locator('#enrich-activity-local-text')
         backup = panel.locator('#enrich-activity-backup-text')
+        wait = panel.get_by_role('timer', include_hidden=True)
         try:
             visible_text(stage, 'Destino atual · Backup')
             visible_text(reads, '12.345')
             visible_text(writes, '6.789')
             visible_text(local, '12 de 12 verificadas')
             visible_text(backup, '2 de 12 verificadas')
-            visible_text(panel.get_by_role('timer'), 'Retomada em')
+            visible_text(wait, 'Retomada em')
             root.dispatch_event('rhea:telegram-hide')
             expect(panel).to_be_hidden()
         finally:
@@ -819,7 +828,7 @@ def rebuild_activity_stop(harness, viewport):
 
         page.evaluate('async urls => { await Promise.all(urls.map(url => import(url))) }',
                       [detail_request.value.url, target_request.value.url])
-        for element in (stage, reads, writes, status, estimate, local, backup):
+        for element in (stage, reads, writes, status, estimate, local, backup, wait):
             expect(element).to_be_empty()
         expect(panel).to_be_hidden()
 
@@ -1007,12 +1016,13 @@ def mirror(harness, viewport):
 class ManualPublication(Library):
     plan = {'sourceTopicId': 1, 'localTopicId': 30, 'backupTopicId': 80, 'letter': 'K', 'ids': [501, 410]}
 
-    def __init__(self, cooldown=False, recovery=False):
+    def __init__(self, cooldown=False, recovery=False, hold_batch=False):
         super().__init__()
         self.topics = [{'id': 1, 'title': 'Requests'}, {'id': 30, 'title': 'Letter K'}]
         self.forum_posts = [dict(self.forum_posts[0], id=410, filename='[Fixture] Kite - 02.mkv'), self.forum_posts[0]]
         self.cooldown = cooldown
         self.recovery = recovery
+        self.pending_batch = Held() if hold_batch else None
         self.preview_requests = self.previews = self.approvals = self.copies = 0
 
     def __call__(self, action, route, request):
@@ -1046,6 +1056,9 @@ class ManualPublication(Library):
             self.copies += 1
             backup, local = ([{'sourceId': i, 'destinationId': start + n} for n, i in enumerate(self.plan['ids'])]
                              for start in (800, 400))
+            if self.pending_batch and self.copies == 1:
+                return self.pending_batch.hold(route, json={'state': 'mirror_progress',
+                    'mirror': {'total': 2, 'copies': [], 'localCopies': local[:1]}})
             if self.recovery:
                 route.fulfill(status=409, json={'state': 'mirror_recovery',
                               'mirror': {'total': 2, 'copies': [], 'localCopies': local[:1]},
@@ -1131,9 +1144,9 @@ def manual_publication(harness, viewport, deferred=True):
         assert api.approvals == api.copies == 1
 
 
-def manual_publication_recovery(harness, viewport, deferred=True):
+def manual_publication_recovery(harness, viewport, *, mode='deferred'):
     api = ManualPublication(recovery=True)
-    with library(harness, viewport, 'manual publication recovery notice and receipts', api) as s:
+    with library(harness, viewport, 'manual publication recovery notice and receipts (' + mode + ')', api) as s:
         page = s.page
         open_manual_publication(page)
         review = page.locator('#enrich-publish-review')
@@ -1142,7 +1155,10 @@ def manual_publication_recovery(harness, viewport, deferred=True):
         chunk_path = '**/rebuild-activity-detail.*.js'
         held = Held()
 
-        def hold_renderer(route):
+        def intercept_renderer(route):
+            if mode == 'failed':
+                route.fulfill(content_type='text/javascript', body="throw new Error('Synthetic publication detail failure')")
+                return
             path = DIST / urlsplit(route.request.url).path.lstrip('/')
             held.hold(route, content_type='text/javascript', body=path.read_bytes())
 
@@ -1164,30 +1180,125 @@ def manual_publication_recovery(harness, viewport, deferred=True):
         approve = page.locator('#enrich-publish-approve')
         expect(approve).to_be_visible()
         assert not any('/rebuild-activity-detail.' in request['url'] for request in s.requests)
-        if deferred:
-            page.route(chunk_path, hold_renderer)
+        if mode != 'native':
+            page.route(chunk_path, intercept_renderer)
             with page.expect_request(chunk_path) as chunk:
                 approve.click()
         else:
             approve.click()
+
+        def expect_cleared():
+            expect(notice).to_be_empty()
+            for side in ('local', 'backup'):
+                expect(page.locator(f'#enrich-progress-{side}-text')).to_be_empty()
+
+        def clear_notice():
+            page.locator('#enrich-check-destinations').click()
+            expect(review).to_be_visible()
+            expect_cleared()
+
         try:
             expect(run).to_be_focused()
             run.press('Enter')
             check_recovery()
-            if deferred:
+            if mode == 'reset':
+                clear_notice()
+            elif mode == 'deferred':
                 notice.evaluate('element => { element.firstChild.nativeNotice = true }')
         finally:
-            if deferred:
+            if held.route:
                 held.release()
-        if deferred:
-            page.evaluate('async url => { await import(url) }', chunk.value.url)
-            page.wait_for_function("() => !document.getElementById('enrich-publish-status').firstChild?.nativeNotice")
+        if mode != 'native':
+            loaded = page.evaluate('url => import(url).then(() => true, () => false)', chunk.value.url)
+            assert loaded == (mode != 'failed')
+            if mode == 'deferred':
+                page.wait_for_function("() => !document.getElementById('enrich-publish-status').firstChild?.nativeNotice")
+        if mode == 'reset':
+            expect_cleared()
+        else:
             check_recovery()
-
-        page.locator('#enrich-check-destinations').click()
-        expect(review).to_be_visible()
-        expect(notice).to_be_empty()
+            clear_notice()
         assert api.approvals == api.copies == 1
+
+
+def manual_publication_pause(harness, viewport):
+    api = ManualPublication(hold_batch=True)
+    with library(harness, viewport, 'manual copy pauses once after an in-flight batch', api) as s:
+        page = s.page
+        open_manual_publication(page)
+        page.locator('#enrich-publish-review').click()
+        page.locator('#enrich-publish-approve').click()
+        run = page.locator('#enrich-publish-run')
+        expect(run).to_be_focused()
+        with page.expect_request('**/*?op=organizenext'):
+            run.click()
+        pause = page.get_by_role('button', name='Pausar após este lote')
+        with page.expect_response('**/*?op=organizenext'):
+            pause.click()
+            api.pending_batch.release()
+        notice = page.locator('#enrich-publish-status')
+        expect(run).to_be_enabled()
+        expect(run).to_be_focused()
+        expect(notice).to_have_text('Cópia pausada.')
+        for side, count in (('local', 1), ('backup', 0)):
+            expect(page.locator(f'#enrich-progress-{side}-text')).to_have_text(f'{count} de 2 verificadas · pausado')
+        assert api.approvals == api.copies == 1
+        run.press('Enter')
+        expect(notice).to_have_text('Cópia concluída e conferida.')
+        assert api.approvals == 1 and api.copies == 2
+
+
+def destination_check_cancel(harness, viewport):
+    class CheckAPI(Library):
+        check = {'id': 'a' * 64, 'run': 'b' * 64, 'letter': 'K', 'phase': 'checking'}
+
+        def __init__(self):
+            super().__init__()
+            self.cancel = Held()
+            self.attempts = []
+
+        def __call__(self, action, route, request):
+            op = urlsplit(request.url).query
+            if action == 'telegram-mtproto' and op == 'op=rebuildcheckstatus' and request.method == 'GET':
+                route.fulfill(json={'state': 'rebuild_check_status', 'check': self.check})
+                return True
+            if action == 'telegram-mtproto' and op == 'op=rebuildcheckcancel' and request.method == 'POST':
+                body = request.post_data_json
+                assert body == {'run': self.check['run'], 'confirm': True}
+                self.attempts.append(body)
+                if len(self.attempts) == 1:
+                    return self.cancel.hold(route, status=409, json={'state': 'rebuild_check_cancel_conflict'})
+                self.check = {**self.check, 'phase': 'cancelled'}
+                route.fulfill(json={'state': 'rebuild_check_cancelled', 'check': self.check})
+                return True
+            assert not op.endswith(('approve', 'next'))
+            return super().__call__(action, route, request)
+
+    api = CheckAPI()
+    with library(harness, viewport, 'destination check cancellation and retry', api) as s:
+        page = s.page
+        panel = page.locator('#enrich-check')
+        summary = panel.locator('#enrich-check-status')
+        feedback = panel.locator('#enrich-check-feedback')
+        cancel = panel.get_by_role('button', name='Cancelar conferência')
+        visible_text(summary, 'Letra K · Em andamento no leitor.')
+        expect(summary).to_have_attribute('role', 'status')
+        expect(feedback).to_have_attribute('role', 'status')
+        with page.expect_request('**/*?op=rebuildcheckcancel'):
+            cancel.click()
+        visible_text(feedback, 'Cancelando a conferência no leitor…')
+        expect(cancel).to_be_disabled()
+        api.cancel.release()
+        visible_text(feedback, 'A situação da conferência mudou. Consultando o leitor…')
+        visible_text(summary, 'Letra K · Em andamento no leitor.')
+        expect(cancel).to_be_enabled()
+        cancel.click()
+        visible_text(summary, 'Letra K · Conferência cancelada.')
+        expect(feedback).to_be_empty()
+        expect(cancel).to_be_hidden()
+        expect(panel.get_by_role('heading')).to_be_focused()
+        assert len(api.attempts) == 2
+        assert not api.writes
 
 
 def manual_publication_cooldown(harness, viewport, deferred=True):
@@ -1470,6 +1581,10 @@ if __name__ == '__main__':
             manual_publication(harness, viewport)
             manual_publication_cooldown(harness, viewport)
             manual_publication_recovery(harness, viewport)
+            manual_publication_recovery(harness, viewport, mode='failed')
+            manual_publication_recovery(harness, viewport, mode='reset')
+            manual_publication_pause(harness, viewport)
+            destination_check_cancel(harness, viewport)
             rebuild(harness, viewport)
             metadata_result(harness, viewport)
             recorded_audit(harness, viewport)
