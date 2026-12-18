@@ -22,9 +22,12 @@ S9-R03 moved the file results of an Íris batch to React. The browser
 checks passed for partial ZIPs, retries, the rights gate and keyboard
 focus at both reference widths. See [the round log](log/S9-R03.md).
 
-S9-R04 starts from `74222ae7e7ce5bd4fcbe007df449214a5f0da8ce`, after
-the [pinned S9-R03 UI run](https://github.com/indiolibanes/RHEA/actions/runs/50325002540).
-See the [round log](log/S9-R04.md) for the Pixiv curation migration.
+S9-R04 moved Pixiv curation to React. The browser checks preserved
+one row per work, the manual confirmation sequence and both saved
+states across reloads at both widths. See [the round log](log/S9-R04.md).
+
+Next action: characterize the media cards in `showCollection` and
+migrate their display while preserving selection and history badges.
 
 ## Archived S8 closure at #257
 
