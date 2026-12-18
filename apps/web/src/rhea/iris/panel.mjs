@@ -16,6 +16,7 @@ import { mergeContent } from './content.mjs';
 import { irisApi, pause, transientIrisError } from './engine.mjs';
 import { mountBatchResults } from './BatchResults.tsx';
 import { mountPixivCuration } from './PixivCuration.tsx';
+import { mountMediaCards } from './MediaCards.tsx';
 
 const find = name => document.getElementById('iris-' + name);
 const form = find('form');
@@ -24,7 +25,6 @@ const hideAdult = find('hide-adult');
 const hideAi = find('hide-ai');
 const includeDeleted = find('include-deleted');
 const scanButton = find('scan');
-const grid = find('grid');
 const gallery = find('gallery');
 const status = find('status');
 const progress = find('progress');
@@ -92,13 +92,18 @@ const readyForDrive = () => savedZip?.done && driveSource(savedZip.platform) &&
   (directDriveId === savedZip.id || [...archives.values()].some(archive => archive.jobId === savedZip.id));
 const archives = new Map();
 const history = new Map();
-const historyBadges = new Map();
-const cards = new Map();
+let mediaCards = [];
+let nextMediaKey = 0;
 let lastScanAt = 0;
 let autoPage = true;
 const maxPagesPerSelection = 20;
 const selected = new Set();
-const controls = new Map();
+const selectable = new Set();
+const mediaView = mountMediaCards(find('grid'), {
+  isSelected: token => selected.has(token),
+  historyLabel: key => historyBadgeText(history.get(key)),
+  changeSelection: changeMediaSelection,
+});
 const eligible = () => collection?.items.filter(item => item.token) ?? [];
 const backgroundArchive = mountBackgroundArchive(find('background-status'), find('background-cancel'), {
   onChange: updateControls,
@@ -125,7 +130,7 @@ const following = mountFollowing({
 });
 const moreDanbooru = () => collection?.platform === 'danbooru' && Boolean(collection.next);
 const shouldClearSelection = () => selected.size > 0 && (selected.size === maxZipItems ||
-  (!moreDanbooru() && selected.size === controls.size));
+  (!moreDanbooru() && selected.size === selectable.size));
 
 function clearArchive(link) {
   const archive = archives.get(link);
@@ -150,7 +155,7 @@ function updateSelection() {
   const count = selected.size;
   find('selection').textContent = count === 1 ? '1 selecionado' : count + ' selecionados';
   select.textContent = shouldClearSelection() ? 'Limpar seleção' : 'Selecionar tudo (até 500)';
-  select.disabled = Boolean(active) || (!controls.size && !moreDanbooru());
+  select.disabled = Boolean(active) || (!selectable.size && !moreDanbooru());
   const candidates = eligible();
   selectNew.hidden = !candidates.some(item => history.get(item.historyKey)?.downloadAt);
   selectNew.disabled = Boolean(active) || (!moreDanbooru() &&
@@ -173,7 +178,7 @@ function updateControls() {
   pageCancel.hidden = cancel.hidden || !collection?.next;
   packCancel.hidden = !busy || phase === 'scan' || phase === 'following-drive';
   packCancel.textContent = { file: 'Cancelar download', drive: 'Pausar envio ao Drive' }[phase] ?? 'Pausar ZIP';
-  for (const control of controls.values()) control.disabled = busy;
+  mediaView.setBusy(busy);
   retryAll.disabled = retryMissing.disabled = busy || !rights.checked;
   preferPixiv.disabled = busy;
   pixivResults.setBusy(busy);
@@ -193,49 +198,66 @@ function storageUnavailable() {
   historyStatus.textContent = 'O navegador não conseguiu salvar o histórico de downloads neste aparelho.';
 }
 
-function updateHistoryBadge(key) {
-  const badge = historyBadges.get(key);
-  if (!badge) return;
-  const entry = history.get(key);
+function historyBadgeText(entry) {
   const marks = [];
   if (entry?.favoritedAt) marks.push(entry.sourceAt ? 'Favorito no Danbooru' : 'Favorito na Íris');
   if (entry?.downloadAt) marks.push('Download solicitado em ' + when(entry.downloadAt));
-  badge.hidden = !marks.length;
-  badge.textContent = marks.join(' · ');
+  return marks.join(' · ');
+}
+
+function updateGalleryHistory(key, entry) {
+  const previous = history.get(key);
+  history.set(key, entry);
+  return historyBadgeText(previous) !== historyBadgeText(entry);
 }
 
 async function saveHistory(keys, changes) {
   const valid = keys.filter(Boolean);
+  let changed = false;
   for (const key of valid) {
-    history.set(key, mergeHistory(history.get(key), changes));
-    updateHistoryBadge(key);
+    if (updateGalleryHistory(key, mergeHistory(history.get(key), changes))) changed = true;
   }
+  if (changed) mediaView.refresh();
   try {
+    changed = false;
     for (const [key, entry] of await recordHistory(valid, changes)) {
       // Another operation may have updated the card while the transaction was open.
-      history.set(key, mergeHistory(entry, history.get(key)));
-      updateHistoryBadge(key);
+      if (updateGalleryHistory(key, mergeHistory(entry, history.get(key)))) changed = true;
     }
+    if (changed) mediaView.refresh();
   } catch { storageUnavailable(); }
+}
+
+function changeMediaSelection(token, checked) {
+  if (active || !selectable.has(token)) return;
+  if (checked && selected.size >= maxZipItems) {
+    status.textContent = 'Você pode selecionar até 500 imagens por ZIP. Prepare outro ZIP para as demais.';
+    return;
+  }
+  if (checked) selected.add(token);
+  else selected.delete(token);
+  rights.checked = false;
+  resetBatch();
+  mediaView.refresh();
+  updateSelection();
 }
 
 function showCollection(value, append = false) {
   let incoming = value.items;
   if (append && collection) {
     const existing = new Map(collection.items.map(item => [item.historyKey, item]));
-    for (const key of value.hiddenKeys ?? []) {
+    const hidden = new Set(value.hiddenKeys ?? []);
+    for (const key of hidden) {
       const item = existing.get(key);
       if (!item) continue;
-      cards.get(key)?.remove();
-      cards.delete(key);
-      historyBadges.delete(key);
       if (selected.delete(item.token)) {
         rights.checked = false;
         resetBatch();
       }
-      controls.delete(item.token);
+      selectable.delete(item.token);
       existing.delete(key);
     }
+    if (hidden.size) mediaCards = mediaCards.filter(card => !card.historyKey || !hidden.has(card.historyKey));
     incoming = incoming.filter(item => {
       const previous = existing.get(item.historyKey);
       if (!previous) return true;
@@ -255,85 +277,20 @@ function showCollection(value, append = false) {
   } else {
     collection = value;
     selected.clear();
-    controls.clear();
-    cards.clear();
-    historyBadges.clear();
-    grid.replaceChildren();
+    selectable.clear();
+    mediaCards = [];
     favoriteSource.checked = false;
     rights.checked = false;
   }
   find('favorite-source-label').hidden = !value.canFavoriteAtSource;
   find('prefer-pixiv-label').hidden = collection.platform !== 'danbooru';
   for (const item of incoming) {
-    const card = document.createElement('li');
     const title = item.title || publicationFilename(item.name, null, item);
-    const image = document.createElement('img');
-    image.alt = '';
-    image.loading = 'lazy';
-    image.decoding = 'async';
-    image.referrerPolicy = 'no-referrer';
-    if (item.preview) image.src = item.preview;
-    else image.hidden = true;
-    card.append(image);
-    const label = document.createElement('label');
-    label.className = 'iris-check';
-    if (item.token) {
-      const check = document.createElement('input');
-      check.type = 'checkbox';
-      check.addEventListener('change', () => {
-        if (check.checked && selected.size >= maxZipItems) {
-          check.checked = false;
-          status.textContent = 'Você pode selecionar até 500 imagens por ZIP. Prepare outro ZIP para as demais.';
-          return;
-        }
-        if (check.checked) selected.add(item.token);
-        else selected.delete(item.token);
-        rights.checked = false;
-        resetBatch();
-        updateSelection();
-      });
-      controls.set(item.token, check);
-      label.append(check);
-    }
-    const text = document.createElement('span');
-    text.className = 'iris-file';
-    text.textContent = shortName(title);
-    if (text.textContent !== title) text.title = title;
-    label.append(text);
-    card.append(label);
-    const origin = document.createElement('a');
-    origin.className = 'meta';
-    origin.href = item.page;
-    origin.target = '_blank';
-    origin.rel = 'noopener noreferrer';
-    origin.textContent = item.credit ? 'Origem · ' + item.credit : 'Abrir origem';
-    card.append(origin);
-    const labels = [
-      item.sourceDeleted && 'Publicação marcada como excluída na origem',
-      item.ai === true && 'Ilustração marcada como IA na origem',
-    ].filter(Boolean);
-    if (labels.length) {
-      const note = document.createElement('p');
-      note.className = 'meta';
-      note.textContent = labels.join(' · ');
-      card.append(note);
-    }
-    if (item.historyKey) {
-      const badge = document.createElement('p');
-      badge.className = 'meta';
-      historyBadges.set(item.historyKey, badge);
-      cards.set(item.historyKey, card);
-      updateHistoryBadge(item.historyKey);
-      card.append(badge);
-    }
-    if (!item.token) {
-      const note = document.createElement('p');
-      note.className = 'meta muted';
-      note.textContent = 'Acima do limite por arquivo.';
-      card.append(note);
-    }
-    grid.append(card);
+    const { token, historyKey, page, preview, credit, sourceDeleted, ai } = item;
+    if (token) selectable.add(token);
+    mediaCards.push({ key: ++nextMediaKey, title, label: shortName(title), token, historyKey, page, preview, credit, sourceDeleted, ai });
   }
+  mediaView.show(mediaCards);
   const heading = find('source');
   heading.textContent = collection.label;
   find('gallery-title').textContent = 'Mídias encontradas (' + collection.items.length + ')';
@@ -685,17 +642,17 @@ async function restoreZipJob(job, signal) {
   showCollection({ label: job.label, platform: job.platform, items, canFavoriteAtSource: job.canFavorite });
   batch = job.rows.map(row => {
     selected.add(row.item.token);
-    controls.get(row.item.token).checked = true;
     return { ...row };
   });
+  mediaView.refresh();
   favoriteSource.checked = Boolean(job.favorite);
   preferPixiv.checked = job.preferPixiv === true;
   rights.checked = true;
   const keys = items.map(item => item.historyKey).filter(Boolean);
   for (const [key, entry] of await readHistory(keys).catch(() => new Map())) {
     history.set(key, mergeHistory(history.get(key), entry));
-    updateHistoryBadge(key);
   }
+  mediaView.refresh();
   for (const row of batch) row.started ||= (history.get(row.item.historyKey)?.downloadAt ?? 0) >= job.createdAt;
 }
 
@@ -1130,12 +1087,13 @@ function applySelectionMode(mode) {
 }
 function applySelection(wanted) {
   selected.clear();
-  for (const [token, control] of controls) {
-    control.checked = selected.size < maxZipItems && wanted(token);
-    if (control.checked) selected.add(token);
+  for (const token of selectable) {
+    if (selected.size === maxZipItems) break;
+    if (wanted(token)) selected.add(token);
   }
   rights.checked = false;
   resetBatch();
+  mediaView.refresh();
   updateSelection();
 }
 for (const link of [download, downloadMissing]) {
