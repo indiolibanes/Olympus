@@ -7,6 +7,30 @@ const formatCalls = new Intl.NumberFormat('pt-BR');
 
 const fieldNames = { text: 'texto', format: 'formatação', attachment: 'anexo', reply: 'resposta', album: 'álbum' };
 
+let mountTargetProgress;
+
+export function installRebuildTargetProgress(mount) {
+  mountTargetProgress = mount;
+}
+
+function targetLabel(label) {
+  let render;
+  const plain = ([progress]) => {
+    if (!progress) {
+      label.replaceChildren();
+      return;
+    }
+    const { title, count, total } = progress;
+    const verified = Object.assign(document.createElement('b'), { textContent: count });
+    const planned = Object.assign(document.createElement('b'), { textContent: total });
+    label.replaceChildren(title, ' · ', verified, ' de ', planned, ' verificadas');
+  };
+  return rows => {
+    if (!render && rows.length && mountTargetProgress) render = mountTargetProgress(label, plain);
+    (render ?? plain)(rows);
+  };
+}
+
 // Names the part that differs. Positions and entity kinds only: the reader never sends caption text.
 function differingFields(issue) {
   const parts = (issue.fields ?? []).map(field => field === 'text' && issue.textAt !== undefined ? 'texto (posição ' + issue.textAt + ')' :
@@ -69,8 +93,8 @@ export function watchRebuildActivity(get, endpoint, onUpdate) {
   const dialog = get('activity-confirm');
   const confirm = get('activity-submit');
   const targets = [
-    { name: '[NEW]', bar: get('activity-local'), label: get('activity-local-text'), percent: get('activity-local-percent') },
-    { name: 'Backup', bar: get('activity-backup'), label: get('activity-backup-text'), percent: get('activity-backup-percent') },
+    { name: '[NEW]', bar: get('activity-local'), label: targetLabel(get('activity-local-text')), percent: get('activity-local-percent') },
+    { name: 'Backup', bar: get('activity-backup'), label: targetLabel(get('activity-backup-text')), percent: get('activity-backup-percent') },
   ];
   const setSolarProgress = watchSolarProgress(get('activity-earth'));
   const percent = get('activity-percent');
@@ -170,7 +194,10 @@ export function watchRebuildActivity(get, endpoint, onUpdate) {
     targets.forEach(({ name, bar, label, percent }, index) => {
       const count = index ? value.backup : value.local;
       bar.closest('li').hidden = count === undefined;
-      if (count === undefined) return;
+      if (count === undefined) {
+        label([]);
+        return;
+      }
       const done = share(count, value.total);
       percent.textContent = done + '%';
       bar.closest('li').style.setProperty('--done', done);
@@ -180,12 +207,7 @@ export function watchRebuildActivity(get, endpoint, onUpdate) {
       bar.max = value.total;
       bar.value = count;
       // The counts are set in bold; the words around them stay as one sentence for assistive technology.
-      const [shownCount, shownTotal] = [count, value.total].map(figure => {
-        const strong = document.createElement('b');
-        strong.textContent = figure;
-        return strong;
-      });
-      label.replaceChildren((index ? 'Backup · ' : '') + target + ' · ', shownCount, ' de ', shownTotal, ' verificadas');
+      label([{ title: (index ? 'Backup · ' : '') + target, count, total: value.total }]);
     });
     wait.hidden = value.phase !== 'waiting';
     if (!wait.hidden) {

@@ -548,6 +548,63 @@ def queue(harness, viewport):
         assert api.writes == [('rebuildcancel', {'job': 'a' * 64, 'confirm': True})], api.writes
 
 
+def rebuild_target_progress(harness, viewport):
+    api = Library()
+    api.activity = {'phase': 'idle'}
+    with library(harness, viewport, 'deferred rebuild target progress', api) as s:
+        page = s.page
+        panel = page.locator('#enrich-activity')
+        local = panel.locator('#enrich-activity-local-text')
+        backup = panel.locator('#enrich-activity-backup-text')
+        local_bar = panel.locator('#enrich-activity-local')
+        backup_row = backup.locator('..')
+        chunk_path = '**/rebuild-target-progress.*.js'
+        held = Held()
+
+        def hold_renderer(route):
+            path = DIST / urlsplit(route.request.url).path.lstrip('/')
+            held.hold(route, content_type='text/javascript', body=path.read_bytes())
+
+        def refresh():
+            page.evaluate("window.dispatchEvent(new Event('online'))")
+
+        expect(panel).to_have_attribute('data-phase', 'idle')
+        assert not any('/rebuild-target-progress.' in request['url'] for request in s.requests)
+        page.route(chunk_path, hold_renderer)
+        api.activity = {'job': 'a' * 64, 'phase': 'running', 'letter': 'K', 'total': 12, 'local': 4, 'backup': 0}
+        with page.expect_request(chunk_path) as requested:
+            refresh()
+        try:
+            visible_text(local, '4 de 12 verificadas')
+            visible_text(backup, '0 de 12 verificadas')
+            expect(local.locator('b')).to_have_text(['4', '12'])
+            expect(local_bar).to_have_attribute('value', '4')
+
+            api.activity = {**api.activity, 'local': 7}
+            del api.activity['backup']
+            refresh()
+            visible_text(local, '7 de 12 verificadas')
+            expect(backup_row).to_be_hidden()
+            expect(backup).to_be_empty()
+            local.locator('b').first.evaluate("item => item.setAttribute('data-test-native', '')")
+        finally:
+            held.release()
+
+        page.evaluate('async url => { await import(url) }', requested.value.url)
+        expect(local.locator('[data-test-native]')).to_have_count(0)
+        visible_text(local, '7 de 12 verificadas')
+        expect(backup_row).to_be_hidden()
+        expect(backup).to_be_empty()
+        api.activity = {**api.activity, 'local': 12, 'backup': 2}
+        refresh()
+        expect(local.locator('b')).to_have_text(['12', '12'])
+        expect(backup_row).to_be_visible()
+        expect(backup.locator('b')).to_have_text(['2', '12'])
+        expect(local_bar).to_have_attribute('value', '12')
+        expect(panel.locator('#enrich-activity-backup')).to_have_attribute('value', '2')
+        assert not api.writes
+
+
 class Scripted(Library):
     """Allow each extra POST only after its corresponding user action is armed."""
 
@@ -870,6 +927,7 @@ if __name__ == '__main__':
             approval(harness, viewport, 'stage_done')
             approval(harness, viewport, 'unavailable')
             queue(harness, viewport)
+            rebuild_target_progress(harness, viewport)
             rebuild(harness, viewport)
             metadata_result(harness, viewport)
             recorded_audit(harness, viewport)
