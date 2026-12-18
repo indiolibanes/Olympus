@@ -1,5 +1,27 @@
 # Migration state
 
+Stage: 9 — `feat/react-iris`.
+
+Status: in progress. The base is `16f127a815c48a4121c8503babcced8c2860bd0d`,
+the merge of [PR #258](https://github.com/indiolibanes/RHEA/pull/258).
+The [post-merge UI workflow](https://github.com/indiolibanes/RHEA/actions/runs/50310074355)
+passed on that tree.
+
+Next action: characterize the existing Íris browser flows and migrate
+the scan omissions list. See the [stage design](design/S9-iris.md) and
+[S9-R01](log/S9-R01.md).
+
+## Archived S8 closure at #257
+
+[PR #257](https://github.com/indiolibanes/RHEA/pull/257) integrated S8
+after independent static review and successful
+[UI](https://github.com/indiolibanes/RHEA/actions/runs/50301510015) and
+[Web and MCP](https://github.com/indiolibanes/RHEA/actions/runs/50301510019)
+checks on `df5c32239dd19f20486874f31eaed3ad76523288`.
+The merge `6e814fdfa588e119b8174fbc5f4b70ded65b2ca7` has the same tree.
+The [post-merge UI workflow](https://github.com/indiolibanes/RHEA/actions/runs/50303862663)
+passed. The historical entries below predate integration.
+
 Stage: 8 — `feat/react-library-rebuild`, reconciled with main after
 [PR #256](https://github.com/indiolibanes/RHEA/pull/256).
 

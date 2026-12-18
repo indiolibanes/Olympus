@@ -1,0 +1,27 @@
+# Stage 9 — Íris
+
+Base `16f127a815c48a4121c8503babcced8c2860bd0d`. The Astro page owns
+the shell and initially closed disclosures. The browser controller keeps
+the scan cursor, selection, transfer state, focus and approval actions.
+The existing Drive action and Shaft controls already have React roots.
+
+| View | Browser contract | Persistence and service boundary |
+| --- | --- | --- |
+| Discovery and selection | Native form and filters, scan and pagination, result focus, selection and unavailable rows. Keep the initial, busy, empty, error, offline and cancellation states. | Íris scan and file requests use the existing host API. The controller merges by history key, reconciles hidden keys and retains per-item availability. |
+| Following | Native filters, followed tags and recent items, manual refresh, storage events and visibility polling. Preserve the transfer-rights checkbox and link and button labels. | The host-prefixed `-iris-following-v1` Web Storage key retains tags and cursors. Use existing Íris requests and download history. |
+| Naming and lessons | Keep original names, optional previews and the existing catalog correction flow. | The host-prefixed `-iris-learning` database remains at version 1 with `lessons`. The optional naming cache and model store keep their existing keys. |
+| Shaft | Existing React view preserves auto-refresh, pause, progress, recovery and the Drive connection error. | The host-prefixed `-iris-shaft` database remains at version 1 with `entries` and `meta`. Keep the Drive and Pixiv boundaries and the duplicate-review URL. |
+| ZIP and Drive | Keep explicit rights confirmation, progress, interruption, retry, download and Drive receipts. | The host-prefixed `-iris-zip` database remains at version 1 with `job` and `entries` and retains the Web Lock. The history database remains at version 1. Resume records keep their existing fields and original entry indices. |
+
+Start with the read-only scan omissions list. Keep the native disclosure,
+summary and result visibility. Render the existing citation labels and
+omission reasons into the existing list with React. Derive the status
+count in the scan controller so it can announce the completed scan
+without relying on the render timing. Preserve the order of source
+omissions and file-size exclusions as well as the existing origin links.
+
+Validate at 390 and 1200 px with the built-page harness and pinned
+Chromium. Compare route and screenshot outputs against the build from
+`main`. Reuse the same origin and browser database to verify that the
+branch can read a lesson and resume an unfinished ZIP created by `main`.
+Use synthetic service responses for both builds.
