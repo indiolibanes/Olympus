@@ -46,17 +46,23 @@ export function discardZipJob(id) {
   });
 }
 
-export function loadZipJob(id, includeEntries = false) {
-  return transaction(false, (state, jobs, entries, result) => {
+export async function loadZipJob(id, includeEntries = false) {
+  const { state, plan, files } = await transaction(false, (state, jobs, entries, result) => {
     if (state?.id !== id) throw new Error('O ZIP guardado mudou em outra aba.');
     const plan = jobs.get('plan');
-    if (includeEntries) {
-      const all = entries.getAll();
-      all.onsuccess = () => result({ job: { ...plan.result, ...state }, entries: all.result });
-    } else {
-      plan.onsuccess = () => result({ job: { ...plan.result, ...state } });
-    }
+    const files = includeEntries ? entries.getAll() : undefined;
+    result({ state, plan, files });
   });
+  // Both requests have completed in the same read transaction.
+  const saved = plan.result;
+  if (saved?.id !== id || !Array.isArray(saved.rows) || !Array.isArray(saved.indices) ||
+      !saved.indices.length || (state.total != null && saved.indices.length !== state.total) ||
+      !Number.isInteger(state.next) || state.next < 0 || state.next > saved.indices.length ||
+      !Array.from(saved.rows).every(row => row?.item && typeof row.item === 'object') ||
+      !Array.from(saved.indices).every(index => Number.isInteger(index) && saved.rows[index]?.item)) {
+    throw new Error('Não foi possível recuperar o lote guardado. Descarte o lote e inicie uma nova preparação.');
+  }
+  return { job: { ...saved, ...state }, ...(files && { entries: files.result }) };
 }
 
 export function saveZipStep(job, next, entry, changes = {}) {

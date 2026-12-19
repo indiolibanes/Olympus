@@ -459,7 +459,7 @@ export async function onRequest({ request, env, data, params }) {
   try {
     if (action === 'asset-ingest') return await ingestAsset(env, request, sub);
     if (action.startsWith('mobile-drive')) {
-      const full = mobileDriveConfiguration(env);
+      const full = mobileDriveConfiguration(env, sub);
       if (!full) return json({ configured: false, error: 'O acesso completo ao Drive precisa ser habilitado no servidor.' }, 503);
       if (action === 'mobile-drive-connect') {
         const from = url.searchParams.get('from');
@@ -473,6 +473,10 @@ export async function onRequest({ request, env, data, params }) {
       const { session } = await full.links.session(sub);
       if (!session) return action === 'mobile-drive' ? json({ configured: true, connected: false })
         : json({ error: 'Reconecte sua conta Google.' }, 401);
+      const expectedAccount = request.headers.get('X-Rhea-Account');
+      if (request.method === 'GET' && expectedAccount !== null && expectedAccount !== session.account) {
+        throw new RheaError(409, 'A conta mudou desde a seleção.');
+      }
       const service = mobileDrive(session.token);
       const subject = 'full-drive:' + sub + ':' + session.linkId;
       if (action.startsWith('mobile-drive-iris-')) {

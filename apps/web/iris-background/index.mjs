@@ -8,7 +8,7 @@ export class IrisArchiveJobs extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.jobs = archiveJobs(ctx.storage, (job, ...args) => archiveBackgroundItem({
-      links: mobileDriveConfiguration(env)?.links, mappings: irisDriveMappings(env, job.sub),
+      links: mobileDriveConfiguration(env, job.sub)?.links, mappings: irisDriveMappings(env, job.sub),
     }, job, ...args));
   }
 

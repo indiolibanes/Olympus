@@ -142,5 +142,5 @@ window.addEventListener('pageshow', event => {
     reflectView();
   }
 });
-setUpTools();
+if (location.hash !== '#telegram') setUpTools();
 reflectView();

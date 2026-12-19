@@ -308,7 +308,7 @@ function mountOperationsCenter(root: HTMLElement) {
     try {
       const { active, operations, next: offset } = await operationsRequest({ signal: controller.signal });
       if (request !== controller || controller.signal.aborted) return;
-      button.textContent = active ? 'Operations (' + active + ')' : 'Operations';
+      button.textContent = active ? 'Operações (' + active + ')' : 'Operações';
       if (dialog.open) {
         const waiting = operations.filter(row => row.state.startsWith('waiting_')).length;
         const recoverable = operations.filter(row => recoverableStates.has(row.state)).length;
