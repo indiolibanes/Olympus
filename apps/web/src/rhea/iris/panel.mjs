@@ -1008,8 +1008,11 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
           : { confirmed: 0, prior: 0, failed: 0, pending: 0, conflicts: [] };
         if (summary.failed || summary.pending) {
           const issue = summary.issue ?? 'Há arquivos aguardando confirmação do Drive.';
-          job = await noteDriveStageFailure(job, issue);
-          showSavedZip(job, 'Envio pausado. ' + issue);
+          const pending = summary.pending
+            ? ' ' + count(summary.pending, 'arquivo segue na fila', 'arquivos seguem na fila') + ' nesta parte do lote.'
+            : '';
+          job = await noteDriveStageFailure(job, issue + pending);
+          showSavedZip(job, 'Envio pausado. ' + job.driveIssue);
           return { summary, skipped: unavailable };
         }
         const blocked = job.blocked;
@@ -1202,6 +1205,7 @@ async function diagnoseSavedZip() {
     recoveryDiagnosis = [
       count(files.length, 'original guardado', 'originais guardados') + ' (' + formatSize(bytes / 1_000_000) + ').',
       job.driveOnly ? count(confirmed, 'arquivo confirmado', 'arquivos confirmados') + ' nos recibos locais.' : '',
+      job.driveIssue ? 'Última interrupção: ' + job.driveIssue : '',
       reserved ? count(reserved, 'reserva a conferir', 'reservas a conferir') + ' no Drive.' : '',
       waiting ? count(waiting, 'original ainda aguarda leitura', 'originais ainda aguardam leitura') + '.' : '',
       failures.length > conflicts ? count(failures.length - conflicts, 'original com falha de preparação', 'originais com falha de preparação') + '.' : '',
