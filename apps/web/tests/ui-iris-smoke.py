@@ -395,6 +395,29 @@ def diagnose_discarded_zip(s, done):
         expect(discard).to_be_visible()
         stores = ['entries', 'job']
         assert records(other, '-zip', stores, 'job')['state'] == done
+        # Losing the plan must leave the checkpoint available for explicit discard.
+        other.evaluate("""async name => {
+            const db = await new Promise((resolve, reject) => {
+                const request = indexedDB.open(name);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+            try {
+                await new Promise((resolve, reject) => {
+                    const tx = db.transaction('job', 'readwrite');
+                    tx.oncomplete = resolve;
+                    tx.onabort = () => reject(tx.error);
+                    tx.objectStore('job').delete('plan');
+                });
+            } finally { db.close(); }
+        }""", STORAGE + '-iris-zip')
+        unavailable = 'Não foi possível recuperar o lote guardado. Descarte o lote'
+        other.locator('#iris-diagnose').click()
+        visible_text(other.locator('#iris-diagnosis'), unavailable)
+        other.locator('#iris-resume-zip').click()
+        visible_text(other.locator('#iris-resume-status'), unavailable)
+        assert records(other, '-zip', stores, 'job') == {'state': done}
+        assert len(records(other, '-zip', stores, 'entries')) == 3
         other.once('dialog', lambda confirmation: confirmation.accept())
         discard.press('Enter')
         expect(other.locator('#iris-resume-panel')).to_be_hidden()

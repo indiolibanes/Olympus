@@ -155,10 +155,13 @@ test('case K through the background queue: larger batches, one pause of 30 min h
   assert.equal(approval.queued, true);
   // Journal writes use real file I/O: let the event loop run until the queue is idle again.
   const settle = async () => {
-    for (let i = 0; i < 5000; i++) {
+    const deadline = performance.now() + 10_000;
+    do {
       await new Promise(resolve => setImmediate(resolve));
-      if (i % 50 === 49 && (await w.call('status', plan)).state !== 'busy') return;
-    }
+      if ((await w.call('status', plan)).state !== 'busy') return;
+      await delay(5);
+    } while (performance.now() < deadline);
+    assert.fail('Background queue was still busy after 10 seconds of real time');
   };
   const run = async (ms, steps = 400) => {
     for (let i = 0; i < steps; i++) { w.advance(ms); t.mock.timers.tick(ms); await settle(); }

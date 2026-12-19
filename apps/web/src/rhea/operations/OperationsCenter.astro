@@ -2,25 +2,25 @@
 interface Props { inline?: boolean }
 const { inline = false } = Astro.props;
 ---
-<div class:list={["operations-center", { "operations-inline": inline }]} lang="en" data-operations-center>
-  <button type="button" class="operations-toggle" aria-haspopup="dialog" data-open>Operations</button>
-  <dialog aria-label="Operations Center">
+<div class:list={["operations-center", { "operations-inline": inline }]} lang="pt-BR" data-operations-center>
+  <button type="button" class="operations-toggle" aria-haspopup="dialog" data-open>Operações</button>
+  <dialog aria-label="Central de Operações">
     <header>
-      <h2>Operations Center</h2>
-      <button type="button" data-close aria-label="Close Operations Center">Close</button>
+      <h2>Central de Operações</h2>
+      <button type="button" data-close aria-label="Fechar Central de Operações">Fechar</button>
     </header>
-    <p data-scope>Durable Telegram inventory scans. Reconstructions and destination checks keep their own controls in the Telegram library.</p>
-    <p role="status" data-summary></p>
-    <section data-published-operations hidden aria-labelledby="published-operations-label">
+    <p lang="en" data-scope>Durable Telegram inventory scans. Reconstructions and destination checks keep their own controls in the Telegram library.</p>
+    <p lang="en" role="status" data-summary></p>
+    <section lang="en" data-published-operations hidden aria-labelledby="published-operations-label">
       <h3 id="published-operations-label">Published collection</h3>
       <ul data-published-sources></ul>
     </section>
-    <div class="operations-actions">
+    <div lang="en" class="operations-actions">
       <button type="button" data-start="primary">Scan primary topics</button>
       <button type="button" data-start="backup">Scan backup topics</button>
     </div>
-    <ul data-list></ul>
-    <button type="button" data-more hidden>Show older operations</button>
+    <ul lang="en" data-list></ul>
+    <button lang="en" type="button" data-more hidden>Show older operations</button>
   </dialog>
 </div>
 <script>

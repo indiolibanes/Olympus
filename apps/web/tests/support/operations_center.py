@@ -103,10 +103,10 @@ class Operations:
 
 def open_center(page, base, path='/rhea'):
     page.goto(base + path, wait_until='load')
-    toggle = page.get_by_role('button', name='Operations (2)', exact=True)
+    toggle = page.get_by_role('button', name='Operações (2)', exact=True)
     toggle.focus()
     toggle.press('Enter')
-    dialog = page.get_by_role('dialog', name='Operations Center')
+    dialog = page.get_by_role('dialog', name='Central de Operações')
     expect(dialog).to_be_visible()
     expect(dialog.get_by_role('heading', name='Primary topic inventory · Running')).to_be_visible()
     return dialog
@@ -252,7 +252,7 @@ def held_read(s, base, reader, transition):
     if transition == 'close':
         page.keyboard.press('Escape')
         expect(dialog).to_be_hidden()
-        page.get_by_role('button', name='Operations (2)', exact=True).click()
+        page.get_by_role('button', name='Operações (2)', exact=True).click()
         expect(dialog).to_be_visible()
     else:
         page.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))")

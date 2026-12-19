@@ -138,3 +138,26 @@ test('web move validates the selected parent, revision and destination before wr
     assert.equal(writes, Number(expectedStatus === 200));
   }
 });
+
+test('only the configured Access owner may start or finish full Drive consent', async () => {
+  const { onRequest } = await import('../functions/api/rhea/[action].js');
+  const env = {
+    RHEA_FULL_DRIVE: 'true', RHEA_FULL_DRIVE_OWNER_SUB: 'owner',
+    RHEA_COOKIE_KEY: 'a'.repeat(43), RHEA_MCP_KEY: 'b'.repeat(43),
+    RHEA_MCP_ORIGIN: 'https://mcp.example', RHEA_MCP_APPROVAL_ORIGIN: 'https://app.example',
+    RHEA_MCP_DB: {}, RHEA_MCP_CLIENTS: JSON.stringify({
+      client: { label: 'Test', redirects: ['https://client.example/callback'] },
+    }),
+    RHEA_FULL_DRIVE_CLIENT_ID: 'full.apps.googleusercontent.com', RHEA_FULL_DRIVE_CLIENT_SECRET: 'fixture',
+  };
+  assert.ok(mobileDriveConfiguration(env, 'owner'));
+  assert.equal(mobileDriveConfiguration({ ...env, RHEA_MCP_TENANT_ONLY: 'true' }, 'owner'), null);
+  assert.equal(mobileDriveConfiguration({ ...env, RHEA_FULL_DRIVE_OWNER_SUB: '' }, 'owner'), null);
+  assert.equal(mobileDriveConfiguration(env, 'guest'), null);
+  for (const action of ['mobile-drive-connect', 'mobile-drive-callback', 'mobile-drive']) {
+    const response = await onRequest({ request: new Request('https://app.example/api/rhea/' + action),
+      params: { action }, env, data: { cloudflareAccess: { JWT: { payload: { sub: 'guest' } } } } });
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.has('Location'), false);
+  }
+});

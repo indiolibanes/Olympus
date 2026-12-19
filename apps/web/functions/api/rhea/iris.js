@@ -4,7 +4,7 @@ import { irisRequest } from '../../../src/rhea/iris/server.mjs';
 
 export const onRequest = ({ request, data, env }) => new URL(request.url).searchParams.has('background')
   ? irisBackgroundRequest(request, env.RHEA_IRIS_BACKGROUND, data.cloudflareAccess?.JWT?.payload,
-    sub => mobileDriveConfiguration(env)?.links.session(sub), 'X-Rhea-Account', {
+    sub => mobileDriveConfiguration(env, sub)?.links.session(sub), 'X-Rhea-Account', {
       secret: env.RHEA_COOKIE_KEY, danbooruRead: env.RHEA_IRIS_DANBOORU_READ, danbooruUserId: env.RHEA_IRIS_DANBOORU_USER_ID,
     })
   : irisRequest(request, {

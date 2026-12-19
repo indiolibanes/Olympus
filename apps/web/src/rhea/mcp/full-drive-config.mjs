@@ -1,7 +1,8 @@
 import { fullDriveLinks } from './drive-link.mjs';
-import { configuration } from './security.mjs';
+import { configuration, validSubject } from './security.mjs';
 
-export function mobileDriveConfiguration(env) {
+export function mobileDriveConfiguration(env, sub) {
+  if (!validSubject(sub) || sub !== env.RHEA_FULL_DRIVE_OWNER_SUB) return null;
   if (env.RHEA_FULL_DRIVE !== 'true' || env.RHEA_MCP_TENANT_ONLY === 'true' ||
       !/^[A-Za-z0-9_-]{43,128}$/.test(env.RHEA_COOKIE_KEY ?? '')) return null;
   const common = configuration(env);

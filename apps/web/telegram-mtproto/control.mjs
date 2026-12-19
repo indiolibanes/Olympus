@@ -642,7 +642,7 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
       if (rebuild && backupTopicId !== undefined && !config.backupForum) {
         return { state: 'mirror_ineligible', issue: { side: 'destination', code: 'backup_unconfigured' } };
       }
-      const key = JSON.stringify([rebuild, sourceTopicId, localTopicId, backupTopicId, currentTopicId, replacementTopicId, beforeId, letter, ids, insertions,
+      const key = JSON.stringify([queueEnabled, rebuild, sourceTopicId, localTopicId, backupTopicId, currentTopicId, replacementTopicId, beforeId, letter, ids, insertions,
         order, coverIds, blockIds, excludeIds, publications, useCurrentTopic, repairOfTopicId]);
       const selection = queueEnabled && rebuild && order ? organizationInput('rebuildstatus',
         { sourceTopicId, currentTopicId, replacementTopicId, ...(backupTopicId !== undefined && { backupTopicId }),
