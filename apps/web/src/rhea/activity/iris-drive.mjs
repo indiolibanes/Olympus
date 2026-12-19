@@ -40,35 +40,79 @@ async function uploadResponse(action, account, { body, signal, headers = {}, ran
   return value;
 }
 
+const uploadStages = {
+  reserve: 'reserva do arquivo',
+  start: 'abertura da sessão de envio',
+  probe: 'conferência da sessão de envio',
+  chunk: 'envio de trecho',
+};
+const chunkAlignment = 256 * 1024;
+const expiredSession = error => ['expired_upload', 'invalid_upload'].includes(error.data?.code);
+
+function uploadIssue(error, stage) {
+  return new DriveApiError(uploadStages[stage] + ': ' + error.message, error.status, error.data);
+}
+
 async function transfer(account, folder, entry, name, state, checkpoint, signal) {
   const { blob } = entry;
-  const send = (action, options) => uploadResponse(action, account, { ...options, signal });
+  const send = async (action, options, stage = action) => {
+    try {
+      return await uploadResponse(action, account, { ...options, signal });
+    } catch (error) {
+      signal.throwIfAborted();
+      throw uploadIssue(error, stage);
+    }
+  };
   const reservation = state?.reservation ?? (await send('reserve', {
     body: { parent: folder.id, name, size: blob.size, origins: [entry.metadata.pagina, entry.metadata.fonte,
       ...(entry.metadata.outras_origens ?? [])].filter(Boolean).slice(0, 4), mimeType: entry.mime || ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif',
       avif: 'image/avif', webp: 'image/webp' })[name.split('.').at(-1)?.toLowerCase()] },
   })).reservation;
   if (!reservation) throw new Error('O Drive não reservou um identificador para o envio.');
-  await checkpoint({ reservation, target: folder.id });
-  // Reopening a reservation first rechecks the reserved file ID on the server. It doesn't duplicate a confirmed upload.
-  const start = await send('start', { headers: { [headerName('Reservation')]: reservation } });
-  if (start.file) return start.file;
-  if (!start.ticket || !Number.isSafeInteger(start.chunkSize) || start.chunkSize < 256 * 1024 || start.chunkSize > 2 * 1024 ** 2) {
-    throw new Error('O Drive não abriu uma sessão de envio válida.');
-  }
+
+  const saved = { reservation, target: folder.id };
+  if (!state?.reservation || !state.target) await checkpoint(saved);
+  let { ticket, chunkSize } = state ?? {};
   let offset = 0;
+  const sendChunk = (range, body, stage) => send('chunk', {
+    headers: { [headerName('Upload')]: ticket }, range, body,
+  }, stage);
+
+  if (ticket) {
+    try {
+      const probe = await sendChunk('bytes */' + blob.size, undefined, 'probe');
+      if (probe.file) return probe.file;
+      offset = probe.offset;
+    } catch (error) {
+      if (!expiredSession(error)) throw error;
+      await checkpoint(saved);
+      ticket = undefined;
+    }
+  }
+  if (!ticket) {
+    // Opening a new session with the same reservation checks for an already committed file.
+    const opened = await send('start', { headers: { [headerName('Reservation')]: reservation } });
+    if (opened.file) return opened.file;
+    ({ ticket, chunkSize } = opened);
+    if (!ticket || !Number.isSafeInteger(chunkSize) || chunkSize < chunkAlignment ||
+        chunkSize > 2 * 1024 ** 2 || chunkSize % chunkAlignment !== 0) {
+      throw new DriveApiError('O Drive não abriu uma sessão de envio válida.', 502);
+    }
+    await checkpoint({ ...saved, ticket, chunkSize });
+  }
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset >= blob.size || offset % chunkAlignment !== 0) {
+    throw new DriveApiError('O Drive não confirmou um ponto válido para retomar o arquivo.', 502);
+  }
   while (offset < blob.size) {
     signal.throwIfAborted();
-    const end = Math.min(offset + start.chunkSize, blob.size);
-    const result = await send('chunk', {
-      headers: { [headerName('Upload')]: start.ticket },
-      range: 'bytes ' + offset + '-' + (end - 1) + '/' + blob.size, body: blob.slice(offset, end),
-    });
+    const end = Math.min(offset + chunkSize, blob.size);
+    const result = await sendChunk('bytes ' + offset + '-' + (end - 1) + '/' + blob.size, blob.slice(offset, end));
     if (result.file) return result.file;
-    if (result.offset !== end || end === blob.size) throw new Error('O Drive não confirmou a etapa de envio.');
+    if (result.offset !== end || end === blob.size) {
+      throw new DriveApiError('O Drive não confirmou o trecho enviado.', 502);
+    }
     offset = end;
   }
-  throw new Error('O Drive não confirmou o arquivo.');
 }
 
 const nameConflict = error => error.status === 409 && error.data?.code === 'name_conflict';
@@ -83,7 +127,7 @@ async function retryDrive(run, signal, notify, name = '') {
       return await run();
     } catch (error) {
       signal.throwIfAborted();
-      if (!interrupted(error) || attempt >= retryDelays.length) throw error;
+      if ((!interrupted(error) && error.data?.code !== 'expired_upload') || attempt >= retryDelays.length) throw error;
       const delay = retryDelays[attempt];
       const reason = error.status ? 'HTTP ' + error.status : 'Conexão interrompida';
       notify?.(reason + ' · Nova tentativa ' + (attempt + 1) + ' de ' + retryDelays.length
@@ -214,10 +258,11 @@ export async function saveIrisArchive(job, files, { signal, progress, onConfirme
       const key = String(entry.index);
       let state = await transfers.get(key);
       const meta = entry.metadata;
+      const ordinal = (job.indices?.[entry.index] ?? entry.index) + 1;
       // A sealed reservation must retain the name it was issued for, even across upgrades.
       const name = state?.reservation ? stored : publicationFilename(stored, entry.mime, {
         platform: meta.provedor_download, page: meta.pagina, title: meta.titulo,
-      }, (job.indices?.[entry.index] ?? entry.index) + 1);
+      }, ordinal);
       if (state?.file) {
         onConfirmed?.(entry);
         await recordActivity('iris', account, action, { key: state.file.id, at: state.at,
@@ -279,8 +324,9 @@ export async function saveIrisArchive(job, files, { signal, progress, onConfirme
           continue;
         }
         summary.failed++;
-        summary.issue ??= error.message;
-        if (interrupted(error) || [401, 403, 429].includes(error.status)) break;
+        const status = error.status && !error.message.includes('HTTP ' + error.status) ? ' (HTTP ' + error.status + ')' : '';
+        summary.issue ??= 'Arquivo ' + ordinal + ' · ' + name + ' · ' + error.message + status;
+        if (!job.fromFollowing || interrupted(error) || [401, 403, 429].includes(error.status)) break;
         continue;
       }
       const at = Date.now();
