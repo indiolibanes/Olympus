@@ -172,6 +172,42 @@ def pending_mcp(s):
     assert TOKEN not in p.url and p.evaluate("sessionStorage.getItem('rhea-mcp-request')") == TOKEN
 
 
+def change_iris_owner_during_status(s, fixture):
+    page = s.page
+    page.evaluate("""() => {
+        const request = window.fetch;
+        window.fetch = async (url, ...options) => {
+            if (!String(url).endsWith('/status')) return request(url, ...options);
+            window.fetch = request;
+            const response = await request(url, ...options);
+            const data = await response.json();
+            return new Promise(resolve => {
+                window.releaseIrisStatus = () => resolve(Response.json(data));
+                document.documentElement.dataset.irisStatusHeld = 'true';
+            });
+        };
+        window.dispatchEvent(new Event('focus'));
+    }""")
+    expect(page.locator('html')).to_have_attribute('data-iris-status-held', 'true')
+    fixture.owner = 'synthetic-actor-b'
+    with page.expect_navigation(url=s.harness.base + '/rhea/iris/'):
+        page.evaluate("""async name => {
+            const receiver = new BroadcastChannel(name);
+            const sender = new BroadcastChannel(name);
+            await new Promise(resolve => {
+                receiver.onmessage = resolve;
+                sender.postMessage('verified');
+            });
+            receiver.close();
+            sender.close();
+            window.releaseIrisStatus();
+        }""", STORAGE + '-iris-identity')
+    page.wait_for_load_state('networkidle')
+    expect(page.locator('#iris-resume-panel')).to_be_hidden()
+    expect(page.locator('#iris-following-tags li')).to_have_count(0)
+    expect(page.locator('[data-activity-list]')).not_to_contain_text('Download do ZIP solicitado')
+
+
 def shared_browser_isolation(h, v):
     api = Workspace()
     with h.scenario('Iris identity on a shared browser', v, api=api) as s:
@@ -212,6 +248,7 @@ def shared_browser_isolation(h, v):
             assert saved[0]['tag'] == 'synthetic'
             lesson, = iris.records(p, '-learning', ['lessons'], 'lessons').values()
             assert lesson['name'] == 'Celeste'
+            change_iris_owner_during_status(s, fixture)
             # Missing identity cannot reveal a former owner's projection.
             fixture.owner = None
             with p.expect_navigation(url=s.harness.base + '/rhea/iris/'):

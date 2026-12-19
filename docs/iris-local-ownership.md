@@ -54,3 +54,27 @@ The browser origin continues to define the boundary for local storage.
 This design isolates normal use of the app by multiple signed-in people
 sharing a profile. Access to the browser profile itself still grants
 access to its storage files.
+
+## Legacy recovery boundary
+
+The existing archive check authenticates a source selection for the Access
+subject, with a limited lifetime. It does not attest to the checkpoint's
+complete plan or the bytes already in IndexedDB. This applies in particular
+to prepared entries that used an alternate Pixiv original. A valid token in
+one row cannot authorize copying the whole ZIP. Similarly, a Drive account
+match identifies the destination account and supplies no proof of the Access
+owner who created a receipt.
+
+Recovery must establish provenance for each imported unit before displaying
+or copying it. A previously verified per-owner archive could be restored
+with a transaction that commits the plan, state, entries and import marker
+together. The current legacy format supplies no such archive. Existing
+lessons, follows, search aliases, activity and receipts remain in their
+original stores. This preserves the data for recovery with external evidence
+of provenance, if available.
+
+An independent rollout check should include a delayed status response
+captured under the previous owner, a peer announcement after an account
+change, and a late attempt to persist data. Recheck the status contract on
+the target Private host and use a rollback candidate that retains the
+owner gate. Qualify physical Android WebView with its own browser storage.

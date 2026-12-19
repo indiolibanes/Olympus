@@ -8,6 +8,7 @@ let owner;
 let verification;
 let watching = false;
 let identityChanges;
+let identityRevision = 0;
 
 function invalidate() {
   lifetime.abort();
@@ -18,32 +19,41 @@ function invalidate() {
   location.reload();
 }
 
+async function fetchOwner() {
+  try {
+    const response = await fetch(apiPath('status'), {
+      credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+      headers: { Accept: 'application/json' }, signal: AbortSignal.any([
+        lifetime.signal, AbortSignal.timeout(10_000),
+      ]),
+    });
+    if (response.ok) {
+      const value = (await response.json())?.queueOwner;
+      if (typeof value === 'string' && ownerFormat.test(value)) return value;
+    }
+  } catch {
+    // Only a current status response can authorize opening an owner partition.
+  }
+}
+
 function refresh() {
   if (verification) return verification;
   verification = (async () => {
-    let verified;
-    try {
-      const response = await fetch(apiPath('status'), {
-        credentials: 'same-origin', cache: 'no-store', redirect: 'error',
-        headers: { Accept: 'application/json' }, signal: AbortSignal.any([
-          lifetime.signal, AbortSignal.timeout(10_000),
-        ]),
-      });
-      if (response.ok) {
-        const value = (await response.json())?.queueOwner;
-        if (typeof value === 'string' && ownerFormat.test(value)) verified = value;
+    while (!lifetime.signal.aborted) {
+      const revision = identityRevision;
+      const verified = await fetchOwner();
+      if (lifetime.signal.aborted) return undefined;
+      // A peer established its session after this request began. Verify again
+      // before allowing storage callers to use the older response.
+      if (revision !== identityRevision) continue;
+      if (owner && owner !== verified) {
+        invalidate();
+        return undefined;
       }
-    } catch {
-      // Only a current status response can authorize opening an owner partition.
+      if (!owner && verified) identityChanges?.postMessage('verified');
+      owner = verified;
+      return owner;
     }
-    if (owner && owner !== verified) {
-      invalidate();
-      return undefined;
-    }
-    if (lifetime.signal.aborted) return undefined;
-    if (!owner && verified) identityChanges?.postMessage('verified');
-    owner = verified;
-    return owner;
   })().finally(() => { verification = undefined; });
   return verification;
 }
@@ -57,9 +67,11 @@ export async function readIrisOwner({ fresh = false } = {}) {
     };
     if (typeof BroadcastChannel === 'function') {
       identityChanges = new BroadcastChannel(host.storage + '-iris-identity');
-      identityChanges.addEventListener('message', () => {
-        // Another tab can prompt a server check. It cannot select an owner.
-        if (owner && !lifetime.signal.aborted) void refresh();
+      identityChanges.addEventListener('message', event => {
+        // A peer's message carries no identity. Only the server can confirm it.
+        if (event.data !== 'verified' || lifetime.signal.aborted) return;
+        identityRevision++;
+        void refresh();
       });
       lifetime.signal.addEventListener('abort', () => identityChanges.close(), { once: true });
     }
