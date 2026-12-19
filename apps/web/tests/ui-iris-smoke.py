@@ -17,7 +17,7 @@ from support.iris_batch import batch_retries
 from support.iris_curation import pixiv_curation
 from support.iris_following import following_saved
 from support.iris_media_cards import media_cards
-from support.rhea_harness import API, Harness, MEDIAPIPE_MODEL, STORAGE, VIEWPORTS
+from support.rhea_harness import API, Harness, MEDIAPIPE_MODEL, STORAGE, VIEWPORTS, IRIS_OWNER, iris_storage
 from support.ui_helpers import Held, no_horizontal_overflow, offline_listing, tab_to, visible_text
 
 URL = 'https://gallery.invalid/posts?tags=synthetic'
@@ -33,11 +33,15 @@ def item(i, name=None):
 class Iris:
     def __init__(self, case):
         self.case = case
+        self.owner = IRIS_OWNER
         self.held = Held()
         self.scans = []
 
     def __call__(self, action, route, request):
         query = urlsplit(request.url).query
+        if action == 'status' and request.method == 'GET':
+            route.fulfill(json={'queueOwner': self.owner})
+            return True
         if request.method == 'GET' and (action, query) in {
             ('mobile-drive', 'list=&folder=root'), ('operations', ''), ('iris', 'background=status&after=0'),
         }:
@@ -73,7 +77,8 @@ def open_iris(s):
     p.wait_for_load_state('networkidle')
     expect(p.locator('#iris-model, #iris-hints, #iris-analyze, #iris-model-forget')).to_have_count(0)
     assert STORAGE + '-iris' not in p.evaluate('async () => (await indexedDB.databases()).map(x => x.name)')
-    records(p, '-shaft', ['entries', 'meta'], 'meta')
+    if (owner := getattr(s.api, 'owner', IRIS_OWNER)):
+        records(p, '-shaft', ['entries', 'meta'], 'meta', owner)
     return p
 
 
@@ -223,7 +228,7 @@ def swatch(index):
             + chunk(b'IDAT', zlib.compress(pixels)) + chunk(b'IEND', b''))
 
 
-def records(p, suffix, stores, store):
+def records(p, suffix, stores, store, owner=IRIS_OWNER):
     """Inspect only existing databases. Opening a missing name must not create a passing fixture."""
     return p.evaluate("""async ([name, stores, store]) => {
         const info = (await indexedDB.databases()).find(db => db.name === name);
@@ -244,7 +249,7 @@ def records(p, suffix, stores, store):
             const [keys, values] = await Promise.all([get(table.getAllKeys()), get(table.getAll())]);
             return Object.fromEntries(keys.map((key, i) => [key, values[i]]));
         } finally { db.close(); }
-    }""", [STORAGE + '-iris' + suffix, stores, store])
+    }""", [iris_storage(suffix.lstrip('-'), owner), stores, store])
 
 
 class Flows(Iris):
@@ -334,7 +339,7 @@ def pagination(h, viewport):
         visible_text(p.locator('#iris-following-status'), 'Agora acompanhando synthetic.')
         p.locator('#iris-following-manage > summary').click()
         visible_text(p.locator('#iris-following-tags'), 'synthetic')
-        key = STORAGE + '-iris-following-v1'
+        key = iris_storage('following-v1', api.owner)
         saved = p.evaluate('key => localStorage.getItem(key)', key)
         assert saved, 'The follow action stored nothing under ' + key
         row, = json.loads(saved)
@@ -366,7 +371,7 @@ def lesson(h, viewport, base_dist=None):
         p.get_by_role('textbox', name='Nome da personagem em Aurora.png').fill('Celeste')
         p.get_by_role('button', name='Ensinar à Íris').click()
         visible_text(p.locator('#image-catalog-analysis-status'), 'Aprendido: Celeste.')
-        saved = records(p, '-learning', ['lessons'], 'lessons')
+        saved = records(p, '-learning', ['lessons'], 'lessons', s.api.owner)
         correction, = saved.values()
         assert correction['name'] == 'Celeste' and correction['source'] == 'corrected'
         assert [alias['name'] for alias in correction['from']] == ['Aurora']
@@ -377,12 +382,58 @@ def lesson(h, viewport, base_dist=None):
         p.reload()
         search(p, 1)
         visible_text(p.locator('#iris-grid .iris-file'), 'Aurora.png')
-        assert records(p, '-learning', ['lessons'], 'lessons') == saved
+        assert records(p, '-learning', ['lessons'], 'lessons', s.api.owner) == saved
         assert api.scans == [None, None]
         assert not p.evaluate("prefix => Object.keys(localStorage).some(k => k.startsWith(prefix))",
                               STORAGE + '-iris-hints')
         s.assert_clean()
         print(viewport, 'catalog lesson retained, original name unchanged')
+
+
+def preserves_unattributed_storage(h, viewport):
+    with h.scenario('legacy Iris storage stays quarantined', viewport, api=Flows('zip')) as s:
+        p = s.page
+        p.goto(h.base + '/rhea/iris/')
+        legacy_zip = STORAGE + '-iris-zip'
+        legacy_follows = STORAGE + '-iris-following-v1'
+        p.evaluate("""async ([zip, follows]) => {
+            localStorage.setItem(follows, JSON.stringify([{
+                tag: 'legacy', url: 'https://danbooru.donmai.us/posts?tags=legacy',
+                after: 3, followedAt: 1, items: [],
+            }]));
+            await new Promise((resolve, reject) => {
+                const open = indexedDB.open(zip, 1);
+                open.onerror = () => reject(open.error);
+                open.onupgradeneeded = () => {
+                    const db = open.result;
+                    db.createObjectStore('job').put({id: 'unknown-owner', next: 1, total: 1}, 'state');
+                    db.createObjectStore('entries').put({blob: new Blob(['legacy-original'])}, 0);
+                };
+                open.onsuccess = () => { open.result.close(); resolve(); };
+            });
+        }""", [legacy_zip, legacy_follows])
+        open_iris(s)
+        expect(p.locator('#iris-resume-panel')).to_be_hidden()
+        expect(p.locator('#iris-following-tags li')).to_have_count(0)
+        assert p.evaluate('key => JSON.parse(localStorage.getItem(key))[0].tag', legacy_follows) == 'legacy'
+        assert p.evaluate("""async name => {
+            const db = await new Promise((resolve, reject) => {
+                const open = indexedDB.open(name);
+                open.onsuccess = () => resolve(open.result);
+                open.onerror = () => reject(open.error);
+            });
+            try {
+                const file = await new Promise((resolve, reject) => {
+                    const read = db.transaction('entries').objectStore('entries').get(0);
+                    read.onsuccess = () => resolve(read.result);
+                    read.onerror = () => reject(read.error);
+                });
+                return file.blob.text();
+            } finally { db.close(); }
+        }""", legacy_zip) == 'legacy-original'
+        assert not s.api.checks and not s.api.files
+        s.assert_clean()
+        print(viewport, 'legacy ZIP and follows stayed quarantined')
 
 
 def diagnose_discarded_zip(s, done):
@@ -394,7 +445,7 @@ def diagnose_discarded_zip(s, done):
         discard.press('Enter')
         expect(discard).to_be_visible()
         stores = ['entries', 'job']
-        assert records(other, '-zip', stores, 'job')['state'] == done
+        assert records(other, '-zip', stores, 'job', s.api.owner)['state'] == done
         # Losing the plan must leave the checkpoint available for explicit discard.
         other.evaluate("""async name => {
             const db = await new Promise((resolve, reject) => {
@@ -410,19 +461,19 @@ def diagnose_discarded_zip(s, done):
                     tx.objectStore('job').delete('plan');
                 });
             } finally { db.close(); }
-        }""", STORAGE + '-iris-zip')
+        }""", iris_storage('zip', s.api.owner))
         unavailable = 'Não foi possível recuperar o lote guardado. Descarte o lote'
         other.locator('#iris-diagnose').click()
         visible_text(other.locator('#iris-diagnosis'), unavailable)
         other.locator('#iris-resume-zip').click()
         visible_text(other.locator('#iris-resume-status'), unavailable)
-        assert records(other, '-zip', stores, 'job') == {'state': done}
-        assert len(records(other, '-zip', stores, 'entries')) == 3
+        assert records(other, '-zip', stores, 'job', s.api.owner) == {'state': done}
+        assert len(records(other, '-zip', stores, 'entries', s.api.owner)) == 3
         other.once('dialog', lambda confirmation: confirmation.accept())
         discard.press('Enter')
         expect(other.locator('#iris-resume-panel')).to_be_hidden()
-        assert records(other, '-zip', stores, 'job') == {}
-        assert records(other, '-zip', stores, 'entries') == {}
+        assert records(other, '-zip', stores, 'job', s.api.owner) == {}
+        assert records(other, '-zip', stores, 'entries', s.api.owner) == {}
     finally:
         other.close()
     diagnose = s.page.locator('#iris-diagnose')
@@ -431,7 +482,7 @@ def diagnose_discarded_zip(s, done):
     expect(diagnose).to_be_enabled()
 
 
-def resume_zip(h, viewport, base_dist=None, *, discard_after_reopen=False):
+def resume_zip(h, viewport, base_dist=None, *, discard_after_reopen=False, switch_owner=False):
     api = Flows('zip')
     with h.scenario('resume ZIP after interruption', viewport, api=api) as s, start_on_base(h, base_dist) as use_candidate:
         p = open_iris(s)
@@ -470,9 +521,9 @@ def resume_zip(h, viewport, base_dist=None, *, discard_after_reopen=False):
         expect(cancel_transfer).to_be_visible()
         expect(p.locator('#iris-download')).to_be_hidden()
         stores = ['entries', 'job']
-        job = records(p, '-zip', stores, 'job')
+        job = records(p, '-zip', stores, 'job', s.api.owner)
         assert job['state']['next'] == 1 and job['plan']['id'] == job['state']['id']
-        assert list(records(p, '-zip', stores, 'entries')) == ['0']
+        assert list(records(p, '-zip', stores, 'entries', s.api.owner)) == ['0']
         assert api.files == [1, 2]
         # Pause through the foreground button while the second original is in flight.
         s.expected_failures.append((re.escape(h.base + API + '/iris'), 'net::ERR_ABORTED'))
@@ -484,11 +535,18 @@ def resume_zip(h, viewport, base_dist=None, *, discard_after_reopen=False):
         visible_text(pack_status, 'Preparação pausada.')
         expect(progress).to_be_hidden()
         expect(cancel_transfer).to_be_hidden()
-        assert records(p, '-zip', stores, 'job') == job
+        assert records(p, '-zip', stores, 'job', s.api.owner) == job
         use_candidate()
+        if switch_owner:
+            api.owner = 'synthetic-actor-b'
+            open_iris(s)
+            expect(recovery).to_be_hidden()
+            assert not records(p, '-zip', stores, 'job', api.owner)
+            assert api.files == [1, 2]
+            api.owner = IRIS_OWNER
         p.reload()
         visible_text(p.locator('#iris-resume-status'), '1 de 3 arquivos verificados')
-        assert records(p, '-zip', stores, 'job') == job
+        assert records(p, '-zip', stores, 'job', s.api.owner) == job
         resume = p.locator('#iris-resume-zip')
         pause = p.locator('#iris-resume-pause')
         live = p.locator('#iris-resume-live')
@@ -510,7 +568,7 @@ def resume_zip(h, viewport, base_dist=None, *, discard_after_reopen=False):
         visible_text(diagnosis, '1 original guardado')
         expect(diagnosis).to_contain_text('2 originais ainda aguardam leitura.')
         expect(diagnosis).to_contain_text('Use Retomar ZIP para continuar do ponto salvo.')
-        assert records(p, '-zip', stores, 'job') == job
+        assert records(p, '-zip', stores, 'job', s.api.owner) == job
         assert api.files == [1, 2] and api.checks == 0
         no_horizontal_overflow(p)
 
@@ -541,7 +599,7 @@ def resume_zip(h, viewport, base_dist=None, *, discard_after_reopen=False):
         expect(live).to_be_empty()
         assert resume.evaluate('(current, previous) => current === previous', resume_node)
         assert checkpoint_status.evaluate('(current, previous) => current === previous', status_node)
-        assert records(p, '-zip', stores, 'job') == job
+        assert records(p, '-zip', stores, 'job', s.api.owner) == job
         assert api.files == [1, 2] and api.checks == 1
 
         resume.press('Enter')
@@ -550,7 +608,7 @@ def resume_zip(h, viewport, base_dist=None, *, discard_after_reopen=False):
         expect(cancel_transfer).to_be_hidden()
         expect(p.locator('#iris-download')).to_be_focused()
         assert api.files == [1, 2, 2, 3] and api.checks == 2, (api.files, api.checks)
-        done = records(p, '-zip', stores, 'job')['state']
+        done = records(p, '-zip', stores, 'job', s.api.owner)['state']
         assert done['done'] and done['next'] == 3 and done['id'] == job['state']['id']
         with p.expect_download() as download:
             p.locator('#iris-download').click()
@@ -561,7 +619,7 @@ def resume_zip(h, viewport, base_dist=None, *, discard_after_reopen=False):
                 assert archive.read(entry['arquivo']) == swatch(i)
                 assert entry['nome_original'] == entry['arquivo'].split('/')[-1] == f'Sample-{i}.png'
                 assert entry['identificacao'] is None
-        history = records(p, '-downloads', ['images'], 'images')
+        history = records(p, '-downloads', ['images'], 'images', s.api.owner)
         assert set(history) == {f'history-{i}' for i in (1, 2, 3)}
         assert all(row['favoritedAt'] for row in history.values())
         p.reload()
@@ -591,4 +649,5 @@ if __name__ == '__main__':
             pixiv_curation(harness, viewport, swatch(1))
             media_cards(harness, viewport, swatch(1))
             lesson(harness, viewport, base_dist)
-            resume_zip(harness, viewport, base_dist, discard_after_reopen=True)
+            resume_zip(harness, viewport, base_dist, discard_after_reopen=True, switch_owner=True)
+            preserves_unattributed_storage(harness, viewport)

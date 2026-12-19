@@ -1,7 +1,6 @@
-import { host } from '../host.mjs';
-import { localTransactions } from '../local-database.mjs';
+import { irisTransactions } from './local-owner.mjs';
 
-const openTransaction = localTransactions(host.storage + '-iris-downloads', 1, ['images']);
+const openTransaction = irisTransactions('iris-downloads', ['images']);
 
 export function mergeHistory(previous = {}, changes = {}) {
   return {

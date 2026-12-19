@@ -11,15 +11,16 @@ from types import SimpleNamespace
 
 from playwright.sync_api import expect, sync_playwright
 
-from support.rhea_harness import STORAGE, Harness
+from support.rhea_harness import IRIS_OWNER, STORAGE, Harness
 from support.ui_helpers import visible_text
 
 identity = SimpleNamespace(**run_path(str(Path(__file__).with_name('ui-identity-smoke.py'))))
 library = identity.smoke('flows')
 OWNERS = {'<storage>-' + name: 'src/rhea/' + module + '.mjs' for name, module in {
     'activity': 'activity/journal', 'gdrive': 'gdrive/store',
-    'iris-shaft': 'iris/shaft-index', 'iris-learning': 'iris/learning',
-    'iris-zip': 'iris/zip-checkpoint', 'iris-downloads': 'iris/history', 'uploads': 'upload-queue'
+    'iris-shaft:<actor>': 'iris/shaft-index', 'iris-learning:<actor>': 'iris/learning',
+    'iris-zip:<actor>': 'iris/zip-checkpoint', 'iris-downloads:<actor>': 'iris/history', 'uploads': 'upload-queue',
+    'iris-activity:<actor>': 'activity/journal'
 }.items()}
 
 PROBE = """async () => {
@@ -60,7 +61,7 @@ def normalize(key):
     key = key.replace('gallery.invalid/posts', '<gallery>')
     # Distinct placeholders keep the order and role of each identifier visible, so a key that swaps
     # the actor and the account (or drops one of them) no longer normalizes to the same text.
-    for value, placeholder in (('synthetic-actor-a', '<actor>'), ('synthetic-account-a', '<account>'),
+    for value, placeholder in (('synthetic-actor-a', '<actor>'), (IRIS_OWNER, '<actor>'), ('synthetic-account-a', '<account>'),
                                ('synthetic-grant', '<grant>')):
         key = re.sub(re.escape(value) + r'(?=:|$)', placeholder, key)
     return re.sub(r'(?<=:)\d{13}(?=:|$)', '<time>', key)

@@ -1,5 +1,6 @@
 import { apiPath, headerName } from '../host.mjs';
 import { driveClient } from '../gdrive/api.mjs';
+import { irisStorageLifetime, verifyIrisOwner } from './local-owner.mjs';
 import { recordActivity } from '../activity/journal.mjs';
 
 async function request(action, { account, value, after, signal } = {}) {
@@ -54,7 +55,9 @@ export function mountBackgroundArchive(show, { onChange, saveHistory }) {
     if (closed || polling || document.hidden) return;
     polling = true;
     try {
-      const result = await request('status', { after: cursor });
+      await verifyIrisOwner();
+      const result = await request('status', { after: cursor, signal: irisStorageLifetime });
+      irisStorageLifetime.throwIfAborted();
       if (boundAccount !== result.account) {
         if (cursor) {
           cursor = 0;
@@ -91,7 +94,7 @@ export function mountBackgroundArchive(show, { onChange, saveHistory }) {
       }
     } finally {
       polling = false;
-      if (busy() || (job && cursor < job.next)) timer = setTimeout(refresh, 4000);
+      if (!closed && (busy() || (job && cursor < job.next))) timer = setTimeout(refresh, 4000);
     }
   }
 
@@ -129,7 +132,9 @@ export function mountBackgroundArchive(show, { onChange, saveHistory }) {
   show(feedback);
   document.addEventListener('visibilitychange', refresh);
   window.addEventListener('online', refresh);
-  window.addEventListener('pagehide', () => { closed = true; clearTimeout(timer); });
+  const stop = () => { closed = true; clearTimeout(timer); };
+  window.addEventListener('pagehide', stop);
+  irisStorageLifetime.addEventListener('abort', stop, { once: true });
   window.addEventListener('pageshow', () => { closed = false; void refresh(); });
   return { start, cancel, busy, available: () => available };
 }

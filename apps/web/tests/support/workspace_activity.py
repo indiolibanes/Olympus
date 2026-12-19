@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import expect
 
-from support.rhea_harness import STORAGE
+from support.rhea_harness import STORAGE, iris_storage
 
 A, B = 'synthetic-activity-a', 'synthetic-activity-b'
 AT = 1796126400000
@@ -26,6 +26,7 @@ def journal(page, scope, account, actions, days=None):
     page.evaluate("""({ name, scope, account, value }) => new Promise((resolve, reject) => {
         const request = indexedDB.open(name, 1);
         request.onerror = () => reject(request.error);
+        request.onupgradeneeded = () => request.transaction.abort();
         request.onsuccess = () => {
             const db = request.result;
             const tx = db.transaction('journal', 'readwrite');
@@ -33,7 +34,8 @@ def journal(page, scope, account, actions, days=None):
             tx.oncomplete = () => { db.close(); resolve(); };
             tx.onabort = () => { db.close(); reject(tx.error); };
         };
-    })""", dict(name=STORAGE + '-activity', scope=scope, account=account, value=dict(actions=actions, days=days or {})))
+    })""", dict(name=iris_storage('activity') if scope == 'iris' else STORAGE + '-activity',
+              scope=scope, account=account, value=dict(actions=actions, days=days or {})))
 
 
 def account_event(page, account):
@@ -155,7 +157,7 @@ def storage_switch(s, base):
         };
         window.recoverStorage = () => { IDBDatabase.prototype.transaction = transaction; };
         document.dispatchEvent(new CustomEvent('rhea:activity-account', { detail: { account } }));
-    }""", dict(account=B, name=STORAGE + '-activity'))
+    }""", dict(account=B, name=iris_storage('activity')))
     expect(panel.locator('[data-activity-status]')).to_contain_text('Não foi possível ler')
     expect(panel.get_by_role('button', name='Baixar CSV')).to_be_disabled(timeout=1000)
     expect(panel.get_by_text('Arquivo da conta A.png', exact=False)).to_have_count(0)

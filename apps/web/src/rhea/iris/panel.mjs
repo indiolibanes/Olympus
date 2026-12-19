@@ -4,7 +4,7 @@ import { mountBackgroundArchive } from './background-client.mjs';
 import { saveIrisArchive } from '../activity/iris-drive.mjs';
 import { irisTransfers, recordActivity } from '../activity/journal.mjs';
 import { driveClient } from '../gdrive/api.mjs';
-import { host } from '../host.mjs';
+import { irisStorageLifetime } from './local-owner.mjs';
 import { BodySizeError, driveBufferBytes, maxBundleBytes, maxFileBytes, maxZipItems, readBytes } from './limits.mjs';
 import { publicationFilename, archiveFolders, safeName, uniqueArchivePath } from './archive.mjs';
 import { preferredMedia } from './pixiv-media.mjs';
@@ -120,7 +120,7 @@ const backgroundArchive = mountBackgroundArchive(backgroundView, {
   },
 });
 const following = mountFollowing({
-  storage: host.storage, api: irisApi, pause, readHistory,
+  api: irisApi, pause, readHistory,
   getFilters: () => ({ hideAdult: hideAdult.checked, hideAi: hideAi.checked }),
   isBusy: () => Boolean(active) || backgroundArchive.busy(),
   exportBatch: {
@@ -1342,9 +1342,12 @@ void readZipJob().then(job => {
 }).catch(() => {});
 for (const button of [cancel, pageCancel]) button.addEventListener('click', () => active?.abort());
 document.addEventListener('visibilitychange', watchDriveProgress);
-window.addEventListener('pagehide', () => {
+function stopLocalWork() {
   if (driveRun) driveRun.restart = false;
   active?.abort();
+  diagnosisRequest?.abort();
   resetBatch();
-});
+}
+window.addEventListener('pagehide', stopLocalWork);
+irisStorageLifetime.addEventListener('abort', stopLocalWork, { once: true });
 updateControls();

@@ -19,6 +19,11 @@ shaft_listing_started = Event()
 release_shaft_listing = Event()
 
 
+def mock_owner(route):
+    route.fulfill(json={'queueOwner': 'synthetic-actor'})
+
+
+
 class QuietServer(SimpleHTTPRequestHandler):
     def log_message(self, *_):
         pass
@@ -337,6 +342,7 @@ def mock_drive(route):
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(executable_path=environ.get("CHROMIUM_EXECUTABLE"))
     page = browser.new_page(viewport={"width": 390, "height": 844})
+    page.route("**/api/rhea/status", mock_owner)
     page.route("**/api/rhea/iris", mock_iris)
     page.route("**/api/rhea/mobile-drive*", mock_drive)
     page.goto(base + "/rhea/iris/")
@@ -707,6 +713,7 @@ with sync_playwright() as playwright:
 
     # Hold a synthetic Shaft listing open so the pause control and reading indicator are exercised.
     shaft_context = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    shaft_context.route("**/api/rhea/status", mock_owner)
     shaft_page = shaft_context.new_page()
 
     def mock_shaft(route):
@@ -742,6 +749,7 @@ with sync_playwright() as playwright:
 
     # A separate browser session interrupts preparation just after 150 durable checkpoints.
     context = browser.new_context(viewport={"width": 390, "height": 844})
+    context.route("**/api/rhea/status", mock_owner)
     large_page = context.new_page()
     large_page.route("**/api/rhea/iris", mock_iris)
     large_page.goto(base + "/rhea/iris/")
@@ -789,6 +797,7 @@ with sync_playwright() as playwright:
             "platform": "danbooru", "page": "https://danbooru.donmai.us/posts/99"}],
     }
     background_context = browser.new_context(viewport={"width": 390, "height": 844})
+    background_context.route("**/api/rhea/status", mock_owner)
 
     def mock_background(route):
         action = parse_qs(urlsplit(route.request.url).query)["background"][0]
@@ -849,6 +858,7 @@ with sync_playwright() as playwright:
 
     # A temporary source error pauses before the failed original. Reload and continue the same transfer plan.
     recovery_context = browser.new_context(viewport={"width": 390, "height": 844})
+    recovery_context.route("**/api/rhea/status", mock_owner)
     recovery_context.route("**/api/rhea/iris", mock_iris)
     recovery_context.route("**/api/rhea/mobile-drive*", mock_drive)
     recovery_context.add_init_script("""(() => {
@@ -858,9 +868,9 @@ with sync_playwright() as playwright:
             window.fastDriveRetry && [2000, 5000, 10000, 20000, 40000].includes(delay) ? 40 : delay, ...args);
         const transaction = IDBDatabase.prototype.transaction;
         const remaining = new Map([
-            ['rhea-iris-zip', 2],
-            ['rhea-iris-downloads', 1],
-            ['rhea-activity', 1],
+            ['rhea-iris-zip:synthetic-actor', 2],
+            ['rhea-iris-downloads:synthetic-actor', 1],
+            ['rhea-iris-activity:synthetic-actor', 1],
         ]);
         window.closedIrisDatabases = [];
         IDBDatabase.prototype.transaction = function (stores, mode, options) {
@@ -901,12 +911,12 @@ with sync_playwright() as playwright:
     expect(recovering.locator("#iris-pack-status")).to_contain_text("HTTP 503", timeout=20_000)
     expect(recovering.locator("#iris-resume-status")).to_contain_text("1 de 3 originais processados")
     expect(recovering.locator("#iris-diagnosis")).to_contain_text("1 original guardado")
-    assert set(recovering.evaluate("closedIrisDatabases")) == {"rhea-iris-zip", "rhea-iris-downloads"}
+    assert set(recovering.evaluate("closedIrisDatabases")) == {"rhea-iris-zip:synthetic-actor", "rhea-iris-downloads:synthetic-actor"}
     assert len(drive_uploads) == before
     assert drive_recovery_calls == ["drive-recovery-1"] + ["drive-recovery-2"] * (4 if conflict_mode else 3), drive_recovery_calls
     # Simulate the pre-hotfix job state. Its ID, plan and saved original must survive.
     recovering.evaluate('''legacy => new Promise((resolve, reject) => {
-        const open = indexedDB.open('rhea-iris-zip');
+        const open = indexedDB.open('rhea-iris-zip:synthetic-actor');
         open.onerror = () => reject(open.error);
         open.onsuccess = () => {
             const tx = open.result.transaction(['job', 'entries'], 'readwrite');
@@ -1001,7 +1011,7 @@ with sync_playwright() as playwright:
         expect(recovering.locator("#iris-pack-status")).to_contain_text("3 ilustrações confirmadas no Drive", timeout=20_000)
     expected_calls = ["drive-recovery-1"] + ["drive-recovery-2"] * (4 if legacy_mode else 6 if conflict_mode else 5) + ["drive-recovery-3"]
     assert drive_recovery_calls == expected_calls + (["drive-recovery-2"] if conflict_mode else [])
-    assert "rhea-activity" in recovering.evaluate("closedIrisDatabases")
+    assert "rhea-iris-activity:synthetic-actor" in recovering.evaluate("closedIrisDatabases")
     expected_writes = [1, 3] if legacy_mode else [1, 2, 3]
     assert len(drive_uploads) == before + len(expected_writes)
     assert [entry["name"] for entry in list(drive_uploads.values())[before:]] == [
@@ -1013,6 +1023,7 @@ with sync_playwright() as playwright:
     recovery_context.close()
 
     bundle_page = browser.new_page(viewport={"width": 390, "height": 844})
+    bundle_page.route("**/api/rhea/status", mock_owner)
     bundle_page.route("**/api/rhea/iris", mock_iris)
     bundle_page.route("**/api/rhea/mobile-drive*", mock_drive)
     bundle_page.goto(base + "/rhea/iris/")
