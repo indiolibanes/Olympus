@@ -74,6 +74,11 @@ jobs:
       - name: Exercise Iris scroll and cross-page selection
         working-directory: apps/web
         run: python tests/iris-pagination-smoke.py
+      - name: Exercise ordered Iris upload recovery after a lost chunk response
+        working-directory: apps/web
+        env:
+          IRIS_RECOVERY_CASE: paused-drive
+        run: python tests/iris-pagination-smoke.py
       - name: Exercise the isolated published collection
         working-directory: apps/web
         run: |

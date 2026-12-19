@@ -74,7 +74,9 @@ recovery_calls = []
 drive_recovery_calls = []
 drive_recovery_available = False
 drive_original_stalled = False
-drive_start_unavailable = False
+drive_probe_unavailable = False
+ordered_transfers = []
+drive_chunk_size = 256 * 1024
 drive_service_unavailable = False
 drive_repair_existing = None
 drive_conflict_files = {}
@@ -132,7 +134,8 @@ def mock_iris(route):
         elif token.endswith("-2") and not drive_recovery_available:
             route.fulfill(status=503, content_type="text/html", body="Temporary failure fixture")
         else:
-            route.fulfill(content_type="image/png", body=png)
+            body = png + b"x" * drive_chunk_size if recovery_case == "paused-drive" and token.endswith("-2") else png
+            route.fulfill(content_type="image/png", body=body)
         return
     if data["mode"] == "file" and data["token"].startswith("recovery-"):
         token = data["token"]
@@ -313,13 +316,8 @@ def mock_drive(route):
             drive_conflict_starts.append(token)
         if drive_conflict_files and name in drive_conflict_posts:
             route.fulfill(status=409, json={"error": "Já existe um item com o mesmo nome e tamanho.", "code": "name_conflict"})
-        elif drive_start_unavailable and "[2].png" in name:
-            route.fulfill(status=503, body="Drive unavailable")
         elif drive_transient_start and "[3].png" in name and drive_conflict_starts.count(token) == 1:
             route.fulfill(status=503, body="Temporarily unavailable")
-        elif drive_transient_start and token in drive_conflict_chunks:
-            item = drive_uploads[token]
-            route.fulfill(json={"file": {"id": token, "name": name, "size": item["size"], "parent": item["parent"]}})
         elif name == "illustration-44.png" and token not in failed_feed_start:
             failed_feed_start.add(token)
             route.fulfill(status=409, json={"error": "Falha de envio sintética."})
@@ -329,13 +327,32 @@ def mock_drive(route):
         assert action == "mobile-drive-iris-chunk", action
         token = request.headers["x-rhea-upload"]
         item = drive_uploads[token]
-        if drive_conflict_files:
+        span = request.headers["content-range"]
+        probe = span == f'bytes */{item["size"]}'
+        if recovery_case == "paused-drive" and "-Illustration " in item["name"]:
+            ordered_transfers.append((item["name"], span))
+            if "[2].png" in item["name"]:
+                if drive_probe_unavailable:
+                    assert probe or len(request.post_data_buffer) == drive_chunk_size
+                    route.fulfill(status=502, body="Drive unavailable")
+                elif probe:
+                    route.fulfill(json={"offset": drive_chunk_size})
+                else:
+                    assert request.post_data_buffer == b"x" * len(png)
+                    route.fulfill(json={"file": {"id": token, "name": item["name"], "size": item["size"],
+                                                 "parent": item["parent"]}})
+                return
+        if probe:
+            assert token in drive_conflict_chunks
+            assert not request.post_data_buffer
+        elif drive_conflict_files:
             drive_conflict_chunks.append(token)
             if drive_transient_start and "[3].png" in item["name"]:
                 # Drive committed the bytes, but the confirmation never reached the tab.
                 route.fulfill(status=503, body="Lost confirmation")
                 return
-        assert len(request.post_data_buffer) == item["size"]
+        if not probe:
+            assert len(request.post_data_buffer) == item["size"]
         route.fulfill(json={"file": {"id": token, "name": item["name"], "size": item["size"], "parent": item["parent"]}})
 
 
@@ -964,7 +981,8 @@ with sync_playwright() as playwright:
             drive_conflict_posts.add(name)
         drive_transient_start = True
     if paused_drive_mode:
-        drive_start_unavailable = True
+        drive_probe_unavailable = True
+        ordered_transfers.clear()
         recovering.evaluate("window.fastDriveRetry = true")
     recovering.get_by_role("button", name="Diagnosticar e retomar").click()
     if conflict_mode:
@@ -984,7 +1002,7 @@ with sync_playwright() as playwright:
         assert [drive_uploads[k]["name"] for k in drive_conflict_chunks] == ["003-Illustration 3 [3].png"]
         first_reservations = len(drive_uploads)
         assert first_reservations == before + 3
-        assert drive_conflict_starts.count(drive_conflict_chunks[0]) == 3
+        assert drive_conflict_starts.count(drive_conflict_chunks[0]) == 2
         recovering.reload()
         expect(recovering.locator("#iris-resume-status")).to_contain_text("1 conflito de nome para revisar")
         expect(recovering.locator("#iris-diagnosis")).to_contain_text("1 original com conflito no Drive")
@@ -997,18 +1015,34 @@ with sync_playwright() as playwright:
     else:
         if paused_drive_mode:
             expect(recovering.locator("#iris-resume-status")).to_contain_text("Envio pausado.", timeout=20_000)
-            expect(recovering.locator("#iris-resume-status")).to_contain_text("HTTP 503")
+            expect(recovering.locator("#iris-resume-status")).to_contain_text("HTTP 502")
+            expect(recovering.locator("#iris-resume-status")).to_contain_text("1 arquivo segue na fila")
             expect(recovering.locator("#iris-diagnosis")).to_contain_text("1 arquivo confirmado nos recibos locais")
+            expect(recovering.locator("#iris-diagnosis")).to_contain_text("Arquivo 2 · 002-Illustration 2 [2].png")
+            expect(recovering.locator("#iris-diagnosis")).to_contain_text("conferência da sessão de envio")
             expect(recovering.locator("#iris-diagnosis")).to_contain_text("1 reserva a conferir")
             assert len(drive_uploads) == before + 2
+            first = "001-Illustration 1 [1].png"
+            blocked = "002-Illustration 2 [2].png"
+            last = "003-Illustration 3 [3].png"
+            small_range = f"bytes 0-{len(png) - 1}/{len(png)}"
+            blocked_size = drive_chunk_size + len(png)
+            blocked_first = f"bytes 0-{drive_chunk_size - 1}/{blocked_size}"
+            blocked_probe = f"bytes */{blocked_size}"
+            initial = [(first, small_range), (blocked, blocked_first)] + [(blocked, blocked_probe)] * 5
+            assert ordered_transfers == initial
             drive_service_unavailable = True
             recovering.reload()
             expect(recovering.locator("#iris-diagnosis")).to_contain_text("1 reserva a conferir")
+            expect(recovering.locator("#iris-diagnosis")).to_contain_text("Arquivo 2 · " + blocked)
             expect(recovering.get_by_role("button", name="Diagnosticar e retomar")).to_be_enabled()
             drive_service_unavailable = False
-            drive_start_unavailable = False
+            drive_probe_unavailable = False
             recovering.get_by_role("button", name="Diagnosticar e retomar").click()
         expect(recovering.locator("#iris-pack-status")).to_contain_text("3 ilustrações confirmadas no Drive", timeout=20_000)
+        if paused_drive_mode:
+            remainder = f"bytes {drive_chunk_size}-{blocked_size - 1}/{blocked_size}"
+            assert ordered_transfers == initial + [(blocked, blocked_probe), (blocked, remainder), (last, small_range)]
     expected_calls = ["drive-recovery-1"] + ["drive-recovery-2"] * (4 if legacy_mode else 6 if conflict_mode else 5) + ["drive-recovery-3"]
     assert drive_recovery_calls == expected_calls + (["drive-recovery-2"] if conflict_mode else [])
     assert "rhea-iris-activity:synthetic-actor" in recovering.evaluate("closedIrisDatabases")
