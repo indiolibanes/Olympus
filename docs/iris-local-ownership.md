@@ -77,4 +77,5 @@ An independent rollout check should include a delayed status response
 captured under the previous owner, a peer announcement after an account
 change, and a late attempt to persist data. Recheck the status contract on
 the target Private host and use a rollback candidate that retains the
-owner gate. Qualify physical Android WebView with its own browser storage.
+owner gate. A peer announcement suspends the previous view and synchronous
+owner-key access until the server reconfirms the same owner or the page reloads. Qualify physical Android WebView with its own browser storage.

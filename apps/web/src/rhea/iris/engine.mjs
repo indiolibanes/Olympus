@@ -151,7 +151,7 @@ export async function otherNamesFor(hint) {
     lookups.set(id, irisApi({ mode: 'names', term: hint }, irisStorageLifetime).then(response => response.json()).then(({ matches }) => {
       const list = Array.isArray(matches) ? matches : [];
       irisStorageLifetime.throwIfAborted();
-      if (key) {
+      if (key && key === irisStorageName('iris-other-names')) {
         try { localStorage.setItem(key, JSON.stringify({ ...storedNames(), [id]: { at: Date.now(), matches: list } })); }
         catch { /* Kept for this visit only. */ }
       }

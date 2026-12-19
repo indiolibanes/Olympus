@@ -190,18 +190,15 @@ def change_iris_owner_during_status(s, fixture):
     }""")
     expect(page.locator('html')).to_have_attribute('data-iris-status-held', 'true')
     fixture.owner = 'synthetic-actor-b'
+    page.evaluate("""name => {
+        const sender = new BroadcastChannel(name);
+        sender.postMessage('verified');
+        sender.close();
+    }""", STORAGE + '-iris-identity')
+    expect(page.locator('body')).to_be_hidden()
+    assert page.locator('body').evaluate('body => body.inert')
     with page.expect_navigation(url=s.harness.base + '/rhea/iris/'):
-        page.evaluate("""async name => {
-            const receiver = new BroadcastChannel(name);
-            const sender = new BroadcastChannel(name);
-            await new Promise(resolve => {
-                receiver.onmessage = resolve;
-                sender.postMessage('verified');
-            });
-            receiver.close();
-            sender.close();
-            window.releaseIrisStatus();
-        }""", STORAGE + '-iris-identity')
+        page.evaluate('window.releaseIrisStatus()')
     page.wait_for_load_state('networkidle')
     expect(page.locator('#iris-resume-panel')).to_be_hidden()
     expect(page.locator('#iris-following-tags li')).to_have_count(0)

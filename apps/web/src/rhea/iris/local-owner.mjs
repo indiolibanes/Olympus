@@ -9,6 +9,20 @@ let verification;
 let watching = false;
 let identityChanges;
 let identityRevision = 0;
+let restoreProjection;
+
+function suspendProjection() {
+  if (!owner || restoreProjection) return;
+  const body = document.body;
+  const { hidden, inert } = body;
+  body.inert = true;
+  body.hidden = true;
+  restoreProjection = () => {
+    body.hidden = hidden;
+    body.inert = inert;
+    restoreProjection = undefined;
+  };
+}
 
 function invalidate() {
   lifetime.abort();
@@ -52,6 +66,7 @@ function refresh() {
       }
       if (!owner && verified) identityChanges?.postMessage('verified');
       owner = verified;
+      restoreProjection?.();
       return owner;
     }
   })().finally(() => { verification = undefined; });
@@ -71,6 +86,7 @@ export async function readIrisOwner({ fresh = false } = {}) {
         // A peer's message carries no identity. Only the server can confirm it.
         if (event.data !== 'verified' || lifetime.signal.aborted) return;
         identityRevision++;
+        suspendProjection();
         void refresh();
       });
       lifetime.signal.addEventListener('abort', () => identityChanges.close(), { once: true });
@@ -91,7 +107,7 @@ export async function verifyIrisOwner() {
 }
 
 export function irisStorageName(suffix) {
-  return owner && !lifetime.signal.aborted ? host.storage + '-' + suffix + ':' + owner : undefined;
+  return owner && !restoreProjection && !lifetime.signal.aborted ? host.storage + '-' + suffix + ':' + owner : undefined;
 }
 
 export async function requireIrisStorage(suffix) {
