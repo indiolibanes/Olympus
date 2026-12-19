@@ -1,30 +1,23 @@
 // The owner's lessons, kept in this browser (IndexedDB, next to the Shaft index): one record per taught image.
 // The Íris and the Drive catalog share it, so a correction made in one improves the other.
-import { host } from '../host.mjs';
+import { irisTransactions, irisStorageLifetime } from './local-owner.mjs';
 import { addLesson } from './learning-core.mjs';
 
-function database() {
-  return new Promise((resolve, reject) => {
-    const opening = indexedDB.open(host.storage + '-iris-learning', 1);
-    opening.onupgradeneeded = () => opening.result.createObjectStore('lessons', { keyPath: 'id' });
-    opening.onsuccess = () => resolve(opening.result);
-    opening.onerror = () => reject(opening.error);
-  });
-}
+const openTransaction = irisTransactions('iris-learning', [['lessons', { keyPath: 'id' }]]);
 
 async function transact(mode, action) {
-  const db = await database();
+  const transaction = await openTransaction('lessons', mode);
   return new Promise((resolve, reject) => {
-    const transaction = db.transaction('lessons', mode);
     const request = action(transaction.objectStore('lessons'));
-    transaction.oncomplete = () => { db.close(); resolve(request?.result); };
-    transaction.onabort = transaction.onerror = () => { db.close(); reject(transaction.error); };
+    transaction.oncomplete = () => resolve(request?.result);
+    transaction.onabort = () => reject(transaction.error ?? irisStorageLifetime.reason);
   });
 }
 
 // Read once and kept until something is written.
 let cached = null;
-export const lessons = () => cached ??= transact('readonly', store => store.getAll()).catch(() => { cached = null; return []; });
+export const lessons = () => irisStorageLifetime.aborted ? Promise.resolve([])
+  : cached ??= transact('readonly', store => store.getAll()).catch(() => { cached = null; return []; });
 
 export async function saveLesson(lesson) {
   const { saved, removed } = addLesson(await lessons(), lesson);

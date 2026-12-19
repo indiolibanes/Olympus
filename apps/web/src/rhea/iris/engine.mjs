@@ -2,7 +2,8 @@
 // what the owner taught (corrections and confirmations, kept in this browser) → the file's own metadata → the same artwork online (IQDB/SauceNAO → Danbooru) → the owner's Shaft folder, searched
 // with every name the typed characters go by (Danbooru tags and wiki, MyAnimeList) → an optional local model.
 // Names that do not pass the confidence bar come back tentative: shown for confirmation, never applied alone.
-import { apiPath, host } from '../host.mjs';
+import { apiPath } from '../host.mjs';
+import { irisStorageLifetime, irisStorageName, readIrisOwner } from './local-owner.mjs';
 import { automaticName } from './auto-name.mjs';
 import { imageFeatures, loadEmbedder, shaftMatcher } from './shaft-index.mjs';
 import { lessons, saveLesson } from './learning.mjs';
@@ -123,26 +124,37 @@ export function onlineSession(signal, { onThumbnail } = {}) {
 
 // Other names of each typed name: Danbooru tag and wiki names (often the Japanese ones Pixiv uses) and MyAnimeList
 // (name in kanji, nicknames, the anime). Asked once per name and kept in this browser for 30 days.
-const namesKey = host.storage + '-iris-other-names';
 const namesTtl = 30 * 24 * 3600_000;
 const lookups = new Map();
-let namesCache = {};
-try { namesCache = JSON.parse(localStorage.getItem(namesKey) || '{}') ?? {}; } catch { /* Start empty. */ }
+function storedNames() {
+  const key = irisStorageName('iris-other-names');
+  if (key) {
+    try { return JSON.parse(localStorage.getItem(key) ?? '{}') ?? {}; }
+    catch { /* A corrupt or inaccessible cache is a miss. */ }
+  }
+  return {};
+}
 
 export function knownNames(hint) {
-  const saved = namesCache[hint.toLowerCase()];
+  const saved = storedNames()[hint.toLowerCase()];
   return saved && Date.now() - saved.at < namesTtl ? saved.matches : null;
 }
 
-export function otherNamesFor(hint) {
+export async function otherNamesFor(hint) {
+  await readIrisOwner();
+  irisStorageLifetime.throwIfAborted();
+  const key = irisStorageName('iris-other-names');
   const id = hint.toLowerCase();
   const saved = knownNames(hint);
   if (saved) return Promise.resolve(saved);
   if (!lookups.has(id)) {
-    lookups.set(id, irisApi({ mode: 'names', term: hint }).then(response => response.json()).then(({ matches }) => {
+    lookups.set(id, irisApi({ mode: 'names', term: hint }, irisStorageLifetime).then(response => response.json()).then(({ matches }) => {
       const list = Array.isArray(matches) ? matches : [];
-      namesCache[id] = { at: Date.now(), matches: list };
-      try { localStorage.setItem(namesKey, JSON.stringify(namesCache)); } catch { /* Kept for this visit only. */ }
+      irisStorageLifetime.throwIfAborted();
+      if (key) {
+        try { localStorage.setItem(key, JSON.stringify({ ...storedNames(), [id]: { at: Date.now(), matches: list } })); }
+        catch { /* Kept for this visit only. */ }
+      }
       return list;
     }).catch(error => { lookups.delete(id); throw error; }));
   }

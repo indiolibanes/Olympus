@@ -33,6 +33,13 @@ API = re.search(r"api: '([^']+)'", _host).group(1)
 HEADER = re.search(r"header: '([^']+)'", _host).group(1).lower()
 STORAGE = re.search(r"storage: '([^']+)'", _host).group(1)
 
+IRIS_OWNER = 'synthetic-actor'
+
+
+def iris_storage(suffix, owner=IRIS_OWNER):
+    return f'{STORAGE}-iris-{suffix}:{owner}'
+
+
 VIEWPORTS = {
     'mobile': dict(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, device_scale_factor=2),
     'desktop': dict(viewport={'width': 1200, 'height': 900}, is_mobile=False, has_touch=False, device_scale_factor=1),

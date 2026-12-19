@@ -1,0 +1,100 @@
+import { apiPath, host } from '../host.mjs';
+import { localTransactions } from '../local-database.mjs';
+
+const lifetime = new AbortController();
+export const irisStorageLifetime = lifetime.signal;
+const ownerFormat = /^[A-Za-z0-9_-]{1,128}$/;
+let owner;
+let verification;
+let watching = false;
+let identityChanges;
+
+function invalidate() {
+  lifetime.abort();
+  // Prevent the outgoing document, including its asynchronous callbacks, from
+  // projecting another owner's records. A new document starts with no owner.
+  document.body.inert = true;
+  document.body.hidden = true;
+  location.reload();
+}
+
+function refresh() {
+  if (verification) return verification;
+  verification = (async () => {
+    let verified;
+    try {
+      const response = await fetch(apiPath('status'), {
+        credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+        headers: { Accept: 'application/json' }, signal: AbortSignal.any([
+          lifetime.signal, AbortSignal.timeout(10_000),
+        ]),
+      });
+      if (response.ok) {
+        const value = (await response.json())?.queueOwner;
+        if (typeof value === 'string' && ownerFormat.test(value)) verified = value;
+      }
+    } catch {
+      // Only a current status response can authorize opening an owner partition.
+    }
+    if (owner && owner !== verified) {
+      invalidate();
+      return undefined;
+    }
+    if (lifetime.signal.aborted) return undefined;
+    if (!owner && verified) identityChanges?.postMessage('verified');
+    owner = verified;
+    return owner;
+  })().finally(() => { verification = undefined; });
+  return verification;
+}
+
+export async function readIrisOwner({ fresh = false } = {}) {
+  if (lifetime.signal.aborted) return undefined;
+  if (!watching) {
+    watching = true;
+    const check = () => {
+      if (!document.hidden && !lifetime.signal.aborted) void refresh();
+    };
+    if (typeof BroadcastChannel === 'function') {
+      identityChanges = new BroadcastChannel(host.storage + '-iris-identity');
+      identityChanges.addEventListener('message', () => {
+        // Another tab can prompt a server check. It cannot select an owner.
+        if (owner && !lifetime.signal.aborted) void refresh();
+      });
+      lifetime.signal.addEventListener('abort', () => identityChanges.close(), { once: true });
+    }
+    window.addEventListener('focus', check, { signal: lifetime.signal });
+    window.addEventListener('pageshow', event => { if (event.persisted) check(); }, { signal: lifetime.signal });
+    document.addEventListener('visibilitychange', check, { signal: lifetime.signal });
+    const timer = setInterval(check, 30_000);
+    lifetime.signal.addEventListener('abort', () => clearInterval(timer), { once: true });
+  }
+  return fresh ? refresh() : verification ?? owner ?? refresh();
+}
+
+export async function verifyIrisOwner() {
+  if (!(await readIrisOwner({ fresh: true }))) {
+    throw new Error('Entre novamente na RHEA para acessar os dados salvos da Íris.');
+  }
+}
+
+export function irisStorageName(suffix) {
+  return owner && !lifetime.signal.aborted ? host.storage + '-' + suffix + ':' + owner : undefined;
+}
+
+export async function requireIrisStorage(suffix) {
+  await readIrisOwner();
+  const name = irisStorageName(suffix);
+  if (!name) throw new Error('Entre novamente na RHEA para acessar os dados salvos da Íris.');
+  return name;
+}
+
+export function irisTransactions(suffix, stores) {
+  let open;
+  return async (names, mode, options) => {
+    const name = await requireIrisStorage(suffix);
+    irisStorageLifetime.throwIfAborted();
+    open ??= localTransactions(name, 1, stores, irisStorageLifetime);
+    return open(names, mode, options);
+  };
+}

@@ -1,8 +1,6 @@
-import { host } from '../host.mjs';
-import { localTransactions } from '../local-database.mjs';
+import { irisTransactions, requireIrisStorage } from './local-owner.mjs';
 
-const storage = host.storage + '-iris-zip';
-const openTransaction = localTransactions(storage, 1, ['job', 'entries']);
+const openTransaction = irisTransactions('iris-zip', ['job', 'entries']);
 
 async function transaction(write, action) {
   const tx = await openTransaction(['job', 'entries'], write ? 'readwrite' : 'readonly', write ? { durability: 'strict' } : {});
@@ -131,7 +129,8 @@ export function finishDriveStage(job, saved, retryMissing = false, deferred = []
   });
 }
 
-export function withZipLock(task) {
+export async function withZipLock(task) {
+  const storage = await requireIrisStorage('iris-zip');
   if (!navigator.locks?.request) return task();
   return navigator.locks.request(storage, { ifAvailable: true }, lock => {
     if (!lock) throw new Error('A Íris está preparando um ZIP em outra aba.');

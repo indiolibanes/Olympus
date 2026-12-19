@@ -1,7 +1,10 @@
 import { host } from '../host.mjs';
 import { localTransactions } from '../local-database.mjs';
 
-const openTransaction = localTransactions(host.storage + '-activity', 1, ['journal', 'transfers']);
+import { irisTransactions } from '../iris/local-owner.mjs';
+
+const openDriveTransaction = localTransactions(host.storage + '-activity', 1, ['journal', 'transfers']);
+const openIrisTransaction = irisTransactions('iris-activity', ['journal', 'transfers']);
 const dayFormat = new Intl.DateTimeFormat('sv-SE', { year: 'numeric', month: '2-digit', day: '2-digit' });
 const retainedActions = 100;
 const retainedDays = 400;
@@ -9,7 +12,7 @@ export const localDay = at => dayFormat.format(at);
 export const activityChange = 'rhea:activity-changed';
 const empty = () => ({ actions: [], days: {} });
 
-async function transaction(store, write, key, change) {
+async function transaction(openTransaction, store, write, key, change) {
   const tx = await openTransaction(store, write ? 'readwrite' : 'readonly', write ? { durability: 'strict' } : {});
   return new Promise((resolve, reject) => {
     const records = tx.objectStore(store);
@@ -50,21 +53,21 @@ export function reduceActivity(previous, action, receipt) {
 }
 
 export function readActivity(scope, account = '') {
-  return transaction('journal', false, [scope, account], value => value ?? empty());
+  return transaction(scope === 'iris' ? openIrisTransaction : openDriveTransaction, 'journal', false, [scope, account], value => value ?? empty());
 }
 
 export async function recordActivity(scope, account, action, receipt) {
-  await transaction('journal', true, [scope, account], previous => reduceActivity(previous ?? empty(), action, receipt));
+  await transaction(scope === 'iris' ? openIrisTransaction : openDriveTransaction, 'journal', true, [scope, account], previous => reduceActivity(previous ?? empty(), action, receipt));
   document.dispatchEvent(new CustomEvent(activityChange, { detail: { scope, account } }));
 }
 
 export function irisTransfers(account, job) {
   const key = item => [account, job, item];
   return {
-    get: item => transaction('transfers', false, key(item), value => value),
-    save: (item, state) => transaction('transfers', true, key(item), () => state),
+    get: item => transaction(openIrisTransaction, 'transfers', false, key(item), value => value),
+    save: (item, state) => transaction(openIrisTransaction, 'transfers', true, key(item), () => state),
     async readStates(items) {
-      const tx = await openTransaction('transfers', 'readonly');
+      const tx = await openIrisTransaction('transfers', 'readonly');
       const records = tx.objectStore('transfers');
       const reads = items.map(item => records.get(key(item)));
       return new Promise((resolve, reject) => {

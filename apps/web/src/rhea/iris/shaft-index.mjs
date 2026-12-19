@@ -2,7 +2,7 @@ import { findIllustrationLibrary } from '../gdrive/illustration-library.mjs';
 import { illustrationPath, shaftIllustrations } from '../illustration-sources.mjs';
 // The Shaft index, kept in this browser: one entry per image of the owner's Shaft folder (any depth), with its labels
 // (name, embedded metadata, Pixiv tags) and visual features. Updates are incremental: only new or changed files are read.
-import { host } from '../host.mjs';
+import { irisTransactions, irisStorageLifetime, requireIrisStorage } from './local-owner.mjs';
 import { artworkId } from '../pixiv.mjs';
 import { driveClient } from '../gdrive/api.mjs';
 import { fingerprintBitmap, fingerprintDistance } from '../image-fingerprint.mjs';
@@ -16,31 +16,20 @@ export const shaftFolderName = 'Shaft';
 const maxEntries = 6000;
 const profileEdge = 64;
 
-function database() {
-  return new Promise((resolve, reject) => {
-    const opening = indexedDB.open(host.storage + '-iris-shaft', 1);
-    opening.onupgradeneeded = () => {
-      opening.result.createObjectStore('entries', { keyPath: 'id' });
-      opening.result.createObjectStore('meta');
-    };
-    opening.onsuccess = () => resolve(opening.result);
-    opening.onerror = () => reject(opening.error);
-  });
-}
+const openTransaction = irisTransactions('iris-shaft', [['entries', { keyPath: 'id' }], 'meta']);
 
 async function transact(store, mode, action) {
-  const db = await database();
+  const transaction = await openTransaction(store, mode);
   return new Promise((resolve, reject) => {
-    const transaction = db.transaction(store, mode);
     const request = action(transaction.objectStore(store));
-    transaction.oncomplete = () => { db.close(); resolve(request?.result); };
-    transaction.onabort = transaction.onerror = () => { db.close(); reject(transaction.error); };
+    transaction.oncomplete = () => resolve(request?.result);
+    transaction.onabort = () => reject(transaction.error ?? irisStorageLifetime.reason);
   });
 }
 
 // Read once and kept while nothing is written: typing names searches thousands of entries on every pause.
 let cachedEntries = null;
-const allEntries = () => cachedEntries ??= transact('entries', 'readonly', store => store.getAll())
+const allEntries = () => irisStorageLifetime.aborted ? Promise.reject(irisStorageLifetime.reason) : cachedEntries ??= transact('entries', 'readonly', store => store.getAll())
   .catch(error => { cachedEntries = null; throw error; });
 export async function shaftFingerprints(files) {
   const known = new Map((await allEntries().catch(() => [])).map(entry => [entry.id, entry]));
@@ -154,8 +143,9 @@ const wait = (ms, signal) => new Promise((resolve, reject) => {
 
 // One scan at a time across tabs: a second tab waits instead of reading the same files.
 async function exclusive(task) {
+  const name = await requireIrisStorage('iris-shaft');
   if (!navigator.locks?.request) return task();
-  return navigator.locks.request('iris-shaft-scan', { ifAvailable: true }, lock => {
+  return navigator.locks.request(name, { ifAvailable: true }, lock => {
     if (!lock) throw Object.assign(new Error('A leitura da Shaft já está em andamento em outra aba.'), { code: 'busy' });
     return task();
   });
@@ -165,6 +155,7 @@ async function exclusive(task) {
 // changed since the last check; once a week the whole folder is listed again to catch moves and deletions.
 // The list of files still to read is saved before reading, and each file is saved as soon as it is read.
 export function updateShaft({ signal, onProgress = () => {}, full = false } = {}) {
+  signal = signal ? AbortSignal.any([signal, irisStorageLifetime]) : irisStorageLifetime;
   return exclusive(async () => {
     const client = driveClient();
     const session = await client.session(signal);

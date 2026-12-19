@@ -1,7 +1,7 @@
 """Characterize the built Íris gallery with synthetic pages and saved history."""
 from playwright.sync_api import expect
 
-from support.rhea_harness import API, STORAGE
+from support.rhea_harness import API, iris_storage
 from support.ui_helpers import Held, no_horizontal_overflow, visible_text
 
 
@@ -84,7 +84,7 @@ def open_cards(s):
         table.put({ downloadAt: time }, 'media-history-5');
       });
       db.close();
-    }''', [STORAGE + '-iris-downloads', STAMP])
+    }''', [iris_storage('downloads'), STAMP])
     p.locator('#iris-url').fill(SOURCE)
     p.locator('#iris-scan').click()
     visible_text(p.locator('#iris-status'), '4 mídias encontradas.')
@@ -178,7 +178,7 @@ def media_cards(h, viewport, png):
               request.onerror = () => reject(request.error);
             });
           } finally { db.close(); }
-        }''', arg=[STORAGE + '-iris-downloads', 'media-history-4'], timeout=6000)
+        }''', arg=[iris_storage('downloads'), 'media-history-4'], timeout=6000)
         p.reload()
         p.get_by_role('button', name='Abrir ZIP guardado').click()
         visible_text(p.locator('#iris-pack-status'), 'ZIP pronto com 1 arquivo.')

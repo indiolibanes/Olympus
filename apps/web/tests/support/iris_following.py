@@ -3,10 +3,10 @@ import json
 
 from playwright.sync_api import expect
 
-from support.rhea_harness import STORAGE
+from support.rhea_harness import iris_storage
 
 
-KEY = STORAGE + '-iris-following-v1'
+KEY = iris_storage('following-v1')
 SOURCE = 'https://danbooru.donmai.us'
 PREVIEW = 'https://cdn.donmai.us/synthetic/following.svg'
 TAG = 'user:aurora_azul'

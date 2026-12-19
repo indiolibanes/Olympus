@@ -104,6 +104,7 @@ def check(page, base):
         route.fulfill(json={"changes": [{"id": key, "destinationId": destination + "-artist", "state": "moved"}
                                         for key, (destination, _) in actual.items()]})
 
+    page.route("**/api/rhea/status", lambda route: route.fulfill(json={'queueOwner': 'synthetic-actor'}))
     page.route("**/api/rhea/mobile-drive?*", mock_drive)
     page.route("**/api/rhea/mobile-drive-trash", trash_fixture)
     page.route("**/api/rhea/mobile-drive-pixiv?*", lambda route: route.fulfill(json={

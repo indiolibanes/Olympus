@@ -1,3 +1,4 @@
+import { irisStorageLifetime, irisStorageName, readIrisOwner } from './local-owner.mjs';
 import { visibleContent } from './content.mjs';
 import { maxFollowRecent, maxZipItems } from './limits.mjs';
 import { mountFollowingLists } from './FollowingLists.tsx';
@@ -41,7 +42,7 @@ function recentItems(items, row, batch, initial = false) {
   }));
 }
 
-export function mountFollowing({ storage, api, pause, readHistory, getFilters, isBusy, open, exportBatch }) {
+export function mountFollowing({ api, pause, readHistory, getFilters, isBusy, open, exportBatch }) {
   const get = id => document.getElementById('iris-' + id);
   const follow = get('follow'), title = get('following-title'), update = get('following-update');
   const status = get('following-status'), list = get('following-tags'), grid = get('following-grid');
@@ -52,7 +53,7 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
   const field = get('url'), bundleToggle = get('bundle-toggle'), bundlePanel = get('bundle-panel');
   const bundle = get('following-bundle'), links = get('following-links'), sendRecent = get('following-send-recent');
   const add = get('following-add'), bundleStatus = get('following-bundle-status'), bundleErrors = get('following-bundle-errors');
-  const key = storage + '-iris-following-v1';
+  const key = () => irisStorageName('iris-following-v1');
   const renderLists = mountFollowingLists(list, grid, { open, unfollow });
   const exportView = mountFollowedTransfer(get('following-transfer'), get('following-pause-action'), {
     send: sendFollowed,
@@ -62,8 +63,10 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
   let rows = [];
 
   function readRows() {
+    const name = key();
+    if (!name) return rows = [];
     try {
-      const value = JSON.parse(localStorage.getItem(key) || '[]');
+      const value = JSON.parse(localStorage.getItem(name) || '[]');
       if (Array.isArray(value)) rows = value.filter(row => row && typeof row.tag === 'string' &&
         allowedUrl(row.url, /^\/posts$/) && cursored(row.after) && cursored(row.followedAt) &&
         Array.isArray(row.items)).slice(0, maxFollows);
@@ -72,7 +75,12 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
   }
 
   function writeRows(value, renderOptions) {
-    try { localStorage.setItem(key, JSON.stringify(value)); }
+    const name = key();
+    if (!name) {
+      status.textContent = 'Entre novamente na RHEA para guardar o acompanhamento.';
+      return false;
+    }
+    try { localStorage.setItem(name, JSON.stringify(value)); }
     catch {
       status.textContent = 'Não foi possível salvar o acompanhamento neste navegador.';
       return false;
@@ -144,6 +152,7 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
   }
 
   async function refresh(manual = false) {
+    await readIrisOwner();
     readRows();
     if (!rows.length || job || isBusy() || (!manual && (document.hidden || Date.now() - lastCheck < interval))) return;
     if (manual) photos.open = false;
@@ -336,16 +345,19 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
       status.textContent = 'Ilustrações exibidas marcadas como vistas.';
     }
   });
-  window.addEventListener('storage', event => { if (event.key === key) { readRows(); void syncHistory(); } });
+  window.addEventListener('storage', event => { if (event.key && event.key === key()) { readRows(); void syncHistory(); } });
   document.addEventListener('visibilitychange', () => void refresh());
   const timer = setInterval(() => void refresh(), interval);
   window.addEventListener('pagehide', event => {
     job?.abort();
     if (!event.persisted) clearInterval(timer);
   });
-  readRows();
-  void syncHistory();
-  void refresh();
+  void readIrisOwner().then(() => {
+    readRows();
+    void syncHistory();
+    void refresh();
+  });
+  irisStorageLifetime.addEventListener('abort', () => job?.abort(), { once: true });
   return {
     setSource(source) { current = source; render(); },
     refreshView: render,
