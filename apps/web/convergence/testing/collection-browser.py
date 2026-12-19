@@ -82,12 +82,12 @@ with sync_playwright() as playwright:
     ops = collection.get_by_role("button", name="Open Operations Center")
     ops.focus()
     ops.press("Enter")
-    dialog = page.get_by_role("dialog", name="Operations Center")
+    dialog = page.get_by_role("dialog", name="Central de Operações")
     expect(dialog).to_be_visible()
     expect(dialog.get_by_text("Registry reconciliation pending", exact=False)).to_be_visible()
     expect(dialog.get_by_text("Reader synchronization", exact=False)).to_be_visible()
     page.screenshot(path=output / "rhea-cloud-operations.png")
-    dialog.get_by_role("button", name="Close Operations Center").click()
+    dialog.get_by_role("button", name="Fechar Central de Operações").click()
     expect(ops).to_be_focused()
 
     for state, message in (("empty", "No results for these filters."), ("unavailable", "The indexed source is unavailable.")):

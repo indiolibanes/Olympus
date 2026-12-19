@@ -142,5 +142,14 @@ window.addEventListener('pageshow', event => {
     reflectView();
   }
 });
-if (location.hash !== '#telegram') setUpTools();
-reflectView();
+function startWorkspace() {
+  if (location.hash !== '#telegram') setUpTools();
+  reflectView();
+}
+
+// Let sibling module scripts finish before replacing a legacy entry URL.
+if (location.hash === '#telegram' && document.readyState !== 'complete') {
+  window.addEventListener('load', startWorkspace, { once: true });
+} else {
+  startWorkspace();
+}

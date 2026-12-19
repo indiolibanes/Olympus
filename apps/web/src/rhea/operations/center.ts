@@ -301,6 +301,8 @@ function mountOperationsCenter(root: HTMLElement) {
   async function update() {
     window.clearTimeout(timer);
     if (document.hidden || suspended || changing) return;
+    // The legacy workspace entry is leaving for the Library on load.
+    if (location.hash === '#telegram' && document.querySelector('[data-rhea-view]')) return;
     request?.abort();
     const controller = new AbortController();
     request = controller;
