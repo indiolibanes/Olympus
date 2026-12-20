@@ -22,10 +22,15 @@ test('folders are listed before files, and both are labelled sections', () => {
   assert.match(page, /aria-labelledby="gd-files-title"/);
 });
 
-test('the connect link works without scripts and returns to this page', () => {
-  assert.match(page, /id="gd-connect" href=\{apiPath\('mobile-drive-connect'\) \+ '\?from=' \+ origin\}/);
+test('the consent card waits for the session check and keeps a no-script connect link', () => {
+  const consent = page.match(/<section[^>]*id="gd-consent"[^>]*>/)[0];
+  assert.match(consent, /\shidden\b/);
+  assert.match(page, /const connectUrl = apiPath\('mobile-drive-connect'\) \+ '\?from=' \+ origin/);
   assert.match(page, /const origin = collection \? 'iris' : 'gdrive'/);
-  assert.doesNotMatch(page.match(/<a[^>]*id="gd-connect"[^>]*>/)[0], /target=|\shidden/);
+  assert.match(page, /id="gd-connect" href=\{connectUrl\}/);
+  const fallback = page.match(/<noscript>[\s\S]*?<\/noscript>/)[0];
+  assert.match(fallback, /<a[^>]*href=\{connectUrl\}[^>]*>/);
+  assert.doesNotMatch(fallback, /target=|\shidden\b/);
 });
 
 test('the page keeps the CSP: no inline styles, no inline handlers, only the pinned model host', () => {
