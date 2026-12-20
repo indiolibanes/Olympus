@@ -24,7 +24,7 @@ const origin = collection ? 'iris' : 'gdrive';
 const connectUrl = apiPath('mobile-drive-connect') + '?from=' + origin;
 const connectDescription = 'A RHEA pede acesso completo ao Drive para listar, renomear, mover, copiar, favoritar e enviar à lixeira. Nada é apagado de forma definitiva.';
 
-const links = [['/rhea/arquivos', 'Drive'], ['/rhea#assistente', 'Assistente'], ['/rhea/mega', 'MEGA'], ['/rhea/iris', 'Íris'], ['/rhea/library', 'Telegram'], ['/rhea/acervo', 'Nuvem'], ['/rhea/gdrive', 'Meu Drive']];
+const links = [['/rhea/arquivos', 'Drive'], ['/rhea#assistente', 'Assistente'], ['/rhea/mega', 'MEGA'], ['/rhea/iris', 'Íris'], ['/rhea/library', 'Telegram'], ['/rhea/acervo', 'Nuvem'], ['/rhea/gdrive', 'Meu Drive'], ['/rhea/scrinium', 'Scrinium']];
 // The recognition models (pinned MediaPipe weights) are the only cross-origin download. Images stay in the tab.
 if (collection) {
   Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
@@ -50,7 +50,7 @@ if (collection) {
     <aside class="sidebar prism-surface">
       <a class="brand" href="/rhea" aria-label="Voltar à RHEA"><RheaFace rows={7} /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
       <nav class="side-nav" aria-label="Navegação da RHEA">
-        {links.map(([href, label]) => <a href={href} aria-current={label === currentPage ? 'page' : undefined}>{label === 'Assistente' ? (<span class="rhea-brand-stack" aria-hidden="true"><BrandIcon provider="gpt" /><BrandIcon provider="claude" /><BrandIcon provider="gemini" /></span>) : <BrandIcon provider={label === 'MEGA' ? 'mega' : label === 'Íris' ? 'iris' : label === 'Telegram' || label === 'Nuvem' ? 'telegram' : 'drive'} />}{label}</a>)}
+        {links.map(([href, label]) => <a href={href} aria-current={label === currentPage ? 'page' : undefined}>{label === 'Assistente' ? (<span class="rhea-brand-stack" aria-hidden="true"><BrandIcon provider="gpt" /><BrandIcon provider="claude" /><BrandIcon provider="gemini" /></span>) : <BrandIcon provider={label === 'Scrinium' ? 'scrinium' : label === 'MEGA' ? 'mega' : label === 'Íris' ? 'iris' : label === 'Telegram' || label === 'Nuvem' ? 'telegram' : 'drive'} />}{label}</a>)}
       </nav>
     </aside>
     <div class="workspace">
@@ -59,7 +59,7 @@ if (collection) {
           <a class="brand" href="/rhea" aria-label="Voltar à RHEA"><RheaFace rows={7} /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
         </div>
         <nav class="section-nav" aria-label="Navegação da RHEA">
-          {links.map(([href, label]) => <a href={href} aria-current={label === currentPage ? 'page' : undefined}>{label === 'Assistente' ? (<span class="rhea-brand-stack" aria-hidden="true"><BrandIcon provider="gpt" /><BrandIcon provider="claude" /><BrandIcon provider="gemini" /></span>) : <BrandIcon provider={label === 'MEGA' ? 'mega' : label === 'Íris' ? 'iris' : label === 'Telegram' || label === 'Nuvem' ? 'telegram' : 'drive'} />}{label}</a>)}
+          {links.map(([href, label]) => <a href={href} aria-current={label === currentPage ? 'page' : undefined}>{label === 'Assistente' ? (<span class="rhea-brand-stack" aria-hidden="true"><BrandIcon provider="gpt" /><BrandIcon provider="claude" /><BrandIcon provider="gemini" /></span>) : <BrandIcon provider={label === 'Scrinium' ? 'scrinium' : label === 'MEGA' ? 'mega' : label === 'Íris' ? 'iris' : label === 'Telegram' || label === 'Nuvem' ? 'telegram' : 'drive'} />}{label}</a>)}
         </nav>
       </header>
       <main class="gd-main" id="conteudo" tabindex="-1">

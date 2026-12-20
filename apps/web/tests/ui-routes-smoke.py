@@ -1,6 +1,6 @@
 """Stage 1 route test: every build output loads cleanly at 390 and 1200 px.
 
-For each of the 11 HTML outputs (the 10 RHEA routes and the site root) this checks the HTTP status,
+For every RHEA page and the site root this checks the HTTP status,
 the Content Security Policy, the console, page errors, CSP violations and network containment. It also
 covers fragment entry on the workspace and the Cloud redirect.
 
@@ -37,7 +37,7 @@ from workspace_face import (  # noqa: E402
 
 GOLDEN = Path(__file__).resolve().parent / 'support' / 'golden' / 'csp.json'
 OUTPUTS = ['/', '/rhea', '/rhea/arquivos', '/rhea/gdrive', '/rhea/mega', '/rhea/cloud', '/rhea/acervo',
-           '/rhea/image-catalog', '/rhea/library', '/rhea/iris', '/rhea/iris/acervo']
+           '/rhea/image-catalog', '/rhea/library', '/rhea/iris', '/rhea/iris/acervo', '/rhea/scrinium']
 # Where each output must end up after load (the Python server and Pages both add the trailing slash).
 LANDS_ON = {output: (output.rstrip('/') + '/') if output != '/' else '/' for output in OUTPUTS}
 LANDS_ON['/rhea/cloud'] = '/rhea/acervo/'
@@ -128,6 +128,14 @@ def visit(harness, output, viewport):
         assert page.title(), f'{output}: empty title'
         if output in ('/rhea', '/rhea/arquivos'):
             check_workspace_nav(page, viewport)
+        if output == '/rhea/scrinium':
+            rail = page.locator('nav.' + ('section-nav' if viewport == 'mobile' else 'side-nav'))
+            expect(rail.get_by_role('link', name='Scrinium')).to_have_attribute('aria-current', 'page')
+            expect(rail.get_by_role('link', name='Google Drive')).to_have_attribute('href', '/rhea#explorador')
+            expect(page.get_by_role('heading', name='Scrinium', exact=True)).to_be_visible()
+            expect(page.get_by_role('link', name='Abrir Obsidian')).to_have_attribute('href', 'obsidian://open')
+            assert page.locator('.scrinium-hero img').evaluate("img => new URL(img.currentSrc).pathname") == '/rhea-ui/brands/scrinium.svg'
+            assert page.evaluate('document.documentElement.scrollWidth === window.innerWidth'), viewport
         scenario.assert_clean()
 
 
