@@ -21,6 +21,8 @@ interface Props { collection?: boolean }
 const { collection = false } = Astro.props;
 const currentPage = collection ? 'Íris' : 'Meu Drive';
 const origin = collection ? 'iris' : 'gdrive';
+const connectUrl = apiPath('mobile-drive-connect') + '?from=' + origin;
+const connectDescription = 'A RHEA pede acesso completo ao Drive para listar, renomear, mover, copiar, favoritar e enviar à lixeira. Nada é apagado de forma definitiva.';
 
 const links = [['/rhea/arquivos', 'Drive'], ['/rhea#assistente', 'Assistente'], ['/rhea/mega', 'MEGA'], ['/rhea/iris', 'Íris'], ['/rhea/library', 'Telegram'], ['/rhea/acervo', 'Nuvem'], ['/rhea/gdrive', 'Meu Drive']];
 // The recognition models (pinned MediaPipe weights) are the only cross-origin download. Images stay in the tab.
@@ -81,14 +83,21 @@ if (collection) {
         </header>
 
         {!collection && <ActivityLog scope="drive" />}
-        <section class="gd-card gd-consent" id="gd-consent" aria-labelledby="gd-consent-title">
+        <section class="gd-card gd-consent" id="gd-consent" aria-labelledby="gd-consent-title" hidden>
           <h2 id="gd-consent-title">Conectar o Meu Drive</h2>
-          <p id="gd-consent-text">A RHEA pede acesso completo ao Drive para listar, renomear, mover, copiar, favoritar e enviar à lixeira. Nada é apagado de forma definitiva.</p>
+          <p id="gd-consent-text">{connectDescription}</p>
           <p class="meta muted" id="gd-setup" role="status"></p>
-          <a class="gd-primary" id="gd-connect" href={apiPath('mobile-drive-connect') + '?from=' + origin}>Autorizar acesso ao Drive completo</a>
+          <a class="gd-primary" id="gd-connect" href={connectUrl}>Autorizar acesso ao Drive completo</a>
           <button class="gd-btn" id="gd-retry" type="button" hidden>Verificar conexão novamente</button>
-          <noscript><p>Ative o JavaScript para navegar pelo Drive.</p></noscript>
         </section>
+        <noscript>
+          <section class="gd-card gd-consent" aria-labelledby="gd-noscript-title">
+            <h2 id="gd-noscript-title">Conectar o Meu Drive</h2>
+            <p>{connectDescription}</p>
+            <a class="gd-primary" href={connectUrl}>Autorizar acesso ao Drive completo</a>
+            <p>Ative o JavaScript para navegar pelo Drive.</p>
+          </section>
+        </noscript>
 
         <section class="gd-app" id="gd-app" tabindex="-1" aria-label={collection ? "Navegador de ilustrações" : "Navegador do Meu Drive"} hidden>
           <nav class="gd-rail" id="gd-rail" aria-label={collection ? "Coleções de ilustrações" : "Visões do Drive"}>
