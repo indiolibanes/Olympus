@@ -11,6 +11,7 @@ LINKS = [
     ('/rhea/library', 'Telegram', ['telegram']),
     ('/rhea/acervo', 'Nuvem', ['telegram']),
     ('/rhea/gdrive', 'Meu Drive', ['drive']),
+    ('/rhea/scrinium', 'Scrinium', ['scrinium']),
 ]
 # The other layout's width, used to resize without reloading.
 OTHER_WIDTH = {'mobile': 1200, 'desktop': 390}

@@ -4,13 +4,17 @@ import { workspaceLinks } from './workspace-links';
 
 interface Props {
   class: 'side-nav' | 'section-nav';
+  page?: '/rhea/scrinium';
 }
 
-const { class: className } = Astro.props;
+const { class: className, page } = Astro.props;
 ---
 <nav class={className} aria-label="Navegação da RHEA">
   {workspaceLinks.map(([href, label, icon]) => (
-    <a href={href} aria-current={href === '#explorador' ? 'location' : undefined}>
+    <a
+      href={page && href.startsWith('#') ? '/rhea' + href : href}
+      aria-current={page ? (href === page ? 'page' : undefined) : (href === '#explorador' ? 'location' : undefined)}
+    >
       {typeof icon === 'string'
         ? <BrandIcon provider={icon} />
         : <span class="rhea-brand-stack" aria-hidden="true">{icon.map(provider => <BrandIcon provider={provider} />)}</span>}{label}
