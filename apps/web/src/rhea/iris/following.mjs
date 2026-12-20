@@ -314,8 +314,18 @@ export function mountFollowing({ storage, api, pause, readHistory, getFilters, i
     if (!current || job || isBusy()) return;
     const saved = readRows();
     if (saved.some(row => row.url === current.url)) { render(); return; }
-    if (saved.length >= maxFollows) { status.textContent = 'Você já acompanha 20 tags.'; return; }
-    if (!writeRows([...saved, followRow(current)])) return;
+    if (saved.length >= maxFollows) {
+      status.textContent = 'Você já acompanha ' + maxFollows + ' tags. Remova uma para acompanhar outra.';
+      get('following').open = true;
+      manage.open = true;
+      status.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (!writeRows([...saved, followRow(current)])) {
+      get('following').open = true;
+      status.scrollIntoView({ block: 'nearest' });
+      return;
+    }
     status.textContent = 'Agora acompanhando ' + current.tag + '.';
     get('following').open = true;
   });
