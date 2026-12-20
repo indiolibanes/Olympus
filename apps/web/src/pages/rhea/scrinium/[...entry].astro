@@ -1,0 +1,177 @@
+---
+import '../../../styles/fonts.css';
+import '../../../rhea/tokens.css';
+import '../../../rhea/styles.css';
+import '../../../rhea/tones.css';
+import '../../../rhea/autoral.css';
+import '../../../rhea/ui.css';
+import BrandIcon from '../../../rhea/BrandIcon.astro';
+import RheaFace from '../../../rhea/RheaFace.astro';
+import WorkspaceNav from '../../../rhea/WorkspaceNav.astro';
+import { host, pageTitle } from '../../../rhea/host.mjs';
+import { rheaPages } from '../../../rhea/host-site';
+
+export function getStaticPaths() {
+  return rheaPages ? [{ params: { entry: undefined } }] : [];
+}
+
+const page = '/rhea/scrinium';
+---
+<!doctype html>
+<html lang="pt-BR" data-mode="autoral" data-tone="floresta" data-theme="dark" data-glass="on" data-rhea-page="scrinium">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
+  <meta name="referrer" content="no-referrer">
+  <title>{pageTitle('Scrinium')}</title>
+  <script is:inline src="/rhea-ui/settings.js"></script>
+</head>
+<body>
+  <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+  <div class="shell">
+    <aside class="sidebar prism-surface">
+      <a class="brand" href={host.home} aria-label={host.homeLabel}><RheaFace rows={7} /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
+      <WorkspaceNav class="side-nav" page={page} />
+    </aside>
+    <div class="workspace">
+      <header class="mobile-head prism-surface">
+        <div class="mobile-masthead">
+          <a class="brand" href={host.home} aria-label={host.homeLabel}><RheaFace rows={7} /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
+        </div>
+        <WorkspaceNav class="section-nav" page={page} />
+      </header>
+      <main id="conteudo" class="scrinium-main" tabindex="-1">
+        <header class="scrinium-hero">
+          <div>
+            <h1>Scrinium</h1>
+            <p>Cópias cifradas do seu cofre do Obsidian no Google Drive.</p>
+            <a class="scrinium-open" href="obsidian://open">Abrir Obsidian</a>
+          </div>
+          <picture>
+            <source media="(prefers-reduced-motion: reduce)" srcset="/rhea-ui/brands/scrinium.svg">
+            <img src="/rhea-ui/brands/scrinium-animated.svg" alt="" width="480" height="480">
+          </picture>
+        </header>
+        <section class="scrinium-flow" aria-labelledby="scrinium-flow-title">
+          <h2 id="scrinium-flow-title">Como os backups circulam</h2>
+          <ol>
+            <li><strong>Obsidian</strong><span>O plugin prepara ou restaura a cópia no aparelho.</span></li>
+            <li><strong><code>.zip.age</code></strong><span>A revisão do cofre viaja cifrada.</span></li>
+            <li><strong><BrandIcon provider="drive" />Google Drive</strong><span>Guarda as revisões disponíveis para o cofre.</span></li>
+          </ol>
+          <p>Use o plugin Scrinium no Obsidian para autorizar o Drive e acompanhar as transferências.</p>
+        </section>
+      </main>
+    </div>
+  </div>
+</body>
+</html>
+<style>
+  .scrinium-main {
+    max-inline-size: 72rem;
+    margin-inline: auto;
+    padding: clamp(1rem, 4vw, 3rem);
+  }
+  .scrinium-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(11rem, 17rem);
+    align-items: center;
+    gap: clamp(1rem, 5vw, 4rem);
+    border: 1px solid #705a3a;
+    border-radius: 1.45rem;
+    padding: clamp(1.35rem, 5vw, 4rem);
+    color: #f2e6d1;
+    background: radial-gradient(ellipse at 85% 40%, #34251a, transparent 60%), #181310;
+  }
+  .scrinium-hero h1 {
+    margin: 0;
+    color: inherit;
+    font-family: var(--font-heading);
+    font-size: clamp(2.75rem, 5.5vw, 5.5rem);
+    font-weight: 650;
+    letter-spacing: -.045em;
+    line-height: 1;
+  }
+  .scrinium-hero p {
+    max-inline-size: 29ch;
+    margin: 1rem 0 1.45rem;
+    color: #dfccb1;
+    font-size: clamp(1rem, 2vw, 1.18rem);
+  }
+  .scrinium-hero picture {
+    display: block;
+    width: 100%;
+    max-inline-size: 17rem;
+    justify-self: center;
+  }
+  .scrinium-hero img {
+    width: 100%;
+    height: auto;
+    display: block;
+    border-radius: 23%;
+    border: 1px solid #524029;
+    background: #14110e;
+  }
+  .scrinium-open {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 2.75rem;
+    border-radius: .45rem;
+    padding-inline: 1rem;
+    background: #edd5a7;
+    color: #21160d;
+    font-weight: 750;
+    text-decoration: none;
+  }
+  .scrinium-open:hover { background: #f9e3be; }
+  .scrinium-open:focus-visible { outline: 2px solid #f9e3be; outline-offset: 4px; }
+  .scrinium-flow { margin-block-start: clamp(1.65rem, 4vw, 3rem); }
+  .scrinium-flow h2 { margin-block-end: .85rem; }
+  .scrinium-flow ol {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .scrinium-flow li {
+    position: relative;
+    display: grid;
+    align-content: start;
+    gap: .4rem;
+    padding: .9rem 1rem;
+    border: var(--rule);
+    border-radius: .7rem;
+    background: var(--color-surface);
+  }
+  .scrinium-flow li + li::before, .scrinium-flow li + li::after {
+    content: '';
+    position: absolute;
+    inset-block-start: calc(50% - .22rem);
+    inline-size: .44rem;
+    block-size: .44rem;
+    border: solid var(--color-accent);
+    border-width: .11rem .11rem 0 0;
+  }
+  .scrinium-flow li + li::before {
+    inset-inline-start: -1.04rem;
+    transform: rotate(45deg);
+  }
+  .scrinium-flow li + li::after {
+    inset-inline-start: -1.21rem;
+    transform: rotate(-135deg);
+  }
+  .scrinium-flow strong { display: flex; align-items: center; gap: .45rem; }
+  .scrinium-flow span, .scrinium-flow p { color: var(--color-text-muted); }
+  .scrinium-flow p { margin-block: .9rem 0; }
+  @media (max-width: 680px) {
+    .scrinium-hero { grid-template-columns: 1fr; gap: 1.2rem; }
+    .scrinium-hero picture { grid-row: 1; max-inline-size: 9.5rem; justify-self: start; }
+    .scrinium-flow ol { grid-template-columns: 1fr; gap: 1.4rem; }
+    .scrinium-flow li + li::before, .scrinium-flow li + li::after { inset-inline-start: 1rem; }
+    .scrinium-flow li + li::before { inset-block-start: -.82rem; transform: rotate(135deg); }
+    .scrinium-flow li + li::after { inset-block-start: -1.11rem; transform: rotate(-45deg); }
+  }
+</style>

@@ -1,4 +1,4 @@
-type Brand = 'drive' | 'gpt' | 'claude' | 'gemini' | 'mega' | 'iris' | 'telegram';
+type Brand = 'drive' | 'gpt' | 'claude' | 'gemini' | 'mega' | 'iris' | 'telegram' | 'scrinium';
 type WorkspaceLink = readonly [href: string, label: string, icon: Brand | readonly Brand[]];
 
 export const workspaceLinks = [
@@ -9,4 +9,5 @@ export const workspaceLinks = [
   ['/rhea/library', 'Telegram', 'telegram'],
   ['/rhea/acervo', 'Nuvem', 'telegram'],
   ['/rhea/gdrive', 'Meu Drive', 'drive'],
+  ['/rhea/scrinium', 'Scrinium', 'scrinium'],
 ] as const satisfies readonly WorkspaceLink[];
