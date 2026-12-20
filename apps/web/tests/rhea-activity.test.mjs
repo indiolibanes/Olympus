@@ -63,6 +63,21 @@ test('Iris routes Pixiv by artist ID and carries the Danbooru identity across an
   assert.equal(irisDriveMappings({ ...settings, SHAFT_ARTISTS: '[{}]' }, 'actor'), null);
 });
 
+test('Iris routes saved Danbooru collaborations to a credited gallery artist', () => {
+  const job = { platform: 'danbooru', label: 'Danbooru · selected_artist' };
+  const credits = [{ name: 'collaborator' }, { name: 'selected_artist' }];
+  const entry = { metadata: { provedor_download: 'danbooru', artistas: credits } };
+  const mappings = [{ tag: 'selected_artist', folder: 'selectedDestination' }];
+  assert.deepEqual(archiveArtist(job, entry, mappings), {
+    collection: 'Danbooru', mapped: 'selectedDestination', pixiv: null, name: 'selected_artist',
+  });
+  assert.deepEqual(entry.metadata.artistas, [{ name: 'collaborator' }, { name: 'selected_artist' }]);
+  assert.throws(() => archiveArtist({ ...job, label: 'Danbooru · unrelated_tag' }, entry, mappings), /autoria/);
+  assert.throws(() => archiveArtist({ ...job, label: 'Danbooru · #123' }, entry, mappings), /autoria/);
+  assert.throws(() => archiveArtist(job, { metadata: { ...entry.metadata, provedor_download: 'pixiv' } },
+    mappings), /autoria/);
+});
+
 test('Iris accepts only canonical artist folders and checks the current branch and media type', async () => {
   const editable = { canAddChildren: true };
   const folder = (id, name, parent, capabilities) => ({ id, name, parents: parent ? [parent] : [],
