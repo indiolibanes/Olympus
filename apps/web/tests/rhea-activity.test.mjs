@@ -63,6 +63,21 @@ test('Iris routes Pixiv by artist ID and carries the Danbooru identity across an
   assert.equal(irisDriveMappings({ ...settings, SHAFT_ARTISTS: '[{}]' }, 'actor'), null);
 });
 
+test('Danbooru collaborations route only to an explicitly credited gallery artist', () => {
+  const job = { platform: 'danbooru', label: 'Danbooru · synthetic_artist' };
+  const artists = [{ name: 'another_artist' }, { name: 'synthetic_artist' }];
+  const metadata = { provedor_download: 'danbooru', artistas: artists };
+  const entry = { metadata };
+  assert.deepEqual(archiveArtist(job, entry, []), {
+    collection: 'Danbooru', mapped: null, name: 'synthetic_artist', pixiv: null,
+  });
+  assert.deepEqual(metadata.artistas, artists);
+  assert.throws(() => archiveArtist({ ...job, label: 'Danbooru · uncredited' }, entry, []), /autoria/);
+  assert.throws(() => archiveArtist({ platform: 'danbooru' }, entry, []), /autoria/);
+  assert.throws(() => archiveArtist({ ...job, platform: 'pixiv' }, entry, []), /autoria/);
+  assert.throws(() => archiveArtist(job, { metadata: { ...metadata, provedor_download: 'pixiv' } }, []), /autoria/);
+});
+
 test('Iris accepts only canonical artist folders and checks the current branch and media type', async () => {
   const editable = { canAddChildren: true };
   const folder = (id, name, parent, capabilities) => ({ id, name, parents: parent ? [parent] : [],

@@ -117,3 +117,79 @@ def following_saved(h, viewport):
         assert p.evaluate('key => JSON.parse(localStorage.getItem(key))', KEY) == []
         s.assert_clean()
         print(viewport, 'saved follows, filtered previews and keyboard focus')
+
+
+def following_capacity(h, viewport):
+    """A verified owner can reach fifty follows; limits and storage failures are visible."""
+    tags = [f'synthetic_tag_{i}' for i in range(51)]
+    url = lambda tag: SOURCE + '/posts?tags=' + tag
+    entries = [dict(tag=tag, url=url(tag), after=POST_ID, followedAt=1, items=[]) for tag in tags[:49]]
+    scans = []
+
+    def api(action, route, request):
+        if action != 'iris' or request.method != 'POST':
+            return False
+        data = request.post_data_json
+        if data.get('mode') != 'scan' or 'after' in data:
+            return 'unhandled'
+        tag = next(tag for tag in tags if url(tag) == data['url'])
+        scans.append(tag)
+        route.fulfill(json=dict(platform='danbooru', label='Synthetic', next=None,
+                                items=[dict(name='Synthetic.png', token='fixture-file', historyKey='fixture-history',
+                                            page=f'{SOURCE}/posts/{POST_ID}', postId=POST_ID, adult=False)],
+                                follow=dict(tag=tag, url=url(tag), latestId=POST_ID)))
+        return True
+
+    with h.scenario('Íris follow capacity and persistent failure feedback', viewport, api=api) as s:
+        p = s.page
+        p.goto(h.base + '/rhea/iris/')
+        expect(p.locator('#iris-url')).to_be_enabled()
+        expect(p.locator('#iris-following-update')).to_be_disabled()
+        # Inject the already persisted owner-scoped rows after startup to avoid 49 scheduled network checks.
+        p.evaluate('''([key, rows]) => {
+            const data = JSON.stringify(rows);
+            localStorage.setItem(key, data);
+            dispatchEvent(new StorageEvent('storage', {key, newValue: data, storageArea: localStorage}));
+        }''', [KEY, entries])
+        expect(p.locator('#iris-following-update')).to_be_enabled()
+        status = p.locator('#iris-following-status')
+        follow = p.locator('#iris-follow')
+
+        def search(tag):
+            p.locator('#iris-url').fill(url(tag))
+            p.locator('#iris-scan').click()
+            expect(follow).to_be_enabled()
+            expect(p.locator('#iris-scan')).to_be_enabled()
+
+        search(tags[49])
+        # Inject a synthetic quota failure for the owner key only.
+        p.evaluate('''key => {
+            const original = Storage.prototype.setItem;
+            Storage.prototype.setItem = function(name, value) {
+                if (name === key) {
+                    Storage.prototype.setItem = original;
+                    throw new DOMException('Synthetic quota failure', 'QuotaExceededError');
+                }
+                return original.call(this, name, value);
+            };
+        }''', KEY)
+        follow.click()
+        expect(status).to_be_visible()
+        expect(status).to_have_text('Não foi possível salvar o acompanhamento neste navegador.')
+        assert p.evaluate('key => JSON.parse(localStorage.getItem(key)).length', KEY) == 49
+        follow.click()
+        expect(status).to_have_text(f'Agora acompanhando {tags[49]}.')
+        assert p.evaluate('key => JSON.parse(localStorage.getItem(key)).length', KEY) == 50
+        search(tags[50])
+        follow.click()
+        expect(status).to_be_visible()
+        expect(p.locator('#iris-following-manage')).to_have_js_property('open', True)
+        expect(status).to_have_text('Você já acompanha 50 tags. Remova uma para acompanhar outra.')
+        assert p.evaluate('key => JSON.parse(localStorage.getItem(key)).length', KEY) == 50
+        p.locator('#iris-bundle-toggle').click()
+        p.locator('#iris-following-links').fill('\n'.join(url(tag) for tag in tags[:21]))
+        p.locator('#iris-following-add').click()
+        expect(p.locator('#iris-following-bundle-status')).to_have_text('Cole até 20 links por vez.')
+        assert scans == tags[49:]
+        s.assert_clean()
+        print(viewport, '50 followed tags, quota failure and separate 20-link intake limit')
