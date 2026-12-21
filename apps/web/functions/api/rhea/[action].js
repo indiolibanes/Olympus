@@ -88,11 +88,13 @@ async function bodyJson(request) {
   try { return JSON.parse(text + streamDecoder.decode()); }
   catch { throw new RheaError(400, 'Dados da operação inválidos.'); }
 }
+const validCookieKey = secret => typeof secret === 'string' && /^[a-zA-Z0-9_-]{43,128}$/.test(secret);
+
 function driveSetupIssue(env) {
   if (!/^[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(env.RHEA_GOOGLE_CLIENT_ID ?? '')) return 'google_client_id';
   if (typeof env.RHEA_GOOGLE_CLIENT_SECRET !== 'string' || !env.RHEA_GOOGLE_CLIENT_SECRET ||
       /\s/.test(env.RHEA_GOOGLE_CLIENT_SECRET)) return 'google_client_secret';
-  if (!/^[a-zA-Z0-9_-]{43,128}$/.test(env.RHEA_COOKIE_KEY ?? '')) return 'cookie_key';
+  if (!validCookieKey(env.RHEA_COOKIE_KEY)) return 'cookie_key';
   if (env.RHEA_DRIVE_PERSISTENCE === 'true' && !persistentDrive(env)) return 'drive_persistence_config';
   return null;
 }
@@ -576,7 +578,9 @@ export async function onRequest({ request, env, data, params }) {
       // Distinguish callback failures (no cookie) from expired, changed-key or mismatched sessions.
       const sessionState = driveIssue ? 'unconfigured'
         : session ? 'connected' : reauthorize ? 'reauthorization_required' : sessionCookiePresent ? 'unrecognized' : 'absent';
-      const queueOwner = driveIssue ? null : encode(new Uint8Array(await crypto.subtle.sign('HMAC',
+      // The verified Access actor owns local Iris and queue records even before
+      // Google OAuth is set up. Drive operations still require a linked account.
+      const queueOwner = !validCookieKey(env.RHEA_COOKIE_KEY) ? null : encode(new Uint8Array(await crypto.subtle.sign('HMAC',
         await crypto.subtle.importKey('raw', encoder.encode(env.RHEA_COOKIE_KEY),
           { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), encoder.encode('rhea-queue:' + sub))));
       return json({ queueOwner, persistentDrive: Boolean(persistentDrive(env)), persistentSession: Boolean(session?.linkId), drive: !driveIssue, driveIssue, account: session?.name ?? null, accountId: session?.account ?? null,

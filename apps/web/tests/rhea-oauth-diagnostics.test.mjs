@@ -10,9 +10,9 @@ const env = {
   RHEA_COOKIE_KEY: 'a'.repeat(43),
 };
 const data = { cloudflareAccess: { JWT: { payload: { sub: 'fixture-subject' } } } };
-const call = (action, { bindings = {}, query = '', headers } = {}) => onRequest({
+const call = (action, { bindings = {}, query = '', headers, accessData = data } = {}) => onRequest({
   request: new Request(origin + '/api/rhea/' + action + query, { headers }),
-  env: { ...env, ...bindings }, data, params: { action },
+  env: { ...env, ...bindings }, data: accessData, params: { action },
 });
 
 test('reports only the incomplete Drive setup step in authenticated status', async () => {
@@ -39,6 +39,28 @@ test('reports only the incomplete Drive setup step in authenticated status', asy
   })).json();
   assert.equal(invalid.sessionState, 'unrecognized');
   assert.equal(invalid.account, null);
+});
+
+test('local Iris ownership does not depend on Google OAuth configuration', async t => {
+  t.mock.method(globalThis, 'fetch', async () => { throw new Error('No network is required for local ownership'); });
+  const disconnected = { RHEA_GOOGLE_CLIENT_ID: undefined, RHEA_GOOGLE_CLIENT_SECRET: undefined };
+  const first = await (await call('status', { bindings: disconnected })).json();
+  assert.equal(first.drive, false);
+  assert.equal(first.driveIssue, 'google_client_id');
+  assert.equal(first.sessionState, 'unconfigured');
+  assert.equal(first.accountId, null);
+  assert.match(first.queueOwner, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(first.queueOwner, (await (await call('status')).json()).queueOwner,
+    'enabling Google OAuth must not strand the same Access actor’s local records');
+  const second = await (await call('status', { bindings: disconnected,
+    accessData: { cloudflareAccess: { JWT: { payload: { sub: 'other-fixture-subject' } } } } })).json();
+  assert.notEqual(first.queueOwner, second.queueOwner);
+  const invalid = await (await call('status', { bindings: { ...disconnected, RHEA_COOKIE_KEY: 'short' } })).json();
+  assert.equal(invalid.queueOwner, null);
+  const rotated = await (await call('status', { bindings: { ...disconnected, RHEA_COOKIE_KEY: 'b'.repeat(43) } })).json();
+  assert.notEqual(rotated.queueOwner, first.queueOwner);
+  assert.equal((await call('status', { bindings: disconnected, accessData: {} })).status, 401);
+  assert.equal((await call('files', { bindings: disconnected })).status, 503);
 });
 
 test('requires the original authorization state and distinguishes revoked consent from client setup', async t => {
