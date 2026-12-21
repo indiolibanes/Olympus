@@ -50,8 +50,12 @@ export function archiveArtist(job, entry, mappings, legacy = false) {
   const destination = provider === 'danbooru' ? 'Danbooru' : provider === 'pixiv' ? 'Shaft' : null;
   if (!destination) throw new Error('A origem desta ilustração não tem um destino no acervo.');
   const artists = artistCredits(metadata.artistas);
-  if (artists.length !== 1) throw new Error('Confirme a autoria da ilustração antes de enviá-la ao Drive.');
-  const artist = artists[0];
+  const galleryPrefix = 'Danbooru · ';
+  const galleryArtist = destination === 'Danbooru' && job.platform === 'danbooru' && job.label?.startsWith(galleryPrefix)
+    ? job.label.slice(galleryPrefix.length) : null;
+  // A saved artist gallery can route a collaboration while retaining every credit.
+  const artist = artists.length === 1 ? artists[0] : artists.find(credit => credit.name === galleryArtist);
+  if (!artist) throw new Error('Confirme a autoria da ilustração antes de enviá-la ao Drive.');
   const pixiv = destination === 'Shaft' && pixivId.test(artist.id ?? '') ? artist.id : null;
   if (destination === 'Shaft' && !pixiv) throw new Error('O Pixiv não informou um ID de artista verificável.');
   const tags = destination === 'Danbooru' ? [artist.name] : (entry.danbooruArtists ?? []);
