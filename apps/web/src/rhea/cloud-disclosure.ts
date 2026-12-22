@@ -224,7 +224,7 @@ export function startDisclosure({ apiPath, fileKind, kindLabel, shortDate, forma
         renderSelection();
         retry.hidden = data.configured !== false;
         status.textContent = data.configured === false
-          ? 'O Drive completo precisa ser configurado neste workspace. Use a pasta Horologiarius RHEA abaixo enquanto isso.'
+          ? 'O Drive completo precisa ser configurado neste workspace. Use a pasta de trabalho abaixo enquanto isso.'
           : 'Autorize o acesso ao Meu Drive para abrir pastas que já existem na conta.';
         return;
       }
