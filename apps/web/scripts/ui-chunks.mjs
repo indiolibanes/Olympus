@@ -41,7 +41,7 @@ for (const file of files) {
     (imports[target] ??= []).push('/' + file);
   }
 }
-assert.equal(Object.keys(routes).length, 12, 'Unexpected HTML output count');
+assert.equal(Object.keys(routes).length, 13, 'Unexpected HTML output count');
 for (const [route, urls] of Object.entries(routes)) {
   for (const url of urls) {
     assert(assets[url], route + ' missing asset ' + url);

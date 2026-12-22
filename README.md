@@ -19,7 +19,7 @@
 
 **A self-hosted workspace for private digital libraries.**
 
-Olympus helps you organize private digital libraries across Google Drive, MEGA and Telegram. It combines file organization, specialized library modules, Íris for visual discovery and organization, controlled Telegram publication workflows, a dedicated Telegram storage interface and a remote Model Context Protocol (MCP) gateway for assistants you authorize.
+Olympus helps you organize private digital libraries across Google Drive, MEGA and Telegram. It combines file organization, specialized library modules, Íris for visual discovery and organization, controlled Telegram publication workflows, a dedicated Telegram storage interface, Scrinium encrypted Obsidian backups and a remote Model Context Protocol (MCP) gateway for assistants you authorize.
 
 Olympus is software you deploy in your own infrastructure—not a hosted service that takes custody of your files. The web workspace, remote MCP Worker and isolated Telegram reader have distinct trust boundaries. This repository is the canonical source of the interface; other hosts consume verified mirrors.
 
@@ -31,13 +31,14 @@ Olympus is software you deploy in your own infrastructure—not a hosted service
   <a href="#íris"><img alt="Íris" src="docs/brand/iris-mark.svg" height="36"></a>&nbsp;&nbsp;
   <a href="https://telegram.org/"><img alt="Telegram" src="apps/web/public/rhea-ui/brands/telegram.svg" height="36"></a>&nbsp;&nbsp;
   <a href="https://mega.io/"><img alt="MEGA" src="apps/web/public/rhea-ui/brands/mega.svg" height="36"></a>&nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="#scrinium"><img alt="Scrinium" src="apps/web/public/rhea-ui/brands/scrinium.svg" height="36"></a>&nbsp;&nbsp;&nbsp;&nbsp;
   <a href="https://drive.google.com/"><img alt="Google Drive" src="apps/web/public/rhea-ui/brands/drive.svg" height="36"></a>&nbsp;&nbsp;&nbsp;&nbsp;
   <a href="https://chatgpt.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="apps/web/public/rhea-ui/brands/gpt.svg"><img alt="ChatGPT" src="https://commons.wikimedia.org/wiki/Special:FilePath/ChatGPT-Logo.svg" height="36"></picture></a>&nbsp;&nbsp;
   <a href="https://claude.ai/"><img alt="Claude" src="apps/web/public/rhea-ui/brands/claude.svg" height="36"></a>&nbsp;&nbsp;
   <a href="https://gemini.google.com/"><img alt="Gemini" src="apps/web/public/rhea-ui/brands/gemini.svg" height="36"></a>
 </p>
 
-Íris is Olympus’s visual discovery and organization module. Google Drive, MEGA and Telegram are storage and library integrations. ChatGPT, Claude and Gemini can connect through MCP when the client supports the configured endpoint and OAuth flow.
+Íris is Olympus’s visual discovery and organization module, and Scrinium covers encrypted Obsidian backups. Google Drive, MEGA and Telegram are storage and library integrations. ChatGPT, Claude and Gemini can connect through MCP when the client supports the configured endpoint and OAuth flow.
 
 ## Capabilities at a glance
 
@@ -45,6 +46,7 @@ Olympus is software you deploy in your own infrastructure—not a hosted service
 | --- | --- | --- |
 | **Google Drive** | Browse, search, preview, download, upload and organize files. | The app workspace and MCP stay within the authorized RHEA tree. Meu Drive uses separate full-Drive consent. |
 | **[Íris](#íris)** | Discover public illustrations, suggest character names, compare against an authorized Drive collection, learn from owner corrections and prepare resumable ZIP archives organized by artist. | Source permissions and browser storage limits apply; lessons stay in the teaching browser. |
+| **Scrinium** | Workspace page for encrypted (`.zip.age`) Obsidian vault backups and restores through Google Drive. | Transfers are run by the Scrinium plugin inside Obsidian, not by the web page. |
 | **MEGA** | Browse and search a shared folder, navigate subfolders and open files in the official client. | Read-only; share link and decrypted names are handled in the browser. |
 | **Telegram Library** | Private forum inventory, A–Z catalog, episode grouping, duplicates, local corrections and Markdown reference imports. | Authorized reader only; incomplete inventories must be identified and resolved before publication. |
 | **Telegram Cloud** | Browse, search and filter private forum topics as folders; download or queue uploads where explicitly enabled. | Dedicated private forum for writes; optional view-only mode and separate reconstruction permissions. |
@@ -72,6 +74,14 @@ Olympus is software you deploy in your own infrastructure—not a hosted service
 - **New illustrations:** follow supported Danbooru tags while the workspace is open and keep a local record of already downloaded posts.
 
 See the [Íris implementation](apps/web/src/rhea/iris), [ZIP checkpoint implementation](apps/web/src/rhea/iris/zip-checkpoint.mjs) and [visual identity guide](docs/brand/IDENTITY.md#íris-mark). Persistent ZIP recovery was exercised with synthetic originals in Chromium in [PR #212](https://github.com/indiolibanes/RHEA/pull/212); that result is not a guarantee of recovery on every physical device.
+
+## Scrinium
+
+<p align="center">
+  <img src="apps/web/public/rhea-ui/brands/scrinium.svg" alt="Scrinium mark" width="96" height="96">
+</p>
+
+Scrinium, at `/olympus/scrinium`, explains how encrypted copies of an Obsidian vault travel to Google Drive. The Scrinium plugin prepares or restores each `.zip.age` copy on the device and manages the Drive authorization.
 
 ## Telegram Library
 
@@ -250,6 +260,7 @@ See the [MCP gateway security contract](docs/mcp-gateway.md), [Library MCP propo
 | Telegram three-post publication pilot | [Staging copy](docs/library/11-staging-copy-pilot.md) |
 | Private forum inventory | [Forum inventory](docs/library/12-private-forum-inventory.md) |
 | Forum mirroring, metadata and letter reconstruction | [Organization and reconstruction runbook](docs/library/13-topic-mirror-pilot.md) |
+| Public home pages | [Olympus home](apps/web/src/pages/index.astro), [RHEA home](apps/web/src/pages/olympus/rhea/index.astro) |
 | Canonical UI and host integration | [Interface mirroring](apps/web/MIRROR.md) |
 | Embedded tab and mobile review | [Embedded Library](docs/library/08-embed-telegram-library.md), [mobile review](docs/library/05-mobile-and-handoff.md) |
 
