@@ -304,7 +304,7 @@ def mock(route):
     elif action == 'mcp-plans':
         response = {'plans': []}
     elif action == 'mcp-start':
-        assert request.post_data_json == {'client': 'synthetic-gpt', 'label': 'Conta de teste'}
+        assert request.post_data_json == {'client': 'synthetic-gpt', 'label': 'ChatGPT'}
         route.fulfill(status=204)
         return
     elif action == 'mcp-unlink':
@@ -396,7 +396,7 @@ with sync_playwright() as playwright:
     expect(page.locator('#assistant-brand-tabs button')).to_have_count(3)
     mcp_available = True
     mcp_legacy = True
-    page.locator('.assistant-advanced summary').click()
+    page.locator('.assistant-advanced > summary').click()
     page.get_by_role('button', name='Atualizar conexões').click()
     expect(page.locator('#mcp-endpoint')).to_have_value('https://mcp.example.test/mcp')
     expect(page.locator('#mcp-notice')).to_contain_text('versão anterior')
@@ -410,7 +410,7 @@ with sync_playwright() as playwright:
     page.get_by_role('button', name='Atualizar conexões').click()
     expect(page.locator('#mcp-endpoint')).to_have_value('https://mcp.example.test/mcp')
     expect(page.locator('#mcp-policy')).to_contain_text('Modo Privado')
-    page.locator('[data-provider="claude"]').click()
+    page.locator('[data-provider="gpt"]').click()
     expect(page.locator('#mcp-notice')).to_contain_text('Conexão preparada')
     page.reload()
     expect(page.get_by_role('button', name='Revogar Celular')).to_be_visible()
