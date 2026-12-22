@@ -296,3 +296,5 @@ main > .intro { margin-block-start: clamp(.8rem, 2.5vw, 1.5rem); }
 #cloud-trail, #cloud-search { margin-block: .75rem; }
 #cloud-items li { padding-block: .5rem; overflow-wrap: anywhere; }
 #cloud-items .rhea-controls { margin-block-start: .25rem; }
+#assistente .assistant-advanced,
+#assistente .assistant-advanced > summary { background: transparent; }
