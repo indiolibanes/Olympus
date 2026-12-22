@@ -195,7 +195,7 @@ test('waits for the network to return and retries a busy Drive', async () => {
   client.image = async id => {
     const status = failures.shift();
     if (status === undefined) return id;
-    offline = status === 0;
+    if (status === 0) offline = true;
     throw Object.assign(new Error('unavailable'), { status });
   };
   const plan = await scanIllustrationDuplicates(client, {
