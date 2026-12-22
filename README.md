@@ -28,17 +28,18 @@ Olympus is software you deploy in your own infrastructure—not a hosted service
 ## Integrations
 
 <p align="center">
+  <a href="https://indiolibanes.dev/olympus/"><img alt="RHEA" src="docs/brand/rhea-face.png" height="36"></a>&nbsp;&nbsp;
   <a href="#íris"><img alt="Íris" src="docs/brand/iris-mark.svg" height="36"></a>&nbsp;&nbsp;
+  <a href="#scrinium"><img alt="Scrinium" src="apps/web/public/rhea-ui/brands/scrinium.svg" height="36"></a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
   <a href="https://telegram.org/"><img alt="Telegram" src="apps/web/public/rhea-ui/brands/telegram.svg" height="36"></a>&nbsp;&nbsp;
-  <a href="https://mega.io/"><img alt="MEGA" src="apps/web/public/rhea-ui/brands/mega.svg" height="36"></a>&nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="#scrinium"><img alt="Scrinium" src="apps/web/public/rhea-ui/brands/scrinium.svg" height="36"></a>&nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="https://drive.google.com/"><img alt="Google Drive" src="apps/web/public/rhea-ui/brands/drive.svg" height="36"></a>&nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="https://mega.io/"><img alt="MEGA" src="apps/web/public/rhea-ui/brands/mega.svg" height="36"></a>&nbsp;&nbsp;
+  <a href="https://drive.google.com/"><img alt="Google Drive" src="apps/web/public/rhea-ui/brands/drive.svg" height="36"></a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
   <a href="https://chatgpt.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="apps/web/public/rhea-ui/brands/gpt.svg"><img alt="ChatGPT" src="https://commons.wikimedia.org/wiki/Special:FilePath/ChatGPT-Logo.svg" height="36"></picture></a>&nbsp;&nbsp;
   <a href="https://claude.ai/"><img alt="Claude" src="apps/web/public/rhea-ui/brands/claude.svg" height="36"></a>&nbsp;&nbsp;
   <a href="https://gemini.google.com/"><img alt="Gemini" src="apps/web/public/rhea-ui/brands/gemini.svg" height="36"></a>
 </p>
 
-Íris is Olympus’s visual discovery and organization module, and Scrinium covers encrypted Obsidian backups. Google Drive, MEGA and Telegram are storage and library integrations. ChatGPT, Claude and Gemini can connect through MCP when the client supports the configured endpoint and OAuth flow.
+RHEA is the face of the workspace, Íris is its visual discovery and organization module, and Scrinium covers encrypted Obsidian backups. Google Drive, MEGA and Telegram are storage and library integrations. ChatGPT, Claude and Gemini can connect through MCP when the client supports the configured endpoint and OAuth flow.
 
 ## Capabilities at a glance
 
