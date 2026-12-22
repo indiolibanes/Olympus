@@ -60,7 +60,7 @@ test('verification fails on an edit made in the host and passes after mirroring 
 
 test('the interface reaches the API only through host.mjs', () => {
   const offenders = execFileSync('grep', ['-rlE', "'/api/(rhea|relay)|X-(Rhea|Relay)-(Account|Reservation|Upload)'", 'src/rhea', 'src/pages/olympus'], { cwd: web, encoding: 'utf8' }).trim().split('\n')
-    .filter(path => !/^src\/olympus\/(host\.mjs|access-gate\.mjs|deployment\.mjs|drive-files\.mjs|mcp\/)/.test(path));
+    .filter(path => !/^src\/rhea\/(host\.mjs|access-gate\.mjs|deployment\.mjs|drive-files\.mjs|mcp\/)/.test(path));
   assert.deepEqual(offenders, []);
 });
 

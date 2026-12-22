@@ -91,5 +91,5 @@ test('the deployment manifests and headers cover the new files', async () => {
   assert.match(headers, /\/olympus\/cloud\/\n {2}Cache-Control: no-store/);
   assert.match(headers, /\/olympus\/acervo\n {2}Cache-Control: no-store/);
   assert.match(headers, /\/olympus\/acervo\/\n {2}Cache-Control: no-store/);
-  for (const file of ['Dockerfile', 'Dockerfile.railway']) assert.match(await read('telegram-mtproto/deploy/' + file), /COPY src\/olympus\/cloud\/contract\.mjs \.\/src\/olympus\/cloud\//);
+  for (const file of ['Dockerfile', 'Dockerfile.railway']) assert.match(await read('telegram-mtproto/deploy/' + file), /COPY src\/rhea\/cloud\/contract\.mjs \.\/src\/rhea\/cloud\//);
 });
