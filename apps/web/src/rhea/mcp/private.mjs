@@ -93,7 +93,7 @@ export function privateMcp(env, origin) {
 
   async function start(actor, input) {
     if (!await access.permits(actor, input?.client)) return null;
-    if (!await db.rate('start:' + actor, 12, 3600)) {
+    if (!await db.rate('start:' + actor, 30, 3600)) {
       throw new DriveError(429, 'Limite de preparações por hora atingido. Tente novamente na próxima hora.', 'mcp_start_rate_limit');
     }
     return access.start(actor, input.client, input.label);
