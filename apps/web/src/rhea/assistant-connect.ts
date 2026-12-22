@@ -11,7 +11,7 @@ export function mountAssistantConnect(services: AssistantServices) {
   // Each button prepares the OAuth connection for that assistant in this browser.
   for (const button of document.querySelectorAll<HTMLButtonElement>('#assistant-brand-tabs button[data-provider]')) {
     button.addEventListener('click', async () => {
-      const name = names[button.dataset.provider ?? ''];
+      const name = names[button.dataset.provider ?? ''] ?? '';
       const client = [...clients.options].find(option => option.text.includes(name));
       if (!client) {
         status.textContent = name + ' ainda não está disponível.';
