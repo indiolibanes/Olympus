@@ -141,7 +141,7 @@ function renderRebuildWait(left = pause.remaining()) {
     return;
   }
   box.hidden = false;
-  say('rebuild-wait-status', 'O Telegram pediu uma pausa. O Olympus retoma sozinha ao fim da espera: ' +
+  say('rebuild-wait-status', 'O Telegram pediu uma pausa. O Olympus retoma sozinho ao fim da espera: ' +
     joinNames([...rebuildPaused.values()]) + '.');
   get('rebuild-wait-timer').textContent = 'Retomada automática em ' + formatWait(left);
 }

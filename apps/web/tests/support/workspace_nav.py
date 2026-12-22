@@ -35,7 +35,7 @@ def check_workspace_nav(page, viewport):
     page.keyboard.press('Enter')
     expect(page.locator('#conteudo')).to_be_focused()
     for rail in rails:
-        expect(rail).to_have_attribute('aria-label', 'Navegação da RHEA')
+        expect(rail).to_have_attribute('aria-label', 'Navegação do Olympus')
         links = rail.locator('a')
         expect(links).to_have_count(len(LINKS))
         for index, (href, label, brands) in enumerate(LINKS):

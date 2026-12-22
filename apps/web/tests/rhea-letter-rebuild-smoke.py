@@ -471,7 +471,7 @@ def scenario_letter_k(playwright, viewport, mobile, label):
     report['telegram_rpc_before_wait'] = rpc()
     # Requests was already read to the end when the letters were counted; the pause holds the letter and backup.
     expect(page.locator('#enrich-rebuild-wait-status')).to_have_text(
-        'O Telegram pediu uma pausa. A RHEA retoma sozinha ao fim da espera: Letter K e backup.')
+        'O Telegram pediu uma pausa. O Olympus retoma sozinho ao fim da espera: Letter K e backup.')
     expect(page.locator('#enrich-inventory-alert')).to_be_hidden()
     expect(page.locator('#enrich-backup-status')).to_have_text('A conferência do backup está em pausa.')
     assert not page.locator('#enrich-rebuild-review').is_visible(), 'no manual "build preview" button in the normal path'
