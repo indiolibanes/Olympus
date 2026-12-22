@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/brand/olympus-banner.svg" alt="Olympus: born of Olympus. Your libraries, one summit." width="100%">
+  <img src="docs/brand/olympus-banner.svg" alt="Olympus: born of RHEA. Your libraries, one summit." width="100%">
 </p>
 
 <p align="center">
