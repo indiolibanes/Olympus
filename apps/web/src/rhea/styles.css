@@ -228,6 +228,10 @@ footer { border-top: var(--rule); padding: .65rem clamp(1.1rem, 4vw, 4rem); colo
 .assistant-modes textarea { display: block; width: 100%; box-sizing: border-box; }
 .assistant-modes .editorial-action, #mcp-review .editorial-action, #mcp-proposals .editorial-action { min-block-size: 44px; }
 .mcp-connection { overflow-wrap: anywhere; }
+/* The assistant cards are the only boxes: the panel around them adds no second frame. */
+#assistente #mcp-review { padding: 0; border: 0; background: none; box-shadow: none; }
+#assistente #mcp-notice:empty { display: none; }
+#mcp-grants { padding: 0; }
 .mcp-agent { list-style: none; margin-block: .75rem; padding: 1rem; border: var(--rule); border-radius: .75rem; }
 .mcp-agent-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
 .mcp-agent h3 { display: flex; align-items: center; gap: .6rem; margin: 0; }
