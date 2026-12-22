@@ -7,7 +7,7 @@
   display: block;
   width: 3.5rem;
   height: 3.5rem;
-  margin-block-end: .75rem;
+  margin: 0 auto .75rem;
 }
 .home-lede {
   margin-block-start: .6rem;
