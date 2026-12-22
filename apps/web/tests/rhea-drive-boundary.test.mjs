@@ -35,10 +35,10 @@ function fixture({ movedRoot = false } = {}) {
       return Response.json(added);
     }
     if (id === 'files') {
-      const name = / and name = '([^']+)'/.exec(q)?.[1];
+      const names = [...q.matchAll(/(?:\(| or | and )name = '([^']+)'/g)].map(match => match[1]);
       const parent = /'([^']+)' in parents/.exec(q)?.[1];
       return Response.json({ files: [...entities.values()].filter(node => node.parents.includes(parent === 'root' ? 'my-drive' : parent) &&
-        (!name || node.name === name) && !node.trashed) });
+        (!names.length || names.includes(node.name)) && !node.trashed) });
     }
     if (opts.method === 'PATCH') {
       writes.push(id);
@@ -112,4 +112,19 @@ test('folder upload recognizes its own previous write and refuses unrelated name
   await assert.rejects(f.service().createFolder('folder-deep', 'Trip', anotherId), { code: 'name_conflict' });
   await assert.rejects(f.service().createFolder('outside-folder', 'Trip', uploadId), { status: 404 });
   assert.deepEqual(f.writes, [first.id]);
+});
+
+test('the workspace created by the private host is adopted instead of duplicated', async () => {
+  for (const [name, appProperties] of [['Horologiarius RHEA', { horologiariusRelay: 'folder' }], ['Olympus', { rheaWorkspace: 'folder' }]]) {
+    const root = entry('shared-root', ['my-drive'], { name, appProperties });
+    const fetcher = async input => {
+      const url = new URL(input);
+      if (url.pathname.endsWith('/files')) {
+        assert.match(url.searchParams.get('q'), /name = 'Olympus' or name = 'RHEA' or name = 'Horologiarius RHEA'/);
+        return Response.json({ files: [root] });
+      }
+      return Response.json(root);
+    };
+    assert.equal((await driveFiles('mock-token', fetcher).root()).id, 'shared-root');
+  }
 });

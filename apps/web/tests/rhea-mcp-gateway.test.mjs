@@ -263,9 +263,9 @@ function simulatedDrive() {
     if (id === 'files') {
       const q = url.searchParams.get('q');
       const parent = /'([^']+)' in parents/.exec(q)?.[1];
-      const name = / and name = '([^']+)'/.exec(q)?.[1];
+      const names = [...q.matchAll(/(?:\(| or | and )name = '([^']+)'/g)].map(match => match[1]);
       return Response.json({ files: [...items.values()].filter(item => item.parents.includes(parent === 'root' ? 'my-drive' : parent) &&
-        (!name || item.name === name)) });
+        (!names.length || names.includes(item.name))) });
     }
     if (!items.has(id)) return Response.json({}, { status: 404 });
     const file = items.get(id);

@@ -5,7 +5,10 @@ const shortcutType = 'application/vnd.google-apps.shortcut';
 export const maxFile = 512 * 1024 ** 2;
 const nodeFields = 'id,name,mimeType,parents,trashed,size,createdTime,modifiedTime,md5Checksum,appProperties,ownedByMe,driveId';
 const contentTypes = /^[\w.+-]+\/[\w.+-]+$/;
-const rootName = 'RHEA';
+const rootName = 'Olympus';
+// Earlier builds and the private host created the same workspace under these names and marker.
+const acceptedRootNames = [rootName, 'RHEA', 'Horologiarius RHEA'];
+const isWorkspaceMarker = properties => properties?.rheaWorkspace === 'folder' || properties?.horologiariusRelay === 'folder';
 const orders = new Set(['name', 'modifiedTime', 'createdTime', 'mimeType']);
 const quote = value => "'" + value.replaceAll('\\', '\\\\').replaceAll("'", "\\'") + "'";
 const query = (url, params) => url + '?' + new URLSearchParams(params);
@@ -94,10 +97,10 @@ export function driveFiles(token, fetcher = fetch, { mcp = false, beforeWrite } 
 
   async function findRoot() {
     const result = await list("'root' in parents and trashed = false and mimeType = " + quote(folderType) +
-      " and name = " + quote(rootName));
+      " and (" + acceptedRootNames.map(name => "name = " + quote(name)).join(" or ") + ")");
     const files = result.files ?? [];
     if (result.nextPageToken || result.incompleteSearch || files.length > 1) {
-      throw new DriveError(409, 'Há mais de uma pasta RHEA acessível na raiz do Drive.', 'ambiguous_root');
+      throw new DriveError(409, 'Há mais de uma pasta do Olympus acessível na raiz do Drive.', 'ambiguous_root');
     }
     const candidate = files[0];
     if (!candidate) return null;
@@ -105,10 +108,10 @@ export function driveFiles(token, fetcher = fetch, { mcp = false, beforeWrite } 
     // Drive applies the My Drive root filter. Re-read the candidate and pin its real parent
     // to the metadata from that filtered response before using it as the trust boundary.
     const actual = await raw(candidate.id);
-    if (actual.id !== candidate.id || actual.name !== rootName || actual.mimeType !== folderType ||
+    if (actual.id !== candidate.id || !acceptedRootNames.includes(actual.name) || actual.mimeType !== folderType ||
         actual.trashed !== false || !permittedOwner(actual) || actual.parents?.length !== 1 || candidate.parents?.length !== 1 ||
         !validId(candidate.parents[0]) || actual.parents[0] !== candidate.parents[0] ||
-        actual.appProperties?.rheaWorkspace !== 'folder') {
+        !isWorkspaceMarker(actual.appProperties)) {
       throw new DriveError(409, 'A pasta raiz precisa ser autorizada pelo Olympus.', 'unapproved_root');
     }
     return actual;
