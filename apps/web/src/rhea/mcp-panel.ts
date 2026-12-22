@@ -102,7 +102,7 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
   const labelKey = (id: string) => host.storage + '-mcp-label:' + id;
   const localLabel = (id: string) => { try { return localStorage.getItem(labelKey(id)) || ''; } catch { return ''; } };
 
-  const names: Partial<Record<string, string>> = { gpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' };
+  const names: Partial<Record<string, string>> = { gpt: 'ChatGPT', claude: 'Claude', gemini: 'Antigravity' };
   const modes: Partial<Record<string, string>> = { private: 'Privado', invite: 'Convite', 'multi-user': 'Multiusuário' };
   const driveStates: Partial<Record<string, string>> = { connected: 'conectado', disconnected: 'desconectado', disabled: 'desabilitado',
     reauthorization_required: 'requer nova autorização Google', misconfigured: 'configuração incompleta',
@@ -333,6 +333,26 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
         byId('mcp-revoke-all').hidden = byId('mcp-revoke-global').hidden = true;
       } else renderSecurity(result, result.clients ?? [], result.events ?? []);
       entries.replaceChildren();
+      // One block per assistant, listing the devices or accounts it was authorized from.
+      // Configured assistants show even without a connection, so a missing one is visible.
+      const groups = new Map<string, HTMLUListElement>();
+      const group = (name: string) => {
+        let list = groups.get(name);
+        if (list) return list;
+        const block = document.createElement('li');
+        block.className = 'mcp-agent';
+        const title = document.createElement('h3');
+        title.textContent = name;
+        list = document.createElement('ul');
+        list.setAttribute('aria-label', 'Dispositivos conectados a ' + name);
+        block.append(title, list);
+        entries.append(block);
+        groups.set(name, list);
+        return list;
+      };
+      for (const key of ['gpt', 'claude', 'gemini']) {
+        if (result.clients?.some(client => client.provider === key) || grants.some(grant => grant.provider === key)) group(names[key] ?? key);
+      }
       const totals = new Map();
       for (const grant of grants) {
         const providerName = names[grant.provider ?? ''] || grant.client || 'Assistente';
@@ -342,13 +362,15 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
         const row = document.createElement('li');
         row.className = 'mcp-connection';
         const heading = document.createElement('strong');
-        const displayName = () => localLabel(grant.id) || grant.label || fallback;
+        // A new connection is labeled with the assistant's name, which its block already shows.
+        const serverLabel = grant.label === providerName ? '' : grant.label;
+        const displayName = () => localLabel(grant.id) || serverLabel || fallback;
         heading.textContent = displayName();
         const details = document.createElement('p');
         details.className = 'meta';
         const permissions = hasScope(grant, 'organize') ? 'Leitura e organização' : hasScope(grant, 'propose') ?
           'Leitura e propostas' : hasScope(grant, 'read') ? 'Somente leitura' : 'Permissões indisponíveis';
-        details.textContent = [providerName, permissions,
+        details.textContent = [permissions,
           grant.active ? (grant.persistent ? 'Drive conectado' : 'Até ' + date(grant.expires)) : 'Inativa',
           grant.lastActivity ? 'Última atividade: ' + date(grant.lastActivity) : null].filter(Boolean).join(' · ');
         const form = document.createElement('form');
@@ -376,7 +398,7 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
         rename.className = 'editorial-action';
         rename.textContent = 'Renomear';
         rename.setAttribute('aria-label', 'Renomear ' + displayName());
-        rename.addEventListener('click', () => { input.value = localLabel(grant.id) || grant.label || ''; form.hidden = false; input.focus(); });
+        rename.addEventListener('click', () => { input.value = localLabel(grant.id) || serverLabel || ''; form.hidden = false; input.focus(); });
         form.addEventListener('submit', event => {
           event.preventDefault();
           try {
@@ -404,7 +426,10 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
         });
         actions.append(rename, revoke);
         row.append(heading, details, actions, form);
-        entries.append(row);
+        group(providerName).append(row);
+      }
+      for (const list of groups.values()) {
+        if (!list.children.length) list.append(Object.assign(item('Nenhum dispositivo conectado.'), { className: 'meta' }));
       }
       if (!requestId || id !== requestId) return;
       try {
