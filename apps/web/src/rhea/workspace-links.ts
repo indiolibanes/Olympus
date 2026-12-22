@@ -3,7 +3,7 @@ type WorkspaceLink = readonly [href: string, label: string, icon: Brand | readon
 
 export const workspaceLinks = [
   ['#explorador', 'Google Drive', 'drive'],
-  ['#assistente', 'Assistente', ['gpt', 'claude', 'gemini']],
+  ['#assistente', 'RHEA', ['gpt', 'claude', 'gemini']],
   ['/olympus/mega', 'MEGA', 'mega'],
   ['/olympus/iris', 'Íris', 'iris'],
   ['/olympus/library', 'Telegram', 'telegram'],

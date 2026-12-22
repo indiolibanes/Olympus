@@ -5,7 +5,7 @@ from playwright.sync_api import expect
 
 LINKS = [
     ('#explorador', 'Google Drive', ['drive']),
-    ('#assistente', 'Assistente', ['gpt', 'claude', 'gemini']),
+    ('#assistente', 'RHEA', ['gpt', 'claude', 'gemini']),
     ('/olympus/mega', 'MEGA', ['mega']),
     ('/olympus/iris', 'Íris', ['iris']),
     ('/olympus/library', 'Telegram', ['telegram']),
@@ -58,7 +58,7 @@ def check_workspace_nav(page, viewport):
             expect(marker).to_have_attribute('href', '#' + view)
 
     current('explorador')
-    visible.get_by_role('link', name='Assistente', exact=True).press('Enter')
+    visible.get_by_role('link', name='RHEA', exact=True).press('Enter')
     current('assistente')
     page.go_back()
     current('explorador')

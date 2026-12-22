@@ -203,3 +203,5 @@ main > .intro .intro-greeting .rhea-lamps { inline-size: clamp(120px, 20vw, 190p
 main > .intro .intro-greeting p { max-inline-size: none; }
 main > .intro .intro-copy { padding-block-start: .5rem; }
 main > .intro .intro-copy::before { margin-inline: auto; }
+.brand-mark { flex: none; border-radius: 9px; }
+.welcome { max-inline-size: 46rem; margin-inline: auto; padding: 1rem; }

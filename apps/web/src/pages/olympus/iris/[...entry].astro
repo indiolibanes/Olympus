@@ -20,7 +20,7 @@ export function getStaticPaths() {
   return rheaPages ? [{ params: { entry: undefined } }] : [];
 }
 
-const links = [['/olympus/arquivos', 'Drive'], ['/olympus#assistente', 'Assistente'], ['/olympus/mega', 'MEGA'], ['/olympus/iris', 'Íris'], ['/olympus/library', 'Telegram'], ['/olympus/gdrive', 'Meu Drive'], ['/olympus/scrinium', 'Scrinium']];
+const links = [['/olympus/arquivos', 'Drive'], ['/olympus#assistente', 'RHEA'], ['/olympus/mega', 'MEGA'], ['/olympus/iris', 'Íris'], ['/olympus/library', 'Telegram'], ['/olympus/gdrive', 'Meu Drive'], ['/olympus/scrinium', 'Scrinium']];
 Astro.csp?.insertDirective("img-src 'self' data: blob: https://cdn.donmai.us https://images.squarespace-cdn.com");
 Astro.csp?.insertScriptResource("'wasm-unsafe-eval'");
 // The visual model for the Shaft comparison is the only cross-origin download; images stay on the device.
@@ -44,18 +44,18 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
   <a class="skip" href="#conteudo">Pular para o conteúdo</a>
   <div class="shell">
     <aside class="sidebar prism-surface">
-      <a class="brand" href="/olympus" aria-label="Voltar ao Olympus"><RheaFace rows={7} /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
+      <a class="brand" href="/olympus" aria-label="Voltar ao Olympus"><img class="brand-mark" src="/rhea-ui/olympus-icon.svg" width="40" height="40" alt="" /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
       <nav class="side-nav" aria-label="Navegação do Olympus">
-        {links.map(([href, label]) => <a href={href} aria-current={label === 'Íris' ? 'page' : undefined}>{label === 'Assistente' ? (<span class="rhea-brand-stack" aria-hidden="true"><BrandIcon provider="gpt" /><BrandIcon provider="claude" /><BrandIcon provider="gemini" /></span>) : <BrandIcon provider={label === 'Scrinium' ? 'scrinium' : label === 'MEGA' ? 'mega' : label === 'Íris' ? 'iris' : label === 'Telegram' ? 'telegram' : 'drive'} />}{label}</a>)}
+        {links.map(([href, label]) => <a href={href} aria-current={label === 'Íris' ? 'page' : undefined}>{label === 'RHEA' ? (<span class="rhea-brand-stack" aria-hidden="true"><BrandIcon provider="gpt" /><BrandIcon provider="claude" /><BrandIcon provider="gemini" /></span>) : <BrandIcon provider={label === 'Scrinium' ? 'scrinium' : label === 'MEGA' ? 'mega' : label === 'Íris' ? 'iris' : label === 'Telegram' ? 'telegram' : 'drive'} />}{label}</a>)}
       </nav>
     </aside>
     <div class="workspace">
       <header class="mobile-head prism-surface">
         <div class="mobile-masthead">
-          <a class="brand" href="/olympus" aria-label="Voltar ao Olympus"><RheaFace rows={7} /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
+          <a class="brand" href="/olympus" aria-label="Voltar ao Olympus"><img class="brand-mark" src="/rhea-ui/olympus-icon.svg" width="40" height="40" alt="" /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
         </div>
         <nav class="section-nav" aria-label="Navegação do Olympus">
-          {links.map(([href, label]) => <a href={href} aria-current={label === 'Íris' ? 'page' : undefined}>{label === 'Assistente' ? (<span class="rhea-brand-stack" aria-hidden="true"><BrandIcon provider="gpt" /><BrandIcon provider="claude" /><BrandIcon provider="gemini" /></span>) : <BrandIcon provider={label === 'Scrinium' ? 'scrinium' : label === 'MEGA' ? 'mega' : label === 'Íris' ? 'iris' : label === 'Telegram' ? 'telegram' : 'drive'} />}{label}</a>)}
+          {links.map(([href, label]) => <a href={href} aria-current={label === 'Íris' ? 'page' : undefined}>{label === 'RHEA' ? (<span class="rhea-brand-stack" aria-hidden="true"><BrandIcon provider="gpt" /><BrandIcon provider="claude" /><BrandIcon provider="gemini" /></span>) : <BrandIcon provider={label === 'Scrinium' ? 'scrinium' : label === 'MEGA' ? 'mega' : label === 'Íris' ? 'iris' : label === 'Telegram' ? 'telegram' : 'drive'} />}{label}</a>)}
         </nav>
       </header>
       <main class="iris-main" id="conteudo" tabindex="-1">
