@@ -12,7 +12,7 @@ import { embeddedKeywords, embeddedTitle } from './metadata.mjs';
 import { lessons } from './learning.mjs';
 import { blockedNames, closest, exactLesson, lessonEntry, matchTaught, taughtCertain, taughtMargin, withoutLabels } from './learning-core.mjs';
 
-const maxEntries = 30_000;
+const maxEntries = 100_000;
 // Folders listed and images downloaded at the same time. Recognition itself stays one image at a time.
 const listParallel = 6;
 const downloadAhead = 4;
