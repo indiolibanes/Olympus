@@ -1,6 +1,6 @@
 import { findIllustrationLibrary } from '../gdrive/illustration-library.mjs';
-import { illustrationPath, shaftIllustrations } from '../illustration-sources.mjs';
-// The Shaft index, kept in this browser: one entry per image of the owner's Shaft folder (any depth), with its labels
+import { illustrationRootName } from '../illustration-sources.mjs';
+// The illustration index, kept in this browser: one entry per image of the owner's Illusts folder (any depth), with its labels
 // (name, embedded metadata, Pixiv tags) and visual features. Updates are incremental: only new or changed files are read.
 import { irisTransactions, irisStorageLifetime, requireIrisStorage } from './local-owner.mjs';
 import { artworkId } from '../pixiv.mjs';
@@ -12,8 +12,10 @@ import { embeddedKeywords, embeddedTitle } from './metadata.mjs';
 import { lessons } from './learning.mjs';
 import { blockedNames, closest, exactLesson, lessonEntry, matchTaught, taughtCertain, taughtMargin, withoutLabels } from './learning-core.mjs';
 
-export const shaftFolderName = 'Shaft';
-const maxEntries = 6000;
+const maxEntries = 30_000;
+// Folders listed and images downloaded at the same time. Recognition itself stays one image at a time.
+const listParallel = 6;
+const downloadAhead = 4;
 const profileEdge = 64;
 
 const openTransaction = irisTransactions('iris-shaft', [['entries', { keyPath: 'id' }], 'meta']);
@@ -88,19 +90,18 @@ export async function shaftStatus() {
 
 async function findFolder(client, signal) {
   const library = await findIllustrationLibrary(client, signal);
-  const folder = library?.branches.get(shaftIllustrations);
-  if (!folder) throw new Error('A pasta ' + illustrationPath(shaftIllustrations) + ' não foi encontrada no Drive conectado.');
-  return folder;
+  if (!library) throw new Error('A pasta ' + illustrationRootName + ' não foi encontrada no Drive conectado.');
+  return library.root;
 }
 
 const brief = (file, parentName) => ({ id: file.id, name: file.name, version: file.version ?? null, md5: file.md5 ?? null, parentName });
 
-// Lists folders below `start` and returns their images. `folders` collects every folder id met.
-async function walk(client, start, folders, signal, onFolder) {
+// Lists folders below `start`, a few at a time, and returns their images. `folders` collects every folder id met.
+export async function walk(client, start, folders, signal, onFolder) {
   const images = [];
   const queue = [...start];
-  while (queue.length && images.length < maxEntries) {
-    const current = queue.shift();
+  const seen = new Set([...folders.keys(), ...start.map(folder => folder.id)]);
+  const read = async current => {
     folders.set(current.id, current.name);
     onFolder?.(current.name, images.length);
     let page = '';
@@ -108,16 +109,26 @@ async function walk(client, start, folders, signal, onFolder) {
       signal?.throwIfAborted();
       const listing = await client.list({ folder: current.id, ...(page && { page }) }, signal);
       for (const file of listing.files ?? []) {
-        if (file.mimeType === folderType) { if (!folders.has(file.id)) queue.push({ id: file.id, name: file.name }); }
-        else if (file.image && file.preview) images.push(brief(file, current.name));
+        if (file.mimeType === folderType) {
+          if (!seen.has(file.id)) { seen.add(file.id); queue.push({ id: file.id, name: file.name }); }
+        } else if (file.image && file.preview) images.push(brief(file, current.name));
       }
       page = listing.next ?? '';
     } while (page && images.length < maxEntries);
+  };
+  const running = new Set();
+  while (queue.length || running.size) {
+    while (queue.length && running.size < listParallel && images.length < maxEntries) {
+      const task = read(queue.shift()).finally(() => running.delete(task));
+      running.add(task);
+    }
+    if (!running.size) break;
+    await Promise.race(running);
   }
-  return images;
+  return images.slice(0, maxEntries);
 }
 
-// Everything modified in the Drive since `since`, kept when it sits in a Shaft folder. New subfolders are walked.
+// Everything modified in the Drive since `since`, kept when it sits in an indexed folder. New subfolders are walked.
 async function changesSince(client, since, folders, signal, onFolder) {
   const images = [];
   const newFolders = [];
@@ -146,7 +157,7 @@ async function exclusive(task) {
   const name = await requireIrisStorage('iris-shaft');
   if (!navigator.locks?.request) return task();
   return navigator.locks.request(name, { ifAvailable: true }, lock => {
-    if (!lock) throw Object.assign(new Error('A leitura da Shaft já está em andamento em outra aba.'), { code: 'busy' });
+    if (!lock) throw Object.assign(new Error('A leitura do acervo já está em andamento em outra aba.'), { code: 'busy' });
     return task();
   });
 }
@@ -160,7 +171,7 @@ export function updateShaft({ signal, onProgress = () => {}, full = false } = {}
     const client = driveClient();
     const session = await client.session(signal);
     if (!session.configured) throw new Error('O acesso completo ao Drive não está configurado neste Olympus.');
-    if (!session.connected) throw Object.assign(new Error('Autorize o Drive completo em Meu Drive para a Íris ler a pasta Shaft.'), { code: 'connect' });
+    if (!session.connected) throw Object.assign(new Error('Autorize o Drive completo em Meu Drive para a Íris ler a pasta Illusts.'), { code: 'connect' });
     const meta = await readMeta().catch(() => null) ?? {};
     const known = new Map((await allEntries()).map(entry => [entry.id, entry]));
     const started = new Date(Date.now() - deltaMargin).toISOString().replace(/\.\d+Z$/, 'Z');
@@ -178,7 +189,8 @@ export function updateShaft({ signal, onProgress = () => {}, full = false } = {}
         folders.clear();
         const files = await walk(client, [{ id: folder.id, name: folder.name }], folders, signal, onFolder);
         const present = new Set(files.map(file => file.id));
-        await removeEntries([...known.keys()].filter(id => !present.has(id)));
+        // A listing cut at the limit does not prove that the other files are gone.
+        if (files.length < maxEntries) await removeEntries([...known.keys()].filter(id => !present.has(id)));
         todo = files;
         mode = 'full';
         meta.fullScanAt = Date.now();
@@ -209,8 +221,19 @@ export function updateShaft({ signal, onProgress = () => {}, full = false } = {}
     let pixivPaused = false;
     let lastPixiv = 0;
     let fresh = 0;
+    const sameAs = (entry, file) => entry && (file.md5 ? entry.md5 === file.md5 : entry.version === file.version);
+    // The next downloads start while the current image is analysed.
+    const downloads = new Map();
+    const download = index => {
+      const file = todo[index];
+      if (!file || downloads.has(index) || sameAs(known.get(file.id), file)) return;
+      const request = client.image(file.id, true, signal);
+      request.catch(() => {});
+      downloads.set(index, request);
+    };
     for (const [index, file] of todo.entries()) {
       signal?.throwIfAborted();
+      for (let ahead = index; ahead < index + downloadAhead; ahead++) download(ahead);
       onProgress({ phase: 'index', done: index, total, mode });
       const previous = known.get(file.id) ?? await transact('entries', 'readonly', store => store.get(file.id)).catch(() => null);
       const sameContent = previous && (file.md5 ? previous.md5 === file.md5 : previous.version === file.version);
@@ -219,7 +242,7 @@ export function updateShaft({ signal, onProgress = () => {}, full = false } = {}
         if (sameContent) entry = { ...previous, name: file.name, folder: file.parentName, version: file.version };
         else {
           embed ??= await loadEmbedder();
-          const blob = await client.image(file.id, true, signal);
+          const blob = await (downloads.get(index) ?? client.image(file.id, true, signal));
           fresh++;
           const features = await imageFeatures(blob, embed);
           const [title, keywords] = await Promise.all([embeddedTitle(blob).catch(() => ''), embeddedKeywords(blob).catch(() => [])]);
@@ -249,6 +272,7 @@ export function updateShaft({ signal, onProgress = () => {}, full = false } = {}
         if (error?.name === 'AbortError' || signal?.aborted) throw error;
         // One unreadable file does not stop the index.
       }
+      downloads.delete(index);
     }
     delete meta.checkpoint;
     meta.updatedAt = meta.checkedAt = Date.now();

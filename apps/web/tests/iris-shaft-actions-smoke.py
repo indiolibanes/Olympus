@@ -111,7 +111,7 @@ def check(page, base):
         "authors": [{"work": "31", "artist": "42", "name": "Artista"}, {"work": "32", "artist": "42", "name": "Artista"}]}))
     page.route("**/api/rhea/mobile-drive-organize", organize)
     page.goto(base + "/olympus/iris/")
-    controls = page.get_by_role("region", name="Pasta Shaft")
+    controls = page.get_by_role("region", name="Pasta Illusts")
     expect(controls.get_by_role("status")).to_contain_text("Nenhuma ilustração nova.")
     checks = len(events)
     controls.get_by_role("button", name="Atualizar acervo").click()
