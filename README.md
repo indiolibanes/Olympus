@@ -29,12 +29,12 @@ Olympus is software you deploy in your own infrastructure—not a hosted service
 
 <p align="center">
   <a href="#íris"><img alt="Íris" src="docs/brand/iris-mark.svg" height="36"></a>&nbsp;&nbsp;
-  <a href="https://telegram.org/"><img alt="Telegram" src="https://cdn.simpleicons.org/telegram/26A5E4" height="36"></a>&nbsp;&nbsp;
-  <a href="https://mega.io/"><img alt="MEGA" src="https://cdn.simpleicons.org/mega/D9272E" height="36"></a>&nbsp;&nbsp;
-  <a href="https://drive.google.com/"><img alt="Google Drive" src="https://commons.wikimedia.org/wiki/Special:FilePath/Google_Drive_icon_(2020).svg" height="36"></a>&nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="https://chatgpt.com/"><img alt="ChatGPT" src="https://commons.wikimedia.org/wiki/Special:FilePath/ChatGPT-Logo.svg" height="36"></a>&nbsp;&nbsp;
-  <a href="https://claude.ai/"><img alt="Claude" src="https://cdn.simpleicons.org/claude/D97757" height="36"></a>&nbsp;&nbsp;
-  <a href="https://gemini.google.com/"><img alt="Gemini" src="https://cdn.simpleicons.org/googlegemini/8E75FF" height="36"></a>
+  <a href="https://telegram.org/"><img alt="Telegram" src="apps/web/public/rhea-ui/brands/telegram.svg" height="36"></a>&nbsp;&nbsp;
+  <a href="https://mega.io/"><img alt="MEGA" src="apps/web/public/rhea-ui/brands/mega.svg" height="36"></a>&nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="https://drive.google.com/"><img alt="Google Drive" src="apps/web/public/rhea-ui/brands/drive.svg" height="36"></a>&nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="https://chatgpt.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="apps/web/public/rhea-ui/brands/gpt.svg"><img alt="ChatGPT" src="https://commons.wikimedia.org/wiki/Special:FilePath/ChatGPT-Logo.svg" height="36"></picture></a>&nbsp;&nbsp;
+  <a href="https://claude.ai/"><img alt="Claude" src="apps/web/public/rhea-ui/brands/claude.svg" height="36"></a>&nbsp;&nbsp;
+  <a href="https://gemini.google.com/"><img alt="Gemini" src="apps/web/public/rhea-ui/brands/gemini.svg" height="36"></a>
 </p>
 
 Íris is Olympus’s visual discovery and organization module. Google Drive, MEGA and Telegram are storage and library integrations. ChatGPT, Claude and Gemini can connect through MCP when the client supports the configured endpoint and OAuth flow.
@@ -254,6 +254,16 @@ See the [MCP gateway security contract](docs/mcp-gateway.md), [Library MCP propo
 | Embedded tab and mobile review | [Embedded Library](docs/library/08-embed-telegram-library.md), [mobile review](docs/library/05-mobile-and-handoff.md) |
 
 ## Visual identity
+
+<p align="center">
+  <a href="docs/brand/olympus-mark.svg"><img alt="Olympus mark: a three-peak summit inside an open gold ring" src="docs/brand/olympus-mark.svg" height="96"></a>&nbsp;&nbsp;&nbsp;
+  <a href="docs/brand/rhea-mark.svg"><img alt="RHEA mark, the lamp face that Olympus grew from" src="docs/brand/rhea-mark.svg" height="96"></a>&nbsp;&nbsp;&nbsp;
+  <a href="docs/brand/iris-mark.svg"><img alt="Íris mark: a six-blade iris diaphragm" src="docs/brand/iris-mark.svg" height="96"></a>
+</p>
+
+<p align="center"><strong>Olympus</strong> · <strong>Rhea</strong> · <strong>Íris</strong></p>
+
+Olympus is the platform; Rhea, the lamp face below, remains its mascot. Íris is the visual discovery module. The marks are described in the [visual identity guide](docs/brand/IDENTITY.md).
 
 Rhea is the face of the project, and she is not drawn: she is **lit**. A disc of small lamps sits inside a gold ring with one opening at the top. The lamps suggest two eyes and a smile; three more lamps above the opening form her antenna. The ring represents the dedicated workspace folder and its authorized entrance.
 
