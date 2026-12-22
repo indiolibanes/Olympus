@@ -537,7 +537,7 @@ async function start() {
   bind();
   const params = new URLSearchParams(location.search);
   if (!collectionMode && location.hash === duplicateHash) {
-    location.replace('/rhea/iris/acervo' + location.search + duplicateHash);
+    location.replace('/olympus/iris/acervo' + location.search + duplicateHash);
     return;
   }
   if (collectionMode && location.hash === duplicateHash) byId('gd-recog').open = true;

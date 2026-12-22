@@ -167,7 +167,7 @@ class SameTab:
 
 def pending_mcp(s):
     p = s.page
-    p.goto(s.harness.base + '/rhea/?mcp_request=' + TOKEN + '#assistente')
+    p.goto(s.harness.base + '/olympus/?mcp_request=' + TOKEN + '#assistente')
     visible_text(p.locator('#mcp-notice'), 'HTTP 503')
     assert TOKEN not in p.url and p.evaluate("sessionStorage.getItem('rhea-mcp-request')") == TOKEN
 
@@ -197,7 +197,7 @@ def change_iris_owner_during_status(s, fixture):
     }""", STORAGE + '-iris-identity')
     expect(page.locator('body')).to_be_hidden()
     assert page.locator('body').evaluate('body => body.inert')
-    with page.expect_navigation(url=s.harness.base + '/rhea/iris/'):
+    with page.expect_navigation(url=s.harness.base + '/olympus/iris/'):
         page.evaluate('window.releaseIrisStatus()')
     page.wait_for_load_state('networkidle')
     expect(page.locator('#iris-resume-panel')).to_be_hidden()
@@ -237,7 +237,7 @@ def shared_browser_isolation(h, v):
             assert p.evaluate('key => localStorage.getItem(key)', hint) == 'Synthetic'
             # Change the verified owner while the old document is still open.
             fixture.owner = iris.IRIS_OWNER
-            with p.expect_navigation(url=s.harness.base + '/rhea/iris/'):
+            with p.expect_navigation(url=s.harness.base + '/olympus/iris/'):
                 p.evaluate("window.dispatchEvent(new Event('focus'))")
             expect(p.locator('#iris-resume-zip')).to_have_text('Abrir ZIP guardado')
             visible_text(p.locator('[data-activity-list]'), 'Download do ZIP solicitado')
@@ -248,7 +248,7 @@ def shared_browser_isolation(h, v):
             change_iris_owner_during_status(s, fixture)
             # Missing identity cannot reveal a former owner's projection.
             fixture.owner = None
-            with p.expect_navigation(url=s.harness.base + '/rhea/iris/'):
+            with p.expect_navigation(url=s.harness.base + '/olympus/iris/'):
                 p.evaluate("window.dispatchEvent(new Event('focus'))")
             expect(p.locator('#iris-resume-panel')).to_be_hidden()
             expect(p.locator('#iris-following-tags li')).to_have_count(0)
@@ -585,7 +585,7 @@ def create_after_refresh(h, width):
 
     with h.scenario('late create after refresh', width, api=Folders()) as s:
         p = s.page
-        drive(s, '/rhea/gdrive/', A)
+        drive(s, '/olympus/gdrive/', A)
         p.evaluate("""() => {
           const original = window.fetch
           window.fetch = async (url, options) => {
@@ -692,10 +692,10 @@ def review_duplicates(h, width, case='confirm'):
     with h.scenario('review duplicates ' + case, width, api=api) as s:
         p = s.page
         if case == 'deep-link':
-            p.goto(h.base + '/rhea/gdrive/?acao=duplicatas#gd-illustration-duplicates')
-            expect(p).to_have_url(re.compile(r'/rhea/iris/acervo/?#gd-illustration-duplicates$'))
+            p.goto(h.base + '/olympus/gdrive/?acao=duplicatas#gd-illustration-duplicates')
+            expect(p).to_have_url(re.compile(r'/olympus/iris/acervo/?#gd-illustration-duplicates$'))
         else:
-            drive(s, '/rhea/iris/acervo/', A)
+            drive(s, '/olympus/iris/acervo/', A)
         button = p.locator('#gd-illustration-duplicates')
         cancel = p.locator('#gd-recognize-stop')
         dialog = p.locator('#gd-dialog')
@@ -872,7 +872,7 @@ def arrange_artists(h, width, case='confirm'):
     api = Artists()
     with h.scenario('arrange artists ' + case, width, api=api) as s:
         p = s.page
-        drive(s, '/rhea/iris/acervo/', A)
+        drive(s, '/olympus/iris/acervo/', A)
         organize = p.locator('#gd-artists')
         cancel = p.locator('#gd-recognize-stop')
         dialog = p.locator('#gd-dialog')
@@ -995,7 +995,7 @@ def model_controls(h, width, extended=True):
             content_type='text/javascript', body=fake_tagger))
 
         def open_model():
-            drive(s, '/rhea/iris/acervo/', A)
+            drive(s, '/olympus/iris/acervo/', A)
             p.locator('.gd-recog-options summary').click()
 
         def pick(id, value):
@@ -1117,7 +1117,7 @@ def character_references(h, width, race=False):
 
     with h.scenario('character references', width, api=References()) as s:
         p = s.page
-        drive(s, '/rhea/iris/acervo/', A)
+        drive(s, '/olympus/iris/acervo/', A)
         p.locator('.gd-recog-options summary').click()
         field = p.locator('#gd-character')
         found = p.locator('#gd-candidates')
@@ -1342,7 +1342,7 @@ def acervo_recognition_scope(h, width, case):
     api = DetailDrive()
     with h.scenario('acervo recognition scope ' + case, width, api=api) as s:
         p = s.page
-        drive(s, '/rhea/iris/acervo/', A)
+        drive(s, '/olympus/iris/acervo/', A)
         run = p.locator('#gd-recognize')
         lens = p.locator('#gd-lens')
         status_line = p.locator('#gd-recog-status')
@@ -1629,7 +1629,7 @@ def row_selection(h, width, path):
         boxes.first.check()
         p.locator('#gd-bulk-clear').click()
         expect(boxes.first).not_to_be_checked()
-        if path == '/rhea/gdrive/':
+        if path == '/olympus/gdrive/':
             p.locator('[data-view="trash"]').click()
             visible_text(rows.first, 'A.txt')
             boxes.first.check()
@@ -1655,7 +1655,7 @@ def row_shared(h, width, path):
 def row_filter(h, width):
     with h.scenario('selection after filtering', width, api=RowDrive()) as s:
         p = s.page
-        p.goto(h.base + '/rhea/iris/acervo/')
+        p.goto(h.base + '/olympus/iris/acervo/')
         expect(p.locator('#gd-folders .gd-check').first).to_be_disabled()
         states.open_collection(p)
         box = p.locator('#gd-files .gd-check').first
@@ -1752,7 +1752,7 @@ def explorer_history(h, width):
 
     with h.scenario('workspace folder history', width, api=listing_api) as s:
         p = s.page
-        p.goto(h.base + '/rhea/arquivos/?folder=folder-a#explorador')
+        p.goto(h.base + '/olympus/arquivos/?folder=folder-a#explorador')
         rows = p.locator('#explorer-files')
         title = rows.locator('.fx-name')
         visible_text(title, child['name'])
@@ -1810,7 +1810,7 @@ def explorer_back_selection(h, width):
 
     with h.scenario('workspace back selection', width, api=api) as s:
         p = s.page
-        p.goto(h.base + '/rhea/arquivos/#explorador')
+        p.goto(h.base + '/olympus/arquivos/#explorador')
         rows = p.locator('#explorer-files')
         title = rows.locator('.fx-name')
         visible_text(title, folder['name'])
@@ -1863,7 +1863,7 @@ def explorer_guards(h, width):
 
     with h.scenario('workspace Explorer guards', width, api=api) as s:
         p = s.page
-        p.goto(h.base + '/rhea/arquivos/#explorador')
+        p.goto(h.base + '/olympus/arquivos/#explorador')
         rows = p.locator('#explorer-files .fx-name')
         expect(rows).to_have_text([A + ' raiz.txt', 'Pasta X'])
 
@@ -1911,7 +1911,7 @@ def collection_trail(h, width):
     """In the Iris collection the protected root takes no drop, an ancestor does, and the current segment is inert."""
     with h.scenario('collection trail', width, api=Explorer()) as s:
         p = s.page
-        drive(s, '/rhea/iris/acervo/', A)
+        drive(s, '/olympus/iris/acervo/', A)
         crumbs = p.locator('#gd-trail button')
         expect(crumbs).to_have_count(3)
         drag = """([row, crumb]) => {
@@ -1951,7 +1951,7 @@ def tabs(h, v):
                 sender.on('pageerror', lambda e: s.page_errors.append(str(e)))
                 p.evaluate('window.received = null')
                 with p.expect_request(h.base + API + '/status'):
-                    sender.goto(h.base + '/rhea/?drive=' + code + '#explorador')
+                    sender.goto(h.base + '/olympus/?drive=' + code + '#explorador')
                 p.wait_for_function('window.received !== null')
                 assert p.evaluate('window.received') == dict(type='oauth-return', code=code)
             finally:
@@ -1995,7 +1995,7 @@ if __name__ == '__main__':
             character_references(harness, width, race=True)
             for case in ('job', 'lens'):
                 acervo_recognition_scope(harness, width, case)
-            for path in ('/rhea/gdrive/', '/rhea/iris/acervo/'):
+            for path in ('/olympus/gdrive/', '/olympus/iris/acervo/'):
                 recognition_insight(harness, width, path)
                 notice_timers(harness, width, path)
                 superseded_drive_session(harness, width, path)

@@ -3,7 +3,7 @@
   "app": "apps/web",
   "include": [
     "src/rhea/",
-    "src/pages/rhea/",
+    "src/pages/olympus/",
     "public/rhea-ui/",
     "tests/rhea-letter-rebuild-smoke.py",
     "tests/rhea-library-flow-smoke.py",

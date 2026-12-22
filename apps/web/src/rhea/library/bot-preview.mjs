@@ -11,7 +11,7 @@ export async function demoBotReply(update, { ownerId, ownsTestChannel, workspace
 
   const command = callback ? callback.data : message?.text;
   const actions = ['/start', '/library', '/scan', '/preview K', '/preview S', '/duplicates', '/status', '/cancel', '/help'];
-  const link = new URL('/rhea/library', workspaceOrigin);
+  const link = new URL('/olympus/library', workspaceOrigin);
   if (link.protocol !== 'https:' || link.origin !== workspaceOrigin) throw new Error('A fixed HTTPS workspace origin is required.');
   const keyboard = { inline_keyboard: [
     ['K', 'S'].map(letter => ({ text: letter, callback_data: '/preview ' + letter })),

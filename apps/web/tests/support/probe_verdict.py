@@ -35,8 +35,8 @@ CHECKS = ('chunks', 'lazy', 'screenshots')
 PRECONDITIONS = ('ci', 'test', 'build', 'typecheck', 'suites', 'mutate')
 OUTCOME_VALUES = ('success', 'failure', 'cancelled', 'skipped')
 EMBEDDING = 'image-catalog-embedding'
-LIBRARY = 'rhea/library/index.html'
-IRIS = 'rhea/iris/index.html'
+LIBRARY = 'olympus/library/index.html'
+IRIS = 'olympus/iris/index.html'
 # Checks expected to fail for each probe; the others must pass.
 EXPECTED_FAILURES = {
     'css': {'chunks', 'screenshots'},
@@ -64,8 +64,8 @@ DIAGNOSTIC = re.compile(
     r'^(?:[A-Za-z_][\w.]*)?(?:Error|Exception)(?: \[[A-Z0-9_]+\])?(?:: (.*))?$',
     re.M,
 )
-EAGER_DIAGNOSTIC = re.compile(rf'/rhea/iris/ eager /_astro/{EMBEDDING}\.[^\s/]+\.js')
-LAZY_DIAGNOSTIC = re.compile(rf"\('initial /rhea/iris', '{EMBEDDING}', 1, .*\)")
+EAGER_DIAGNOSTIC = re.compile(rf'/olympus/iris/ eager /_astro/{EMBEDDING}\.[^\s/]+\.js')
+LAZY_DIAGNOSTIC = re.compile(rf"\('initial /olympus/iris', '{EMBEDDING}', 1, .*\)")
 CHUNK_MISMATCH = re.compile(r'Chunk inventory mismatch: ([^\n]+)')
 CHUNK_PASS = re.compile(r'\d+ assets, \d+ routes, four deferred entries verified')
 LAZY_PASS = re.compile(r'\d+ initial visits and \d+ first uses passed in')
@@ -331,7 +331,7 @@ def _chunks(probe, results, record, should_fail):
     message = _one_diagnostic('chunks.log', log)
     if probe == 'lazy':
         if not EAGER_DIAGNOSTIC.fullmatch(message):
-            raise Evidence(f'chunks did not report the eager embedding import on /rhea/iris: {message}')
+            raise Evidence(f'chunks did not report the eager embedding import on /olympus/iris: {message}')
         return
     expected = ['assets: /' + record['changed'][0]]
     match = CHUNK_MISMATCH.fullmatch(message)
@@ -350,7 +350,7 @@ def _lazy(results, should_fail):
         raise Evidence('lazy.log contradicts its failure: it also reports a passing run')
     message = _one_diagnostic('lazy.log', log)
     if not LAZY_DIAGNOSTIC.fullmatch(message):
-        raise Evidence(f'lazy did not report one initial embedding request on /rhea/iris: {message}')
+        raise Evidence(f'lazy did not report one initial embedding request on /olympus/iris: {message}')
 
 
 def _screenshots(probe, results, reference, should_fail, verdict):

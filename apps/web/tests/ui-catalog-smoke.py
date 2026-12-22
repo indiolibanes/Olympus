@@ -94,7 +94,7 @@ def run(h, viewport, recovery):
 
         status, retry = ui('status'), ui('retry')
         with p.expect_request('**/image-catalog-files*'):
-            p.goto(h.base + '/rhea/image-catalog/')
+            p.goto(h.base + '/olympus/image-catalog/')
         if recovery:
             for message in ('Catálogo indisponível', 'Falha temporária'):
                 visible_text(status, message)
@@ -203,7 +203,7 @@ def model_inference(h, viewport):
     api = Catalog(False)
     with h.scenario('catalog-synthetic-onnx', viewport, api=api) as s:
         p = s.page
-        p.goto(h.base + '/rhea/image-catalog/')
+        p.goto(h.base + '/olympus/image-catalog/')
         ui = lambda suffix: p.locator(PREFIX + suffix)
         visible_text(ui('status'), 'Abrindo a pasta do catálogo…')
         api.held.release()
@@ -241,7 +241,7 @@ def initialization_rejects_after_navigation(h, viewport):
     with h.scenario('model initialization rejects after folder change', viewport, api=api) as s:
         p = s.page
         ui = lambda suffix: p.locator(PREFIX + suffix)
-        p.goto(h.base + '/rhea/image-catalog/')
+        p.goto(h.base + '/olympus/image-catalog/')
         visible_text(ui('status'), 'Abrindo a pasta do catálogo…')
         api.held.release()
         expect(ui('grid li')).to_have_count(2)
@@ -331,7 +331,7 @@ def catalog_boundaries(h, viewport):
     with h.scenario('catalog-typed-boundaries', viewport, api=api) as s:
         p = s.page
         ui = lambda suffix: p.locator(PREFIX + suffix)
-        p.goto(h.base + '/rhea/image-catalog/')
+        p.goto(h.base + '/olympus/image-catalog/')
         expect(ui('document-list li')).to_have_count(1)
         ui('more').click()
         expect(ui('status')).to_have_text('A RHEA respondeu de forma inesperada.')
@@ -430,7 +430,7 @@ def character_queries(h, viewport):
     with h.scenario('catalog-character-queries', viewport, api=api,
                     mocks={MODEL: unavailable}) as s:
         p = s.page
-        p.goto(h.base + '/rhea/image-catalog/')
+        p.goto(h.base + '/olympus/image-catalog/')
         visible_text(p.locator(PREFIX + 'status'), 'Abrindo a pasta do catálogo…')
         api.held.release()
         expect(p.locator(PREFIX + 'folders button')).to_be_visible()

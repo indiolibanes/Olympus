@@ -368,7 +368,7 @@ with sync_playwright() as playwright:
     page = context.new_page()
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
-    page.goto(base + '/rhea/')
+    page.goto(base + '/olympus/')
     expect(page).to_have_title(NAME + TITLE)
     expect(page.get_by_role('navigation', name='Navegação da RHEA')).to_be_visible()
     expect(page.get_by_role('heading', name=NAME, exact=True)).to_be_visible()
@@ -465,7 +465,7 @@ with sync_playwright() as playwright:
     page.reload()
     expect(page.locator('.rhea-upload-row').filter(has_text='persisted.txt')).to_contain_text('SINCRONIZADO')
     workspace_ready = False
-    page.goto(base + '/rhea/arquivos/')
+    page.goto(base + '/olympus/arquivos/')
     expect(page.locator('#explorer-status')).to_contain_text('ainda não está disponível')
     page.get_by_role('button', name='Preparar pasta de trabalho').click()
     expect(page.locator('#explorer-bootstrap')).to_be_hidden()
@@ -510,7 +510,7 @@ with sync_playwright() as playwright:
     expect(page.locator('#cloud-connect')).to_be_visible()
     expect(page.locator('#cloud-connect')).to_have_attribute('href', API + '/mobile-drive-connect?from=web')
     cloud_connected = True
-    page.goto(base + '/rhea/arquivos/?cloud-drive=connected#explorador')
+    page.goto(base + '/olympus/arquivos/?cloud-drive=connected#explorador')
     expect(page.locator('#cloud-browser')).to_have_attribute('open', '')
     page.locator('#cloud-search input').fill('PIXIV')
     page.locator('#cloud-search button').click()
@@ -534,7 +534,7 @@ with sync_playwright() as playwright:
     tab_style = '(link) => [getComputedStyle(link).color, getComputedStyle(link).backgroundColor, getComputedStyle(link).borderBottomColor]'
     drive_tab_style = page.locator('.section-nav a[aria-current]').evaluate(tab_style)
     workspace_background = page.locator('body').evaluate('(body) => getComputedStyle(body).backgroundColor')
-    page.locator('.section-nav a[href="/rhea/library"]').click()
+    page.locator('.section-nav a[href="/olympus/library"]').click()
     expect(page).to_have_title('Telegram · ' + NAME + TITLE)
     telegram_tab = page.locator('.section-nav a[aria-current="page"]')
     # During a staggered rollout the mirrored hosts can have either Telegram palette.
@@ -550,8 +550,8 @@ with sync_playwright() as playwright:
     expect(telegram_tab).to_have_css('color', 'rgb(255, 255, 255)')
     expect(telegram_tab).to_have_css('background-color', 'rgb(16, 98, 138)')
     # Each destination keeps its hue in the navigation: MEGA is red with white text.
-    expect(page.locator('.section-nav a[href="/rhea/mega"]')).to_have_css('background-color', 'rgb(179, 33, 63)')
-    expect(page.locator('.section-nav a[href="/rhea/mega"]')).to_have_css('color', 'rgb(255, 255, 255)')
+    expect(page.locator('.section-nav a[href="/olympus/mega"]')).to_have_css('background-color', 'rgb(179, 33, 63)')
+    expect(page.locator('.section-nav a[href="/olympus/mega"]')).to_have_css('color', 'rgb(255, 255, 255)')
     expect(page.locator('#telegram-status')).to_contain_text('Ambiente de teste configurado')
     page.wait_for_timeout(300)
     assert_library_calls(telegram=1)
@@ -562,7 +562,7 @@ with sync_playwright() as playwright:
     page.get_by_role('button', name='Verificar conexão').click()
     expect(page.locator('#telegram-status')).to_contain_text('Bot e permissões verificados')
     expect(page.get_by_role('heading', name='Catálogo do Telegram')).to_be_visible()
-    expect(page.get_by_role('link', name='Drive', exact=True)).to_have_attribute('href', '/rhea/arquivos')
+    expect(page.get_by_role('link', name='Drive', exact=True)).to_have_attribute('href', '/olympus/arquivos')
     expect(page.locator('#message-count')).to_have_text('0')
     expect(page.locator('#catalog-items > details')).to_have_count(0)
     expect(page.locator('#reflow, #plan-dialog')).to_have_count(0)
@@ -667,9 +667,9 @@ with sync_playwright() as playwright:
     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
     assert_library_calls(telegram=2, lookups=3)
 
-    page.locator('.section-nav a[href="/rhea/mega"]').click()
+    page.locator('.section-nav a[href="/olympus/mega"]').click()
     expect(page.get_by_role('heading', name='MEGA', exact=True)).to_be_visible()
-    mega_tab = page.locator('.section-nav a[href="/rhea/mega"]')
+    mega_tab = page.locator('.section-nav a[href="/olympus/mega"]')
     expect(mega_tab).to_have_attribute('aria-current', 'page')
     expect(mega_tab).to_have_css('color', 'rgb(255, 255, 255)')
     expect(mega_tab).to_have_css('background-color', 'rgb(156, 26, 54)')
@@ -732,7 +732,7 @@ with sync_playwright() as playwright:
     expect(op_button).to_be_focused()
     page.reload()
     other = context.new_page()
-    other.goto(base + '/rhea/gdrive/')
+    other.goto(base + '/olympus/gdrive/')
     other.get_by_role('button', name='Operações (1)', exact=True).click()
     other.get_by_role('button', name='Cancel', exact=True).click()
     expect(other.get_by_role('heading', name='Primary topic inventory · Cancelled')).to_be_visible()

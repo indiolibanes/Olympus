@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { shaftStatus, updateShaft, type ShaftProgress, type ShaftStatus } from './shaft-index.mjs';
 
 const recentCheck = 15 * 60_000;
-const duplicateUrl = '/rhea/iris/acervo?acao=duplicatas#gd-illustration-duplicates';
+const duplicateUrl = '/olympus/iris/acervo?acao=duplicatas#gd-illustration-duplicates';
 const numbers = new Intl.NumberFormat('pt-BR');
 const dates = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
@@ -115,7 +115,7 @@ function ShaftActions() {
       <p className="meta" role="status" aria-live="polite" aria-atomic="true" id="iris-shaft-status">
         {running ? describeProgress(progress) : [message, describeIndex(status)].filter(Boolean).join(' ')}
       </p>
-      {needsDrive && <a className="editorial-action" href="/rhea/gdrive">Conectar o Drive</a>}
+      {needsDrive && <a className="editorial-action" href="/olympus/gdrive">Conectar o Drive</a>}
     </section>
   );
 }

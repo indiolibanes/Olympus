@@ -48,7 +48,7 @@ test('Google failures map only to fixed safe categories', () => {
 test('missing Google callback code is reported distinctly without token fetch', async () => {
   const { state, cookie } = await beginFlow();
   const reply = await call('callback', '?state=' + encodeURIComponent(state), cookie);
-  assert.equal(reply.headers.get('location'), '/rhea?drive=oauth_code#armazenamento');
+  assert.equal(reply.headers.get('location'), '/olympus?drive=oauth_code#armazenamento');
   assert.equal(reply.status, 303);
 });
 
@@ -66,7 +66,7 @@ for (const [providerError, outcome] of [
     }, { status: 400 }));
     const reply = await call('callback', '?state=' + encodeURIComponent(state) + '&code=test-code', cookie);
     assert.equal(reply.status, 303);
-    assert.equal(reply.headers.get('location'), '/rhea?drive=' + outcome + '#armazenamento');
+    assert.equal(reply.headers.get('location'), '/olympus?drive=' + outcome + '#armazenamento');
     assert.equal(reply.headers.getSetCookie().some(item => item.startsWith('__Host-rhea-drive=')), false);
     assert.equal(JSON.stringify(captured).includes('DO_NOT_LOG_SENSITIVE_DESCRIPTION'), false);
     assert.equal(JSON.stringify(captured).includes('test-code'), false);
@@ -79,21 +79,21 @@ test('Google token endpoint network failure yields a specific fixed code', async
   const { state, cookie } = await beginFlow();
   t.mock.method(globalThis, 'fetch', async () => { throw new Error('private network failure details'); });
   const reply = await call('callback', '?state=' + encodeURIComponent(state) + '&code=test-code', cookie);
-  assert.equal(reply.headers.get('location'), '/rhea?drive=oauth_token_network#armazenamento');
+  assert.equal(reply.headers.get('location'), '/olympus?drive=oauth_token_network#armazenamento');
 });
 
 test('Google token exchange timeout yields a specific fixed code', async t => {
   const { state, cookie } = await beginFlow();
   t.mock.method(globalThis, 'fetch', async () => { throw new DOMException('private timeout details', 'TimeoutError'); });
   const reply = await call('callback', '?state=' + encodeURIComponent(state) + '&code=test-code', cookie);
-  assert.equal(reply.headers.get('location'), '/rhea?drive=oauth_token_timeout#armazenamento');
+  assert.equal(reply.headers.get('location'), '/olympus?drive=oauth_token_timeout#armazenamento');
 });
 
 test('malformed successful token response is distinguished from refused grant', async t => {
   const { state, cookie } = await beginFlow();
   t.mock.method(globalThis, 'fetch', async () => Response.json({ no_access_token: true }));
   const reply = await call('callback', '?state=' + encodeURIComponent(state) + '&code=test-code', cookie);
-  assert.equal(reply.headers.get('location'), '/rhea?drive=oauth_token_response#armazenamento');
+  assert.equal(reply.headers.get('location'), '/olympus?drive=oauth_token_response#armazenamento');
 });
 
 
@@ -113,7 +113,7 @@ test('Cloudflare-compatible OAuth token fetch uses redirect:manual and succeeds'
   });
   const reply = await call('callback', '?state=' + encodeURIComponent(state) + '&code=synthetic-code', cookie);
   assert.equal(reply.status, 303);
-  assert.equal(reply.headers.get('location'), '/rhea?drive=connected#armazenamento');
+  assert.equal(reply.headers.get('location'), '/olympus?drive=connected#armazenamento');
   assert.equal(requests[0].url, 'https://oauth2.googleapis.com/token');
   assert.equal(requests[0].mode, 'manual');
   assert.equal(requests.length, 2);
@@ -133,7 +133,7 @@ test('302 from token endpoint must never redirect or forward OAuth credentials',
   });
   const reply = await call('callback', '?state=' + encodeURIComponent(state) + '&code=synthetic-code', cookie);
   assert.equal(reply.status, 303);
-  assert.equal(reply.headers.get('location'), '/rhea?drive=oauth_token_redirect#armazenamento');
+  assert.equal(reply.headers.get('location'), '/olympus?drive=oauth_token_redirect#armazenamento');
   assert.deepEqual(requests, [{ url: 'https://oauth2.googleapis.com/token', mode: 'manual' }]);
   assert.equal(reply.headers.getSetCookie().some(v => v.startsWith('__Host-rhea-drive=')), false);
   assert.equal(oauthReturnCode('?drive=oauth_token_redirect'), 'oauth_token_redirect');

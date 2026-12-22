@@ -8,7 +8,7 @@ from support.cloud_disclosure import check_disclosure
 from support.rhea_harness import Harness, VIEWPORTS
 from support.ui_helpers import Held, no_horizontal_overflow, offline_listing, tab_to, visible_text
 
-WORKSPACE = ('/rhea', '/rhea/arquivos')
+WORKSPACE = ('/olympus', '/olympus/arquivos')
 FOLDER = 'application/vnd.google-apps.folder'
 ROOT = dict(id='synthetic-root', name='RHEA', mimeType=FOLDER, size=None)
 ERROR = 'O recurso não está disponível no Drive.'
@@ -217,7 +217,7 @@ def explorer(scenario, drive):
         return
     expect(page.locator('#gd-app')).to_be_visible()
     if drive.case == 'keyboard':
-        tab_to(page, 'nav a[href="/rhea/arquivos"]')
+        tab_to(page, 'nav a[href="/olympus/arquivos"]')
         target = '[data-collection="Shaft"]' if collection else '[data-view="shared"]'
         tab_to(page, '#gd-rail ' + target)
         drive.shared = not collection
@@ -255,6 +255,6 @@ if __name__ == '__main__':
     with sync_playwright() as playwright, Harness(playwright) as harness:
         check_disclosure(harness)
         run(harness, WORKSPACE, workspace, ('disconnected', 'loading', 'error', 'offline', 'renewal', 'keyboard'))
-        run(harness, ('/rhea/gdrive', '/rhea/iris/acervo'), explorer,
+        run(harness, ('/olympus/gdrive', '/olympus/iris/acervo'), explorer,
             ('setup', 'disconnected', 'loading', 'error', 'offline', 'keyboard'), MobileDrive)
     print('ui-states-smoke passed at 390 and 1200 px')

@@ -16,8 +16,8 @@ test('mirror copies the interface, keeps host files and is verifiable without RH
   writeFileSync(join(host, 'src/rhea/host.mjs'), ownHost);
   writeFileSync(join(host, 'src/rhea/host-site.ts'), 'export const rheaPages = !isShare;\n');
   writeFileSync(join(host, 'src/rhea/mcp/worker.mjs'), '// host server module\n');
-  mkdirSync(join(host, 'src/pages/rhea'), { recursive: true });
-  writeFileSync(join(host, 'src/pages/rhea/old-page.astro'), 'old page\n');
+  mkdirSync(join(host, 'src/pages/olympus'), { recursive: true });
+  writeFileSync(join(host, 'src/pages/olympus/old-page.astro'), 'old page\n');
 
   assert.match(mirror(host), /arquivos espelhados/);
   assert.equal(readFileSync(join(host, 'src/rhea/host.mjs'), 'utf8'), ownHost, 'host.mjs stays the host\'s');
@@ -29,7 +29,7 @@ test('mirror copies the interface, keeps host files and is verifiable without RH
   assert.ok(existsSync(join(host, 'scripts/verify-rhea-mirror.mjs')));
 
   // A file left from the host's old layout is reported until removed.
-  assert.deepEqual(verifyMirror(host), ['src/pages/rhea/old-page.astro não veio da RHEA nem é do host.']);
+  assert.deepEqual(verifyMirror(host), ['src/pages/olympus/old-page.astro não veio da RHEA nem é do host.']);
   const run = spawnSync(process.execPath, ['scripts/verify-rhea-mirror.mjs'], { cwd: host, encoding: 'utf8' });
   assert.equal(run.status, 1);
   assert.match(run.stderr, /old-page\.astro/);
@@ -59,8 +59,8 @@ test('verification fails on an edit made in the host and passes after mirroring 
 });
 
 test('the interface reaches the API only through host.mjs', () => {
-  const offenders = execFileSync('grep', ['-rlE', "'/api/(rhea|relay)|X-(Rhea|Relay)-(Account|Reservation|Upload)'", 'src/rhea', 'src/pages/rhea'], { cwd: web, encoding: 'utf8' }).trim().split('\n')
-    .filter(path => !/^src\/rhea\/(host\.mjs|access-gate\.mjs|deployment\.mjs|drive-files\.mjs|mcp\/)/.test(path));
+  const offenders = execFileSync('grep', ['-rlE', "'/api/(rhea|relay)|X-(Rhea|Relay)-(Account|Reservation|Upload)'", 'src/rhea', 'src/pages/olympus'], { cwd: web, encoding: 'utf8' }).trim().split('\n')
+    .filter(path => !/^src\/olympus\/(host\.mjs|access-gate\.mjs|deployment\.mjs|drive-files\.mjs|mcp\/)/.test(path));
   assert.deepEqual(offenders, []);
 });
 

@@ -66,7 +66,7 @@ async function authorize(request, url, cfg, db) {
       !state || state.length > 512 || !challengeFormat.test(challenge ?? '') ||
       one(p, 'code_challenge_method') !== 'S256' || !scope) return oauthError('invalid_request');
   const id = await db.request(clientId, callback, state, challenge, scope);
-  return redirect(cfg.approval + '/rhea?' + new URLSearchParams({ mcp_request: id }) + '#mcp-review');
+  return redirect(cfg.approval + '/olympus?' + new URLSearchParams({ mcp_request: id }) + '#mcp-review');
 }
 
 async function credentials(request, cfg, db, action) {

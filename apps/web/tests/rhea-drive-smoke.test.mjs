@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createDriveSmokeFile, SMOKE_MARKER } from '../src/rhea/drive-smoke.mjs';
 
-const page = readFileSync(new URL('../src/pages/rhea/[...preview].astro', import.meta.url), 'utf8');
+const page = readFileSync(new URL('../src/pages/olympus/[...preview].astro', import.meta.url), 'utf8');
 const tools = readFileSync(new URL('../src/rhea/tools.mjs', import.meta.url), 'utf8');
 
 test('synthetic Drive proof is deterministic, small, textual and credential-free', async () => {

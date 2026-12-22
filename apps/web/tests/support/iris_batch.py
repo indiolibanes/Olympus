@@ -46,7 +46,7 @@ class PartialBatch:
 
 def open_partial_batch(s):
     p = s.page
-    p.goto(s.harness.base + '/rhea/iris/')
+    p.goto(s.harness.base + '/olympus/iris/')
     p.locator('#iris-url').fill(SOURCE)
     p.locator('#iris-scan').click()
     visible_text(p.locator('#iris-status'), '3 mídias encontradas.')
