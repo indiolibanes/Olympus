@@ -755,7 +755,7 @@ with sync_playwright() as playwright:
     shaft_status = shaft_page.locator("#iris-shaft-status")
     pause_shaft = shaft_page.get_by_role("button", name="Pausar leitura")
     expect(shaft_status).to_contain_text("Procurando novidades em Illusts")
-    expect(shaft_page.get_by_role("progressbar", name="Leitura da Shaft")).to_be_visible()
+    expect(shaft_page.get_by_role("progressbar", name="Leitura do acervo")).to_be_visible()
     expect(pause_shaft).to_have_css("background-color", "rgb(246, 203, 115)")
     pause_shaft.click()
     expect(shaft_status).to_contain_text("Leitura pausada")

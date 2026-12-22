@@ -660,7 +660,7 @@ async function analyzeImages() {
       (shaftNames.size ? 'Personagens: ' + named + (named === 1 ? ' imagem reconhecida' : ' imagens reconhecidas') +
         (likely ? ', ' + likely + (likely === 1 ? ' provável' : ' prováveis') + ' para conferir' : '') +
         ' de ' + shaftNames.size + ' analisadas. ' : '') +
-      (recognizing() && !shaftReady ? 'A pasta Shaft ainda não foi lida neste aparelho (abra a Íris para ler): só a busca online foi usada. ' : '') +
+      (recognizing() && !shaftReady ? 'A pasta Illusts ainda não foi lida neste aparelho (abra a Íris para ler): só a busca online foi usada. ' : '') +
       (failed ? failed + ' imagens com falha. ' : '') +
       (toAnalyze().length ? 'Há imagens para analisar ou tentar novamente.' : '');
   } catch (error) {

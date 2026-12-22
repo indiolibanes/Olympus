@@ -13,7 +13,7 @@ function describeIndex(status: ShaftStatus | null) {
     return 'Leitura pausada. Faltam ' + numbers.format(status.resume) +
       (status.resume === 1 ? ' imagem.' : ' imagens.');
   }
-  if (!status.total) return status.checkedAt ? 'Nenhuma imagem disponível no índice.' : 'A pasta Shaft ainda não foi lida.';
+  if (!status.total) return status.checkedAt ? 'Nenhuma imagem disponível no índice.' : 'A pasta Illusts ainda não foi lida.';
   const count = numbers.format(status.total) + (status.total === 1 ? ' imagem indexada.' : ' imagens indexadas.');
   const searchable = numbers.format(status.labelled) + ' com nomes de personagens.';
   const waiting = status.pending
@@ -92,10 +92,10 @@ function ShaftActions() {
   const resume = !running && status?.resume ? status.resume : 0;
   return (
     <section className="iris-shaft iris-shaft-tools iris-support" aria-labelledby="iris-shaft-title" data-state={phase}>
-      <h2 id="iris-shaft-title">Pasta Shaft</h2>
+      <h2 id="iris-shaft-title">Pasta Illusts</h2>
       <p className="iris-support-subtitle">Compare as coleções do acervo</p>
       <p className="meta muted" id="iris-shaft-scope">
-        O índice de <strong>Illusts/Shaft/Illusts</strong> ajuda a Íris a reconhecer personagens.
+        O índice de <strong>Illusts</strong>, com todas as coleções, ajuda a Íris a reconhecer personagens.
         No acervo, compare as coleções de Illusts para revisar duplicatas.
       </p>
       <div className="iris-actions iris-shaft-actions">
@@ -108,7 +108,7 @@ function ShaftActions() {
       </div>
       {(running || (resume > 0 && indexed)) && (
         <div className="iris-shaft-progress">
-          <progress aria-label="Leitura da Shaft" max={indexed?.total ?? 1} value={indexed?.done} />
+          <progress aria-label="Leitura do acervo" max={indexed?.total ?? 1} value={indexed?.done} />
           {indexed && <span aria-hidden="true">{numbers.format(indexed.done)} / {numbers.format(indexed.total)}</span>}
         </div>
       )}
