@@ -82,7 +82,7 @@ export function interruptionReason(issue, hasBackup) {
       return differences.length ? 'O leitor encontrou ' + differences.join(' e ') + ' ' + place + example + '.' :
         'A ordem das publicações ' + place + ' diverge do registro.';
     }
-    if (issue.detail === 'different_post') return 'Uma publicação ' + place + ' difere do que a RHEA registrou' + example + '.' + differingFields(issue);
+    if (issue.detail === 'different_post') return 'Uma publicação ' + place + ' difere do que o Olympus registrou' + example + '.' + differingFields(issue);
     if (issue.detail === 'different_layout') return 'Os álbuns ou as respostas ' + place + ' divergem do registro' + example + '.' + differingFields(issue);
     if (issue.detail === 'unreadable_history') return 'O Telegram não confirmou o histórico ' + place + '.';
     return 'O histórico ' + place + ' diverge das publicações registradas.';
@@ -310,7 +310,7 @@ export function watchRebuildActivity(get, endpoint, onUpdate) {
         result.state === 'rate_limited' && result.retryAfter ? 'O Telegram pediu uma pausa. Tente novamente em ' + formatWait(result.retryAfter) + '.' :
         'A publicação da versão reparada ficou pendente. Confira a fila e tente novamente.';
     } catch {
-      feedback.textContent = 'A resposta se perdeu. A RHEA vai verificar o estado salvo.';
+      feedback.textContent = 'A resposta se perdeu. O Olympus vai verificar o estado salvo.';
     } finally {
       promoting = promote.disabled = false;
       if (enabled) void refresh();
@@ -333,7 +333,7 @@ export function watchRebuildActivity(get, endpoint, onUpdate) {
         result.state === 'rate_limited' && result.retryAfter ? 'O Telegram pediu uma pausa. Confira novamente em ' + formatWait(result.retryAfter) + '.' :
           reason || 'O leitor não pôde retomar a reconstrução. O registro foi preservado.';
     } catch {
-      feedback.textContent = 'A conexão caiu durante a conferência. A RHEA vai consultar o estado no servidor.';
+      feedback.textContent = 'A conexão caiu durante a conferência. O Olympus vai consultar o estado no servidor.';
     } finally {
       resumingRequest = false;
       resume.disabled = cancel.disabled = Boolean(cancelJob);
@@ -357,7 +357,7 @@ export function watchRebuildActivity(get, endpoint, onUpdate) {
         'Suspensão aceita. O leitor vai parar após a publicação em curso.' :
         'A suspensão não foi confirmada. Confira o estado atualizado no painel.';
     } catch {
-      feedback.textContent = 'A conexão caiu. A RHEA vai consultar a suspensão no servidor.';
+      feedback.textContent = 'A conexão caiu. O Olympus vai consultar a suspensão no servidor.';
     } finally {
       suspendingRequest = false;
       if (enabled) void refresh();
@@ -394,7 +394,7 @@ export function watchRebuildActivity(get, endpoint, onUpdate) {
           'Não foi possível confirmar o cancelamento. Confira o estado atualizado e tente novamente, se a opção continuar disponível.';
       }
     } catch {
-      feedback.textContent = 'A conexão caiu durante o cancelamento. A RHEA vai conferir o estado no servidor.';
+      feedback.textContent = 'A conexão caiu durante o cancelamento. O Olympus vai conferir o estado no servidor.';
     } finally {
       cancellingRequest = false;
       resume.disabled = cancel.disabled = Boolean(cancelJob);

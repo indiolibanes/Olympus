@@ -15,7 +15,7 @@ export async function demoBotReply(update, { ownerId, ownsTestChannel, workspace
   if (link.protocol !== 'https:' || link.origin !== workspaceOrigin) throw new Error('A fixed HTTPS workspace origin is required.');
   const keyboard = { inline_keyboard: [
     ['K', 'S'].map(letter => ({ text: letter, callback_data: '/preview ' + letter })),
-    [{ text: 'Abrir biblioteca RHEA', url: link.href }],
+    [{ text: 'Abrir biblioteca Olympus', url: link.href }],
   ] };
   let text;
   if (command === '/duplicates') text = duplicateCandidates(buildCatalog(snapshot)).length + ' grupos de possíveis duplicatas na demonstração.';

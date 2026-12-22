@@ -43,7 +43,7 @@ export function recognitionInsight({ analysis, fingerprint, facts, ratingLabel, 
   if (fingerprint) lines.push('Impressão visual calculada no navegador.');
 
   return h(Fragment, null,
-    h('h3', null, 'O que a RHEA reconheceu'),
+    h('h3', null, 'O que o Olympus reconheceu'),
     h('ul', null, lines.map((line, index) => h('li', { key: index }, line))),
     suggestion && h('p', { className: 'meta' },
       'Nome sugerido (' + suggestion.kind + ', ' + percent(suggestion.score) + '): ' + suggestion.name),

@@ -64,11 +64,11 @@ export const lookupErrors = {
   credential_refused: 'O MyAnimeList recusou o Client ID. Atualize a configuração do MAL. A escrita da letra só é liberada com as fichas importadas.',
   provider_refused: 'O AniList recusou a consulta. Tente novamente mais tarde, pesquise no site do AniList ou continue sem metadados.',
   provider_timeout: 'O AniList demorou demais para responder. Tente novamente ou continue com o título sem metadados.',
-  provider_unreachable: 'A RHEA não conseguiu alcançar o AniList. Tente novamente em instantes ou continue sem metadados.',
+  provider_unreachable: 'O Olympus não conseguiu alcançar o AniList. Tente novamente em instantes ou continue sem metadados.',
   provider_error: 'O AniList respondeu de forma inesperada. Tente novamente ou continue com o título sem metadados.',
   provider_unavailable: 'O AniList não está disponível agora. Tente novamente mais tarde ou continue sem metadados.',
-  unexpected_response: 'A RHEA recebeu uma resposta inesperada. Tente novamente ou recarregue a página.',
-  network: 'Não foi possível conectar à RHEA. Verifique a conexão e tente novamente; sua seleção continua aqui.',
+  unexpected_response: 'O Olympus recebeu uma resposta inesperada. Tente novamente ou recarregue a página.',
+  network: 'Não foi possível conectar ao Olympus. Verifique a conexão e tente novamente; sua seleção continua aqui.',
 };
 
 // States where repeating the search can help and the site search is a useful fallback.

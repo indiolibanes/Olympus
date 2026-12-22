@@ -57,7 +57,7 @@ export function parseWork(html, id) {
 
 async function readPage(path, fetcher, limit) {
   const response = await fetcher(origin + path, { redirect: 'manual', signal: AbortSignal.timeout(8000),
-    headers: { Accept: 'text/html', 'User-Agent': 'RHEA catalog check (private, read-only)' } });
+    headers: { Accept: 'text/html', 'User-Agent': 'Olympus catalog check (private, read-only)' } });
   if (!response.ok || !response.body) {
     await response.body?.cancel();
     throw Object.assign(new Error('upstream'), { status: response.status });

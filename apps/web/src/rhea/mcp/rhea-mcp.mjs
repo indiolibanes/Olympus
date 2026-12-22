@@ -34,7 +34,7 @@ const hasScope = (grant, scope) => grant.scope?.split(' ').includes(scope);
 
 function resourceMetadata(cfg) {
   return { resource: cfg.resource, authorization_servers: [cfg.origin], scopes_supported: scopes(cfg),
-    bearer_methods_supported: ['header'], resource_name: 'RHEA' };
+    bearer_methods_supported: ['header'], resource_name: 'Olympus' };
 }
 
 function serverMetadata(cfg) {
@@ -59,7 +59,7 @@ async function authorize(request, url, cfg, db) {
   const resource = one(p, 'resource');
   const scope = normalizeScope(one(p, 'scope'), client, cfg);
   if (!client && clientId?.endsWith('.apps.googleusercontent.com')) {
-    return json({ error: 'invalid_request', error_description: 'Use a registered RHEA OAuth client. RHEA handles Google Drive OAuth.' }, 400);
+    return json({ error: 'invalid_request', error_description: 'Use a registered Olympus OAuth client. Olympus handles Google Drive OAuth.' }, 400);
   }
   if (!client || !acceptsRedirect(client, callback) || one(p, 'response_type') !== 'code' ||
       (resource !== null && resource !== cfg.resource) || p.getAll('resource').length > 1 || p.getAll('scope').length > 1 ||
@@ -138,7 +138,7 @@ async function mcp(request, cfg, db, fetcher, env) {
     if (typeof requested !== 'string') return rpcError(call.id, -32602, 'Invalid initialization');
     return rpc(call.id, { protocolVersion: versions.includes(requested) ? requested : versions[0],
       capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: 'rhea', title: 'RHEA', version: '0.9.2' } });
+      serverInfo: { name: 'rhea', title: 'Olympus', version: '0.9.2' } });
   }
   if (call.method === 'ping') return rpc(call.id, {});
   const client = cfg.clients.get(grant.client);
@@ -183,14 +183,14 @@ async function mcp(request, cfg, db, fetcher, env) {
     return rpc(call.id, { structuredContent: output, content: [{ type: 'text', text: serialized }] });
   } catch (error) {
     const status = error?.status;
-    const publicError = status === 401 ? 'Check the Google Drive connection in RHEA and reauthorize if requested.' :
+    const publicError = status === 401 ? 'Check the Google Drive connection in Olympus and reauthorize if requested.' :
       error?.code === 'drive_refresh_client' ? 'Google rejected the server OAuth client configuration. The administrator must check the Google client ID and secret on the gateway.' :
       error?.code === 'drive_refresh_request' ? 'Google rejected the Drive renewal request. The administrator must check the OAuth configuration.' :
       error?.code === 'drive_refresh_transport' ? 'The gateway could not reach Google to renew Drive access. Retry this request shortly.' :
       error?.code === 'drive_refresh_pending' || error?.code === 'drive_refresh_unavailable' ?
         'Google Drive renewal is temporarily unavailable. Retry this request shortly.' :
       status === 403 || status === 404 ? 'The resource is unavailable in the authorized Drive root.' :
-      status === 409 ? 'Check for an ambiguous folder or conflicting name in the authorized Drive tree.' : 'RHEA could not complete the operation.';
+      status === 409 ? 'Check for an ambiguous folder or conflicting name in the authorized Drive tree.' : 'Olympus could not complete the operation.';
     await db.audit({ ...audit, result: 'refused_or_failed' });
     return rpc(call.id, { isError: true, content: [{ type: 'text', text: publicError }] });
   }

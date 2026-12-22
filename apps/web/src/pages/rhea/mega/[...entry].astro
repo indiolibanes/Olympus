@@ -39,17 +39,17 @@ Astro.csp?.insertDirective(`connect-src 'self' ${MEGA_API_ORIGIN}`);
   <a class="skip" href="#conteudo">Pular para o conteúdo</a>
   <div class="shell">
     <aside class="sidebar prism-surface">
-      <a class="brand" href="/rhea" aria-label="Voltar à RHEA"><RheaFace rows={7} /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
-      <nav class="side-nav" aria-label="Navegação da RHEA">
+      <a class="brand" href="/rhea" aria-label="Voltar ao Olympus"><RheaFace rows={7} /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
+      <nav class="side-nav" aria-label="Navegação do Olympus">
         {links.map(([href, label]) => <a href={href} aria-current={label === 'MEGA' ? 'page' : undefined}>{label === 'Assistente' ? (<span class="rhea-brand-stack" aria-hidden="true"><BrandIcon provider="gpt" /><BrandIcon provider="claude" /><BrandIcon provider="gemini" /></span>) : <BrandIcon provider={label === 'Scrinium' ? 'scrinium' : label === 'MEGA' ? 'mega' : label === 'Íris' ? 'iris' : label === 'Telegram' ? 'telegram' : 'drive'} />}{label}</a>)}
       </nav>
     </aside>
     <div class="workspace">
       <header class="mobile-head prism-surface">
         <div class="mobile-masthead">
-          <a class="brand" href="/rhea" aria-label="Voltar à RHEA"><RheaFace rows={7} /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
+          <a class="brand" href="/rhea" aria-label="Voltar ao Olympus"><RheaFace rows={7} /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
         </div>
-        <nav class="section-nav" aria-label="Navegação da RHEA">
+        <nav class="section-nav" aria-label="Navegação do Olympus">
           {links.map(([href, label]) => <a href={href} aria-current={label === 'MEGA' ? 'page' : undefined}>{label === 'Assistente' ? (<span class="rhea-brand-stack" aria-hidden="true"><BrandIcon provider="gpt" /><BrandIcon provider="claude" /><BrandIcon provider="gemini" /></span>) : <BrandIcon provider={label === 'Scrinium' ? 'scrinium' : label === 'MEGA' ? 'mega' : label === 'Íris' ? 'iris' : label === 'Telegram' ? 'telegram' : 'drive'} />}{label}</a>)}
         </nav>
       </header>
@@ -68,7 +68,7 @@ Astro.csp?.insertDirective(`connect-src 'self' ${MEGA_API_ORIGIN}`);
               <button type="submit" id="mega-load" class="mega-primary" disabled>Abrir pasta</button>
               <button type="button" id="mega-cancel" class="editorial-action" hidden>Cancelar</button>
             </div>
-            <p class="meta muted" id="mega-link-hint">Cole o link completo com a chave. Quem tiver esse link pode acessar a pasta. A RHEA usa o link apenas nesta página.</p>
+            <p class="meta muted" id="mega-link-hint">Cole o link completo com a chave. Quem tiver esse link pode acessar a pasta. O Olympus usa o link apenas nesta página.</p>
             <noscript><p>Ative o JavaScript para abrir a pasta.</p></noscript>
           </form>
           <div id="mega-explorer" hidden>

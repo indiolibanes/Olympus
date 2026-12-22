@@ -110,7 +110,7 @@ const connection = createDriveConnection({
   cancelListing: cancel, setBusy: busy => { byId('gd-retry').disabled = busy; },
   showConsent, showSession, afterSession, failure,
   confirmDisconnect: async () => await ask({
-    title: 'Desconectar o Drive?', note: 'A RHEA esquece o acesso completo. Seus arquivos não são alterados.',
+    title: 'Desconectar o Drive?', note: 'O Olympus esquece o acesso completo. Seus arquivos não são alterados.',
     confirm: 'Desconectar', danger: true,
   }) === true,
 });

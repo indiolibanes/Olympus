@@ -15,7 +15,7 @@ export async function irisBackgroundRequest(request, binding, identity, sessionF
   const sameOrigin = action === 'status'
     ? request.method === 'GET' && (!origin || origin === url.origin) && (!site || site === 'same-origin')
     : request.method === 'POST' && origin === url.origin;
-  if (!sameOrigin) return jobResponse({ error: 'Abra a Íris no domínio da RHEA.' }, 403);
+  if (!sameOrigin) return jobResponse({ error: 'Abra a Íris no domínio do Olympus.' }, 403);
   const { sub, exp } = identity ?? {};
   const deadline = Math.min(Date.now() + backgroundDeadline, Number(exp) * 1000);
   if (!sub || !Number.isFinite(deadline) || deadline <= Date.now()) return jobResponse({ error: 'Sua sessão expirou.' }, 401);

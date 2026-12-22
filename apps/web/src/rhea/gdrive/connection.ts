@@ -93,7 +93,7 @@ export function createDriveConnection(options: Options) {
     } catch (error) {
       if (signal.aborted) return;
       const expired = error instanceof Error && 'status' in error && error.status === 401;
-      consent(expired ? 'A sessão da RHEA expirou. Entre novamente para acessar o Meu Drive.' : errorText(error), true);
+      consent(expired ? 'A sessão do Olympus expirou. Entre novamente para acessar o Meu Drive.' : errorText(error), true);
     } finally {
       if (pending === request) {
         pending = undefined;

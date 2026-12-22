@@ -102,7 +102,7 @@ export async function readIrisOwner({ fresh = false } = {}) {
 
 export async function verifyIrisOwner() {
   if (!(await readIrisOwner({ fresh: true }))) {
-    throw new Error('Entre novamente na RHEA para acessar os dados salvos da Íris.');
+    throw new Error('Entre novamente no Olympus para acessar os dados salvos da Íris.');
   }
 }
 
@@ -113,7 +113,7 @@ export function irisStorageName(suffix) {
 export async function requireIrisStorage(suffix) {
   await readIrisOwner();
   const name = irisStorageName(suffix);
-  if (!name) throw new Error('Entre novamente na RHEA para acessar os dados salvos da Íris.');
+  if (!name) throw new Error('Entre novamente no Olympus para acessar os dados salvos da Íris.');
   return name;
 }
 

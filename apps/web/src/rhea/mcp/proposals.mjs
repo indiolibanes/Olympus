@@ -6,7 +6,7 @@ const id = { type: 'string', pattern: '^[A-Za-z0-9_-]{5,200}$' };
 const name = { type: 'string', minLength: 1, maxLength: 200 };
 const makeTool = (action, description, properties, required) => ({
   name: 'rhea_' + action,
-  description: description + ' The user must review and approve this proposal in the RHEA workspace.',
+  description: description + ' The user must review and approve this proposal in the Olympus workspace.',
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   inputSchema: { type: 'object', properties, required, additionalProperties: false },
   outputSchema: { type: 'object', required: ['proposalId', 'state'],
@@ -17,7 +17,7 @@ export const writeTools = [
   makeTool('rename_file', 'Propose changing a file or folder name.', { file_id: id, name }, ['file_id', 'name']),
   makeTool('move_file', 'Propose moving a file or folder inside the authorized Drive tree.', { file_id: id, parent_id: id }, ['file_id', 'parent_id']),
   makeTool('trash_file', 'Propose reversible trash.', { file_id: id }, ['file_id']),
-  makeTool('prepare_upload', 'Propose an upload destination. The user supplies the actual file in the RHEA workspace.', {
+  makeTool('prepare_upload', 'Propose an upload destination. The user supplies the actual file in the Olympus workspace.', {
     parent_id: id, name, size: { type: 'integer', minimum: 1, maximum: 512 * 1024 ** 2 },
   }, ['name', 'size']),
 ];
@@ -67,7 +67,7 @@ export function proposals(cfg) {
     const results = await stmt(`SELECT id,grant_id,client,action,payload,state FROM rhea_proposals AS p WHERE actor=? AND account=?
       AND expires>? AND ${activeGrant} ORDER BY created DESC LIMIT 20`, actor, account, timestamp(), timestamp()).all();
     const rows = await Promise.all(results.results.map(async row => await valid(row.grant_id, actor, account) ? row : null));
-    return rows.filter(Boolean).map(({ grant_id, ...row }) => ({ ...row, client: cfg.clients.get(row.client)?.label ?? 'RHEA', payload: JSON.parse(row.payload) }));
+    return rows.filter(Boolean).map(({ grant_id, ...row }) => ({ ...row, client: cfg.clients.get(row.client)?.label ?? 'Olympus', payload: JSON.parse(row.payload) }));
   }
 
   async function transition(id, actor, account, from, to) {

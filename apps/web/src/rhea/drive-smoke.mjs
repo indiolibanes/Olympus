@@ -8,7 +8,7 @@ export function createDriveSmokeFile(date = new Date(), FileType = File) {
   const timestamp = date.toISOString();
   const filename = 'rhea-smoke-' + timestamp.replace(/[:.]/g, '-') + '.txt';
   const contents = [
-    'RHEA | Google Drive smoke test',
+    'Olympus | Google Drive smoke test',
     SMOKE_MARKER,
     'Generated at: ' + timestamp,
     'This synthetic file verifies Google Drive upload, persistence and retrieval.',

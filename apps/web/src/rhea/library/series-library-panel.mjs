@@ -338,7 +338,7 @@ get('export').addEventListener('click', () => {
   const url = URL.createObjectURL(blob);
   const download = element('a');
   download.href = url;
-  const base = (name || 'Biblioteca RHEA').replace(/(?: — Telegram)?\.(?:md|markdown)$/iu, '');
+  const base = (name || 'Biblioteca Olympus').replace(/(?: — Telegram)?\.(?:md|markdown)$/iu, '');
   download.download = base + ' — Telegram.md';
   download.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);

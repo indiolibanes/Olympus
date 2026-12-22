@@ -39,15 +39,15 @@ const links = [['/rhea/arquivos', 'Drive'], ['/rhea#assistente', 'Assistente'], 
   <a class="skip" href="#conteudo">Pular para o conteúdo</a>
   <div class="shell">
     <aside class="sidebar prism-surface">
-      <a class="brand" href="/rhea" aria-label="Voltar à RHEA"><RheaFace rows={7} /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
-      <nav class="side-nav" aria-label="Navegação da RHEA">
+      <a class="brand" href="/rhea" aria-label="Voltar ao Olympus"><RheaFace rows={7} /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
+      <nav class="side-nav" aria-label="Navegação do Olympus">
         {links.map(([href, label]) => <a href={href} aria-current={label === 'Telegram' ? 'page' : undefined}>{label === 'Assistente' ? (<span class="rhea-brand-stack" aria-hidden="true"><BrandIcon provider="gpt" /><BrandIcon provider="claude" /><BrandIcon provider="gemini" /></span>) : <BrandIcon provider={label === 'Scrinium' ? 'scrinium' : label === 'MEGA' ? 'mega' : label === 'Íris' ? 'iris' : label === 'Telegram' || label === 'Nuvem' ? 'telegram' : 'drive'} />}{label}</a>)}
       </nav>
     </aside>
     <div class="workspace">
       <header class="mobile-head prism-surface">
-        <div class="mobile-masthead"><a class="brand" href="/rhea" aria-label="Voltar à RHEA"><RheaFace rows={7} /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a></div>
-        <nav class="section-nav" aria-label="Navegação da RHEA">{links.map(([href, label]) => <a href={href} aria-current={label === 'Telegram' ? 'page' : undefined}>{label === 'Assistente' ? (<span class="rhea-brand-stack" aria-hidden="true"><BrandIcon provider="gpt" /><BrandIcon provider="claude" /><BrandIcon provider="gemini" /></span>) : <BrandIcon provider={label === 'Scrinium' ? 'scrinium' : label === 'MEGA' ? 'mega' : label === 'Íris' ? 'iris' : label === 'Telegram' || label === 'Nuvem' ? 'telegram' : 'drive'} />}{label}</a>)}</nav>
+        <div class="mobile-masthead"><a class="brand" href="/rhea" aria-label="Voltar ao Olympus"><RheaFace rows={7} /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a></div>
+        <nav class="section-nav" aria-label="Navegação do Olympus">{links.map(([href, label]) => <a href={href} aria-current={label === 'Telegram' ? 'page' : undefined}>{label === 'Assistente' ? (<span class="rhea-brand-stack" aria-hidden="true"><BrandIcon provider="gpt" /><BrandIcon provider="claude" /><BrandIcon provider="gemini" /></span>) : <BrandIcon provider={label === 'Scrinium' ? 'scrinium' : label === 'MEGA' ? 'mega' : label === 'Íris' ? 'iris' : label === 'Telegram' || label === 'Nuvem' ? 'telegram' : 'drive'} />}{label}</a>)}</nav>
       </header>
       <main id="conteudo" class="library-main" tabindex="-1">
         <header class="library-hero" id="telegram">

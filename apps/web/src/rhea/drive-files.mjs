@@ -109,7 +109,7 @@ export function driveFiles(token, fetcher = fetch, { mcp = false, beforeWrite } 
         actual.trashed !== false || !permittedOwner(actual) || actual.parents?.length !== 1 || candidate.parents?.length !== 1 ||
         !validId(candidate.parents[0]) || actual.parents[0] !== candidate.parents[0] ||
         actual.appProperties?.rheaWorkspace !== 'folder') {
-      throw new DriveError(409, 'A pasta raiz precisa ser autorizada pela RHEA.', 'unapproved_root');
+      throw new DriveError(409, 'A pasta raiz precisa ser autorizada pelo Olympus.', 'unapproved_root');
     }
     return actual;
   }

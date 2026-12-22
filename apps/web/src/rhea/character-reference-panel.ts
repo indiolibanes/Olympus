@@ -57,7 +57,7 @@ function lookupReply(value: unknown): LookupReply {
   if (!isRecord(value) || !Array.isArray(value.matches) || !value.matches.every(isCandidate) ||
       (value.imdbUrl != null && !isLink(value.imdbUrl)) ||
       (value.partial !== undefined && typeof value.partial !== 'boolean')) {
-    throw new Error('A RHEA respondeu de forma inesperada.');
+    throw new Error('O Olympus respondeu de forma inesperada.');
   }
   return { matches: value.matches, imdbUrl: typeof value.imdbUrl === 'string' ? value.imdbUrl : null,
     partial: value.partial };

@@ -31,17 +31,17 @@ const tenantRoutes = new Set([
 export async function guardRhea(context, { origin, productionBranch, accessPlugin }) {
   const { request, env } = context;
   const url = new URL(request.url);
-  if (!origin || !productionBranch) return fail(503, 'RHEA_DEPLOYMENT_CONFIG', 'O deploy da RHEA precisa de uma origem e branch de produção.');
-  if (url.origin !== origin) return fail(403, 'RHEA_ORIGIN', 'Abra a RHEA no domínio autorizado.');
+  if (!origin || !productionBranch) return fail(503, 'RHEA_DEPLOYMENT_CONFIG', 'O deploy do Olympus precisa de uma origem e branch de produção.');
+  if (url.origin !== origin) return fail(403, 'RHEA_ORIGIN', 'Abra o Olympus no domínio autorizado.');
 
   const pagesBranch = clean(env.CF_PAGES_BRANCH);
   const runtimeBranch = clean(env.RHEA_RUNTIME_BRANCH);
   if (!pagesBranch && !runtimeBranch) {
     console.warn('[rhea-gate] runtime_branch_missing');
-    return fail(503, 'RHEA_RUNTIME_BRANCH', 'A branch de produção da RHEA não está disponível nas Functions.');
+    return fail(503, 'RHEA_RUNTIME_BRANCH', 'A branch de produção do Olympus não está disponível nas Functions.');
   }
   if ([pagesBranch, runtimeBranch].filter(Boolean).some(branch => branch !== productionBranch)) {
-    return fail(403, 'RHEA_BRANCH', 'Este deploy não corresponde à branch de produção da RHEA.');
+    return fail(403, 'RHEA_BRANCH', 'Este deploy não corresponde à branch de produção do Olympus.');
   }
 
   const rawDomain = clean(env.ACCESS_TEAM_DOMAIN);
@@ -55,7 +55,7 @@ export async function guardRhea(context, { origin, productionBranch, accessPlugi
       audiencePresent: Boolean(aud), audienceFormatValid: audienceValid, rheaAudienceOverride: override,
     });
     return domain
-      ? fail(503, 'RHEA_ACCESS_AUD_CONFIG', 'Confira o AUD do aplicativo Access que protege a API da RHEA.')
+      ? fail(503, 'RHEA_ACCESS_AUD_CONFIG', 'Confira o AUD do aplicativo Access que protege a API do Olympus.')
       : fail(503, 'RHEA_ACCESS_DOMAIN_CONFIG', 'Confira o domínio da equipe Cloudflare Access nas Functions.');
   }
 
@@ -63,7 +63,7 @@ export async function guardRhea(context, { origin, productionBranch, accessPlugi
   const callback = ['/api/rhea/callback', '/api/rhea/mobile-drive-callback'].includes(url.pathname) && request.method === 'GET';
   if ((request.method !== 'GET' && request.headers.get('Origin') !== origin) ||
       (fetchSite && !['same-origin', 'none'].includes(fetchSite) && !callback)) {
-    return fail(403, 'RHEA_REQUEST_ORIGIN', 'Abra a operação a partir da página da RHEA.');
+    return fail(403, 'RHEA_REQUEST_ORIGIN', 'Abra a operação a partir da página do Olympus.');
   }
 
   const assertion = request.headers.has('Cf-Access-Jwt-Assertion');
@@ -78,7 +78,7 @@ export async function guardRhea(context, { origin, productionBranch, accessPlugi
         const invalid = validationError(context.data?.cloudflareAccess?.JWT?.payload, domain, aud);
         if (invalid) {
           console.warn('[rhea-gate] access_claim_rejected', { code: invalid });
-          return fail(403, invalid, 'O Cloudflare Access recusou a sessão deste aplicativo. Entre novamente na RHEA.');
+          return fail(403, invalid, 'O Cloudflare Access recusou a sessão deste aplicativo. Entre novamente no Olympus.');
         }
         if (env.RHEA_MCP_TENANT_ONLY === 'true' &&
             (!url.pathname.startsWith('/api/rhea/') || !tenantRoutes.has(url.pathname.slice('/api/rhea/'.length)))) {
@@ -90,7 +90,7 @@ export async function guardRhea(context, { origin, productionBranch, accessPlugi
     if (checkedClaims) return response;
     if (!assertion && request.method === 'GET' &&
         ['/api/rhea/connect', '/api/rhea/callback', '/api/rhea/mobile-drive-connect', '/api/rhea/mobile-drive-callback'].includes(url.pathname) && response.status === 302) return response;
-    if (!assertion) return fail(401, 'RHEA_ACCESS_SESSION', 'Entre na RHEA novamente e atualize a conexão.');
+    if (!assertion) return fail(401, 'RHEA_ACCESS_SESSION', 'Entre no Olympus novamente e atualize a conexão.');
     console.warn('[rhea-gate] access_assertion_rejected');
     return fail(403, 'RHEA_ACCESS_REJECTED',
       'O Access não aceitou esta sessão. Entre novamente e, se persistir, confira o AUD do aplicativo que protege /api/rhea.');

@@ -129,9 +129,9 @@ async function googleFetch(path, token, options = {}) {
 const query = (url, params) => url + '?' + new URLSearchParams(params);
 const postJson = value => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
 function mobileOAuthResult(success, clear = true) {
-  const title = success ? 'Drive conectado à RHEA' : 'A conexão ao Drive não foi concluída';
+  const title = success ? 'Drive conectado ao Olympus' : 'A conexão ao Drive não foi concluída';
   return new Response('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>' +
-    title + '</title><main><h1>' + title + '</h1><p><a href="org.rhea.workspace:/drive/connected">Voltar à RHEA no Android</a></p></main></html>',
+    title + '</title><main><h1>' + title + '</h1><p><a href="org.rhea.workspace:/drive/connected">Voltar ao Olympus no Android</a></p></main></html>',
   { status: success ? 200 : 400, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8',
     ...(clear ? { 'Set-Cookie': cookie(fullStateCookie, '', 0) } : {}) } });
 }
@@ -364,7 +364,7 @@ async function renderPreview(url, service) {
   const id = url.searchParams.get('id') ?? '';
   const file = publicFile((await service.authorize(id)).file);
   const format = previewType(file);
-  if (!format) throw new RheaError(415, 'Este formato ou tamanho não tem prévia na RHEA.');
+  if (!format) throw new RheaError(415, 'Este formato ou tamanho não tem prévia no Olympus.');
   const partial = format.kind === 'text' && file.size > format.max;
   const response = await service.media(id, partial ? { Range: 'bytes=0-' + (format.max - 1) } : undefined);
   if (partial && response.status !== 206) {
@@ -454,7 +454,7 @@ async function ingestAsset(env, request, sub) {
 
 export async function onRequest({ request, env, data, params }) {
   const sub = data.cloudflareAccess?.JWT?.payload?.sub;
-  if (typeof sub !== 'string' || !sub) return json({ error: 'Entre na RHEA para continuar.' }, 401);
+  if (typeof sub !== 'string' || !sub) return json({ error: 'Entre no Olympus para continuar.' }, 401);
   const action = params.action;
   if (!Object.hasOwn(methods, action) || request.method !== methods[action]) return json({ error: 'Operação indisponível.' }, 405);
   const url = new URL(request.url);
@@ -482,7 +482,7 @@ export async function onRequest({ request, env, data, params }) {
       const service = mobileDrive(session.token);
       const subject = 'full-drive:' + sub + ':' + session.linkId;
       if (action.startsWith('mobile-drive-iris-')) {
-        if (request.headers.get('Origin') !== url.origin) throw new RheaError(403, 'Abra a Íris na RHEA.');
+        if (request.headers.get('Origin') !== url.origin) throw new RheaError(403, 'Abra a Íris no Olympus.');
         if (request.headers.get('X-Rhea-Account') !== session.account) throw new RheaError(409, 'A conta mudou desde a seleção.');
         const mappings = irisDriveMappings(env, sub);
         if (!mappings) throw new RheaError(503, 'Os vínculos de pastas do Hyperion estão inválidos.');
@@ -588,11 +588,11 @@ export async function onRequest({ request, env, data, params }) {
     }
     if (action.startsWith('mcp-')) {
       const mcp = privateMcp(env, url.origin);
-      if (!mcp) throw new RheaError(503, 'O gateway MCP da RHEA ainda precisa ser configurado.');
+      if (!mcp) throw new RheaError(503, 'O gateway MCP do Olympus ainda precisa ser configurado.');
       if (action === 'mcp-grants') return json({ endpoint: mcp.endpoint, ...await mcp.state(sub) });
       if (action === 'mcp-start') {
         const nonce = await mcp.start(sub, await bodyJson(request));
-        if (!nonce) throw new RheaError(403, 'Esta conexão não está habilitada para sua identidade RHEA.');
+        if (!nonce) throw new RheaError(403, 'Esta conexão não está habilitada para sua identidade Olympus.');
         return new Response(null, { status: 204, headers: { ...headers, 'Set-Cookie': cookie(mcpIntentCookie, nonce, intentLifetime) } });
       }
       if (action === 'mcp-revoke-all') {

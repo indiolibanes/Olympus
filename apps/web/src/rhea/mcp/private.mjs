@@ -77,7 +77,7 @@ export function privateMcp(env, origin) {
       invites: await access.invites(actor),
       events: (await db.events(actorHash)).map(({ client, ...event }) => ({ ...event, client: clientLabel(client) })),
       grants: (await db.grants(actor)).map(({ id, client, scope, expires, google, label, last_activity, active }) => ({
-        id, client: clientLabel(client) ?? 'RHEA', provider: cfg.clients.get(client)?.provider, scope, expires, label,
+        id, client: clientLabel(client) ?? 'Olympus', provider: cfg.clients.get(client)?.provider, scope, expires, label,
         lastActivity: last_activity, active, persistent: Boolean(durableId(google)),
       })),
     };

@@ -93,7 +93,7 @@ export function startDisclosure({ apiPath, fileKind, kindLabel, shortDate, forma
       return { configured: false, connected: false };
     }
     if (response.redirected || response.status === 401) {
-      throw new Error('Sua sessão expirou. Entre novamente na RHEA e verifique a conexão.');
+      throw new Error('Sua sessão expirou. Entre novamente no Olympus e verifique a conexão.');
     }
     if (response.status === 403) throw new Error('Esta sessão não tem acesso ao Meu Drive.');
     if (!response.ok || !data) throw new Error(typeof data?.error === 'string' && data.error || unavailable);

@@ -143,6 +143,6 @@ export async function readTool(name, input, googleToken, fetcher) {
       return { status: synced ? 'synced' : 'no_rhea_receipt', file: publicFile(item) };
     }
     default:
-      throw new DriveError(400, 'Unknown RHEA tool.');
+      throw new DriveError(400, 'Unknown Olympus tool.');
   }
 }

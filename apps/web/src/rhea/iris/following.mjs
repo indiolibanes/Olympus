@@ -78,7 +78,7 @@ export function mountFollowing({ api, pause, readHistory, getFilters, isBusy, op
   function writeRows(value, renderOptions) {
     const name = key();
     if (!name) {
-      status.textContent = 'Entre novamente na RHEA para guardar o acompanhamento.';
+      status.textContent = 'Entre novamente no Olympus para guardar o acompanhamento.';
       return false;
     }
     try { localStorage.setItem(name, JSON.stringify(value)); }

@@ -12,10 +12,10 @@ export const host = Object.freeze({
   // Namespace of the MCP scopes and tool names this host serves (`rhea_*`; the Private keeps `relay_*`).
   tools: 'rhea',
   // Words shown in the pages.
-  name: 'RHEA',
+  name: 'Olympus',
   context: '',
   home: '/',
-  homeLabel: 'Voltar ao início da RHEA',
+  homeLabel: 'Voltar ao início do Olympus',
   title: '',
   intro: 'Organize arquivos do Drive e gerencie assistentes em um só lugar.',
 });

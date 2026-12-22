@@ -4,7 +4,7 @@ const messages = {
   unconfigured: 'Ambiente de teste ainda não configurado.',
   ready: 'Ambiente de teste configurado. Verifique o bot e as permissões do canal.',
   verified: 'Bot e permissões verificados no canal de teste. A importação do histórico ainda não está ativa.',
-  access_required: 'Entre na RHEA para verificar a conexão.',
+  access_required: 'Entre no Olympus para verificar a conexão.',
   not_allowed: 'Esta conta não está autorizada a verificar o canal de teste.',
   review_channel: 'O Telegram não confirmou o canal privado configurado.',
   review_bot_permissions: 'Confira se o bot é administrador com as permissões mínimas, sem publicar, editar ou excluir mensagens.',

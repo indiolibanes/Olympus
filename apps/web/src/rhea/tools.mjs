@@ -85,7 +85,7 @@ async function loadStatus() {
     driveMessage(status.drive
       ? (['unrecognized', 'reauthorization_required'].includes(status.sessionState) ? 'A autorização Google expirou ou foi revogada. Conecte a conta novamente.' :
         diagnostic || 'Conecte sua conta Google para enviar e organizar arquivos.')
-      : driveStatusMessage(status.driveIssue) || 'A conexão com o Drive precisa ser configurada na RHEA.');
+      : driveStatusMessage(status.driveIssue) || 'A conexão com o Drive precisa ser configurada no Olympus.');
     return status;
   } catch (error) {
     if (error.status === 401 || error.status === 403) {

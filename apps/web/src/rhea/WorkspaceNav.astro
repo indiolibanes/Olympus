@@ -9,7 +9,7 @@ interface Props {
 
 const { class: className, page } = Astro.props;
 ---
-<nav class={className} aria-label="Navegação da RHEA">
+<nav class={className} aria-label="Navegação do Olympus">
   {workspaceLinks.map(([href, label, icon]) => (
     <a
       href={page && href.startsWith('#') ? '/rhea' + href : href}

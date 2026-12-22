@@ -5,14 +5,14 @@ export async function requestDrive(url: string, options?: RequestInit): Promise<
       ...options, headers: { Accept: 'application/json', ...options?.headers }, redirect: 'manual', cache: 'no-store',
     });
   } catch {
-    throw new Error('Não foi possível alcançar a API da RHEA. Confira a conexão ou entre novamente na RHEA.');
+    throw new Error('Não foi possível alcançar a API do Olympus. Confira a conexão ou entre novamente no Olympus.');
   }
-  if (response.type === 'opaqueredirect') throw Object.assign(new Error('Entre novamente na RHEA.'), { status: 401 });
+  if (response.type === 'opaqueredirect') throw Object.assign(new Error('Entre novamente no Olympus.'), { status: 401 });
   if (!response.ok) {
     const data: unknown = await response.json().catch(() => null);
     const fallback = response.status === 503
       ? 'HTTP 503 no Cloudflare. Confira o deploy e os logs das Functions.'
-      : 'A API da RHEA respondeu com HTTP ' + response.status + '.';
+      : 'A API do Olympus respondeu com HTTP ' + response.status + '.';
     const payload = data && typeof data === 'object' ? data : {};
     const message = 'error' in payload && typeof payload.error === 'string' ? payload.error : '';
     const code = 'code' in payload ? payload.code : undefined;

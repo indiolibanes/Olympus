@@ -28,9 +28,9 @@ test('Drive requests preserve the response, host headers and manual redirect pol
 
 test('Drive failures preserve provider diagnostics and localize transport errors', async t => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new TypeError('network'); });
-  await assert.rejects(tools.request('status'), /Não foi possível alcançar a API da RHEA/);
+  await assert.rejects(tools.request('status'), /Não foi possível alcançar a API do Olympus/);
   fetch.mock.mockImplementation(async () => ({ type: 'opaqueredirect' }));
-  await assert.rejects(tools.request('status'), { status: 401, message: 'Entre novamente na RHEA.' });
+  await assert.rejects(tools.request('status'), { status: 401, message: 'Entre novamente no Olympus.' });
   fetch.mock.mockImplementation(async () => Response.json({ error: 'Conflito', code: 'name_conflict' }, { status: 409 }));
   await assert.rejects(tools.json('start'), { status: 409, code: 'name_conflict', message: 'Conflito' });
   fetch.mock.mockImplementation(async () => Response.json(null, { status: 403 }));
