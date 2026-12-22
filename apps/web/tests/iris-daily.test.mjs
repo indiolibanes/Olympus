@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { synchronize } from '../scripts/iris-daily.mjs';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { run, synchronize } from '../scripts/iris-daily.mjs';
 import { digest, hyperion } from '../scripts/iris-daily/drive.mjs';
 import { savedArtistTags } from '../scripts/iris-daily/danbooru.mjs';
 
@@ -174,4 +177,51 @@ test('saved searches require the designated label and a verified artist tag', as
   const env = { SHAFT_SAVED_SEARCH_LABEL: 'shaft', IRIS_SUB: 'synthetic',
     DANBOORU_READ: JSON.stringify({ sub: 'synthetic', username: 'example', apiKey: 'x'.repeat(24) }) };
   assert.deepEqual(await savedArtistTags(env, async () => {}), ['artist_one']);
+});
+
+test('a linked Pixiv work that the filters hide is not archived through its Danbooru repost', async () => {
+  const state = new Map();
+  const account = { tag: artist.tag, folder: artist.folder };
+  const linked = [];
+  const api = async ({ mode, url }, options) => {
+    assert.equal(mode, 'scan', 'nothing is fetched or favorited');
+    if (!url.includes('pixiv')) return { items: [post] };
+    linked.push(options.linked);
+    return { items: [], filtered: 1 };
+  };
+  const drive = archiveFixture(async () => assert.fail('the repost was archived'));
+  await synchronize(account, state, api, drive, 100);
+  const result = await synchronize(account, state, api, drive, 200);
+  assert.deepEqual(linked, [true]);
+  assert.equal(result.daily.filtered, 1);
+  assert.equal(result.daily.iris, 0);
+});
+
+const runEnv = folder => ({ SHAFT_DB: join(folder, 'ledger.sqlite'), SHAFT_ROOT: 'shaftRoot', IRIS_SUB: 'owner',
+  DANBOORU_FAVORITES: '{"sub":"owner"}', HYPERION_CLIENT_ID: 'a', HYPERION_CLIENT_SECRET: 'b',
+  HYPERION_REFRESH_TOKEN: 'c', SHAFT_ARTISTS: JSON.stringify([artist, { ...artist, tag: 'second' }]) });
+const quiet = { info() {}, error() {} };
+
+test('each run records whether it succeeded, partly succeeded or failed', async t => {
+  const folder = await mkdtemp(join(tmpdir(), 'iris-run-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const env = runEnv(folder);
+  const counts = { daily: { manual: 1, iris: 2 }, history: { iris: 1 }, dailyPending: false };
+  const lastRun = async () => JSON.parse(await readFile(join(folder, 'last-run.json'), 'utf8'));
+  const deps = sync => ({ openDrive: () => ({}), sync, log: quiet });
+
+  assert.equal((await run(env, deps(async () => counts))).status, 'success');
+  assert.deepEqual([(await lastRun()).succeeded, (await lastRun()).iris], [2, 6]);
+
+  let calls = 0;
+  await run(env, deps(async () => { if (calls++) throw new Error('HTTP 500'); return counts; }));
+  assert.equal((await lastRun()).status, 'partial');
+  assert.deepEqual((await lastRun()).errors, ['Artist 1: HTTP 500']);
+
+  await run(env, deps(async () => { throw Object.assign(new Error('Iris 429'), { status: 429 }); }));
+  assert.deepEqual([(await lastRun()).status, (await lastRun()).skipped], ['failed', 1]);
+
+  await run({ ...env, DANBOORU_FAVORITES: '{"apiKey": private' }, deps(async () => counts));
+  assert.deepEqual((await lastRun()).errors, ['Run aborted: Invalid JSON configuration']);
+  assert.equal((await readFile(join(folder, 'runs.jsonl'), 'utf8')).trim().split('\n').length, 4);
 });

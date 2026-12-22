@@ -3,12 +3,14 @@ import test from 'node:test';
 import { scanIllustrationDuplicates, trashIllustrationDuplicates } from '../src/rhea/gdrive/illustration-duplicates.mjs';
 import { fingerprintEdge } from '../src/rhea/image-fingerprint.mjs';
 
+const folder_ = (...args) => folder(...args);
 const folder = (id, name, parent) => ({ id, name, parent, mimeType: 'application/vnd.google-apps.folder' });
 const image = (id, parent, fields = {}) => ({
   id, name: id + '.jpg', parent, image: true, preview: true, mimeType: 'image/jpeg',
   size: 80_000, width: 1000, height: 1000, can: { trash: true }, version: '1', ...fields,
 });
-const callbacks = { signal: new AbortController().signal, onStep() {}, cached: async () => new Map() };
+const callbacks = { signal: new AbortController().signal, onStep() {}, cached: async () => new Map(),
+  cache: { read: async () => new Map(), write: async () => {} }, delays: [] };
 const root = folder('illusts', 'Illusts');
 const shaft = folder('shaft', 'Shaft', root.id);
 const danbooru = folder('danbooru', 'Danbooru', root.id);
@@ -152,4 +154,61 @@ test('records a failure on a cancelled in-flight write and does not submit later
   }), { name: 'AbortError' });
   assert.deepEqual(requests, ['first']);
   assert.deepEqual(receipts, [{ file: copies[0], error: failure }]);
+});
+
+const pair = (shaftFields = {}, danbooruFields = {}) => {
+  const list = ({ search, folder }) => search ? { files: [root] }
+    : folder === root.id ? { files: [shaft, danbooru] }
+      : folder === shaft.id ? { files: [folder_('pixiv-art', 'Illusts', shaft.id)] }
+        : folder === 'pixiv-art' ? { files: [image('from-pixiv', 'pixiv-art', shaftFields)] }
+          : { files: [image('from-danbooru', danbooru.id, danbooruFields)] };
+  return { account: 'account-1', image: async id => id,
+    list: async query => ({ ...list(query), account: 'account-1' }) };
+};
+
+test('prefers the Pixiv copy of equal quality even over a starred Danbooru one', async () => {
+  const plan = await scanIllustrationDuplicates(pair({}, { starred: true }), {
+    ...callbacks, fingerprint: async () => patternedImage(),
+  });
+  assert.equal(plan.rows[0].keeper.id, 'from-pixiv');
+  assert.match(plan.rows[0].reason, /preferência ao Pixiv/);
+});
+
+test('reuses saved samples and reads nothing on the next review', async () => {
+  const saved = new Map();
+  const cache = {
+    read: async (account, files) => new Map(files.filter(file => saved.has(account + file.id))
+      .map(file => [file.id, saved.get(account + file.id)])),
+    write: async (account, file, sample) => { saved.set(account + file.id, sample); },
+  };
+  const options = { ...callbacks, cache, fingerprint: async () => patternedImage() };
+  await scanIllustrationDuplicates(pair(), options);
+  const client = { ...pair(), image: () => assert.fail('the image was downloaded again') };
+  assert.equal((await scanIllustrationDuplicates(client, options)).rows.length, 1);
+});
+
+test('waits for the network to return and retries a busy Drive', async () => {
+  const client = pair();
+  const failures = [0, 429];
+  let offline = false;
+  let restored = 0;
+  client.image = async id => {
+    const status = failures.shift();
+    if (status === undefined) return id;
+    offline = status === 0;
+    throw Object.assign(new Error('unavailable'), { status });
+  };
+  const plan = await scanIllustrationDuplicates(client, {
+    ...callbacks, delays: [0], fingerprint: async () => patternedImage(),
+    network: { offline: () => offline, restored: async () => { restored++; offline = false; } },
+  });
+  assert.equal(restored, 1);
+  assert.equal(plan.skipped, 0);
+  assert.equal(plan.rows.length, 1);
+});
+
+test('an expired session stops the review', async () => {
+  const client = pair();
+  client.image = async () => { throw Object.assign(new Error('expired'), { status: 401 }); };
+  await assert.rejects(scanIllustrationDuplicates(client, callbacks), /expired/);
 });

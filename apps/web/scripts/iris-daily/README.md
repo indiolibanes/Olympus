@@ -77,9 +77,22 @@ historical pages per source and artist per run (default 2). Large imports take
 multiple runs. Missing images, unsupported formats and ambiguous linked originals
 are counted. The Danbooru copy is used if a linked Pixiv original is unavailable or
 the exact page cannot be established. Transient provider or upload errors leave
-work pending. Logs contain artist indices and counts.
+work pending. Logs contain artist indices, counts and short error causes. A Danbooru
+post whose linked Pixiv work is filtered (adult or generated) is not archived.
 
 Disable the timer to pause. Preserve the ledger across restarts and backups.
+
+## Did the run succeed?
+
+Every run ends with one `Iris daily SUCCESS`, `PARTIAL` or `FAILED` line, and
+exits non-zero unless it succeeded. The same result is written beside the ledger:
+`last-run.json` holds the latest run and `runs.jsonl` one line per finished run.
+A `last-run.json` still marked `running` after the service stopped means the
+process was killed before it could finish. No notification is sent.
+
+    journalctl -u iris-shaft.service --since today
+    sudo cat /var/lib/iris-shaft/last-run.json
+    systemctl list-timers iris-shaft.timer
 
 ## Moving Iris to another domain
 

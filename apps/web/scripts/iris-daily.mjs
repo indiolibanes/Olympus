@@ -1,5 +1,7 @@
 // Single-owner, single-volume job scheduled at 18:00 America/Campo_Grande.
 import { randomBytes } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as pause } from 'node:timers/promises';
 import { irisRequest } from '../src/rhea/iris/server.mjs';
@@ -10,6 +12,8 @@ import { savedArtistTags } from './iris-daily/danbooru.mjs';
 const origin = 'https://iris.invalid';
 const danbooru = 'https://danbooru.donmai.us';
 const pixivOrigin = 'https://www.pixiv.net';
+
+const filteredWork = Symbol('filtered work');
 
 function booruUrl(tag) {
   return danbooru + '/posts?' + new URLSearchParams({ tags: tag });
@@ -62,11 +66,13 @@ function processor(artist, state, api, drive, now, phase) {
       let before;
       do {
         let result;
-        try { result = await api({ mode: 'scan', url: pixivOrigin + '/artworks/' + work, before }); }
+        try { result = await api({ mode: 'scan', url: pixivOrigin + '/artworks/' + work, before }, { linked: true }); }
         catch (error) {
           if (error.status === 404) return null;
           throw error;
         }
+        // Pixiv marks this work as adult or generated: the repost must not get around the mapping's filters.
+        if (result.filtered && !result.items.length) return filteredWork;
         if (result.skipped) return null;
         pages.push(...result.items);
         before = result.next;
@@ -103,6 +109,11 @@ function processor(artist, state, api, drive, now, phase) {
         receipt = await record(item, existing, previous);
       } else {
         const original = await linkedOriginal(item);
+        if (original === filteredWork) {
+          summary.filtered = (summary.filtered ?? 0) + 1;
+          saveSummary();
+          continue;
+        }
         receipt = await store(item, original ? await store(original) : null);
       }
       // A manual archive is acknowledged without further writes to either provider.
@@ -175,63 +186,122 @@ export async function synchronize(artist, state, api, drive, now = Date.now(), l
     manualOnly: summary.manual > 0 && !summary.iris && !summary.unavailable && !dailyPending };
 }
 
-async function run(env) {
-  for (const key of ['SHAFT_DB','SHAFT_ROOT','IRIS_SUB','DANBOORU_FAVORITES',
-    'HYPERION_CLIENT_ID','HYPERION_CLIENT_SECRET','HYPERION_REFRESH_TOKEN']) {
-    if (!env[key]) throw new Error('Missing ' + key);
-  }
-  if (!validId(env.SHAFT_ROOT) || JSON.parse(env.DANBOORU_FAVORITES).sub !== env.IRIS_SUB) throw new Error('Invalid scope');
-  const historyPages = Number(env.SHAFT_HISTORY_PAGES ?? 2);
-  if (!Number.isInteger(historyPages) || historyPages < 1 || historyPages > 10) throw new Error('Invalid history budget');
-  const artists = JSON.parse(env.SHAFT_ARTISTS || '[]');
-  if (!Array.isArray(artists) || (!artists.length && !env.SHAFT_SAVED_SEARCH_LABEL)) throw new Error('Missing artist mappings');
-  const db = new DatabaseSync(env.SHAFT_DB);
-  db.exec('CREATE TABLE IF NOT EXISTS ledger (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
-  const scope = digest(JSON.stringify([env.IRIS_SUB, env.SHAFT_ROOT]));
-  const state = {
-    get: key => JSON.parse(db.prepare('SELECT value FROM ledger WHERE key=?').get(scope + key)?.value ?? 'null'),
-    set: (key, value) => db.prepare('INSERT OR REPLACE INTO ledger VALUES (?,?)').run(scope + key, JSON.stringify(value)),
+// Logs and the run record carry counts and short causes only. A JSON error can quote the configuration, so its text is dropped.
+const cause = error => error instanceof SyntaxError ? 'Invalid JSON configuration'
+  : String(error?.message ?? 'incomplete').slice(0, 160);
+
+// last-run.json answers "did the 18:00 run work?"; runs.jsonl keeps one line per finished run.
+function runRecord(env, log) {
+  const startedAt = new Date().toISOString();
+  const report = { status: 'running', startedAt, artists: 0, succeeded: 0, failed: 0, skipped: 0,
+    manual: 0, iris: 0, filtered: 0, unavailable: 0, ambiguous: 0, pending: 0, errors: [] };
+  const folder = env.SHAFT_DB ? dirname(env.SHAFT_DB) : null;
+  const write = (name, text, options) => {
+    if (!folder) return;
+    try { writeFileSync(join(folder, name), text, { mode: 0o600, ...options }); }
+    catch { log.error('Iris daily: could not write ' + name); }
   };
-  const drive = hyperion(env, state);
-  const config = { sub: env.IRIS_SUB, secret: randomBytes(32).toString('hex'),
-    danbooruRead: env.DANBOORU_READ, danbooruUserId: env.DANBOORU_USER_ID, danbooruFavorites: env.DANBOORU_FAVORITES };
-  const apiFor = artist => async (data, { catalog } = {}) => {
-    await pause(1100);
-    const booru = data.url?.startsWith(danbooru + '/');
-    const response = await irisRequest(new Request(origin, { method: 'POST',
-      headers: { Origin: origin, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...data, before: catalog ? undefined : data.before,
-        hideAdult: !booru || artist.includeAdult !== true, hideAi: !booru || artist.includeAi !== true }) }),
-    { ...config, ...(catalog ? { pixivCatalog: { cursor: data.before } } : {}) });
-    if (!response.ok) throw Object.assign(new Error('Iris ' + response.status), { status: response.status });
-    return data.mode === 'file' ? response : response.json();
+  const save = () => write('last-run.json', JSON.stringify(report, null, 2) + '\n');
+  return {
+    report,
+    save,
+    fail(step, error) {
+      const message = step + ': ' + cause(error);
+      if (report.errors.length < 20) report.errors.push(message);
+      log.error('Iris daily error · ' + message);
+    },
+    finish() {
+      report.status = !report.errors.length ? 'success' : report.succeeded ? 'partial' : 'failed';
+      report.finishedAt = new Date().toISOString();
+      save();
+      write('runs.jsonl', JSON.stringify(report) + '\n', { flag: 'a' });
+      const { errors, ...counts } = report;
+      (report.status === 'success' ? log.info : log.error)('Iris daily ' + report.status.toUpperCase() + ' ' + JSON.stringify(counts));
+      return report;
+    },
   };
+}
+
+export async function run(env, { openDrive = hyperion, importTags = savedArtistTags, sync = synchronize, log = console } = {}) {
+  const record = runRecord(env, log);
+  const { report } = record;
+  let db;
   try {
+    log.info('Iris daily started ' + report.startedAt);
+    record.save();
+    for (const key of ['SHAFT_DB','SHAFT_ROOT','IRIS_SUB','DANBOORU_FAVORITES',
+      'HYPERION_CLIENT_ID','HYPERION_CLIENT_SECRET','HYPERION_REFRESH_TOKEN']) {
+      if (!env[key]) throw new Error('Missing ' + key);
+    }
+    if (!validId(env.SHAFT_ROOT) || JSON.parse(env.DANBOORU_FAVORITES).sub !== env.IRIS_SUB) throw new Error('Invalid scope');
+    const historyPages = Number(env.SHAFT_HISTORY_PAGES ?? 2);
+    if (!Number.isInteger(historyPages) || historyPages < 1 || historyPages > 10) throw new Error('Invalid history budget');
+    const artists = JSON.parse(env.SHAFT_ARTISTS || '[]');
+    if (!Array.isArray(artists) || (!artists.length && !env.SHAFT_SAVED_SEARCH_LABEL)) throw new Error('Missing artist mappings');
+    db = new DatabaseSync(env.SHAFT_DB);
+    db.exec('CREATE TABLE IF NOT EXISTS ledger (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+    const scope = digest(JSON.stringify([env.IRIS_SUB, env.SHAFT_ROOT]));
+    const state = {
+      get: key => JSON.parse(db.prepare('SELECT value FROM ledger WHERE key=?').get(scope + key)?.value ?? 'null'),
+      set: (key, value) => db.prepare('INSERT OR REPLACE INTO ledger VALUES (?,?)').run(scope + key, JSON.stringify(value)),
+    };
+    const drive = openDrive(env, state);
+    const config = { sub: env.IRIS_SUB, secret: randomBytes(32).toString('hex'),
+      danbooruRead: env.DANBOORU_READ, danbooruUserId: env.DANBOORU_USER_ID, danbooruFavorites: env.DANBOORU_FAVORITES };
+    const apiFor = artist => async (data, { catalog, linked } = {}) => {
+      await pause(1100);
+      const booru = data.url?.startsWith(danbooru + '/');
+      // A Pixiv original linked from a Danbooru post follows that mapping's opt-ins.
+      const optIn = booru || linked;
+      const response = await irisRequest(new Request(origin, { method: 'POST',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...data, before: catalog ? undefined : data.before,
+          hideAdult: !optIn || artist.includeAdult !== true, hideAi: !optIn || artist.includeAi !== true }) }),
+      { ...config, ...(catalog ? { pixivCatalog: { cursor: data.before } } : {}) });
+      if (!response.ok) throw Object.assign(new Error('Iris ' + response.status), { status: response.status });
+      return data.mode === 'file' ? response : response.json();
+    };
     if (env.SHAFT_SAVED_SEARCH_LABEL) {
-      const tags = await savedArtistTags(env);
-      const configured = new Set(artists.map(a => a.tag));
-      for (const tag of tags) {
-        if (configured.has(tag)) continue;
-        try {
-          const folder = await drive.folderFor(tag);
-          artists.push({ tag, folder, backfill: true });
-        } catch {
-          process.exitCode = 1;
-          console.error('Could not bind an imported artist folder');
+      // A failed import still lets the configured artists run.
+      try {
+        const tags = await importTags(env);
+        const configured = new Set(artists.map(a => a.tag));
+        for (const tag of tags) {
+          if (configured.has(tag)) continue;
+          try {
+            const folder = await drive.folderFor(tag);
+            artists.push({ tag, folder, backfill: true });
+          } catch (error) {
+            record.fail('Could not bind an imported artist folder', error);
+          }
+        }
+      } catch (error) {
+        record.fail('Saved searches import failed', error);
+      }
+    }
+    report.artists = artists.length;
+    for (const [index, artist] of artists.entries()) {
+      try {
+        const result = await sync(artist, state, apiFor(artist), drive, Date.now(), { daily: 8, history: historyPages });
+        report.succeeded++;
+        for (const summary of [result.daily, result.history]) {
+          for (const key of ['manual', 'iris', 'filtered', 'unavailable', 'ambiguous']) report[key] += summary?.[key] ?? 0;
+        }
+        if (result.dailyPending) report.pending++;
+        log.info('Artist ' + index + ' ok ' + JSON.stringify(result));
+      } catch (error) {
+        report.failed++;
+        record.fail('Artist ' + index, error);
+        if (error.status === 429 || error.message === 'HTTP 429') {
+          report.skipped = artists.length - index - 1;
+          break;
         }
       }
     }
-    for (const [index, artist] of artists.entries()) {
-      try {
-        const result = await synchronize(artist, state, apiFor(artist), drive, Date.now(), { daily: 8, history: historyPages });
-        console.info('Artist', index, result);
-      } catch (error) {
-        console.error('Pending artist', index, error.status ?? 'incomplete');
-        process.exitCode = 1;
-        if (error.status === 429 || error.message === 'HTTP 429') break;
-      }
-    }
-  } finally { db.close(); }
+  } catch (error) {
+    record.fail('Run aborted', error);
+  } finally { db?.close(); }
+  return record.finish();
 }
 
-if (import.meta.main) await run(process.env);
+if (import.meta.main && (await run(process.env)).status !== 'success') process.exitCode = 1;

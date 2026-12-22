@@ -1,6 +1,7 @@
 [Unit]
 Description=Archive followed artists to Shaft
 After=network-online.target
+Wants=network-online.target
 
 [Service]
 Type=oneshot
