@@ -5,7 +5,8 @@ import { mountFollowingLists } from './FollowingLists.tsx';
 import { mountFollowedTransfer } from './FollowedTransfer.tsx';
 
 const interval = 15 * 60_000;
-const maxFollows = 20;
+const maxFollows = 50;
+const maxFollowLinks = 20;
 const danbooru = new Set(['https://danbooru.donmai.us', 'https://safebooru.donmai.us']);
 const historyKeys = rows => rows.flatMap(row => row.items.map(item => item.historyKey));
 const cursored = n => Number.isSafeInteger(n) && n >= 0;
@@ -211,8 +212,8 @@ export function mountFollowing({ api, pause, readHistory, getFilters, isBusy, op
     if (!lines.length) return;
     bundleErrors.replaceChildren();
     bundleErrors.hidden = true;
-    if (lines.length > maxFollows) {
-      bundleStatus.textContent = 'Cole até 20 links por vez.';
+    if (lines.length > maxFollowLinks) {
+      bundleStatus.textContent = 'Cole até ' + maxFollowLinks + ' links por vez.';
       return;
     }
 
@@ -242,7 +243,7 @@ export function mountFollowing({ api, pause, readHistory, getFilters, isBusy, op
         }
         if (!stopped && (isBusy() || document.hidden)) stopped = 'A consulta foi interrompida. Tente novamente.';
         if (stopped || rows.length >= maxFollows) {
-          unresolvedLine(entry, stopped || 'O limite de 20 tags acompanhadas foi atingido.');
+          unresolvedLine(entry, stopped || 'O limite de ' + maxFollows + ' tags acompanhadas foi atingido.');
           continue;
         }
         bundleStatus.textContent = 'Verificando link ' + (index + 1) + ' de ' + lines.length + '…';
@@ -262,7 +263,7 @@ export function mountFollowing({ api, pause, readHistory, getFilters, isBusy, op
             continue;
           }
           if (saved.length >= maxFollows) {
-            unresolvedLine(entry, 'O limite de 20 tags acompanhadas foi atingido.');
+            unresolvedLine(entry, 'O limite de ' + maxFollows + ' tags acompanhadas foi atingido.');
             continue;
           }
           const latest = send ? recentItems(data.items, { after: 0 }, 0, true).sort(newestFirst).slice(0, maxFollowRecent) : [];
@@ -323,8 +324,18 @@ export function mountFollowing({ api, pause, readHistory, getFilters, isBusy, op
     if (!current || job || isBusy()) return;
     const saved = readRows();
     if (saved.some(row => row.url === current.url)) { render(); return; }
-    if (saved.length >= maxFollows) { status.textContent = 'Você já acompanha 20 tags.'; return; }
-    if (!writeRows([...saved, followRow(current)])) return;
+    if (saved.length >= maxFollows) {
+      status.textContent = 'Você já acompanha ' + maxFollows + ' tags. Remova uma para acompanhar outra.';
+      get('following').open = true;
+      manage.open = true;
+      status.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (!writeRows([...saved, followRow(current)])) {
+      get('following').open = true;
+      status.scrollIntoView({ block: 'nearest' });
+      return;
+    }
     status.textContent = 'Agora acompanhando ' + current.tag + '.';
     get('following').open = true;
   });

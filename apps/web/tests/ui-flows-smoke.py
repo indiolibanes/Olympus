@@ -888,9 +888,12 @@ def metadata_result(harness, viewport):
         page.locator('#library-flow-tools').click()
         page.locator('#anime-metadata > summary').click()
         cards = page.locator('#anime-lookup-results')
-        page.locator('#anime-provider').select_option('anilist')
-        page.locator('#anime-title').fill('Aurora')
         submit = page.locator('#anime-lookup-form button[type="submit"]')
+        page.locator('#anime-provider').select_option('mal')
+        expect(submit).to_have_text('Buscar no MyAnimeList')
+        page.locator('#anime-provider').select_option('anilist')
+        expect(submit).to_have_text('Buscar no AniList')
+        page.locator('#anime-title').fill('Aurora')
         held = Held()
         chunk_path = '**/evidence-cards.*.js'
 
@@ -902,6 +905,8 @@ def metadata_result(harness, viewport):
         with page.expect_request(chunk_path) as requested:
             submit.click()
         page.locator('#anime-provider').select_option('mal')
+        expect(submit).to_have_text('Buscar no MyAnimeList')
+        expect(submit).to_be_enabled()
         held.release()
         page.evaluate('async url => { await import(url) }', requested.value.url)
         expect(cards).to_be_empty()

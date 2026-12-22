@@ -8,7 +8,7 @@ import { animeProviderPreference, onAnimeProviderChange, saveAnimeProvider, setM
 const root = document.querySelector('[data-rhea-telegram-library]');
 const form = root.querySelector('#anime-lookup-form');
 const input = root.querySelector('#anime-title');
-const submit = form.querySelector('button');
+const submit = form.querySelector('button[type="submit"]');
 const providerChoice = form.querySelector('#anime-provider');
 form.querySelector('#anime-example').addEventListener('click', () => {
   input.value = input.placeholder;

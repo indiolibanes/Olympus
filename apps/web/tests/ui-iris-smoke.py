@@ -15,7 +15,7 @@ from playwright.sync_api import expect, sync_playwright
 from support.iris_background import background_transfer
 from support.iris_batch import batch_retries
 from support.iris_curation import pixiv_curation
-from support.iris_following import following_saved
+from support.iris_following import following_capacity, following_saved
 from support.iris_media_cards import media_cards
 from support.rhea_harness import API, Harness, MEDIAPIPE_MODEL, STORAGE, VIEWPORTS, IRIS_OWNER, iris_storage
 from support.ui_helpers import Held, no_horizontal_overflow, offline_listing, tab_to, visible_text
@@ -644,6 +644,7 @@ if __name__ == '__main__':
             omissions(harness, viewport)
             pagination(harness, viewport)
             following_saved(harness, viewport)
+            following_capacity(harness, viewport)
             batch_retries(harness, viewport, swatch(1))
             background_transfer(harness, viewport)
             pixiv_curation(harness, viewport, swatch(1))
