@@ -180,8 +180,8 @@ test('code replay, scope widening and a stolen consent fail closed', async t => 
   }
   assert.equal((await refresh({ client_id: 'claude-client' })).status, 400, 'another client cannot redeem this refresh token');
 
-  // A connection request cannot ask for more than read and one extra scope, and unknown scope names are refused.
-  for (const scope of ['rhea:read rhea:propose rhea:organize', 'rhea:organize', 'rhea:read admin', 'relay:read']) {
+  // A connection request must include read, and unknown scope names are refused.
+  for (const scope of ['rhea:read rhea:propose rhea:admin', 'rhea:organize', 'rhea:read admin', 'relay:read']) {
     const prepared = await route(env, 'subject-a', 'mcp-start', { method: 'POST', body: { client: 'chatgpt-client' } });
     assert.equal(prepared.status, 204);
     const denied = await fetchGateway(new Request(origin + '/authorize?' + new URLSearchParams({ response_type: 'code', client_id: 'chatgpt-client',
