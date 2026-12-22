@@ -112,9 +112,9 @@ function fakeProviders(t) {
     if (path.endsWith('/files')) {
       const filter = url.searchParams.get('q');
       const [, parent] = /^'([^']+)' in parents/.exec(filter);
-      const name = / and name = '([^']+)'/.exec(filter)?.[1];
+      const names = [...filter.matchAll(/(?:\(| or | and )name = '([^']+)'/g)].map(match => match[1]);
       return Response.json({ files: [...files.values()].filter(file =>
-        file.parents[0] === (parent === 'root' ? 'google-root' : parent) && (!name || name === file.name)) });
+        file.parents[0] === (parent === 'root' ? 'google-root' : parent) && (!names.length || names.includes(file.name))) });
     }
     const file = files.get(path.split('/').at(-1));
     return file ? Response.json(file) : Response.json({}, { status: 404 });
