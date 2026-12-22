@@ -121,6 +121,10 @@ def check(page, base):
     hold_connection = True
     with page.expect_request("**/api/rhea/mobile-drive?*"):
         controls.get_by_role("button", name="Atualizar acervo").click()
+    with page.expect_popup() as opened:
+        controls.get_by_role("link", name="Verificar imagens duplicadas").click()
+    opened.value.close()
+    assert urlsplit(page.url).path == "/olympus/iris/"
     controls.get_by_role("button", name="Pausar leitura").click()
     expect(controls.get_by_role("status")).to_contain_text("Leitura pausada")
     hold_connection = False
