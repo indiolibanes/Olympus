@@ -393,7 +393,7 @@ def abort(scenario, api, path):
 
 def check_disclosure(harness):
     for width in VIEWPORTS:
-        for path in ('/rhea/', '/rhea/arquivos/'):
+        for path in ('/olympus/', '/olympus/arquivos/'):
             for flow in ('states', 'dialogs', 'races', 'retry', 'guards', 'renderer', 'abort'):
                 name = f'{path} cloud {flow}'
                 print(width, name, flush=True)

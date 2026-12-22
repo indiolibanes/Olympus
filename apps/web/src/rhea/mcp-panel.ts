@@ -247,7 +247,7 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
                 const result = await json<{ result?: { preparationOnly: true; folderId: string } | { preparationOnly?: false } }>('mcp-plan-execute', body({ id: plan.id, confirmed: true }));
                 if (result.result?.preparationOnly) {
                   const link = document.createElement('a');
-                  link.href = '/rhea/arquivos?' + new URLSearchParams({ folder: result.result.folderId }) + '#explorador';
+                  link.href = '/olympus/arquivos?' + new URLSearchParams({ folder: result.result.folderId }) + '#explorador';
                   link.textContent = 'Abrir pasta e selecionar o arquivo';
                   planStatus.replaceChildren(document.createTextNode('Destino confirmado. '), link);
                 } else {

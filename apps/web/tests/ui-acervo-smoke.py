@@ -115,7 +115,7 @@ def organized_results(harness, base, viewport):
     api = OrganizedResults(base)
     with harness.scenario('Acervo organized results with pagination', viewport, api=api) as s:
         p = s.page
-        p.goto(harness.base + '/rhea/acervo/')
+        p.goto(harness.base + '/olympus/acervo/')
         folder = p.locator('#tc-catalog-folder')
         expect(folder).to_be_enabled()
         folder.select_option('7')
@@ -163,7 +163,7 @@ def organized_search_replaces_pagination(harness, base, viewport):
     api = OrganizedResults(base, unavailable_page=False)
     with harness.scenario('Acervo fresh search replaces in-flight pagination', viewport, api=api) as s:
         p = s.page
-        p.goto(harness.base + '/rhea/acervo/')
+        p.goto(harness.base + '/olympus/acervo/')
         folder = p.locator('#tc-catalog-folder')
         expect(folder).to_be_enabled()
         folder.select_option('7')
@@ -230,7 +230,7 @@ def organized_search(harness, base, viewport):
     api = OrganizedSearch(base)
     with harness.scenario('Acervo organized search coalesces and supersedes requests', viewport, api=api) as s:
         p = s.page
-        p.goto(harness.base + '/rhea/acervo/')
+        p.goto(harness.base + '/olympus/acervo/')
         submit = p.locator('#tc-catalog-filters button[type=submit]')
         query = p.locator('#tc-catalog-query')
         results = p.locator('#tc-catalog-list')
@@ -356,7 +356,7 @@ def published_results_after_pagehide(harness, base, viewport):
 
         p.route(chunk_path, hold_chunk)
         with p.expect_request(chunk_path) as chunk:
-            p.goto(harness.base + '/rhea/acervo/', wait_until='domcontentloaded')
+            p.goto(harness.base + '/olympus/acervo/', wait_until='domcontentloaded')
         status = p.locator(STATUS)
         results = p.locator('[data-catalog-results]')
         try:
@@ -378,7 +378,7 @@ def published_root_lifetime(harness, base, viewport):
     api = Collection(base, 'catalog')
     with harness.scenario('Acervo retains a persisted React root and disposes a final one', viewport, api=api) as s:
         p = s.page
-        p.goto(harness.base + '/rhea/acervo/')
+        p.goto(harness.base + '/olympus/acervo/')
         results = p.locator('[data-catalog-results]')
         expect(results).to_contain_text('Amber Observatory')
         # An empty DOM alone cannot distinguish render(null) from root.unmount().
@@ -402,7 +402,7 @@ def published_pagination_rejected(harness, base, viewport, status_code):
     with harness.scenario(f'Acervo clears published results after pagination returns {status_code}',
                           viewport, api=api) as s:
         p = s.page
-        p.goto(harness.base + '/rhea/acervo/')
+        p.goto(harness.base + '/olympus/acervo/')
         status = p.locator(STATUS)
         results = p.locator('[data-catalog-results]')
         sources = p.locator('[data-catalog-source-details]')
@@ -446,10 +446,10 @@ def run(harness, base, viewport, mode):
     with harness.scenario(f'Acervo {mode}', viewport, api=api) as s:
         p = s.page
         if mode == 'unconfigured':
-            p.goto(harness.base + '/rhea/cloud?q=synthetic#y')
-            p.wait_for_url(harness.base + '/rhea/acervo/?q=synthetic#y')
+            p.goto(harness.base + '/olympus/cloud?q=synthetic#y')
+            p.wait_for_url(harness.base + '/olympus/acervo/?q=synthetic#y')
         else:
-            p.goto(harness.base + '/rhea/acervo/')
+            p.goto(harness.base + '/olympus/acervo/')
         if mode in LEGACY:
             visible_text(p.locator('#tc-catalog-status'), LEGACY[mode])
             if mode == 'cloud_catalog':

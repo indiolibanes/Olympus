@@ -36,11 +36,11 @@ from workspace_face import (  # noqa: E402
 )
 
 GOLDEN = Path(__file__).resolve().parent / 'support' / 'golden' / 'csp.json'
-OUTPUTS = ['/', '/rhea', '/rhea/arquivos', '/rhea/gdrive', '/rhea/mega', '/rhea/cloud', '/rhea/acervo',
-           '/rhea/image-catalog', '/rhea/library', '/rhea/iris', '/rhea/iris/acervo', '/rhea/scrinium']
+OUTPUTS = ['/', '/olympus', '/olympus/arquivos', '/olympus/gdrive', '/olympus/mega', '/olympus/cloud', '/olympus/acervo',
+           '/olympus/image-catalog', '/olympus/library', '/olympus/iris', '/olympus/iris/acervo', '/olympus/scrinium']
 # Where each output must end up after load (the Python server and Pages both add the trailing slash).
 LANDS_ON = {output: (output.rstrip('/') + '/') if output != '/' else '/' for output in OUTPUTS}
-LANDS_ON['/rhea/cloud'] = '/rhea/acervo/'
+LANDS_ON['/olympus/cloud'] = '/olympus/acervo/'
 SETTLE_MS = 1200
 HASH = re.compile(r"^'sha256-[A-Za-z0-9+/]{43}='$")
 
@@ -119,19 +119,19 @@ def library_observer(scenario):
 def visit(harness, output, viewport):
     with harness.scenario(f'route {output}', viewport=viewport) as scenario:
         page = scenario.page
-        with library_observer(scenario) if output == '/rhea/library' else nullcontext():
+        with library_observer(scenario) if output == '/olympus/library' else nullcontext():
             response = page.goto(harness.base + output, wait_until='load')
             page.wait_for_timeout(SETTLE_MS)
         assert response and response.status == 200, f'{output}: status {response and response.status}'
         page.wait_for_url(harness.base + LANDS_ON[output])
         assert page.evaluate('document.documentElement.lang') == 'pt-BR' or output == '/', f'{output}: lang'
         assert page.title(), f'{output}: empty title'
-        if output in ('/rhea', '/rhea/arquivos'):
+        if output in ('/olympus', '/olympus/arquivos'):
             check_workspace_nav(page, viewport)
-        if output == '/rhea/scrinium':
+        if output == '/olympus/scrinium':
             rail = page.locator('nav.' + ('section-nav' if viewport == 'mobile' else 'side-nav'))
             expect(rail.get_by_role('link', name='Scrinium')).to_have_attribute('aria-current', 'page')
-            expect(rail.get_by_role('link', name='Google Drive')).to_have_attribute('href', '/rhea#explorador')
+            expect(rail.get_by_role('link', name='Google Drive')).to_have_attribute('href', '/olympus#explorador')
             expect(page.get_by_role('heading', name='Scrinium', exact=True)).to_be_visible()
             expect(page.get_by_role('link', name='Abrir Obsidian')).to_have_attribute('href', 'obsidian://open')
             assert page.locator('.scrinium-hero img').evaluate("img => new URL(img.currentSrc).pathname") == '/rhea-ui/brands/scrinium.svg'
@@ -142,10 +142,10 @@ def visit(harness, output, viewport):
 def fragments(harness, viewport):
     # Workspace views are chosen by the fragment; the Android alpha opens these exact links.
     cases = [
-        ('/rhea#assistente', 'assistente'),
-        ('/rhea#armazenamento', 'explorador'),
-        ('/rhea#enviar', 'explorador'),
-        ('/rhea/arquivos#assistente', 'assistente'),
+        ('/olympus#assistente', 'assistente'),
+        ('/olympus#armazenamento', 'explorador'),
+        ('/olympus#enviar', 'explorador'),
+        ('/olympus/arquivos#assistente', 'assistente'),
     ]
     for link, view in cases:
         with harness.scenario(f'fragment {link}', viewport=viewport) as scenario:
@@ -159,24 +159,24 @@ def fragments(harness, viewport):
             page.wait_for_timeout(SETTLE_MS)
             scenario.assert_clean()
     # Old links to the Telegram tab land on the Library page, even with an MCP request.
-    for link in ('/rhea#telegram', '/rhea/arquivos?mcp_request=synthetic#telegram'):
+    for link in ('/olympus#telegram', '/olympus/arquivos?mcp_request=synthetic#telegram'):
         with harness.scenario('fragment ' + link, viewport=viewport) as scenario:
             with library_observer(scenario):
                 scenario.page.goto(harness.base + link, wait_until='load')
-                scenario.page.wait_for_url(re.compile(re.escape(harness.base) + r'/rhea/library/?$'))
+                scenario.page.wait_for_url(re.compile(re.escape(harness.base) + r'/olympus/library/?$'))
                 scenario.page.wait_for_timeout(SETTLE_MS)
             scenario.assert_clean()
     # After load, #telegram replaces its own history entry. A navigation during load is
     # already a replacement in the browser, so only this case shows replace semantics.
     with harness.scenario('fragment change to #telegram', viewport=viewport) as scenario:
         page = scenario.page
-        page.goto(harness.base + '/rhea', wait_until='load')
+        page.goto(harness.base + '/olympus', wait_until='load')
         page.wait_for_load_state('networkidle')
         before = page.evaluate('history.length')
-        library = re.compile(re.escape(harness.base) + r'/rhea/library/?$')
+        library = re.compile(re.escape(harness.base) + r'/olympus/library/?$')
         replacements = []
         page.on('request', lambda request: replacements.append(request.url)
-                if request.is_navigation_request() and request.url == harness.base + '/rhea/library' else None)
+                if request.is_navigation_request() and request.url == harness.base + '/olympus/library' else None)
         with library_observer(scenario):
             page.evaluate("setTimeout(() => { location.hash = '#telegram'; }, 0)")
             for _ in range(100):
@@ -194,10 +194,10 @@ def fragments(harness, viewport):
 def cloud_redirect(harness, viewport):
     with harness.scenario('cloud redirect keeps query and hash', viewport=viewport) as scenario:
         page = scenario.page
-        page.goto(harness.base + '/rhea/cloud?q=synthetic#y', wait_until='load')
-        page.wait_for_url('**/rhea/acervo/**')
+        page.goto(harness.base + '/olympus/cloud?q=synthetic#y', wait_until='load')
+        page.wait_for_url('**/olympus/acervo/**')
         page.wait_for_timeout(SETTLE_MS)
-        assert page.url.replace(harness.base, '').startswith('/rhea/acervo/?'), page.url
+        assert page.url.replace(harness.base, '').startswith('/olympus/acervo/?'), page.url
         assert 'q=synthetic' in page.url and page.url.endswith('#y'), page.url
         scenario.assert_clean()
 
@@ -206,7 +206,7 @@ def harness_self_check(harness):
     # The net must catch what it is meant to catch: an inline script, an external image and a console error.
     with harness.scenario('harness self-check', viewport='desktop') as scenario:
         page = scenario.page
-        page.goto(harness.base + '/rhea/gdrive', wait_until='load')
+        page.goto(harness.base + '/olympus/gdrive', wait_until='load')
         page.evaluate("""() => {
           const script = document.createElement('script');
           script.textContent = 'window.__forbidden = true';
@@ -240,21 +240,21 @@ def main():
         for viewport in ('mobile', 'desktop'):
             for output in OUTPUTS:
                 visit(harness, output, viewport)
-            for entry in ('/rhea', '/rhea/arquivos'):
+            for entry in ('/olympus', '/olympus/arquivos'):
                 with harness.scenario('lazy views ' + entry, viewport=viewport) as scenario:
                     check_lazy_views(scenario, harness.base, entry, DIST)
                 with harness.scenario('selection entries ' + entry, viewport=viewport) as scenario:
                     check_selection_entries(scenario, harness.base, entry, DIST)
             with harness.scenario('return to a pending assistant', viewport=viewport) as scenario:
                 check_pending_assistant(scenario, harness.base, DIST)
-            for entry in ('/rhea', '/rhea/arquivos'):
+            for entry in ('/olympus', '/olympus/arquivos'):
                 with harness.scenario('face lifecycle ' + entry, viewport=viewport) as scenario:
                     check_face_lifecycle(scenario, harness.base, entry)
                 with harness.scenario('face SVG fallback ' + entry, viewport=viewport) as scenario:
                     check_face_fallback(scenario, harness.base, entry)
             for case in ('saved', 'malformed', 'denied'):
                 with harness.scenario('appearance startup ' + case, viewport=viewport) as scenario:
-                    check_appearance_startup(scenario, harness.base, '/rhea', case)
+                    check_appearance_startup(scenario, harness.base, '/olympus', case)
             check_operations(harness, viewport)
             check_activity(harness, viewport)
             check_assistant(harness, viewport)

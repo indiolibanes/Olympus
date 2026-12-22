@@ -102,7 +102,7 @@ function driveSetupIssue(env) {
 function oauthFailure(reason, clear = true, full = false) {
   console.warn('[rhea-oauth] authorization_incomplete', { reason });
   if (full) return mobileOAuthResult(false, clear);
-  return redirect('/rhea?' + new URLSearchParams({ drive: reason }) + '#armazenamento',
+  return redirect('/olympus?' + new URLSearchParams({ drive: reason }) + '#armazenamento',
     clear ? [cookie(stateCookie, '', 0)] : []);
 }
 function persistentDrive(env) {
@@ -137,7 +137,7 @@ function mobileOAuthResult(success, clear = true) {
 }
 
 // Where the browser returns after Google: the old Files page, or the dedicated Drive browser.
-const webReturns = { true: '/rhea/arquivos', gdrive: '/rhea/gdrive', iris: '/rhea/iris/acervo' };
+const webReturns = { true: '/olympus/arquivos', gdrive: '/olympus/gdrive', iris: '/olympus/iris/acervo' };
 const webTarget = (web, reason) => (Object.hasOwn(webReturns, web) ? webReturns[web] : webReturns.true) + '?cloud-drive=' + reason + '#explorador';
 
 async function connect(env, sub, callbackUrl, full = null, web = false) {
@@ -223,13 +223,13 @@ async function callback(env, request, url, sub, full = null) {
     if (!linked) return failOAuth('oauth_link_changed');
     if (full && proof.web) return redirect(webTarget(proof.web, 'connected'), [cookie(fullStateCookie, '', 0)]);
     if (full) return mobileOAuthResult(true);
-    return redirect('/rhea?drive=connected#armazenamento', [cookie(stateCookie, '', 0), cookie(sessionCookie, '', 0)]);
+    return redirect('/olympus?drive=connected#armazenamento', [cookie(stateCookie, '', 0), cookie(sessionCookie, '', 0)]);
   }
   const session = await seal(env.RHEA_COOKIE_KEY, 'drive', values);
   // No token, cookie value, account identity or provider response in logs.
   console.info('[rhea-oauth] session_cookie_issued', { sessionCookieIssued: true });
   // The fixed outcome marker tells the return page to refresh without transmitting tokens.
-  return redirect('/rhea?drive=connected#armazenamento', [cookie(stateCookie, '', 0), cookie(sessionCookie, session, age)]);
+  return redirect('/olympus?drive=connected#armazenamento', [cookie(stateCookie, '', 0), cookie(sessionCookie, session, age)]);
 }
 
 function uploadProof(env, request, sub, session, purpose, header) {

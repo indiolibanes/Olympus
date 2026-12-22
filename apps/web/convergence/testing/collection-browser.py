@@ -7,7 +7,7 @@ from playwright.sync_api import expect, sync_playwright
 
 output = Path(os.environ.get("RHEA_G_SCREENSHOTS", "/tmp/rhea-iii-g-evidence"))
 output.mkdir(parents=True, exist_ok=True)
-url = "http://127.0.0.1:" + os.environ.get("RHEA_DEMO_PORT", "4317") + "/rhea/acervo/"
+url = "http://127.0.0.1:" + os.environ.get("RHEA_DEMO_PORT", "4317") + "/olympus/acervo/"
 sizes = (320, 360, 390, 430, 768, 1440)
 measurements = []
 with sync_playwright() as playwright:
@@ -18,7 +18,7 @@ with sync_playwright() as playwright:
         context = browser.new_context(viewport={"width": width, "height": 900}, reduced_motion="reduce")
         forbidden = []
         page = context.new_page()
-        page.on("request", lambda request: forbidden.append(request.url) if not request.url.startswith(url.split("/rhea/")[0]) else None)
+        page.on("request", lambda request: forbidden.append(request.url) if not request.url.startswith(url.split("/olympus/")[0]) else None)
         page.goto(url)
         collection = page.locator("[data-published-collection]")
         expect(collection.get_by_role("button", name="Amber Observatory", exact=True)).to_be_visible()

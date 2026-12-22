@@ -110,7 +110,7 @@ def check(page, base):
     page.route("**/api/rhea/mobile-drive-pixiv?*", lambda route: route.fulfill(json={
         "authors": [{"work": "31", "artist": "42", "name": "Artista"}, {"work": "32", "artist": "42", "name": "Artista"}]}))
     page.route("**/api/rhea/mobile-drive-organize", organize)
-    page.goto(base + "/rhea/iris/")
+    page.goto(base + "/olympus/iris/")
     controls = page.get_by_role("region", name="Pasta Shaft")
     expect(controls.get_by_role("status")).to_contain_text("Nenhuma ilustração nova.")
     checks = len(events)
@@ -129,7 +129,7 @@ def check(page, base):
     review = page.get_by_role("dialog", name="Duplicatas em Illusts")
     expect(review).to_be_visible()
     expect(review).to_contain_text("Cópia exata")
-    assert "/rhea/iris/acervo" in page.url
+    assert "/olympus/iris/acervo" in page.url
     assert len([url for url in events if "search=Illusts" in url]) == 4
     review.get_by_role("button", name="Cancelar").click()
     expect(review).to_be_hidden()
@@ -172,12 +172,12 @@ def check(page, base):
         plan.get_by_role("button", name="Mover 2").click()
         expect(page.locator("#gd-recog-status")).to_contain_text("2")
         assert moved
-    page.goto(base + "/rhea/gdrive/")
+    page.goto(base + "/olympus/gdrive/")
     expect(page.get_by_role("link", name="Gerenciar ilustrações na Íris")).to_be_visible()
     expect(page.get_by_text("Verificação e organização")).to_have_count(0)
 
     connected = False
-    page.goto(base + "/rhea/gdrive/?acao=duplicatas#gd-illustration-duplicates")
+    page.goto(base + "/olympus/gdrive/?acao=duplicatas#gd-illustration-duplicates")
     expect(page.get_by_role("heading", name="Conectar o Meu Drive")).to_be_visible()
     assert len([url for url in events if "search=Illusts" in url]) == (6 if moved else 5)
     expect(page.get_by_role("link", name="Autorizar acesso ao Drive completo")).to_have_attribute("href", "/api/rhea/mobile-drive-connect?from=iris")

@@ -3,7 +3,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { test } from 'node:test';
 
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
-const page = await read('src/pages/rhea/acervo/[...entry].astro');
+const page = await read('src/pages/olympus/acervo/[...entry].astro');
 const css = await read('src/rhea/cloud/cloud.css');
 const modules = Object.fromEntries(await Promise.all((await readdir(new URL('../src/rhea/cloud/', import.meta.url)))
   .filter(name => /\.(?:mjs|tsx?)$/.test(name)).map(async name => [name, await read('src/rhea/cloud/' + name)])));
@@ -18,9 +18,9 @@ test('the catalog exposes only the organized browsing controls', () => {
 });
 
 test('legacy Nuvem links preserve the query string and fragment', async () => {
-  const legacy = await read('src/pages/rhea/cloud/[...entry].astro');
-  assert.match(legacy, /location\.replace\('\/rhea\/acervo\/' \+ location\.search \+ location\.hash\)/);
-  assert.match(legacy, /href="\/rhea\/acervo\/">Abrir a Nuvem/);
+  const legacy = await read('src/pages/olympus/cloud/[...entry].astro');
+  assert.match(legacy, /location\.replace\('\/olympus\/acervo\/' \+ location\.search \+ location\.hash\)/);
+  assert.match(legacy, /href="\/olympus\/acervo\/">Abrir a Nuvem/);
 });
 
 test('the page and its modules stay CSP-clean: no inline styles, markup strings, eval or foreign hosts', () => {
@@ -87,9 +87,9 @@ for (const theme of ['dark', 'light']) {
 
 test('the deployment manifests and headers cover the new files', async () => {
   const headers = await read('public/_headers');
-  assert.match(headers, /\/rhea\/cloud\n {2}Cache-Control: no-store/);
-  assert.match(headers, /\/rhea\/cloud\/\n {2}Cache-Control: no-store/);
-  assert.match(headers, /\/rhea\/acervo\n {2}Cache-Control: no-store/);
-  assert.match(headers, /\/rhea\/acervo\/\n {2}Cache-Control: no-store/);
+  assert.match(headers, /\/olympus\/cloud\n {2}Cache-Control: no-store/);
+  assert.match(headers, /\/olympus\/cloud\/\n {2}Cache-Control: no-store/);
+  assert.match(headers, /\/olympus\/acervo\n {2}Cache-Control: no-store/);
+  assert.match(headers, /\/olympus\/acervo\/\n {2}Cache-Control: no-store/);
   for (const file of ['Dockerfile', 'Dockerfile.railway']) assert.match(await read('telegram-mtproto/deploy/' + file), /COPY src\/rhea\/cloud\/contract\.mjs \.\/src\/rhea\/cloud\//);
 });

@@ -6,12 +6,12 @@ from playwright.sync_api import expect
 LINKS = [
     ('#explorador', 'Google Drive', ['drive']),
     ('#assistente', 'Assistente', ['gpt', 'claude', 'gemini']),
-    ('/rhea/mega', 'MEGA', ['mega']),
-    ('/rhea/iris', 'Íris', ['iris']),
-    ('/rhea/library', 'Telegram', ['telegram']),
-    ('/rhea/acervo', 'Nuvem', ['telegram']),
-    ('/rhea/gdrive', 'Meu Drive', ['drive']),
-    ('/rhea/scrinium', 'Scrinium', ['scrinium']),
+    ('/olympus/mega', 'MEGA', ['mega']),
+    ('/olympus/iris', 'Íris', ['iris']),
+    ('/olympus/library', 'Telegram', ['telegram']),
+    ('/olympus/acervo', 'Nuvem', ['telegram']),
+    ('/olympus/gdrive', 'Meu Drive', ['drive']),
+    ('/olympus/scrinium', 'Scrinium', ['scrinium']),
 ]
 # The other layout's width, used to resize without reloading.
 OTHER_WIDTH = {'mobile': 1200, 'desktop': 390}
@@ -35,7 +35,7 @@ def check_workspace_nav(page, viewport):
     page.keyboard.press('Enter')
     expect(page.locator('#conteudo')).to_be_focused()
     for rail in rails:
-        expect(rail).to_have_attribute('aria-label', 'Navegação da RHEA')
+        expect(rail).to_have_attribute('aria-label', 'Navegação do Olympus')
         links = rail.locator('a')
         expect(links).to_have_count(len(LINKS))
         for index, (href, label, brands) in enumerate(LINKS):
@@ -49,7 +49,7 @@ def check_workspace_nav(page, viewport):
         other = 'assistente' if view == 'explorador' else 'explorador'
         expect(page.locator('#' + view)).to_be_visible()
         expect(page.locator('#' + other)).to_be_hidden()
-        # Fragment links keep the entry path (/rhea or /rhea/arquivos).
+        # Fragment links keep the entry path (/olympus or /olympus/arquivos).
         assert urlparse(page.url).path == path, (path, page.url)
         for rail in rails:
             marker = rail.locator('[aria-current]')
@@ -191,7 +191,7 @@ def check_pending_assistant(scenario, base, dist):
             document.documentElement.dataset.assistantActivations = ++window.assistantActivations;
         });
     """)
-    page.goto(base + '/rhea/')
+    page.goto(base + '/olympus/')
     page.wait_for_load_state('networkidle')
     page.route(url, lambda route: held.append(route))
     with page.expect_request(url):

@@ -62,7 +62,7 @@ def open_file_results(p):
 
 def open_curation(s):
     p = s.page
-    p.goto(s.harness.base + '/rhea/iris/')
+    p.goto(s.harness.base + '/olympus/iris/')
     p.locator('#iris-url').fill(FIRST_PAGE)
     p.locator('#iris-scan').click()
     visible_text(p.locator('#iris-status'), '3 mídias encontradas.')

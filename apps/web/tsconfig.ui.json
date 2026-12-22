@@ -9,7 +9,7 @@
     "src/rhea/**/*.ts",
     "src/rhea/**/*.tsx",
     "src/rhea/**/*.d.mts",
-    "src/pages/rhea/**/*.ts",
-    "src/pages/rhea/**/*.tsx"
+    "src/pages/olympus/**/*.ts",
+    "src/pages/olympus/**/*.tsx"
   ]
 }

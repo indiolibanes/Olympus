@@ -112,7 +112,7 @@ def workspace(s, reload=False):
     if reload:
         p.reload()
     else:
-        p.goto(s.harness.base + '/rhea/#explorador')
+        p.goto(s.harness.base + '/olympus/#explorador')
     if s.api.connected:
         visible_text(p.locator('#drive-status'), 'Conta conectada automaticamente')
     else:

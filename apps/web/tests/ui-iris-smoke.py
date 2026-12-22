@@ -70,7 +70,7 @@ class Iris:
 def open_iris(s):
     p = s.page
     p.set_default_timeout(6000)
-    response = p.goto(s.harness.base + '/rhea/iris/')
+    response = p.goto(s.harness.base + '/olympus/iris/')
     assert response.status == 200
     expect(p.locator('#iris-url')).to_be_enabled()
     expect(p.locator('#iris-shaft-title')).to_be_visible()
@@ -205,7 +205,7 @@ def start_on_base(h, base_dist):
         return
 
     base = Path(base_dist).resolve()
-    assert (base / 'rhea/iris/index.html').is_file(), f'Missing base Íris build at {base}'
+    assert (base / 'olympus/iris/index.html').is_file(), f'Missing base Íris build at {base}'
     candidate = h.server.RequestHandlerClass
     h.server.RequestHandlerClass = partial(candidate, directory=str(base))
 
@@ -367,7 +367,7 @@ def lesson(h, viewport, base_dist=None):
                     mocks={model: unavailable}) as s, start_on_base(h, base_dist) as use_candidate:
         p = s.page
         p.set_default_timeout(6000)
-        p.goto(h.base + '/rhea/image-catalog/')
+        p.goto(h.base + '/olympus/image-catalog/')
         p.get_by_role('textbox', name='Nome da personagem em Aurora.png').fill('Celeste')
         p.get_by_role('button', name='Ensinar à Íris').click()
         visible_text(p.locator('#image-catalog-analysis-status'), 'Aprendido: Celeste.')
@@ -393,7 +393,7 @@ def lesson(h, viewport, base_dist=None):
 def preserves_unattributed_storage(h, viewport):
     with h.scenario('legacy Iris storage stays quarantined', viewport, api=Flows('zip')) as s:
         p = s.page
-        p.goto(h.base + '/rhea/iris/')
+        p.goto(h.base + '/olympus/iris/')
         legacy_zip = STORAGE + '-iris-zip'
         legacy_follows = STORAGE + '-iris-following-v1'
         p.evaluate("""async ([zip, follows]) => {
@@ -439,7 +439,7 @@ def preserves_unattributed_storage(h, viewport):
 def diagnose_discarded_zip(s, done):
     other = s.context.new_page()
     try:
-        other.goto(s.harness.base + '/rhea/iris/')
+        other.goto(s.harness.base + '/olympus/iris/')
         discard = other.get_by_role('button', name='Descartar ZIP guardado')
         other.once('dialog', lambda confirmation: confirmation.dismiss())
         discard.press('Enter')

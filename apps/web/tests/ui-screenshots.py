@@ -27,16 +27,16 @@ def smoke(name):
 
 drive, mega, acervo, catalog, flows, iris, routes = map(
     smoke, 'states mega acervo catalog flows iris routes'.split())
-WORK = ('/rhea', '/rhea/arquivos')
-MOBILE = ('/rhea/gdrive', '/rhea/iris/acervo')
+WORK = ('/olympus', '/olympus/arquivos')
+MOBILE = ('/olympus/gdrive', '/olympus/iris/acervo')
 MATRIX = {
     **{path: 'initial empty loading error offline long' for path in WORK},
     **{path: 'disconnected empty loading error long' for path in MOBILE},
-    '/rhea/mega': 'initial invalid folder empty-search',
-    '/rhea/acervo': 'published denied empty',
-    '/rhea/image-catalog': 'unavailable listing breadcrumb-current',
-    '/rhea/library': 'disconnected catalog-L1 approval waiting',
-    '/rhea/iris': 'initial long error offline-I1',
+    '/olympus/mega': 'initial invalid folder empty-search',
+    '/olympus/acervo': 'published denied empty',
+    '/olympus/image-catalog': 'unavailable listing breadcrumb-current',
+    '/olympus/library': 'disconnected catalog-L1 approval waiting',
+    '/olympus/iris': 'initial long error offline-I1',
     '/': 'initial',
 }
 
@@ -51,20 +51,20 @@ def cases():
                     yield vp, path, states.split()[0], tone
         if vp == 'desktop':
             for mode in ('serious', 'contrast', 'no-preference'):
-                yield vp, '/rhea', mode, 'floresta'
+                yield vp, '/olympus', mode, 'floresta'
 
 
 def fixture(path, state, demo):
     if path in WORK + MOBILE:
         case = 'disconnected' if state in ('initial', 'serious', 'contrast', 'no-preference') else state
         return (drive.Drive if path in WORK else drive.MobileDrive)(case)
-    if path == '/rhea/acervo':
+    if path == '/olympus/acervo':
         return acervo.Collection(demo, dict(published='catalog', denied=403, empty='empty')[state])
-    if path == '/rhea/image-catalog':
+    if path == '/olympus/image-catalog':
         return catalog.Catalog(state == 'unavailable')
-    if path == '/rhea/iris':
+    if path == '/olympus/iris':
         return iris.Iris({'long': 'held', 'offline-I1': 'offline'}.get(state, state))
-    if path == '/rhea/library':
+    if path == '/olympus/library':
         if state in ('approval', 'waiting'):
             return flows.Rebuild()
         api = flows.Library('disconnected' if state == 'disconnected' else 'connected')
@@ -109,7 +109,7 @@ def explorer(s, path, state):
 
 def library(s, state):
     p = s.page
-    url = '/rhea/library/' + ('#K' if state == 'catalog-L1' else '')
+    url = '/olympus/library/' + ('#K' if state == 'catalog-L1' else '')
     # Do not call response() from a synchronous Playwright event predicate.
     check = s.harness.base + routes.API + '/telegram-mtproto?op=rebuildcheckstatus'
     with routes.library_observer(s):
@@ -153,9 +153,9 @@ def library(s, state):
 
 def enter(s, path, state):
     p, api = s.page, s.api
-    if path == '/rhea/library':
+    if path == '/olympus/library':
         return library(s, state)
-    if path == '/rhea/iris':
+    if path == '/olympus/iris':
         iris.open_iris(s)
         if state == 'initial':
             return '#iris-url'
@@ -180,7 +180,7 @@ def enter(s, path, state):
     assert response.status == 200
     if path in WORK + MOBILE:
         return explorer(s, path, state)
-    if path == '/rhea/mega':
+    if path == '/olympus/mega':
         field = p.locator('#mega-link')
         expect(field).to_be_enabled()
         assert not mega.sdk_loaded(s)
@@ -199,13 +199,13 @@ def enter(s, path, state):
             p.locator('#mega-search').fill('ausente')
             visible_text(status, 'Nenhum item encontrado.')
         return '#mega-status'
-    if path == '/rhea/acervo':
+    if path == '/olympus/acervo':
         if state == 'published':
             expect(p.get_by_role('button', name='Amber Observatory', exact=True)).to_be_visible()
             return '[data-published-collection]'
         visible_text(p.locator(acervo.STATUS), acervo.MESSAGES[api.mode])
         return acervo.STATUS
-    if path == '/rhea/image-catalog':
+    if path == '/olympus/image-catalog':
         prefix = catalog.PREFIX
         status = p.locator(prefix+'status')
         if state == 'unavailable':
@@ -228,7 +228,7 @@ def enter(s, path, state):
 
 def capture(h, demo, vp, path, state, tone, name, out):
     api = fixture(path, state, demo)
-    mocks = {mega.ENDPOINT+'?': mega.Gateway()} if path == '/rhea/mega' else {}
+    mocks = {mega.ENDPOINT+'?': mega.Gateway()} if path == '/olympus/mega' else {}
     motion = 'no-preference' if state == 'no-preference' else 'reduce'
     with h.scenario(name, vp, api=api, mocks=mocks, reduced_motion=motion) as s:
         p = s.page
@@ -247,7 +247,7 @@ def capture(h, demo, vp, path, state, tone, name, out):
         if state == 'serious':
             # Host styling probe only. The standalone settings script forces autoral.
             p.evaluate("document.documentElement.dataset.mode='serio'")
-        if path == '/rhea/gdrive' and vp == 'desktop':
+        if path == '/olympus/gdrive' and vp == 'desktop':
             p.evaluate("""() => {
                 const css = new CSSStyleSheet()
                 css.replaceSync('[data-view="shared"] .gd-dot{will-change:transform}')
@@ -406,8 +406,8 @@ def _run(args, update, out, report, status, rows, start):
         status['phase'] = 'capture'
         for vp in VIEWPORTS:
             with h.scenario('cloud redirect '+vp, vp) as s:
-                s.page.goto(h.base+'/rhea/cloud?q=synthetic#y')
-                s.page.wait_for_url(h.base+'/rhea/acervo/?q=synthetic#y', timeout=6000)
+                s.page.goto(h.base+'/olympus/cloud?q=synthetic#y')
+                s.page.wait_for_url(h.base+'/olympus/acervo/?q=synthetic#y', timeout=6000)
                 s.assert_clean()
                 rows['cloud-'+vp] = dict(url=s.page.url.removeprefix(h.base), title=s.page.title())
         for vp, path, state, tone in cases():

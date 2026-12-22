@@ -91,7 +91,7 @@ class Library:
         return True
 
 
-def load_library(s, navigate, landing='/rhea/library/'):
+def load_library(s, navigate, landing='/olympus/library/'):
     page, harness = s.page, s.harness
     # As in ui-routes, restore may supersede the first check. Require a successful replacement.
     url = harness.base + API + '/telegram-mtproto?op=rebuildcheckstatus'
@@ -109,7 +109,7 @@ def library(harness, viewport, name, api):
     with harness.scenario('Library ' + name, viewport, api=api) as s:
         page = s.page
         page.set_default_timeout(6000)
-        load_library(s, lambda: page.goto(harness.base + '/rhea/library'))
+        load_library(s, lambda: page.goto(harness.base + '/olympus/library'))
         expect(page.locator('html')).to_have_attribute('lang', 'pt-BR')
         expect(page.get_by_role('heading', level=1, name='Telegram')).to_be_visible()
         expect(page.locator('#library-flow [data-flow-go="1"]')).to_have_attribute('aria-current', 'step')
@@ -372,7 +372,7 @@ def duplicate_suggestions(harness, viewport, *, fail_chunk=False):
 
 def letter_entry(harness, viewport):
     # Characterization of current behaviour, not the intended one. preview.mjs reads a letter from the
-    # fragment (/rhea/library#K), but the initial empty snapshot clears it before any series exists, so the
+    # fragment (/olympus/library#K), but the initial empty snapshot clears it before any series exists, so the
     # catalog opens unfiltered. Recorded as finding L1 in docs/migration/audit/S1-R04.md. A change here must be
     # deliberate and update this test.
     api = Library()
@@ -381,7 +381,7 @@ def letter_entry(harness, viewport):
     with harness.scenario('Library deep entry #K', viewport, api=api) as s:
         page = s.page
         page.set_default_timeout(6000)
-        load_library(s, lambda: page.goto(harness.base + '/rhea/library#K'), '/rhea/library/#K')
+        load_library(s, lambda: page.goto(harness.base + '/olympus/library#K'), '/olympus/library/#K')
         visible_text(page.locator('#mtproto-status'), 'Conta de teste conectada')
         page.locator('#mtproto-inventory').click()
         expect(page.locator('#series-count')).to_have_text('2')
@@ -729,7 +729,7 @@ def rebuild_activity_detail(harness, viewport, *, fail_chunk=False):
 
         page.route(chunk_path, renderer)
         with page.expect_request(chunk_path) as requested:
-            load_library(s, lambda: page.goto(harness.base + '/rhea/library'))
+            load_library(s, lambda: page.goto(harness.base + '/olympus/library'))
         panel = page.locator('#enrich-activity')
         status = panel.locator('#enrich-activity-status')
         estimate = panel.locator('#enrich-activity-estimate')
@@ -802,7 +802,7 @@ def rebuild_activity_stop(harness, viewport):
         page.route(detail_path, lambda route: hold(route, detail))
         page.route(target_path, lambda route: hold(route, target))
         with page.expect_request(detail_path) as detail_request, page.expect_request(target_path) as target_request:
-            load_library(s, lambda: page.goto(harness.base + '/rhea/library'))
+            load_library(s, lambda: page.goto(harness.base + '/olympus/library'))
         root = page.locator('[data-rhea-telegram-library]')
         panel = page.locator('#enrich-activity')
         stage = panel.locator('#enrich-activity-stage')

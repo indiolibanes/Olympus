@@ -5,35 +5,35 @@
   Referrer-Policy: no-referrer
   Content-Security-Policy: frame-ancestors 'none'
 
-/rhea
+/olympus
   Cache-Control: no-store
-/rhea/
+/olympus/
   Cache-Control: no-store
-/rhea/mega
+/olympus/mega
   Cache-Control: no-store
-/rhea/mega/
-  Cache-Control: no-store
-
-/rhea/acervo
-  Cache-Control: no-store
-/rhea/acervo/
-  Cache-Control: no-store
-/rhea/cloud
-  Cache-Control: no-store
-/rhea/cloud/
+/olympus/mega/
   Cache-Control: no-store
 
-/rhea/gdrive
+/olympus/acervo
   Cache-Control: no-store
-/rhea/gdrive/
+/olympus/acervo/
+  Cache-Control: no-store
+/olympus/cloud
+  Cache-Control: no-store
+/olympus/cloud/
   Cache-Control: no-store
 
-/rhea/iris
+/olympus/gdrive
   Cache-Control: no-store
-/rhea/iris/
+/olympus/gdrive/
   Cache-Control: no-store
 
-/rhea/iris/acervo
+/olympus/iris
   Cache-Control: no-store
-/rhea/iris/acervo/
+/olympus/iris/
+  Cache-Control: no-store
+
+/olympus/iris/acervo
+  Cache-Control: no-store
+/olympus/iris/acervo/
   Cache-Control: no-store
