@@ -559,13 +559,13 @@ async function pixivItem(sub, item) {
 export async function irisRequest(request, {
   sub, secret, galleries, protectedDomains = '', sauceKey = '', danbooruRead, danbooruUserId = '', danbooruFavorites, pixivCatalog,
 } = {}) {
-  if (!sub) return json({ error: 'Entre na RHEA para usar a Íris.' }, 401);
+  if (!sub) return json({ error: 'Entre no Olympus para usar a Íris.' }, 401);
   if (request.method !== 'POST') return json({ error: 'Método não permitido.' }, 405);
   if (request.headers.get('Origin') !== new URL(request.url).origin) {
-    return json({ error: 'Abra a Íris no domínio da RHEA.' }, 403);
+    return json({ error: 'Abra a Íris no domínio do Olympus.' }, 403);
   }
   if (typeof secret !== 'string' || secret.length < 32) {
-    return json({ error: 'A chave privada da RHEA precisa estar configurada para usar a Íris.' }, 503);
+    return json({ error: 'A chave privada do Olympus precisa estar configurada para usar a Íris.' }, 503);
   }
   const thumbnail = request.headers.get('Content-Type')?.split(';')[0] === 'image/jpeg';
   if (!thumbnail && request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') {

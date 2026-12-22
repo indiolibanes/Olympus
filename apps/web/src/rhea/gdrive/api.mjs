@@ -19,9 +19,9 @@ async function send(action, { query, body, headers, signal } = {}) {
     });
   } catch (error) {
     if (error?.name === 'AbortError') throw error;
-    throw new DriveApiError('Não foi possível alcançar a RHEA. Confira a conexão.', 0);
+    throw new DriveApiError('Não foi possível alcançar o Olympus. Confira a conexão.', 0);
   }
-  if (response.type === 'opaqueredirect') throw new DriveApiError('Entre novamente na RHEA.', 401);
+  if (response.type === 'opaqueredirect') throw new DriveApiError('Entre novamente no Olympus.', 401);
   return response;
 }
 
@@ -46,7 +46,7 @@ export function driveClient() {
     async session(signal) {
       const response = await send('', { query: { list: '', folder: 'root' }, signal });
       const payload = await response.json().catch(() => null);
-      if (!payload) throw new DriveApiError('A RHEA respondeu de forma inesperada.', response.status);
+      if (!payload) throw new DriveApiError('O Olympus respondeu de forma inesperada.', response.status);
       if (!response.ok && payload.configured !== false) {
         throw new DriveApiError(payload.error || 'Não foi possível verificar a sessão do Drive.', response.status);
       }

@@ -94,13 +94,13 @@ test('names the differing part of a copied post with categories, positions and c
     fields: ['text', 'format', 'attachment'], textAt: 12, textDelta: -1, textFrom: 'letter', textTo: 'end',
     formatExtra: 2, formatMissing: 0, formatKinds: ['Url', 'Hashtag'] });
   assert.equal(interruptionReason(safe, true),
-    'Uma publicação no [NEW] difere do que a RHEA registrou (publicação #13436). Diverge em: texto (posição 12), formatação (Url, Hashtag), anexo.');
+    'Uma publicação no [NEW] difere do que o Olympus registrou (publicação #13436). Diverge em: texto (posição 12), formatação (Url, Hashtag), anexo.');
   // Out-of-range or malformed positions are dropped instead of trusted, and an older reader still renders.
   assert.deepEqual(mirrorIssue({ ...issue, fields: ['text'], textAt: -1, formatKinds: 'Url' }),
     { side: 'local', code: 'destination_changed', detail: 'different_post', postId: 13436, fields: ['text'] });
   const legacy = mirrorIssue({ side: 'destination', code: 'destination_changed', detail: 'different_post', postId: 9 });
   assert.deepEqual(legacy, { side: 'destination', code: 'destination_changed', detail: 'different_post', postId: 9 });
-  assert.equal(interruptionReason(legacy, true), 'Uma publicação no backup difere do que a RHEA registrou (publicação #9).');
+  assert.equal(interruptionReason(legacy, true), 'Uma publicação no backup difere do que o Olympus registrou (publicação #9).');
   const layout = mirrorIssue({ side: 'local', code: 'destination_changed', detail: 'different_layout', postId: 5, fields: ['album', 'reply'] });
   assert.equal(interruptionReason(layout, true), 'Os álbuns ou as respostas no [NEW] divergem do registro (publicação #5). Diverge em: resposta, álbum.');
   // Unrelated details never carry the fields.

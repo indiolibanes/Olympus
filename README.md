@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/brand/rhea-banner.svg" alt="RHEA: your Drive, within reach of your assistants, and no further." width="100%">
+  <img src="docs/brand/olympus-banner.svg" alt="Olympus: born of Olympus. Your libraries, one summit." width="100%">
 </p>
 
 <p align="center">
@@ -13,13 +13,15 @@
   <a href="LICENSE">MIT License</a>
 </p>
 
-# RHEA
+# Olympus
+
+> Olympus is the new name of **RHEA**, which grew beyond its first scope. Internal identifiers (`RHEA_*` settings, `/rhea` routes, MCP tool names and the `RHEA` Drive folder) keep the old name so existing installations keep working. Rhea remains the face of the workspace.
 
 **A self-hosted workspace for private digital libraries.**
 
-RHEA helps you organize private digital libraries across Google Drive, MEGA and Telegram. It combines file organization, specialized library modules, Íris for visual discovery and organization, controlled Telegram publication workflows, a dedicated Telegram storage interface and a remote Model Context Protocol (MCP) gateway for assistants you authorize.
+Olympus helps you organize private digital libraries across Google Drive, MEGA and Telegram. It combines file organization, specialized library modules, Íris for visual discovery and organization, controlled Telegram publication workflows, a dedicated Telegram storage interface and a remote Model Context Protocol (MCP) gateway for assistants you authorize.
 
-RHEA is software you deploy in your own infrastructure—not a hosted service that takes custody of your files. The web workspace, remote MCP Worker and isolated Telegram reader have distinct trust boundaries. This repository is the canonical source of the interface; other hosts consume verified mirrors.
+Olympus is software you deploy in your own infrastructure—not a hosted service that takes custody of your files. The web workspace, remote MCP Worker and isolated Telegram reader have distinct trust boundaries. This repository is the canonical source of the interface; other hosts consume verified mirrors.
 
 > **Status: active development.** Drive, MEGA browsing, Íris, the MCP gateway, metadata providers, Telegram Cloud and Telegram reconstruction are implemented in the codebase. Telegram publication remains a bounded, opt-in pilot that requires an authorized account, protected infrastructure and explicit approval. Repository implementation does not establish live deployment health or production readiness.
 
@@ -35,7 +37,7 @@ RHEA is software you deploy in your own infrastructure—not a hosted service th
   <a href="https://gemini.google.com/"><img alt="Gemini" src="https://cdn.simpleicons.org/googlegemini/8E75FF" height="36"></a>
 </p>
 
-Íris is RHEA’s visual discovery and organization module. Google Drive, MEGA and Telegram are storage and library integrations. ChatGPT, Claude and Gemini can connect through MCP when the client supports the configured endpoint and OAuth flow.
+Íris is Olympus’s visual discovery and organization module. Google Drive, MEGA and Telegram are storage and library integrations. ChatGPT, Claude and Gemini can connect through MCP when the client supports the configured endpoint and OAuth flow.
 
 ## Capabilities at a glance
 
@@ -61,7 +63,7 @@ RHEA is software you deploy in your own infrastructure—not a hosted service th
 
 <p align="center"><strong>Discover, recognize and organize illustrations.</strong></p>
 
-Íris is RHEA's visual discovery and organization module, available in the protected workspace at `/rhea/iris`. It discovers images and GIFs in supported public galleries, profiles and publications, helps identify characters, and prepares ZIP archives organized by artist while retaining source information.
+Íris is Olympus's visual discovery and organization module, available in the protected workspace at `/rhea/iris`. It discovers images and GIFs in supported public galleries, profiles and publications, helps identify characters, and prepares ZIP archives organized by artist while retaining source information.
 
 - **Discovery and selection:** review media from supported sources, including Pixiv and Danbooru. Filter content using source-provided sensitive-content and AI labels, and select only material you are authorized to download.
 - **Recognition and learning:** compare illustrations with online metadata, an authorized Shaft collection in Drive and owner-confirmed examples. Corrections are stored in the teaching browser; suggestions remain reviewable and are not guaranteed identifications.
@@ -93,7 +95,7 @@ For a two-destination reconstruction, the typical topology is:
 | Organized destination (same forum) | Letter K [NEW] |
 | Backup destination (separate private forum) | Letter K |
 
-RHEA reads Requests through the last page before choosing the destination. If no matching files are identified, it prepares only the [NEW] topic in the primary forum and reports the backup status. An open, empty Letter topic receives only the matching Requests files. When the current topic has publications, RHEA combines those publications with the matching Requests files in [NEW]. A closed current topic remains readable and uses [NEW] for writing. When several topics match as the current letter, the operator selects the source. The # category is for titles that start with a digit.
+Olympus reads Requests through the last page before choosing the destination. If no matching files are identified, it prepares only the [NEW] topic in the primary forum and reports the backup status. An open, empty Letter topic receives only the matching Requests files. When the current topic has publications, Olympus combines those publications with the matching Requests files in [NEW]. A closed current topic remains readable and uses [NEW] for writing. When several topics match as the current letter, the operator selects the source. The # category is for titles that start with a digit.
 
 The reader can create missing destinations or reopen a uniquely matched closed destination whose history is empty. Both copy destinations must be empty at preflight and approval. The reader verifies the organized copy before continuing to the backup and records evidence per destination. A completed letter can be reconstructed again once the applicable destinations are empty and a fresh plan is approved.
 
@@ -113,7 +115,7 @@ The earlier staging and disposable forum mirror pilots remain available as separ
 
 Eligible media can be republished through existing MTProto references without downloading or recompressing it. The documented dual pilot supports files up to 4 GiB; Telegram restrictions and the selected operation's validation still apply. New messages have new IDs and dates. A Telegram backup topic is not an independent off-platform backup.
 
-RHEA does not bypass forwarding restrictions, rename Telegram media files, automatically delete source posts, perform unrestricted channel-wide reordering or expose account credentials to assistants. Use only material you own or are authorized to republish.
+Olympus does not bypass forwarding restrictions, rename Telegram media files, automatically delete source posts, perform unrestricted channel-wide reordering or expose account credentials to assistants. Use only material you own or are authorized to republish.
 
 ## Telegram Cloud
 
@@ -143,17 +145,17 @@ The **MEGA** tab at `/rhea/mega` accepts a complete, unprotected folder share li
 
 ## Canonical interface and host mirroring
 
-Edit the web interface in RHEA first. The Private workspace currently consumes a mirror; a dedicated portfolio subdomain is a future host, not a prerequisite for using RHEA.
+Edit the web interface in Olympus first. The Private workspace currently consumes a mirror; a dedicated portfolio subdomain is a future host, not a prerequisite for using Olympus.
 
 The [mirror manifest](apps/web/ui-mirror.json) defines shared files. Host-specific API prefixes, request headers, browser storage prefixes, page labels and build routing are configured through [host.mjs](apps/web/src/rhea/host.mjs) and [host-site.ts](apps/web/src/rhea/host-site.ts). Authentication, bindings, Drive roots and server-side integrations remain host-owned.
 
-From a clean RHEA checkout, run the mirror script from `apps/web` against the intended host workspace:
+From a clean Olympus checkout, run the mirror script from `apps/web` against the intended host workspace:
 
 ~~~sh
 node scripts/mirror-ui.mjs /path/to/host
 ~~~
 
-The script records the source commit and per-file SHA-256 hashes in `rhea-mirror.json`. Run the host verifier and the source-side audit to check that the files match the named RHEA revision. The [mirror runbook](apps/web/MIRROR.md) describes those checks and how to restore the previous UI revision.
+The script records the source commit and per-file SHA-256 hashes in `rhea-mirror.json`. Run the host verifier and the source-side audit to check that the files match the named Olympus revision. The [mirror runbook](apps/web/MIRROR.md) describes those checks and how to restore the previous UI revision.
 
 ## Getting started
 
@@ -212,7 +214,7 @@ The UI can also be [embedded in an existing Access-protected Telegram tab](docs/
 
 **Google Drive**
 
-- RHEA requests Google's `drive.file` scope and checks file ancestry inside its authorized app folder.
+- Olympus requests Google's `drive.file` scope and checks file ancestry inside its authorized app folder.
 - An assistant's OAuth grant is distinct from your browser session and may be revoked in the workspace.
 - Read, proposal and direct organization permissions are separate. A proposal needs user review; direct organization requires an explicitly approved organize grant and still stays inside the authorized tree.
 - The remote gateway exposes tools with `rhea_` names, including `rhea_connection_status` and `rhea_list_folder`. Granted organization capabilities may expose `rhea_create_folder`, `rhea_move_file` and `rhea_organize_files`.
@@ -265,7 +267,7 @@ See the [visual identity guide](docs/brand/IDENTITY.md) for the palette, typogra
 | [rhea-mark.svg](docs/brand/rhea-mark.svg) | Standalone lamp face, with an [animated variant](docs/brand/rhea-mark-animated.svg). |
 | [iris-mark.svg](docs/brand/iris-mark.svg) | Canonical Íris module mark: a rainbow-colored diaphragm on a violet disc, also used by the web and Android interfaces. |
 | [rhea-wordmark.svg](docs/brand/rhea-wordmark.svg) | Name and face on dark surfaces. |
-| [rhea-banner.svg](docs/brand/rhea-banner.svg) | Repository and social banner. |
+| [rhea-banner.svg](docs/brand/olympus-banner.svg) | Repository and social banner. |
 
 The workspace provides **Floresta** (deep green), **Terra** (earth brown) and **Marfim** (ivory). Gold and yellow are shared brand accents. Telegram uses a blue-and-white treatment with the shared translucent surfaces; MEGA follows the common workspace palette. The interface includes restrained entrance and step-transition motion, with reduced-motion and contrast preferences respected.
 

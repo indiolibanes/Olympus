@@ -265,7 +265,7 @@ stop.addEventListener('click', () => {
   }
   active?.abort();
   active = undefined;
-  status.textContent = 'Operação interrompida. A RHEA confere os itens restantes ao retomar.';
+  status.textContent = 'Operação interrompida. O Olympus confere os itens restantes ao retomar.';
   refresh();
 });
 root.addEventListener('rhea:forum-inventory-change', sync);

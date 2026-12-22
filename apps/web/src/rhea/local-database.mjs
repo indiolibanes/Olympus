@@ -16,7 +16,7 @@ export function localTransactions(name, version, stores, signal) {
       };
       request.onblocked = () => {
         blocked = true;
-        reject(new Error('Feche as outras abas da RHEA para liberar o armazenamento local e tente novamente.'));
+        reject(new Error('Feche as outras abas do Olympus para liberar o armazenamento local e tente novamente.'));
       };
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {

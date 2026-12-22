@@ -141,7 +141,7 @@ function renderRebuildWait(left = pause.remaining()) {
     return;
   }
   box.hidden = false;
-  say('rebuild-wait-status', 'O Telegram pediu uma pausa. A RHEA retoma sozinha ao fim da espera: ' +
+  say('rebuild-wait-status', 'O Telegram pediu uma pausa. O Olympus retoma sozinha ao fim da espera: ' +
     joinNames([...rebuildPaused.values()]) + '.');
   get('rebuild-wait-timer').textContent = 'Retomada automática em ' + formatWait(left);
 }
@@ -514,9 +514,9 @@ async function discoverLetters(refresh = false, reuseIndex) {
       const row = node('li');
       row.dataset.letter = letter;
       const currentLabel = current.topic?.title ? 'Tópico atual: ' + current.topic.title + (current.state === 'closed' ? ' · fechado' : '') :
-        current.state === 'missing' ? 'Sem tópico atual' : 'A RHEA vai conferir os tópicos com este nome';
+        current.state === 'missing' ? 'Sem tópico atual' : 'O Olympus vai conferir os tópicos com este nome';
       const targetLabel = replacement.state === 'found' ? 'Destino: ' + replacement.topic.title :
-        replacement.state === 'missing' ? 'A RHEA vai conferir se é preciso criar [NEW]' :
+        replacement.state === 'missing' ? 'O Olympus vai conferir se é preciso criar [NEW]' :
           replacement.state === 'closed' ? 'Destino [NEW] fechado · será reaberto se estiver vazio' : 'Confira qual é o destino [NEW]';
       if (!current.topic || replacement.state !== 'found') needsRefresh = true;
       const button = node('button', letter === '#' ? 'Organizar ' + letterTopicTitle(letter) : 'Organizar letra ' + letter);
@@ -792,7 +792,7 @@ async function loadCurrentLetter({ restarted = false } = {}) {
   }
   let label = selection.current?.title ?? letterLabel(selection.letter);
   if (!selection.current && !selection.candidates?.length) {
-    feedback.textContent = 'A RHEA não conseguiu identificar o tópico atual.';
+    feedback.textContent = 'O Olympus não conseguiu identificar o tópico atual.';
     return;
   }
   const request = new AbortController();
@@ -839,7 +839,7 @@ async function loadCurrentLetter({ restarted = false } = {}) {
   if (result.state === 'multiple_current_topics') {
     selection.currentConflict = true;
     feedback.textContent = 'Há publicações em mais de um tópico de ' + label + ' (' +
-      result.topics.map(id => '#' + id).join(', ') + '). A RHEA precisa de uma origem única para esta cópia.';
+      result.topics.map(id => '#' + id).join(', ') + '). O Olympus precisa de uma origem única para esta cópia.';
     get('rebuild-review').hidden = false;
     renderRebuildPlan(rebuildInventory);
     return;
@@ -1236,7 +1236,7 @@ async function checkReverseAudit(selection, plan) {
     }
     if (result.state !== 'rebuild_audit') {
       say('reverse-status', result.state === 'busy' ? 'O leitor está ocupado. Tente a conferência de novo.' :
-        'A RHEA não conseguiu validar as origens e o destino. A conferência ficou pendente.');
+        'O Olympus não conseguiu validar as origens e o destino. A conferência ficou pendente.');
       return;
     }
     const audit = result.audit;
@@ -1414,7 +1414,7 @@ function destinationMessage(state, letter) {
     occupied: 'O destino fechado ainda contém publicações. Confira o conteúdo antes de reabrir o tópico.',
     unverified: 'O leitor não conseguiu confirmar o tópico no Telegram. Confira novamente antes de publicar.',
     unconfigured: 'O grupo de backup ainda precisa ser autorizado no Railway.',
-    adapter_update: 'A consulta ao backup precisa da versão atual da RHEA no Railway e no Private.',
+    adapter_update: 'A consulta ao backup precisa da versão atual do Olympus no Railway e no Private.',
     unavailable: 'Não foi possível conferir o supergrupo.',
     forum_unavailable: 'O Telegram não confirmou o grupo privado. Confira o convite e a participação da conta conectada.',
     busy: 'O leitor está ocupado. Aguarde e confira novamente.',
@@ -1476,7 +1476,7 @@ get('check-destinations').addEventListener('click', async () => {
       results.hidden = false;
       get('pilot-note').hidden = true;
       get('sum-destinations').textContent = local.replacement.topic.title;
-      feedback.textContent = 'A RHEA está preparando a letra e conferindo o backup.';
+      feedback.textContent = 'O Olympus está preparando a letra e conferindo o backup.';
       return;
     }
     if (['closed', 'ambiguous'].includes(local.replacement?.state)) {

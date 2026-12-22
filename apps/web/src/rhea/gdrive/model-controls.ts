@@ -17,7 +17,7 @@ export function mountModelControls(field: HTMLElement, options: Options) {
   const model = createRef<HTMLInputElement>();
   const tags = createRef<HTMLInputElement>();
   const forgetButton = createRef<HTMLButtonElement>();
-  let note = 'Opcional. Sem o modelo, a RHEA ainda lê IDs do Pixiv, mede resolução e acha duplicatas.';
+  let note = 'Opcional. Sem o modelo, o Olympus ainda lê IDs do Pixiv, mede resolução e acha duplicatas.';
   let current: AbortController | undefined;
   let started = false;
   let busy = false;

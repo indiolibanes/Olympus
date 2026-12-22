@@ -53,7 +53,7 @@ function collection(value: unknown): value is Collection {
 }
 
 function invalid(): never {
-  throw new Error('A RHEA respondeu de forma inesperada.');
+  throw new Error('O Olympus respondeu de forma inesperada.');
 }
 
 export function readListing(reply: unknown): CatalogListing {

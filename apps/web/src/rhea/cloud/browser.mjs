@@ -400,7 +400,7 @@ document.fonts?.ready.then(placeInk);
 const setups = {
   unconfigured: ['A função da página não encontrou o conector do Telegram.', ['Publique o conector MTProto (pasta telegram-mtproto) e configure RHEA_TELEGRAM_MTPROTO_ORIGIN e RHEA_TELEGRAM_MTPROTO_KEY no Pages.', 'Configure o serviço Access (RHEA_TELEGRAM_CF_CLIENT_ID e RHEA_TELEGRAM_CF_CLIENT_SECRET).']],
   disconnected: ['O Telegram ainda não está conectado a esta conta.', ['Abra a página do Telegram e conclua o login com o código que chega no aplicativo.', 'Volte aqui e toque em “Tentar de novo”.']],
-  cloud_disabled: ['A Nuvem precisa de um acervo conectado ou de um grupo dedicado no Railway.', ['Use um supergrupo privado com Tópicos e com a conta conectada da RHEA como membro.', 'Para habilitar envios, configure RHEA_TELEGRAM_CLOUD_ID e RHEA_TELEGRAM_CLOUD_INVITE no leitor do Railway.']],
+  cloud_disabled: ['A Nuvem precisa de um acervo conectado ou de um grupo dedicado no Railway.', ['Use um supergrupo privado com Tópicos e com a conta conectada do Olympus como membro.', 'Para habilitar envios, configure RHEA_TELEGRAM_CLOUD_ID e RHEA_TELEGRAM_CLOUD_INVITE no leitor do Railway.']],
   cloud_unavailable: ['O grupo configurado não está acessível à conta conectada.', ['Confira se o grupo está privado, tem Tópicos e se a conta ainda faz parte dele.', 'Confira no Railway se o ID e o convite correspondem ao mesmo grupo.']],
   account_mismatch: ['A conta do Telegram conectada não é a dona da nuvem.', ['Desconecte e entre com a conta correta na página do Telegram.']],
 };

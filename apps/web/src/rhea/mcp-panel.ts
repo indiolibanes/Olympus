@@ -186,7 +186,7 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
   for (const [id, global] of [['mcp-revoke-all', false], ['mcp-revoke-global', true]] as const) {
     byId(id).addEventListener('click', () => {
       if (!window.confirm(global ? 'Revogar todas as autorizações MCP de todas as identidades desta instância?'
-        : 'Revogar todas as autorizações MCP desta conta RHEA?')) return;
+        : 'Revogar todas as autorizações MCP desta conta Olympus?')) return;
       void perform(async () => {
         await json('mcp-revoke-all', body({ confirmed: true, global }));
         clearRequest();
@@ -197,7 +197,7 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
 
   function updateProvider() {
     const selected = grants?.filter(item => item.active && item.provider === provider.value) ?? [];
-    state.textContent = !grants ? 'A autorização MCP pela RHEA ainda está indisponível.' : !selected.length ? 'Sem autorização MCP nesta sessão.' :
+    state.textContent = !grants ? 'A autorização MCP pelo Olympus ainda está indisponível.' : !selected.length ? 'Sem autorização MCP nesta sessão.' :
       selected.some(item => hasScope(item, 'organize')) ? 'MCP autorizado · leitura e organização até revogação.' :
       selected.some(item => hasScope(item, 'propose')) ? 'MCP autorizado · leitura e propostas sujeitas à sua confirmação.' :
         'MCP autorizado · somente leitura.';
@@ -308,11 +308,11 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
       if (current !== revision) return;
       panel.hidden = false;
       if (!Array.isArray(result.grants)) {
-        throw new Error('A Central de segurança precisa da versão atual da API RHEA.');
+        throw new Error('A Central de segurança precisa da versão atual da API Olympus.');
       }
       legacy = !('clients' in result) && !('events' in result);
       if (!legacy && (!Array.isArray(result.clients) || !Array.isArray(result.events))) {
-        throw new Error('A Central de segurança precisa da versão atual da API RHEA.');
+        throw new Error('A Central de segurança precisa da versão atual da API Olympus.');
       }
       // The original Private API returns only unrevoked, unexpired grants and no `active` field.
       grants = legacy ? result.grants.map(grant => ({ ...grant, active: true })) : result.grants;
@@ -421,11 +421,11 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
           displayedRequest = id;
           approval.scrollIntoView({ block: 'nearest' });
         }
-        byId('mcp-consent-text').textContent = [pending.label, pending.client].filter(Boolean).join(' · ') + ' (' + (pending.redirectOrigin ?? '') + (pending.redirectPath ?? '') + ') solicita ler nomes, metadados e trechos de texto de arquivos autorizados na RHEA' +
+        byId('mcp-consent-text').textContent = [pending.label, pending.client].filter(Boolean).join(' · ') + ' (' + (pending.redirectOrigin ?? '') + (pending.redirectPath ?? '') + ') solicita ler nomes, metadados e trechos de texto de arquivos autorizados no Olympus' +
           (pending.canPropose || legacyPropose ? ' e propor alterações para sua aprovação' : '') +
           (pending.account ? ' na conta ' + pending.account + '.' : '. Conecte sua conta na seção Google Drive.') +
           (pending.canOrganize ? ' Se permitir organização, o conector também poderá criar pastas e mover arquivos dentro da raiz até você revogar.' : '') +
-          ' Autorize somente se você acabou de iniciar esta conexão na conta desejada. A RHEA exibe o rótulo que você informou e não verifica a conta do assistente.';
+          ' Autorize somente se você acabou de iniciar esta conexão na conta desejada. O Olympus exibe o rótulo que você informou e não verifica a conta do assistente.';
       } catch (error) {
         if (current !== revision || id !== requestId) return;
         if (statusOf(error) === 404) clearRequest();

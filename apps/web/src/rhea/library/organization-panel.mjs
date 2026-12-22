@@ -196,10 +196,10 @@ export function organizationPublication(get, endpoint, { onState = () => {} } = 
       review.hidden = run.hidden = pause.hidden = true;
       // Only promise what the reader will do: a queued copy continues on the server, anything else in this tab.
       showStatus(copying && queued ?
-        'O Telegram pediu uma pausa. A RHEA retoma a cópia sozinha, a partir do último ponto conferido. Você pode fechar esta aba.' :
+        'O Telegram pediu uma pausa. O Olympus retoma a cópia sozinha, a partir do último ponto conferido. Você pode fechar esta aba.' :
         copying ? 'O Telegram pediu uma pausa. A cópia continua nesta aba ao fim da espera.' :
         'O Telegram pediu uma pausa na conferência da letra ' + selection.letter +
-          '. Ao fim da espera, a RHEA confere os destinos e pede sua autorização.');
+          '. Ao fim da espera, o Olympus confere os destinos e pede sua autorização.');
       if (copying && lastProgress) renderProgress(lastProgress, 'paused');
       const tick = () => {
         const seconds = Math.max(0, Math.ceil((retryUntil - Date.now()) / 1000));
@@ -434,7 +434,7 @@ export function organizationPublication(get, endpoint, { onState = () => {} } = 
         observeCheck();
       }
     } catch {
-      checkFeedback.textContent = 'A conexão caiu. A RHEA vai conferir se o cancelamento foi salvo.';
+      checkFeedback.textContent = 'A conexão caiu. O Olympus vai conferir se o cancelamento foi salvo.';
       observeCheck();
     } finally {
       cancelCheck.disabled = false;
@@ -497,16 +497,16 @@ export function organizationPublication(get, endpoint, { onState = () => {} } = 
     const side = { local: rebuild ? 'No tópico [NEW]' : 'No mesmo grupo', destination: rebuild && !hasBackup() ? 'No tópico [NEW]' : 'No backup',
       source: 'Na origem', account: 'Na conexão Telegram' }[result.issue?.side];
     const recoveryMessage = {
-      checkpoint_invalid: 'A RHEA não conseguiu ler o registro da cópia no servidor. O registro e os tópicos precisam ser conferidos antes de iniciar outra cópia.',
-      checkpoint_write_failed: 'A RHEA não conseguiu salvar o progresso no servidor. Confira o armazenamento do leitor no Railway antes de tentar novamente.',
-      rebuild_pending: 'Já existe uma reconstrução pendente no servidor. A RHEA procura a autorização anterior para esta letra.',
-      receipt_unconfirmed: 'A RHEA não conseguiu confirmar ' + (side ? side[0].toLowerCase() + side.slice(1) : 'no destino') +
+      checkpoint_invalid: 'O Olympus não conseguiu ler o registro da cópia no servidor. O registro e os tópicos precisam ser conferidos antes de iniciar outra cópia.',
+      checkpoint_write_failed: 'O Olympus não conseguiu salvar o progresso no servidor. Confira o armazenamento do leitor no Railway antes de tentar novamente.',
+      rebuild_pending: 'Já existe uma reconstrução pendente no servidor. O Olympus procura a autorização anterior para esta letra.',
+      receipt_unconfirmed: 'O Olympus não conseguiu confirmar ' + (side ? side[0].toLowerCase() + side.slice(1) : 'no destino') +
         ' a cópia da publicação ' + (result.issue?.postId ? 'de origem #' + result.issue.postId : 'pendente') +
         '. Preserve as cópias encontradas até concluir a conferência.',
     }[result.issue?.code];
     const postReason = {
       service_event: 'é um evento de serviço do Telegram.',
-      reply: 'tem uma resposta com vínculo que a RHEA não conseguiu preservar.',
+      reply: 'tem uma resposta com vínculo que o Olympus não conseguiu preservar.',
       protected_or_temporary: 'tem conteúdo protegido ou temporário.',
       forwarded_or_bot: 'foi encaminhada ou veio de um bot.',
       text_format: 'usa uma legenda ou formatação que o piloto não consegue preservar.',
@@ -550,7 +550,7 @@ export function organizationPublication(get, endpoint, { onState = () => {} } = 
       topic_missing: 'o tópico não foi encontrado. Confira os destinos novamente.',
       topic_closed: 'reabra o tópico de destino no Telegram e confira os destinos novamente.',
       source_empty: 'nenhuma publicação da seleção foi encontrada. Recarregue o inventário.',
-      history_unverified: 'a leitura ficou incompleta ou o tópico mudou durante a revisão. A RHEA interrompeu a operação.',
+      history_unverified: 'a leitura ficou incompleta ou o tópico mudou durante a revisão. O Olympus interrompeu a operação.',
       album_or_reply: layoutReason ?? 'a seleção dividiria um álbum ou uma resposta.',
       insertion_splits_album: 'o ponto de inserção divide um álbum. Escolha o começo do lote ou a publicação seguinte.',
       cover_order: coverOrderReason(result.issue),
@@ -594,7 +594,7 @@ export function organizationPublication(get, endpoint, { onState = () => {} } = 
     const messages = {
       mirror_disabled: 'A publicação piloto precisa ser habilitada no Railway.',
       mirror_recovery: 'A cópia precisa ser recuperada pelo leitor. Consulte o registro e preserve as publicações nos destinos.',
-      mirror_changed: 'O histórico mudou depois da conferência. A RHEA interrompeu a operação.',
+      mirror_changed: 'O histórico mudou depois da conferência. O Olympus interrompeu a operação.',
       mirror_idle: 'A cópia salva não tem uma aprovação ativa. Prepare uma nova revisão.',
       mirror_ineligible: 'A revisão foi bloqueada sem um motivo detalhado nesta versão do leitor. Recarregue a prévia e confira a versão do leitor no Railway.',
       disconnected: 'Reconecte o Telegram e repita a revisão.',

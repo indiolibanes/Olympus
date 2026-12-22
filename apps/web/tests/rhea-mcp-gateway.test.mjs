@@ -121,7 +121,7 @@ test('discovery and authenticated MCP list work while unapproved calls, audience
   const response = await fetchGateway(new Request(origin + '/.well-known/oauth-protected-resource/mcp'), env);
   const metadata = await response.json();
   assert.equal(metadata.resource, resource);
-  assert.equal(metadata.resource_name, 'RHEA');
+  assert.equal(metadata.resource_name, 'Olympus');
   assert.equal((await fetchGateway(rpc('tools/list', {}), env)).status, 401);
   assert.equal((await fetchGateway(rpc('tools/list', {}, undefined, { Origin: 'https://bad.rhea.test' }), env)).status, 403);
   assert.equal((await requestApproval(env, { resource: origin + '/different-api' })).status, 400);
@@ -138,7 +138,7 @@ test('discovery and authenticated MCP list work while unapproved calls, audience
   const initialized = (await initialize.json()).result;
   assert.equal(initialized.protocolVersion, '2025-11-25');
   assert.equal(initialized.serverInfo.name, 'rhea');
-  assert.equal(initialized.serverInfo.title, 'RHEA');
+  assert.equal(initialized.serverInfo.title, 'Olympus');
   const listing = await (await fetchGateway(rpc('tools/list', {}, grant.access_token), env)).json();
   assert.equal(listing.result.tools.length, 7);
   assert.ok(listing.result.tools.every(tool => tool.annotations.readOnlyHint));
@@ -393,7 +393,7 @@ test('an expired Google access token renews in the background without replacing 
 test('Google Drive credentials are never accepted as Gemini RHEA OAuth client credentials', async t => {
   const response = await requestApproval(envFor(t), { client_id: 'some-id.apps.googleusercontent.com' });
   assert.equal(response.status, 400);
-  assert.match((await response.json()).error_description, /registered RHEA OAuth client/);
+  assert.match((await response.json()).error_description, /registered Olympus OAuth client/);
 });
 
 test('The workspace keeps the consented Google account after browser cookies change', async t => {
