@@ -698,3 +698,19 @@ test('stored Google credentials are authenticated to their link and MCP credenti
   await assert.rejects(links.session('private-user'), /Credential binding mismatch/);
   assert.equal((await fetchGateway(rpc('tools/list', {}, grant.access_token), env)).status, 401);
 });
+
+test('a request for every advertised scope reaches consent and grants only what the user picks', async t => {
+  const env = envFor(t, true);
+  const links = driveLinks(configuration(env));
+  await links.connect('private-user', googleSession, 'google-offline');
+  const { session } = await links.session('private-user');
+  const everything = 'rhea:read rhea:propose rhea:organize';
+  assert.equal((await consentWithLink(env, session, true, everything)).scope, 'rhea:read rhea:organize');
+  const reader = await consentWithLink(env, session, false, everything);
+  assert.equal(reader.scope, 'rhea:read');
+  const renewal = await fetchGateway(form('/token', { grant_type: 'refresh_token', client_id: client,
+    refresh_token: reader.refresh_token, resource, scope: everything }), env);
+  assert.equal(renewal.status, 400, 'renewal cannot widen the grant');
+  // A client limited to reading is narrowed to reading.
+  assert.equal((await requestApproval(env, { client_id: 'other-client', scope: everything })).status, 303);
+});

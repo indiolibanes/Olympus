@@ -30,6 +30,14 @@ function normalizeScope(scope, client, cfg) {
   if (cfg.google && client?.organize && requested.has(organize)) return cfg.names.readOrganize;
   return null;
 }
+// Some clients ask for every advertised scope at once, a combination no grant can hold. Only the connection
+// request is narrowed, to what the client may hold; the user still picks the permission on the consent screen.
+function connectionScope(requested, client, cfg) {
+  const all = Object.values(cfg.names.scope);
+  const asked = new Set((requested ?? '').split(/\s+/).filter(Boolean));
+  if (asked.size !== all.length || !all.every(value => asked.has(value))) return normalizeScope(requested, client, cfg);
+  return client?.propose ? cfg.names.readPropose : cfg.google && client?.organize ? cfg.names.readOrganize : cfg.names.scope.read;
+}
 const hasScope = (grant, scope) => grant.scope?.split(' ').includes(scope);
 
 // Served publicly by the workspace host.
@@ -60,7 +68,7 @@ async function authorize(request, url, cfg, db) {
   const clientId = one(p, 'client_id'), client = cfg.clients.get(clientId);
   const callback = one(p, 'redirect_uri'), state = one(p, 'state'), challenge = one(p, 'code_challenge');
   const resource = one(p, 'resource');
-  const scope = normalizeScope(one(p, 'scope'), client, cfg);
+  const scope = connectionScope(one(p, 'scope'), client, cfg);
   if (!client && clientId?.endsWith('.apps.googleusercontent.com')) {
     return json({ error: 'invalid_request', error_description: 'Use a registered Olympus OAuth client. Olympus handles Google Drive OAuth.' }, 400);
   }
