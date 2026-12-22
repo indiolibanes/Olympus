@@ -8,6 +8,7 @@ import '../rhea/tones.css';
 import '../rhea/autoral.css';
 import '../rhea/lamps.css';
 import '../rhea/ui.css';
+import '../rhea/home.css';
 import RheaFace from '../rhea/RheaFace.astro';
 ---
 <!doctype html>
@@ -33,12 +34,57 @@ import RheaFace from '../rhea/RheaFace.astro';
         <p>Olá, eu sou a Rhea.</p>
       </div>
       <div class="intro-copy">
+        <img class="home-mark" src="/rhea-ui/olympus-icon.svg" width="56" height="56" alt="" aria-hidden="true">
         <h1>Olympus</h1>
         <p>Suas bibliotecas digitais em um só lugar.</p>
+        <p class="home-lede">Organize arquivos do Google Drive e do MEGA, descubra ilustrações com a Íris e publique com controle no Telegram, tudo em uma única workspace privada.</p>
         <p><a class="editorial-action rhea-primary" href="/olympus/">Entrar</a></p>
         <p class="meta">As ferramentas exigem login e autorização do responsável.</p>
       </div>
     </header>
+
+    <section class="home-modules" aria-labelledby="home-modules-title">
+      <h2 id="home-modules-title" class="overline">Módulos</h2>
+      <ul class="home-module-grid">
+        <li class="home-module">
+          <img src="/rhea-ui/brands/iris.svg" width="40" height="40" alt="" aria-hidden="true">
+          <div>
+            <h3>Íris</h3>
+            <p>Descoberta visual, reconhecimento de personagens e arquivos ZIP organizados por artista.</p>
+          </div>
+        </li>
+        <li class="home-module">
+          <img src="/rhea-ui/brands/drive.svg" width="40" height="40" alt="" aria-hidden="true">
+          <div>
+            <h3>Google Drive</h3>
+            <p>Navegue, pesquise, envie e organize arquivos dentro da pasta autorizada.</p>
+          </div>
+        </li>
+        <li class="home-module">
+          <img src="/rhea-ui/brands/mega.svg" width="40" height="40" alt="" aria-hidden="true">
+          <div>
+            <h3>MEGA</h3>
+            <p>Explore pastas compartilhadas em modo somente leitura.</p>
+          </div>
+        </li>
+        <li class="home-module">
+          <img src="/rhea-ui/brands/telegram.svg" width="40" height="40" alt="" aria-hidden="true">
+          <div>
+            <h3>Telegram</h3>
+            <p>Biblioteca catalogada e armazenamento em fóruns privados, com publicação controlada.</p>
+          </div>
+        </li>
+      </ul>
+
+      <p class="home-assistants">
+        <span class="overline">Assistentes via MCP</span>
+        <span class="home-assistant-logos">
+          <img src="/rhea-ui/brands/gpt.svg" width="24" height="24" alt="ChatGPT">
+          <img src="/rhea-ui/brands/claude.svg" width="24" height="24" alt="Claude">
+          <img src="/rhea-ui/brands/gemini.svg" width="24" height="24" alt="Gemini">
+        </span>
+      </p>
+    </section>
   </main>
 </body>
 </html>

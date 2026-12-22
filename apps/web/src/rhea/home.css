@@ -1,0 +1,73 @@
+/*
+ * Public welcome pages (Olympus and RHEA): the module overview under the intro.
+ * The lamp face, the intro glow and its entrance motion stay in lamps.css,
+ * autoral.css and ui.css; this file only adds layout for the overview.
+ */
+.home-mark {
+  display: block;
+  width: 3.5rem;
+  height: 3.5rem;
+  margin: 0 auto .75rem;
+}
+.home-lede {
+  margin-block-start: .6rem;
+  color: var(--color-text-muted);
+  max-inline-size: 36rem;
+}
+.home-modules {
+  margin-block-start: 2.5rem;
+  display: grid;
+  gap: 1rem;
+}
+.home-modules > h2 { margin: 0; }
+.home-module-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: .9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.home-module {
+  display: flex;
+  align-items: flex-start;
+  gap: .9rem;
+  padding: 1.1rem;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--ui-radius-card, 1rem);
+  background: var(--color-surface);
+}
+.home-module > img {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  object-fit: contain;
+}
+.home-module h3 {
+  font-size: 1.125rem;
+  margin: 0 0 .25rem;
+}
+.home-module p {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+.home-assistants {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem 1rem;
+}
+.home-assistant-logos {
+  display: inline-flex;
+  align-items: center;
+  gap: .9rem;
+}
+.home-assistant-logos > img {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-module { transition: none; }
+}
