@@ -71,3 +71,49 @@
 @media (prefers-reduced-motion: reduce) {
   .home-module { transition: none; }
 }
+
+/* Actions row under the lede (Entrar and the secondary link). */
+.home-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .75rem;
+}
+.home-mark-olympus {
+  width: 6rem;
+  height: 6rem;
+}
+.home-principles {
+  margin-block-start: 2.5rem;
+  display: grid;
+  gap: 1rem;
+}
+.home-principles > h2 { margin: 0; }
+.home-principle-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: .9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.home-principle-list li {
+  padding: 1.1rem;
+  border-inline-start: 2px solid var(--color-accent);
+}
+.home-principle-list h3 {
+  font-size: 1.125rem;
+  margin: 0 0 .3rem;
+}
+.home-principle-list p {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+.home-footer {
+  margin-block-start: 3rem;
+  padding-block-start: 1.25rem;
+  border-block-start: 1px solid var(--color-outline-variant);
+  text-align: center;
+}

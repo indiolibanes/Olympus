@@ -1,0 +1,50 @@
+---
+// RHEA home, the face of the project. It moved here from the site root and
+// holds no account data: the tools under /olympus stay behind access control.
+import '../../../styles/fonts.css';
+import '../../../rhea/tokens.css';
+import '../../../rhea/styles.css';
+import '../../../rhea/tones.css';
+import '../../../rhea/autoral.css';
+import '../../../rhea/lamps.css';
+import '../../../rhea/ui.css';
+import '../../../rhea/home.css';
+import RheaFace from '../../../rhea/RheaFace.astro';
+import HomeModules from '../../../rhea/HomeModules.astro';
+---
+<!doctype html>
+<html lang="pt-BR" data-mode="autoral" data-tone="floresta" data-theme="dark" data-glass="on">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
+  <meta name="referrer" content="no-referrer">
+  <title>RHEA</title>
+  <link rel="icon" href="/rhea-ui/rhea-icon.svg">
+  <script>
+    import { mountWorkspaceFace } from '../../../rhea/lamps.ts';
+
+    mountWorkspaceFace();
+  </script>
+</head>
+<body>
+  <main class="welcome" id="conteudo">
+    <header class="intro">
+      <div class="intro-greeting">
+        <button type="button" aria-label="Rhea"><RheaFace label="Rhea" /></button>
+        <p>Olá, eu sou a Rhea.</p>
+      </div>
+      <div class="intro-copy">
+        <img class="home-mark" src="/rhea-ui/rhea-icon.svg" width="56" height="56" alt="" aria-hidden="true">
+        <h1>RHEA</h1>
+        <p>Suas bibliotecas digitais em um só lugar.</p>
+        <p class="home-lede">A RHEA cuida das suas bibliotecas digitais: arquivos do Google Drive e do MEGA, ilustrações da Íris e publicações controladas no Telegram. Ela vive no Olympus, o workspace que reúne tudo.</p>
+        <p class="home-actions"><a class="editorial-action rhea-primary" href="/olympus/">Entrar</a> <a class="editorial-action" href="/">Início do Olympus</a></p>
+        <p class="meta">As ferramentas exigem login e autorização do responsável.</p>
+      </div>
+    </header>
+
+    <HomeModules />
+  </main>
+</body>
+</html>

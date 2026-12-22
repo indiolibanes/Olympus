@@ -1,15 +1,14 @@
 ---
-// Public welcome page. It links to the workspace and holds no account data:
-// the tools under /olympus and the API stay behind the host's access control.
+// Olympus home. A public welcome page that holds no account data: the tools
+// under /olympus and the API stay behind the host's access control.
 import '../styles/fonts.css';
 import '../rhea/tokens.css';
 import '../rhea/styles.css';
 import '../rhea/tones.css';
 import '../rhea/autoral.css';
-import '../rhea/lamps.css';
 import '../rhea/ui.css';
 import '../rhea/home.css';
-import RheaFace from '../rhea/RheaFace.astro';
+import HomeModules from '../rhea/HomeModules.astro';
 ---
 <!doctype html>
 <html lang="pt-BR" data-mode="autoral" data-tone="floresta" data-theme="dark" data-glass="on">
@@ -20,71 +19,34 @@ import RheaFace from '../rhea/RheaFace.astro';
   <meta name="referrer" content="no-referrer">
   <title>Olympus</title>
   <link rel="icon" href="/rhea-ui/olympus-icon.svg">
-  <script>
-    import { mountWorkspaceFace } from '../rhea/lamps.ts';
-
-    mountWorkspaceFace();
-  </script>
 </head>
 <body>
   <main class="welcome" id="conteudo">
     <header class="intro">
-      <div class="intro-greeting">
-        <button type="button" aria-label="Rhea"><RheaFace label="Rhea" /></button>
-        <p>Olá, eu sou a Rhea.</p>
-      </div>
       <div class="intro-copy">
-        <img class="home-mark" src="/rhea-ui/olympus-icon.svg" width="56" height="56" alt="" aria-hidden="true">
+        <img class="home-mark home-mark-olympus" src="/rhea-ui/olympus-mark-animated.svg" width="96" height="96" alt="" aria-hidden="true">
         <h1>Olympus</h1>
         <p>Suas bibliotecas digitais em um só lugar.</p>
-        <p class="home-lede">Organize arquivos do Google Drive e do MEGA, descubra ilustrações com a Íris e publique com controle no Telegram, tudo em uma única workspace privada.</p>
-        <p><a class="editorial-action rhea-primary" href="/olympus/">Entrar</a></p>
+        <p class="home-lede">Olympus é um workspace autohospedado para organizar bibliotecas privadas. Ele reúne arquivos do Google Drive e do MEGA, descobertas da Íris e publicações controladas no Telegram, com um servidor MCP para assistentes que você autoriza.</p>
+        <p class="home-actions"><a class="editorial-action rhea-primary" href="/olympus/">Entrar</a> <a class="editorial-action" href="/olympus/rhea">Conhecer a RHEA</a></p>
         <p class="meta">As ferramentas exigem login e autorização do responsável.</p>
       </div>
     </header>
 
-    <section class="home-modules" aria-labelledby="home-modules-title">
-      <h2 id="home-modules-title" class="overline">Módulos</h2>
-      <ul class="home-module-grid">
-        <li class="home-module">
-          <img src="/rhea-ui/brands/iris.svg" width="40" height="40" alt="" aria-hidden="true">
-          <div>
-            <h3>Íris</h3>
-            <p>Descoberta visual, reconhecimento de personagens e arquivos ZIP organizados por artista.</p>
-          </div>
-        </li>
-        <li class="home-module">
-          <img src="/rhea-ui/brands/drive.svg" width="40" height="40" alt="" aria-hidden="true">
-          <div>
-            <h3>Google Drive</h3>
-            <p>Navegue, pesquise, envie e organize arquivos dentro da pasta autorizada.</p>
-          </div>
-        </li>
-        <li class="home-module">
-          <img src="/rhea-ui/brands/mega.svg" width="40" height="40" alt="" aria-hidden="true">
-          <div>
-            <h3>MEGA</h3>
-            <p>Explore pastas compartilhadas em modo somente leitura.</p>
-          </div>
-        </li>
-        <li class="home-module">
-          <img src="/rhea-ui/brands/telegram.svg" width="40" height="40" alt="" aria-hidden="true">
-          <div>
-            <h3>Telegram</h3>
-            <p>Biblioteca catalogada e armazenamento em fóruns privados, com publicação controlada.</p>
-          </div>
-        </li>
-      </ul>
+    <HomeModules />
 
-      <p class="home-assistants">
-        <span class="overline">Assistentes via MCP</span>
-        <span class="home-assistant-logos">
-          <img src="/rhea-ui/brands/gpt.svg" width="24" height="24" alt="ChatGPT">
-          <img src="/rhea-ui/brands/claude.svg" width="24" height="24" alt="Claude">
-          <img src="/rhea-ui/brands/gemini.svg" width="24" height="24" alt="Gemini">
-        </span>
-      </p>
+    <section class="home-principles" aria-labelledby="home-principles-title">
+      <h2 id="home-principles-title" class="overline">Princípios</h2>
+      <ul class="home-principle-list">
+        <li><h3>Seus dados, sua infraestrutura</h3><p>Você implanta o Olympus na própria conta. Ele não guarda seus arquivos em um serviço de terceiros.</p></li>
+        <li><h3>Permissão explícita</h3><p>Cada assistente recebe um acesso revogável, com ferramentas e escopo que você escolhe.</p></li>
+        <li><h3>Ação controlada</h3><p>Publicações e organizações têm prévia e aprovação antes de qualquer escrita.</p></li>
+      </ul>
     </section>
+
+    <footer class="home-footer">
+      <p class="meta">Olympus é software de código aberto sob licença MIT. <a href="/olympus/rhea">RHEA</a>, a face do projeto, vive no Olympus.</p>
+    </footer>
   </main>
 </body>
 </html>
