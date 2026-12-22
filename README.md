@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://indiolibanes.dev/rhea/">Project page</a> ·
+  <a href="https://indiolibanes.dev/olympus/">Project page</a> ·
   <a href="docs/google-drive-oauth.md">Drive setup</a> ·
   <a href="docs/mcp-gateway.md">MCP gateway</a> ·
   <a href="#íris">Íris</a> ·
@@ -15,7 +15,7 @@
 
 # Olympus
 
-> Olympus is the new name of **RHEA**, which grew beyond its first scope. Internal identifiers (`RHEA_*` settings, `/rhea` routes, MCP tool names and the `RHEA` Drive folder) keep the old name so existing installations keep working. Rhea remains the face of the workspace.
+> Olympus is the new name of **RHEA**, which grew beyond its first scope. The workspace lives under `/olympus` (`/rhea` redirects there). `RHEA_*` settings, `/api/rhea` routes and MCP tool names keep the old name so existing installations keep working. Rhea remains the face of the workspace.
 
 **A self-hosted workspace for private digital libraries.**
 
