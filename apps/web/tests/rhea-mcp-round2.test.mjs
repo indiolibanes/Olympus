@@ -333,7 +333,7 @@ test('preparation is limited per Access subject and new grant alerts are visible
   await linked(env);
   const connectA = await connect(env, 'subject-a');
   await tokens(env, connectA);
-  for (let i = 1; i < 12; i++) {
+  for (let i = 1; i < 30; i++) {
     assert.equal((await route(env, 'subject-a', 'mcp-start', { method: 'POST', body: { client: 'chatgpt-client' } })).status, 204);
   }
   assert.equal((await route(env, 'subject-a', 'mcp-start', { method: 'POST', body: { client: 'claude-client' } })).status, 429);
