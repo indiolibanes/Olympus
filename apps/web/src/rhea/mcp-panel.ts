@@ -160,7 +160,9 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
       const { client, label } = Object.fromEntries(new FormData(provision));
       await request('mcp-start', body({ client, label }));
       clearRequest();
-      notice.textContent = 'Conexão preparada por 10 minutos. Inicie a autorização na conta desejada do assistente, neste navegador.';
+      const name = String(label || '') || 'o assistente';
+      notice.textContent = 'Conexão preparada por 10 minutos. Agora inicie a autorização em ' + name + ', na conta desejada e neste navegador.';
+      notice.scrollIntoView({ block: 'nearest' });
     });
   });
 
@@ -341,11 +343,25 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
         if (list) return list;
         const block = document.createElement('li');
         block.className = 'mcp-agent';
+        const header = document.createElement('div');
+        header.className = 'mcp-agent-header';
         const title = document.createElement('h3');
         title.textContent = name;
+        header.append(title);
+        // The brand buttons above own the logos and the connect action; each block reuses both.
+        const key = Object.keys(names).find(value => names[value] === name);
+        const tab = key ? document.querySelector<HTMLButtonElement>(`#assistant-brand-tabs button[data-provider="${key}"]`) : null;
+        const logo = tab?.querySelector('svg, img')?.cloneNode(true);
+        if (logo) title.prepend(logo);
+        if (tab && !legacy && result.clients?.some(client => client.provider === key)) {
+          const connect = Object.assign(document.createElement('button'), { type: 'button', className: 'editorial-action', textContent: 'Conectar' });
+          connect.setAttribute('aria-label', 'Conectar ' + name);
+          connect.addEventListener('click', () => tab.click());
+          header.append(connect);
+        }
         list = document.createElement('ul');
         list.setAttribute('aria-label', 'Dispositivos conectados a ' + name);
-        block.append(title, list);
+        block.append(header, list);
         entries.append(block);
         groups.set(name, list);
         return list;
@@ -428,6 +444,9 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
         row.append(heading, details, actions, form);
         group(providerName).append(row);
       }
+      // Once the assistant blocks can connect, the separate row of brand buttons only repeats it.
+      const brandTabs = document.getElementById('assistant-brand-tabs');
+      if (brandTabs) brandTabs.hidden = entries.querySelector('.mcp-agent-header button') !== null;
       for (const list of groups.values()) {
         if (!list.children.length) list.append(Object.assign(item('Nenhum dispositivo conectado.'), { className: 'meta' }));
       }
@@ -453,8 +472,10 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
           ' Autorize somente se você acabou de iniciar esta conexão na conta desejada. O Olympus exibe o rótulo que você informou e não verifica a conta do assistente.';
       } catch (error) {
         if (current !== revision || id !== requestId) return;
-        if (statusOf(error) === 404) clearRequest();
-        notice.textContent = messageOf(error);
+        if (statusOf(error) !== 404) { notice.textContent = messageOf(error); return; }
+        clearRequest();
+        notice.textContent = 'O pedido do assistente chegou sem uma conexão preparada e foi descartado. Toque em Conectar no assistente desejado e só depois inicie a conexão nele, neste navegador.';
+        notice.scrollIntoView({ block: 'nearest' });
       }
     } catch (error) {
       if (current !== revision) return;
@@ -467,6 +488,8 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
       byId('mcp-revoke-all').hidden = byId('mcp-revoke-global').hidden = true;
       entries.replaceChildren();
       grants = null;
+      const brandTabs = document.getElementById('assistant-brand-tabs');
+      if (brandTabs) brandTabs.hidden = false;
       updateProvider();
       notice.textContent = messageOf(error);
     }
