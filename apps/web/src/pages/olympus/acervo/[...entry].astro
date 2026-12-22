@@ -18,7 +18,7 @@ export function getStaticPaths() {
   return rheaPages ? [{ params: { entry: undefined } }] : [];
 }
 
-const links = [['/rhea/arquivos', 'Drive'], ['/rhea#assistente', 'Assistente'], ['/rhea/mega', 'MEGA'], ['/rhea/iris', 'Íris'], ['/rhea/library', 'Telegram'], ['/rhea/acervo', 'Nuvem'], ['/rhea/gdrive', 'Meu Drive'], ['/rhea/scrinium', 'Scrinium']];
+const links = [['/olympus/arquivos', 'Drive'], ['/olympus#assistente', 'RHEA'], ['/olympus/mega', 'MEGA'], ['/olympus/iris', 'Íris'], ['/olympus/library', 'Telegram'], ['/olympus/acervo', 'Nuvem'], ['/olympus/gdrive', 'Meu Drive'], ['/olympus/scrinium', 'Scrinium']];
 const provider = label => label === 'Scrinium' ? 'scrinium' : label === 'MEGA' ? 'mega' : label === 'Íris' ? 'iris' : label === 'Telegram' || label === 'Nuvem' ? 'telegram' : 'drive';
 ---
 <!doctype html>
@@ -50,15 +50,15 @@ const provider = label => label === 'Scrinium' ? 'scrinium' : label === 'MEGA' ?
   <a class="skip" href="#conteudo">Pular para o conteúdo</a>
   <div class="shell">
     <aside class="sidebar prism-surface">
-      <a class="brand" href="/rhea" aria-label="Voltar ao Olympus"><RheaFace rows={7} /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
+      <a class="brand" href="/olympus" aria-label="Voltar ao Olympus"><img class="brand-mark" src="/rhea-ui/olympus-icon.svg" width="40" height="40" alt="" /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
       <nav class="side-nav" aria-label="Navegação do Olympus">
-        {links.map(([href, label]) => <a href={href} aria-current={label === 'Nuvem' ? 'page' : undefined}>{label === 'Assistente' ? (<span class="rhea-brand-stack" aria-hidden="true"><BrandIcon provider="gpt" /><BrandIcon provider="claude" /><BrandIcon provider="gemini" /></span>) : <BrandIcon provider={provider(label)} />}{label}</a>)}
+        {links.map(([href, label]) => <a href={href} aria-current={label === 'Nuvem' ? 'page' : undefined}>{label === 'RHEA' ? (<span class="rhea-brand-stack" aria-hidden="true"><BrandIcon provider="gpt" /><BrandIcon provider="claude" /><BrandIcon provider="gemini" /></span>) : <BrandIcon provider={provider(label)} />}{label}</a>)}
       </nav>
     </aside>
     <div class="workspace">
       <header class="mobile-head prism-surface">
-        <div class="mobile-masthead"><a class="brand" href="/rhea" aria-label="Voltar ao Olympus"><RheaFace rows={7} /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a></div>
-        <nav class="section-nav" aria-label="Navegação do Olympus">{links.map(([href, label]) => <a href={href} aria-current={label === 'Nuvem' ? 'page' : undefined}>{label === 'Assistente' ? (<span class="rhea-brand-stack" aria-hidden="true"><BrandIcon provider="gpt" /><BrandIcon provider="claude" /><BrandIcon provider="gemini" /></span>) : <BrandIcon provider={provider(label)} />}{label}</a>)}</nav>
+        <div class="mobile-masthead"><a class="brand" href="/olympus" aria-label="Voltar ao Olympus"><img class="brand-mark" src="/rhea-ui/olympus-icon.svg" width="40" height="40" alt="" /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a></div>
+        <nav class="section-nav" aria-label="Navegação do Olympus">{links.map(([href, label]) => <a href={href} aria-current={label === 'Nuvem' ? 'page' : undefined}>{label === 'RHEA' ? (<span class="rhea-brand-stack" aria-hidden="true"><BrandIcon provider="gpt" /><BrandIcon provider="claude" /><BrandIcon provider="gemini" /></span>) : <BrandIcon provider={provider(label)} />}{label}</a>)}</nav>
       </header>
       <main class="tc-main" id="conteudo" tabindex="-1">
         <header class="tc-hero">

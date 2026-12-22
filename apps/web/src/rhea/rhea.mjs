@@ -103,7 +103,7 @@ function reflectView() {
     if (!redirecting) {
       redirecting = true;
       viewRevision++;
-      location.replace('/rhea/library');
+      location.replace('/olympus/library');
     }
     return;
   }

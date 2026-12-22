@@ -67,7 +67,7 @@ def disconnect(s):
 
 def exercise(s, gateway):
     p = s.page
-    p.goto(s.harness.base + '/rhea/mega/')
+    p.goto(s.harness.base + '/olympus/mega/')
     field, submit = p.locator('#mega-link'), p.locator('#mega-load')
     status, heading = p.locator('#mega-status'), p.locator('#mega-folder-name')
     expect(field).to_be_enabled()
@@ -151,7 +151,7 @@ def exercise(s, gateway):
 
 def pagination_and_cancellation(s, gateway):
     p = s.page
-    p.goto(s.harness.base + '/rhea/mega/')
+    p.goto(s.harness.base + '/olympus/mega/')
     field = p.locator('#mega-link')
     submit = p.locator('#mega-load')
     status = p.locator('#mega-status')

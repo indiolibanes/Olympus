@@ -67,7 +67,7 @@ def background_transfer(h, viewport):
     with h.scenario('Íris background transfer feedback and interruption', viewport, api=api) as s:
         p = s.page
         with p.expect_response(lambda response: 'background=status' in response.url):
-            p.goto(h.base + '/rhea/iris/')
+            p.goto(h.base + '/olympus/iris/')
         status = p.locator('#iris-background-status')
         cancel = p.locator('#iris-background-cancel')
         previous = p.locator('#iris-last-transfer')

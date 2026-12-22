@@ -101,7 +101,7 @@ class Operations:
         return True
 
 
-def open_center(page, base, path='/rhea'):
+def open_center(page, base, path='/olympus'):
     page.goto(base + path, wait_until='load')
     toggle = page.get_by_role('button', name='Operações (2)', exact=True)
     toggle.focus()
@@ -149,7 +149,7 @@ def controls(s, base, reader, snapshot=None):
 
 def results(s, base, reader, snapshot=None):
     page = s.page
-    dialog = open_center(page, base, '/rhea/arquivos')
+    dialog = open_center(page, base, '/olympus/arquivos')
     first = dialog.locator('[data-list] > li').first
     first.locator('summary').click()
     first.get_by_role('button', name='View results').click()

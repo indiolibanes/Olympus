@@ -136,8 +136,8 @@ def rebuild(h):
 
 
 def inventory(h):
-    flows = {'workspace-upload': workspace(h), 'drive': explorer(h, '/rhea/gdrive/'),
-             'iris-acervo': explorer(h, '/rhea/iris/acervo/')}
+    flows = {'workspace-upload': workspace(h), 'drive': explorer(h, '/olympus/gdrive/'),
+             'iris-acervo': explorer(h, '/olympus/iris/acervo/')}
     for name, run in [('iris-search', identity.iris.pagination), ('iris-zip', identity.iris.resume_zip),
                       ('iris-lesson', identity.iris.lesson)]:
         with h.scenario(name, 'desktop') as s:

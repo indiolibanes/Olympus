@@ -494,7 +494,7 @@ def run(playwright, name, viewport, scheme, mobile, reduced='reduce'):
         reach_enrichment(page, expected='Kestrel Circuit')
         letter_k = cards.filter(has_text='Letra K').filter(has_text='Requests · 1 série')
         expect(letter_k).to_contain_text('Tópico atual: Letter – “K” · fechado')
-        expect(letter_k).to_contain_text('A RHEA vai conferir se é preciso criar [NEW]')
+        expect(letter_k).to_contain_text('O Olympus vai conferir se é preciso criar [NEW]')
         assert calls.count('forumtopics') == topic_reads + 2  # Initial inventory and its remaining topic page.
         state['lookup'] = [(503, {'state': 'provider_refused'})]
         page.get_by_role('button', name='Organizar letra K').click()

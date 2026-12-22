@@ -69,7 +69,7 @@ def activity_panel(s, base, path, scope):
 
 def actions(s, base, snapshot=None):
     page = s.page
-    panel = activity_panel(s, base, '/rhea/arquivos/', 'drive')
+    panel = activity_panel(s, base, '/olympus/arquivos/', 'drive')
     entries = [action(str(i), f'Álbum {i:02d}', i, 'organize' if i == 0 else 'move') for i in range(14)]
     journal(page, 'drive', A, sorted(entries, key=lambda x: x['updatedAt'], reverse=True))
     account_event(page, A)
@@ -99,7 +99,7 @@ def actions(s, base, snapshot=None):
 
 def reports(s, base, snapshot=None):
     page = s.page
-    panel = activity_panel(s, base, '/rhea/iris/', 'iris')
+    panel = activity_panel(s, base, '/olympus/iris/', 'iris')
     journal(page, 'iris', '', [action('zip', 'Lote local', kind='zip')])
     journal(page, 'iris', A, [action('confirmed', 'Ilustrações A', kind='iris-drive', count=2)], {DAY: 2})
     account_event(page, A)
@@ -122,7 +122,7 @@ def reports(s, base, snapshot=None):
 
 def collection_history(s, base):
     page = s.page
-    panel = activity_panel(s, base, '/rhea/iris/acervo/', 'drive')
+    panel = activity_panel(s, base, '/olympus/iris/acervo/', 'drive')
     expect(page.locator('#gd-account')).to_have_text('Test Drive')
     scoped = dict(action('scoped', 'Ilustração do acervo', 1), area='iris-collection')
     journal(page, 'drive', 'cloud-account', [scoped, action('general', 'Arquivo de fora')])
@@ -138,7 +138,7 @@ def collection_history(s, base):
 
 def storage_switch(s, base):
     page = s.page
-    panel = activity_panel(s, base, '/rhea/iris/', 'iris')
+    panel = activity_panel(s, base, '/olympus/iris/', 'iris')
     journal(page, 'iris', '', [action('zip', 'Lote local', kind='zip')])
     journal(page, 'iris', A, [action('a', 'Arquivo da conta A', kind='iris-drive')], {DAY: 2})
     journal(page, 'iris', B, [action('b', 'Arquivo da conta B', kind='iris-drive')], {DAY: 7})
@@ -208,7 +208,7 @@ def late_session(s, base, session):
             });
         };
     })();""")
-    panel = activity_panel(s, base, '/rhea/iris/', 'iris')
+    panel = activity_panel(s, base, '/olympus/iris/', 'iris')
     expect(page.locator('html')).to_have_attribute('data-activity-held', 'true')
     journal(page, 'iris', A, [action('a', 'Conta anterior', kind='iris-drive')], {DAY: 2})
     journal(page, 'iris', B, [action('b', 'Conta atual', kind='iris-drive')], {DAY: 7})

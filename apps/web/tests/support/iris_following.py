@@ -61,7 +61,7 @@ def following_saved(h, viewport):
           const key = {json.dumps(KEY)};
           if (localStorage.getItem(key) === null) localStorage.setItem(key, {json.dumps(json.dumps(entries))});
         }})()''')
-        p.goto(h.base + '/rhea/iris/')
+        p.goto(h.base + '/olympus/iris/')
         title = p.locator('#iris-following-title')
         status = p.locator('#iris-following-status')
         tags = p.locator('#iris-following-tags')
@@ -142,7 +142,7 @@ def following_capacity(h, viewport):
 
     with h.scenario('Íris follow capacity and persistent failure feedback', viewport, api=api) as s:
         p = s.page
-        p.goto(h.base + '/rhea/iris/')
+        p.goto(h.base + '/olympus/iris/')
         expect(p.locator('#iris-url')).to_be_enabled()
         expect(p.locator('#iris-following-update')).to_be_disabled()
         # Inject the already persisted owner-scoped rows after startup to avoid 49 scheduled network checks.

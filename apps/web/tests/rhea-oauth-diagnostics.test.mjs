@@ -69,16 +69,16 @@ test('requires the original authorization state and distinguishes revoked consen
   const headers = { Cookie: begin.headers.getSetCookie()[0].split(';')[0] };
   const state = oauth.searchParams.get('state');
   const expired = await call('callback', { query: '?state=other&code=fixture', headers });
-  assert.equal(expired.headers.get('location'), '/rhea?drive=oauth_state#armazenamento');
+  assert.equal(expired.headers.get('location'), '/olympus?drive=oauth_state#armazenamento');
   const proofStatus = await (await call('status', { headers })).json();
   assert.equal(proofStatus.oauthStateCookiePresent, true);
   assert.equal(proofStatus.sessionState, 'absent');
   assert.deepEqual(expired.headers.getSetCookie(), []);
   const denied = await call('callback', { query: '?state=' + state + '&error=access_denied', headers });
-  assert.equal(denied.headers.get('location'), '/rhea?drive=oauth_consent#armazenamento');
+  assert.equal(denied.headers.get('location'), '/olympus?drive=oauth_consent#armazenamento');
   t.mock.method(globalThis, 'fetch', async () => Response.json({ error: 'invalid_client', error_description: 'private upstream details' }, { status: 401 }));
   const badClient = await call('callback', { query: '?state=' + state + '&code=fixture', headers });
-  assert.equal(badClient.headers.get('location'), '/rhea?drive=oauth_client#armazenamento');
+  assert.equal(badClient.headers.get('location'), '/olympus?drive=oauth_client#armazenamento');
   assert.equal(await badClient.text(), '');
 });
 
@@ -92,7 +92,7 @@ test('valid OAuth authorizes the Drive session and only then reports a connected
     ? Response.json({ access_token: 'fixture-token', expires_in: 3600, scope: 'https://www.googleapis.com/auth/drive.file' })
     : Response.json({ user: { permissionId: 'fixture-drive-account', displayName: 'Fixture' } }));
   const result = await call('callback', { query: '?state=' + state + '&code=fixture', headers });
-  assert.equal(result.headers.get('location'), '/rhea?drive=connected#armazenamento');
+  assert.equal(result.headers.get('location'), '/olympus?drive=connected#armazenamento');
   const session = result.headers.getSetCookie().find(value => value.startsWith('__Host-rhea-drive='));
   assert.match(session, /HttpOnly/);
   const status = await call('status', { headers: { Cookie: session.split(';')[0] } });

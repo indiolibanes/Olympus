@@ -32,7 +32,7 @@ def check(s, *expected):
 def initial(h, vp):
     for path in routes.OUTPUTS:
         with h.scenario('initial '+path, vp) as s:
-            with routes.library_observer(s) if path == '/rhea/library' else nullcontext():
+            with routes.library_observer(s) if path == '/olympus/library' else nullcontext():
                 response = s.page.goto(h.base+path)
                 assert response.status == 200
                 s.page.wait_for_url(h.base+routes.LANDS_ON[path], timeout=6000)
@@ -44,7 +44,7 @@ def folder(h, vp):
     gateway = mega.Gateway()
     with h.scenario('folder', vp, mocks={mega.ENDPOINT+'?': gateway}) as s:
         p = s.page
-        p.goto(h.base+'/rhea/mega/')
+        p.goto(h.base+'/olympus/mega/')
         field = p.locator('#mega-link')
         expect(field).to_be_enabled()
         check(s)
@@ -60,7 +60,7 @@ def models(h, vp):
         with h.scenario(feature, vp, api=catalog.Catalog(False), mocks={catalog.MODEL: catalog.unavailable}) as s:
             p = s.page
             p.set_default_timeout(8000)
-            shots.enter(s, '/rhea/image-catalog', 'listing')
+            shots.enter(s, '/olympus/image-catalog', 'listing')
             check(s)
 
             def ui(suffix):
@@ -88,7 +88,7 @@ def scene(h, vp):
     with h.scenario('solar', vp, api=api) as s:
         p = s.page
         with routes.library_observer(s):
-            p.goto(h.base+'/rhea/library/')
+            p.goto(h.base+'/olympus/library/')
             p.wait_for_load_state('networkidle')
         check(s)
         assert not any('/solar-controls.' in r['url'] for r in s.requests)
@@ -152,7 +152,7 @@ def solar_caption(h, vp, *, fail_chunk=False):
 
         p.route(chunk_path, render)
         with p.expect_request(chunk_path) as request:
-            shots.flows.load_library(s, lambda: p.goto(h.base+'/rhea/library'))
+            shots.flows.load_library(s, lambda: p.goto(h.base+'/olympus/library'))
             figure = p.locator('#enrich-activity-earth')
             figure.scroll_into_view_if_needed(timeout=8000)
         toggle = figure.locator('[data-solar-toggle]')

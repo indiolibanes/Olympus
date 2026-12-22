@@ -22,8 +22,8 @@ PRE = ('ci', 'test', 'build', 'typecheck', 'suites', 'mutate')
 CHANGED = {
     'css': '_astro/_..C9m0gOxd.css',
     'chunk': '_astro/image-catalog-embedding.CTIkosbG.js',
-    'title': 'rhea/library/index.html',
-    'lazy': 'rhea/iris/index.html',
+    'title': 'olympus/library/index.html',
+    'lazy': 'olympus/iris/index.html',
 }
 MODULE = Path(pv.__file__).resolve()
 SHA = '0123456789abcdef0123456789abcdef01234567'
@@ -45,9 +45,9 @@ CHUNK_FAIL = (NODE_HEAD +
               "+ [\n+   'assets: /{0}'\n+ ]\n- []\n\n") + NODE_TAIL
 CHUNK_OK = '64 assets, 11 routes, four deferred entries verified\n'
 EAGER = (NODE_HEAD +
-         f"AssertionError [ERR_ASSERTION]: /rhea/iris/ eager /{CHANGED['chunk']}\n") + NODE_TAIL
-LAZY_FAIL = """mobile initial /rhea deferred
-mobile initial /rhea/iris ('image-catalog-embedding',)
+         f"AssertionError [ERR_ASSERTION]: /olympus/iris/ eager /{CHANGED['chunk']}\n") + NODE_TAIL
+LAZY_FAIL = """mobile initial /olympus deferred
+mobile initial /olympus/iris ('image-catalog-embedding',)
 Traceback (most recent call last):
   File "/work/apps/web/tests/ui-lazy.py", line 121, in <module>
     main()
@@ -55,11 +55,11 @@ Traceback (most recent call last):
   File "/work/apps/web/tests/ui-lazy.py", line 30, in check
     assert seen == expected, (s.name, name, seen, expected)
            ^^^^^^^^^^^^^^^^
-AssertionError: ('initial /rhea/iris', 'image-catalog-embedding', 1, ())
+AssertionError: ('initial /olympus/iris', 'image-catalog-embedding', 1, ())
 """
 LAZY_OK = 'desktop solar deferred\n22 initial visits and 8 first uses passed in 29.230s\n'
-EXTRA_NODE = 'AssertionError [ERR_ASSERTION]: /rhea/mega/ eager /_astro/solar-scene.BfaTDJdq.js\n'
-EXTRA_PY = "AssertionError: ('initial /rhea/mega', 'solar-scene', 1, ())\n"
+EXTRA_NODE = 'AssertionError [ERR_ASSERTION]: /olympus/mega/ eager /_astro/solar-scene.BfaTDJdq.js\n'
+EXTRA_PY = "AssertionError: ('initial /olympus/mega', 'solar-scene', 1, ())\n"
 LIBRARY = [f'rhea-library--{state}--{width}--floresta'
            for state in ('approval', 'catalog-L1', 'disconnected', 'waiting') for width in (390, 1200)]
 OTHERS = ['rhea--initial--390--floresta', 'rhea-iris--long--1200--floresta']
@@ -114,8 +114,8 @@ class Fixture:
         self.reference = root / 'reference.json'
         self.record = self.results / 'probe-build.json'
         self.images = {}
-        rows = {'cloud-desktop': dict(title='Nuvem · RHEA', url='/rhea/acervo/?q=synthetic#y'),
-                'cloud-mobile': dict(title='Nuvem · RHEA', url='/rhea/acervo/?q=synthetic#y')}
+        rows = {'cloud-desktop': dict(title='Nuvem · RHEA', url='/olympus/acervo/?q=synthetic#y'),
+                'cloud-mobile': dict(title='Nuvem · RHEA', url='/olympus/acervo/?q=synthetic#y')}
         for index, key in enumerate(LIBRARY + OTHERS):
             pixels = image(index)
             self.images[key] = pixels
@@ -392,7 +392,7 @@ class Contract(Case):
 
     def test_lazy_wrong_reason_and_passing_log_contradiction(self):
         fixture = self.control('lazy')
-        fixture.log('lazy.log', "AssertionError: ('initial /rhea/library', 'solar-scene', 1, ())\n")
+        fixture.log('lazy.log', "AssertionError: ('initial /olympus/library', 'solar-scene', 1, ())\n")
         self.rejected(fixture, 'lazy did not report')
         fixture = self.control('chunk')
         fixture.log('lazy.log', LAZY_FAIL)
@@ -544,7 +544,7 @@ class Round3(Case):
         fixture.log('chunks.log', log + log)
         self.rejected(fixture, 'found 2')
         fixture = self.control('lazy')
-        fixture.log('lazy.log', LAZY_FAIL.replace("AssertionError: ('initial /rhea/iris', 'image-catalog-embedding', 1, ())",
+        fixture.log('lazy.log', LAZY_FAIL.replace("AssertionError: ('initial /olympus/iris', 'image-catalog-embedding', 1, ())",
                                                    "TypeError: 'NoneType' object is not subscriptable"))
         self.rejected(fixture, 'lazy did not report one initial embedding request')
 
@@ -684,8 +684,8 @@ class Mutate(unittest.TestCase):
     def build(self, root):
         astro = root / '_astro'
         astro.mkdir(parents=True)
-        (root / 'rhea/library').mkdir(parents=True)
-        (root / 'rhea/iris').mkdir(parents=True)
+        (root / 'olympus/library').mkdir(parents=True)
+        (root / 'olympus/iris').mkdir(parents=True)
         (astro / 'site.AAA.css').write_text('.library-flow-num{}')
         (astro / 'other.BBB.css').write_text('body{}')
         (astro / f'{pv.EMBEDDING}.CCC.js').write_text('export {}')

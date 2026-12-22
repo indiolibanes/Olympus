@@ -15,7 +15,7 @@ export function getStaticPaths() {
   return rheaPages ? [{ params: { entry: undefined } }] : [];
 }
 
-const page = '/rhea/scrinium';
+const page = '/olympus/scrinium';
 ---
 <!doctype html>
 <html lang="pt-BR" data-mode="autoral" data-tone="floresta" data-theme="dark" data-glass="on" data-rhea-page="scrinium">
@@ -31,13 +31,13 @@ const page = '/rhea/scrinium';
   <a class="skip" href="#conteudo">Pular para o conteúdo</a>
   <div class="shell">
     <aside class="sidebar prism-surface">
-      <a class="brand" href={host.home} aria-label={host.homeLabel}><RheaFace rows={7} /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
+      <a class="brand" href={host.home} aria-label={host.homeLabel}><img class="brand-mark" src="/rhea-ui/olympus-icon.svg" width="40" height="40" alt="" /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
       <WorkspaceNav class="side-nav" page={page} />
     </aside>
     <div class="workspace">
       <header class="mobile-head prism-surface">
         <div class="mobile-masthead">
-          <a class="brand" href={host.home} aria-label={host.homeLabel}><RheaFace rows={7} /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
+          <a class="brand" href={host.home} aria-label={host.homeLabel}><img class="brand-mark" src="/rhea-ui/olympus-icon.svg" width="40" height="40" alt="" /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
         </div>
         <WorkspaceNav class="section-nav" page={page} />
       </header>

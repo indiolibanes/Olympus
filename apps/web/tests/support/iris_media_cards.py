@@ -66,7 +66,7 @@ def open_cards(s):
     p.add_init_script('''window.IntersectionObserver = class extends IntersectionObserver {
       observe(node) { if (node.id !== 'iris-next') super.observe(node); }
     };''')
-    p.goto(s.harness.base + '/rhea/iris/')
+    p.goto(s.harness.base + '/olympus/iris/')
     p.evaluate('''async ([name, time]) => {
       const db = await new Promise((resolve, reject) => {
         const r = indexedDB.open(name, 1);

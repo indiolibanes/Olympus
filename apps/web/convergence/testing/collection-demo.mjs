@@ -58,4 +58,4 @@ const server = createServer(async (incoming, outgoing) => {
     outgoing.writeHead(404).end();
   }
 });
-server.listen(port, '127.0.0.1', () => console.log('Synthetic collection: http://127.0.0.1:' + port + '/rhea/acervo/'));
+server.listen(port, '127.0.0.1', () => console.log('Synthetic collection: http://127.0.0.1:' + port + '/olympus/acervo/'));

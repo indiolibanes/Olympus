@@ -169,7 +169,7 @@ export function startExplorer({
 
   function navigate(target: string | null) {
     id = target;
-    const path = '/rhea/arquivos';
+    const path = '/olympus/arquivos';
     history.pushState({ rheaFolder: id }, '', path + (id ? '?' + new URLSearchParams({ folder: id }) : '') + '#explorador');
     search.value = '';
     void load();

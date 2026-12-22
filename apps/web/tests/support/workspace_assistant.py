@@ -77,7 +77,7 @@ class Assistant:
             return False
         self.posts.append((action, request.post_data_json))
         if action == 'mcp-approve' and self.consent:
-            result = (dict(callback='/rhea/#assistente') if self.approval_status == 200
+            result = (dict(callback='/olympus/#assistente') if self.approval_status == 200
                       else dict(error=f'Falha sintética HTTP {self.approval_status}.'))
             if self.hold_approval:
                 self.hold_approval = False
@@ -97,7 +97,7 @@ class Assistant:
 
 def providers_and_plans(scenario, base, mock, snapshot=None):
     page = scenario.page
-    page.goto(base + '/rhea/#assistente')
+    page.goto(base + '/olympus/#assistente')
     expect(page.locator('#assistant-mcp-state')).to_have_text('MCP autorizado · somente leitura.')
     expect(page.locator('#mcp-revoke-global')).to_be_hidden()
     expect(page.locator('#mcp-endpoint')).to_have_value('https://mcp.example.test/mcp')
@@ -119,14 +119,14 @@ def providers_and_plans(scenario, base, mock, snapshot=None):
     assert mock.posts == [('mcp-plan-review', {'id': 'synthetic-plan'})]
     page.get_by_role('button', name='Confirmar destino').click()
     link = page.get_by_role('link', name='Abrir pasta e selecionar o arquivo')
-    expect(link).to_have_attribute('href', '/rhea/arquivos?folder=synthetic-folder#explorador')
+    expect(link).to_have_attribute('href', '/olympus/arquivos?folder=synthetic-folder#explorador')
     assert mock.posts[1] == ('mcp-plan-execute', {'id': 'synthetic-plan', 'confirmed': True})
     scenario.assert_clean()
 
 
 def legacy_namespace(scenario, base):
     page = scenario.page
-    page.goto(base + '/rhea/arquivos/#assistente')
+    page.goto(base + '/olympus/arquivos/#assistente')
     expect(page.locator('#assistant-mcp-state')).to_have_text('MCP autorizado · somente leitura.')
     expect(page.locator('#mcp-security-details')).to_be_hidden()
     page.get_by_role('button', name='Gemini', exact=True).click()
@@ -137,7 +137,7 @@ def legacy_namespace(scenario, base):
 
 def provider_select_without_brand_tabs(scenario, base):
     page = scenario.page
-    page.goto(base + '/rhea/#explorador')
+    page.goto(base + '/olympus/#explorador')
     page.locator('#assistant-brand-tabs').evaluate('tabs => tabs.remove()')
     page.evaluate("location.hash = '#assistente'")
     expect(page.locator('#assistant-mcp-state')).to_have_text('MCP autorizado · somente leitura.')
@@ -149,7 +149,7 @@ def provider_select_without_brand_tabs(scenario, base):
 
 
 def open_consent(page, base):
-    page.goto(base + '/rhea/?mcp_request=' + REQUEST + '#mcp-review')
+    page.goto(base + '/olympus/?mcp_request=' + REQUEST + '#mcp-review')
     for decision in DECISIONS:
         expect(page.locator(decision)).to_be_visible()
         expect(page.locator(decision)).to_be_enabled()
@@ -177,7 +177,7 @@ def consent(scenario, base, mock, *, revalidate=False, accepted=True):
         expect(approve).to_be_enabled()
     decision = approve if accepted else page.locator('#mcp-deny')
     decision.click()
-    page.wait_for_url(base + '/rhea/#assistente')
+    page.wait_for_url(base + '/olympus/#assistente')
     assert mock.posts == [('mcp-approve', {'id': REQUEST, 'accepted': accepted, 'proof': PROOF})]
     assert page.evaluate("sessionStorage.getItem('rhea-mcp-request')") is None
     scenario.assert_clean()
@@ -220,7 +220,7 @@ def approval_error(scenario, base, mock, status):
         for decision in DECISIONS:
             expect(page.locator(decision)).to_be_enabled()
         page.locator('#mcp-approve').click()
-        page.wait_for_url(base + '/rhea/#assistente')
+        page.wait_for_url(base + '/olympus/#assistente')
         expected.append(('mcp-approve', {'id': REQUEST, 'accepted': True,
                                          'proof': RENEWED_PROOF if status == 409 else PROOF}))
         assert mock.posts == expected
@@ -244,7 +244,7 @@ def superseded_review(scenario, base, mock):
     expect(page.locator('#mcp-consent-text')).to_contain_text('Outro Drive sintético')
     assert not mock.posts
     page.locator('#mcp-approve').click()
-    page.wait_for_url(base + '/rhea/#assistente')
+    page.wait_for_url(base + '/olympus/#assistente')
     assert mock.posts == [('mcp-approve', {'id': REQUEST, 'accepted': True, 'proof': RENEWED_PROOF})]
     scenario.assert_clean()
 
@@ -253,7 +253,7 @@ def stale_plans(scenario, base, mock):
     page = scenario.page
     mock.hold_plans = True
     with page.expect_request(base + API + '/mcp-plans'):
-        page.goto(base + '/rhea/#assistente')
+        page.goto(base + '/olympus/#assistente')
     mock.grants_unavailable = True
     page.locator('#mcp-refresh').click()
     expect(page.locator('#mcp-notice')).to_have_text('Conexões temporariamente indisponíveis.')
@@ -267,7 +267,7 @@ def stale_plans(scenario, base, mock):
 def expired_consent(scenario, base, mock):
     mock.review_missing = True
     page = scenario.page
-    page.goto(base + '/rhea/?mcp_request=' + REQUEST + '#mcp-review')
+    page.goto(base + '/olympus/?mcp_request=' + REQUEST + '#mcp-review')
     expect(page.locator('#mcp-notice')).to_have_text('Solicitação expirada.')
     expect(page.locator('#mcp-approval')).to_be_hidden()
     assert page.evaluate("sessionStorage.getItem('rhea-mcp-request')") is None

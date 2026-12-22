@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://indiolibanes.dev/rhea/">Project page</a> ·
+  <a href="https://indiolibanes.dev/olympus/">Project page</a> ·
   <a href="docs/google-drive-oauth.md">Drive setup</a> ·
   <a href="docs/mcp-gateway.md">MCP gateway</a> ·
   <a href="#íris">Íris</a> ·
@@ -15,7 +15,7 @@
 
 # Olympus
 
-> Olympus is the new name of **RHEA**, which grew beyond its first scope. Internal identifiers (`RHEA_*` settings, `/rhea` routes, MCP tool names and the `RHEA` Drive folder) keep the old name so existing installations keep working. Rhea remains the face of the workspace.
+> Olympus is the new name of **RHEA**, which grew beyond its first scope. The workspace lives under `/olympus` (`/rhea` redirects there). `RHEA_*` settings, `/api/rhea` routes and MCP tool names keep the old name so existing installations keep working. Rhea remains the face of the workspace.
 
 **A self-hosted workspace for private digital libraries.**
 
@@ -63,7 +63,7 @@ Olympus is software you deploy in your own infrastructure—not a hosted service
 
 <p align="center"><strong>Discover, recognize and organize illustrations.</strong></p>
 
-Íris is Olympus's visual discovery and organization module, available in the protected workspace at `/rhea/iris`. It discovers images and GIFs in supported public galleries, profiles and publications, helps identify characters, and prepares ZIP archives organized by artist while retaining source information.
+Íris is Olympus's visual discovery and organization module, available in the protected workspace at `/olympus/iris`. It discovers images and GIFs in supported public galleries, profiles and publications, helps identify characters, and prepares ZIP archives organized by artist while retaining source information.
 
 - **Discovery and selection:** review media from supported sources, including Pixiv and Danbooru. Filter content using source-provided sensitive-content and AI labels, and select only material you are authorized to download.
 - **Recognition and learning:** compare illustrations with online metadata, an authorized Shaft collection in Drive and owner-confirmed examples. Corrections are stored in the teaching browser; suggestions remain reviewable and are not guaranteed identifications.
@@ -119,7 +119,7 @@ Olympus does not bypass forwarding restrictions, rename Telegram media files, au
 
 ## Telegram Cloud
 
-The separate `/rhea/cloud` workspace uses Telegram as storage rather than the Library catalog or Google Drive. A dedicated private forum maps topics to folders and stores uploads as documents to preserve the original bytes. Deployments can use a read-only fallback or an explicit view-only mode; dedicated writes and optional post-reconstruction copies require their own configured permissions. See the [Telegram Cloud runbook](docs/telegram-cloud.md) for configuration, operation-specific limits and safety boundaries.
+The separate `/olympus/cloud` workspace uses Telegram as storage rather than the Library catalog or Google Drive. A dedicated private forum maps topics to folders and stores uploads as documents to preserve the original bytes. Deployments can use a read-only fallback or an explicit view-only mode; dedicated writes and optional post-reconstruction copies require their own configured permissions. See the [Telegram Cloud runbook](docs/telegram-cloud.md) for configuration, operation-specific limits and safety boundaries.
 
 ## Architecture
 
@@ -139,7 +139,7 @@ The separate `/rhea/cloud` workspace uses Telegram as storage rather than the Li
 
 The main workspace is served at `/rhea`, with the standalone Library at `/rhea/library` and protected web APIs under `/api/rhea/*`. A separately deployed HTTPS Worker serves the remote MCP endpoint at `/mcp`.
 
-The **MEGA** tab at `/rhea/mega` accepts a complete, unprotected folder share link, including its decryption key. Anyone with that link can access the shared folder. The browser sends the folder handle directly to MEGA's API and uses the key locally. No MEGA account credentials, server setup or MCP grant are needed. For a smoke test, share a folder with disposable files in MEGA, paste its link, navigate a subfolder, open a file and disconnect.
+The **MEGA** tab at `/olympus/mega` accepts a complete, unprotected folder share link, including its decryption key. Anyone with that link can access the shared folder. The browser sends the folder handle directly to MEGA's API and uses the key locally. No MEGA account credentials, server setup or MCP grant are needed. For a smoke test, share a folder with disposable files in MEGA, paste its link, navigate a subfolder, open a file and disconnect.
 
 **Each self-hosted installation has its own URLs and credentials.** In the protected workspace, use the displayed MCP URL when connecting an assistant. Do not assume that the public project-page URL is an MCP endpoint. Existing connections may retain the former **Horologiarius Relay** name; tool availability depends on the current gateway deployment, client allowlist and granted permissions.
 

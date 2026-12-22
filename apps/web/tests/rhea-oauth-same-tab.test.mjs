@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-const page = readFileSync(new URL('../src/pages/rhea/[...preview].astro', import.meta.url), 'utf8');
+const page = readFileSync(new URL('../src/pages/olympus/[...preview].astro', import.meta.url), 'utf8');
 const tools = readFileSync(new URL('../src/rhea/tools.mjs', import.meta.url), 'utf8');
 const preview = readFileSync(new URL('../src/rhea/rhea.mjs', import.meta.url), 'utf8');
 const api = readFileSync(new URL('../functions/api/rhea/[action].js', import.meta.url), 'utf8');

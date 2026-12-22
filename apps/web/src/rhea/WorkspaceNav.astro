@@ -4,7 +4,7 @@ import { workspaceLinks } from './workspace-links';
 
 interface Props {
   class: 'side-nav' | 'section-nav';
-  page?: '/rhea/scrinium';
+  page?: '/olympus/scrinium';
 }
 
 const { class: className, page } = Astro.props;
@@ -12,7 +12,7 @@ const { class: className, page } = Astro.props;
 <nav class={className} aria-label="Navegação do Olympus">
   {workspaceLinks.map(([href, label, icon]) => (
     <a
-      href={page && href.startsWith('#') ? '/rhea' + href : href}
+      href={page && href.startsWith('#') ? '/olympus' + href : href}
       aria-current={page ? (href === page ? 'page' : undefined) : (href === '#explorador' ? 'location' : undefined)}
     >
       {typeof icon === 'string'

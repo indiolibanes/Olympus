@@ -35,9 +35,9 @@ test('the setup message tells the owner what is missing instead of failing silen
 
 test('the OAuth return goes to the dedicated page only when asked, and failures return there too', () => {
   assert.match(api, /\['gdrive', 'iris'\]\.includes\(from\) \? from : from === 'web'/);
-  assert.match(api, /gdrive: '\/rhea\/gdrive'/);
-  assert.match(api, /iris: '\/rhea\/iris\/acervo'/);
-  assert.equal(api.match(/redirect\('\/rhea\/arquivos/g), null, 'return targets come from webTarget only');
+  assert.match(api, /gdrive: '\/olympus\/gdrive'/);
+  assert.match(api, /iris: '\/olympus\/iris\/acervo'/);
+  assert.equal(api.match(/redirect\('\/olympus\/arquivos/g), null, 'return targets come from webTarget only');
   assert.match(api, /webTarget\(proof\.web, reason\)/);
   assert.match(api, /webTarget\(proof\.web, 'connected'\)/);
 });

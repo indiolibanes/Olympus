@@ -55,15 +55,15 @@ test('the three Drive colours drive the interface', () => {
 });
 
 test('every page of the RHEA links to the Drive browser, and it is never cached', () => {
-  assert.match(read('src/pages/rhea/[...preview].astro'), /<WorkspaceNav\b/);
-  assert.ok(workspaceLinks.some(([href]) => href === '/rhea/gdrive'));
-  for (const path of ['src/pages/rhea/library/[...entry].astro', 'src/pages/rhea/iris/[...entry].astro', 'src/pages/rhea/mega/[...entry].astro', 'src/pages/rhea/acervo/[...entry].astro']) {
-    assert.match(read(path), /\/rhea\/gdrive/, path);
+  assert.match(read('src/pages/olympus/[...preview].astro'), /<WorkspaceNav\b/);
+  assert.ok(workspaceLinks.some(([href]) => href === '/olympus/gdrive'));
+  for (const path of ['src/pages/olympus/library/[...entry].astro', 'src/pages/olympus/iris/[...entry].astro', 'src/pages/olympus/mega/[...entry].astro', 'src/pages/olympus/acervo/[...entry].astro']) {
+    assert.match(read(path), /\/olympus\/gdrive/, path);
   }
   const headers = read('public/_headers');
-  assert.match(headers, /\/rhea\/gdrive\n {2}Cache-Control: no-store/);
-  assert.match(headers, /\/rhea\/gdrive\/\n {2}Cache-Control: no-store/);
-  assert.match(headers, /\/rhea\/iris\/acervo\/?\n {2}Cache-Control: no-store/);
+  assert.match(headers, /\/olympus\/gdrive\n {2}Cache-Control: no-store/);
+  assert.match(headers, /\/olympus\/gdrive\/\n {2}Cache-Control: no-store/);
+  assert.match(headers, /\/olympus\/iris\/acervo\/?\n {2}Cache-Control: no-store/);
 });
 
 test('recognition sends images nowhere: the only network targets are the RHEA API and the pinned model', () => {

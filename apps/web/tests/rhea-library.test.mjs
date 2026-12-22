@@ -195,7 +195,7 @@ test('bot preview requires the pinned numeric owner, current ownership, and priv
   const message = { from: { id: 123, is_bot: false, username: 'any' }, chat: { id: 123, type: 'private' }, text: '/preview K' };
   const result = await demoBotReply({ message }, options);
   assert.match(result.text, /347/);
-  assert.equal(result.reply_markup.inline_keyboard[1][0].url, 'https://rhea.example.test/rhea/library#K');
+  assert.equal(result.reply_markup.inline_keyboard[1][0].url, 'https://rhea.example.test/olympus/library#K');
   assert.equal(await demoBotReply({ message: { ...message, from: { ...message.from, id: 999 } } }, options), null);
   assert.equal(await demoBotReply({ message: { ...message, chat: { id: 123, type: 'channel' } } }, options), null);
   assert.equal(await demoBotReply({ message }, { ...options, ownsTestChannel: async () => false }), null);

@@ -11,7 +11,7 @@ export function appendEpisodeAudit(container, report, options) {
 export function populateEpisodeAudit(block, report, {origin=false, complete=false, endpoint, copyMissingIds}={}) {
   const doc=block.ownerDocument;
   const locations=doc.createElement('a');
-  locations.href='/rhea/acervo/#'+new URLSearchParams({consulta:report.title});
+  locations.href='/olympus/acervo/#'+new URLSearchParams({consulta:report.title});
   locations.textContent='Conferir localizações na Nuvem';
   block.append(locations);
   const initial=doc.createElement('p');
