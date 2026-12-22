@@ -213,12 +213,31 @@ Astro.csp?.insertDirective("media-src 'self' blob:");
         </section>
         <section id="assistente" class="prism-surface" hidden data-rhea-view aria-labelledby="h-assistant">
           <h2 id="h-assistant">Assistentes conectados</h2>
+          <div id="assistant-brand-tabs" class="rhea-provider-tabs" role="group" aria-label="Conectar assistente">
+            {[['gpt', 'ChatGPT'], ['claude', 'Claude'], ['gemini', 'Gemini']].map(([provider, label]) => <button type="button" class="editorial-action rhea-provider-tab" data-provider={provider}><BrandIcon provider={provider} />{label}</button>)}
+          </div>
+          <div class="rhea-controls"><button class="editorial-action" id="mcp-copy-url" type="button">Copiar URL do MCP</button></div>
+          <p class="meta" id="mcp-copy-status" role="status"></p>
           <div id="mcp-review" hidden>
-            <div class="section-line">
-              <h3>Central de segurança MCP</h3>
-              <button type="button" id="mcp-refresh" class="editorial-action">Atualizar conexões</button>
-            </div>
             <p class="meta" id="mcp-notice" role="status"></p>
+            <div id="mcp-approval" hidden>
+              <p id="mcp-consent-text"></p>
+              <div class="rhea-controls">
+                <button class="editorial-action" id="mcp-approve" type="button">Autorizar leitura</button>
+                <button class="editorial-action" id="mcp-allow-propose" type="button" hidden>Permitir propostas</button>
+                <button class="editorial-action rhea-primary" id="mcp-allow-organize" type="button" hidden>Permitir leitura e organização</button>
+                <button class="editorial-action" id="mcp-deny" type="button">Recusar</button>
+              </div>
+            </div>
+            <ul id="mcp-grants" class="file-list" aria-label="Conexões autorizadas"></ul>
+            <div class="rhea-controls">
+              <button class="editorial-action" id="mcp-revoke-all" type="button" hidden>Revogar minhas autorizações</button>
+              
+            </div>
+          <details class="assistant-advanced">
+            <summary>Avançado</summary>
+            <div class="rhea-controls"><button type="button" id="mcp-refresh" class="editorial-action">Atualizar conexões</button>
+              <button class="editorial-action" id="mcp-revoke-global" type="button" hidden>Revogação de emergência da instância</button></div>
             <p class="meta" id="mcp-policy"></p>
             <details id="mcp-security-details" hidden>
               <summary>Identidade, convites e atividade</summary>
@@ -235,26 +254,17 @@ Astro.csp?.insertDirective("media-src 'self' blob:");
               <ul id="mcp-invites" class="file-list" aria-label="Convites"></ul>
               <ul id="mcp-events" class="file-list" aria-label="Atividade de segurança"></ul>
             </details>
+          </details>
+          <div hidden>
             <form id="mcp-provision" class="rhea-controls" hidden>
               <label>Cliente OAuth <select id="mcp-client" name="client"></select></label>
               <label>Nome da conexão <input name="label" maxlength="60" placeholder="Ex.: ChatGPT Business"></label>
               <button type="submit" class="editorial-action">Preparar conexão</button>
             </form>
-            <div id="mcp-approval" hidden>
-              <p id="mcp-consent-text"></p>
-              <div class="rhea-controls">
-                <button class="editorial-action" id="mcp-approve" type="button">Autorizar leitura</button>
-                <button class="editorial-action" id="mcp-allow-propose" type="button" hidden>Permitir propostas</button>
-                <button class="editorial-action rhea-primary" id="mcp-allow-organize" type="button" hidden>Permitir leitura e organização</button>
-                <button class="editorial-action" id="mcp-deny" type="button">Recusar</button>
-              </div>
-            </div>
-            <p class="meta">O assistente não informa o dispositivo. Você pode nomear cada conexão; o nome fica salvo somente neste navegador.</p>
-            <ul id="mcp-grants" class="file-list" aria-label="Conexões autorizadas"></ul>
-            <div class="rhea-controls">
-              <button class="editorial-action" id="mcp-revoke-all" type="button" hidden>Revogar minhas autorizações</button>
-              <button class="editorial-action" id="mcp-revoke-global" type="button" hidden>Revogação de emergência da instância</button>
-            </div>
+            <select id="assistant-provider"><option value="gpt">ChatGPT</option><option value="claude">Claude</option><option value="gemini">Gemini</option></select>
+            <p id="assistant-mcp-state"></p>
+            <input id="mcp-endpoint" type="url" readonly>
+          </div>
           </div>
           <div id="mcp-proposals" hidden>
             <div class="section-line"><h3>Propostas de alteração</h3>
@@ -262,38 +272,6 @@ Astro.csp?.insertDirective("media-src 'self' blob:");
             </div>
             <p class="meta" id="mcp-proposal-status" role="status"></p>
             <ul id="mcp-proposal-list" class="file-list" aria-label="Propostas dos assistentes"></ul>
-          </div>
-          <label for="assistant-provider" id="assistant-provider-label">Assistente</label>
-          <div id="assistant-brand-tabs" class="rhea-provider-tabs" role="group" aria-label="Selecionar assistente" hidden>
-            {[['gpt', 'ChatGPT'], ['claude', 'Claude'], ['gemini', 'Gemini']].map(([provider, label]) => <button type="button" class="editorial-action rhea-provider-tab" data-provider={provider} aria-pressed={provider === 'gpt' ? 'true' : 'false'}><BrandIcon provider={provider} />{label}</button>)}
-          </div>
-          <select id="assistant-provider">
-            <option value="gpt">ChatGPT</option><option value="claude">Claude</option><option value="gemini">Gemini</option>
-          </select>
-          <div class="assistant-modes">
-            <div class="assistant-onboarding">
-              <h3 class="rhea-branded-heading" id="assistant-brand-title" aria-live="polite"><img class="rhea-brand-icon" id="assistant-brand-logo" src="/rhea-ui/brands/gpt.svg" alt="" width="24" height="24" /><span id="assistant-brand-name">ChatGPT</span></h3>
-              <p id="assistant-mcp-state" class="meta" role="status">Consultando as autorizações MCP.</p>
-              <label for="mcp-endpoint">URL do MCP</label>
-              <div class="mcp-address">
-                <input id="mcp-endpoint" type="url" placeholder="Gateway ainda indisponível" readonly spellcheck="false">
-              </div>
-              <ol id="mcp-steps" class="mcp-steps"></ol>
-              <a id="mcp-setup-guide" href="https://developers.openai.com/plugins/deploy/connect-chatgpt" target="_blank" rel="noopener noreferrer">Guia oficial · ChatGPT</a>
-              <div class="rhea-controls">
-                <a class="editorial-action" id="assistant-external" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Abrir ChatGPT ↗</a>
-                <button class="editorial-action rhea-primary" id="mcp-copy-prompt" type="button">Copiar mensagem para o chat</button>
-              </div>
-              <details id="mcp-message">
-                <summary>Ver mensagem pronta</summary>
-                <textarea id="mcp-message-text" rows="5" readonly aria-label="Mensagem pronta para o assistente"></textarea>
-              </details>
-              <details id="mcp-cli" hidden>
-                <summary>Configuração do Gemini CLI</summary>
-                <textarea id="mcp-cli-json" rows="7" readonly aria-label="Configuração do Gemini CLI"></textarea>
-              </details>
-              <p class="meta" id="mcp-copy-status" role="status"></p>
-            </div>
           </div>
         </section>
       </main>

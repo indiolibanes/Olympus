@@ -32,6 +32,9 @@ function normalizeScope(scope, client, cfg) {
 }
 const hasScope = (grant, scope) => grant.scope?.split(' ').includes(scope);
 
+// Served publicly by the workspace host.
+const iconUrl = cfg => cfg.approval + '/rhea-ui/olympus-icon.svg';
+
 function resourceMetadata(cfg) {
   return { resource: cfg.resource, authorization_servers: [cfg.origin], scopes_supported: scopes(cfg),
     bearer_methods_supported: ['header'], resource_name: 'Olympus' };
@@ -138,7 +141,7 @@ async function mcp(request, cfg, db, fetcher, env) {
     if (typeof requested !== 'string') return rpcError(call.id, -32602, 'Invalid initialization');
     return rpc(call.id, { protocolVersion: versions.includes(requested) ? requested : versions[0],
       capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: 'rhea', title: 'Olympus', version: '0.9.2' } });
+      serverInfo: { name: 'rhea', title: 'Olympus', version: '0.9.2', icons: [{ src: iconUrl(cfg), mimeType: 'image/svg+xml' }] } });
   }
   if (call.method === 'ping') return rpc(call.id, {});
   const client = cfg.clients.get(grant.client);
@@ -204,6 +207,7 @@ export async function fetchGateway(request, env, fetcher = fetch) {
   const db = storage(cfg);
   try {
     if (request.method === 'GET') {
+      if (['/favicon.ico', '/favicon.svg'].includes(url.pathname)) return redirect(iconUrl(cfg));
       if (['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'].includes(url.pathname)) {
         return json(resourceMetadata(cfg));
       }
