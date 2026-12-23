@@ -43,7 +43,7 @@ function recentItems(items, row, batch, initial = false) {
   }));
 }
 
-export function mountFollowing({ api, pause, readHistory, getFilters, isBusy, open, exportBatch }) {
+export function mountFollowing({ api, pause, readHistory, getFilters, isBusy, isSending = () => false, open, exportBatch }) {
   const get = id => document.getElementById('iris-' + id);
   const follow = get('follow'), title = get('following-title'), update = get('following-update');
   const status = get('following-status'), list = get('following-tags'), grid = get('following-grid');
@@ -121,15 +121,15 @@ export function mountFollowing({ api, pause, readHistory, getFilters, isBusy, op
     const followed = rows.some(row => row.url === current?.url);
     follow.textContent = followed ? 'Tag acompanhada' : 'Acompanhar esta tag';
     follow.disabled = Boolean(job) || isBusy() || followed;
-    add.disabled = Boolean(job) || isBusy() || !links.value.trim();
+    add.disabled = Boolean(job) || isBusy() || (sendRecent.checked && isSending()) || !links.value.trim();
     add.textContent = sendRecent.checked ? 'Acompanhar e enviar ao Drive' : 'Acompanhar links';
     links.readOnly = Boolean(job);
     sendRecent.disabled = Boolean(job) || isBusy();
     update.disabled = Boolean(job) || isBusy() || !rows.length;
-    seen.disabled = Boolean(job) || isBusy() || !items.length;
+    seen.disabled = Boolean(job) || isBusy() || isSending() || !items.length;
     rightsLabel.hidden = !visible || resumable;
-    rights.disabled = locked;
-    exportView.show({ visible, running, resumable, disabled: locked || (!resumable && !rights.checked) });
+    rights.disabled = locked || isSending();
+    exportView.show({ visible, running, resumable, disabled: locked || isSending() || (!resumable && !rights.checked) });
   }
 
   function render({ syncTags = false } = {}) {
@@ -294,7 +294,7 @@ export function mountFollowing({ api, pause, readHistory, getFilters, isBusy, op
       render();
     }
 
-    if (send && added.size && !isBusy() && !document.hidden) {
+    if (send && added.size && !isBusy() && !isSending() && !document.hidden) {
       const keys = new Set(readRows().filter(row => added.has(row.url)).flatMap(row => row.items.filter(item => item.initial)
         .map(item => item.historyKey)));
       const items = visibleItems().filter(item => keys.has(item.historyKey));

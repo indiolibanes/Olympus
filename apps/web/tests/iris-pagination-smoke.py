@@ -584,6 +584,16 @@ with sync_playwright() as playwright:
         expect(cancel_transfer).to_have_text("Pausar envio ao Drive")
         expect(cancel_transfer).to_be_visible()
         if confirmed == 0:
+            # Reading another source does not wait for the running upload, and the upload stays in view.
+            expect(page.locator("#iris-scan")).to_be_enabled()
+            page.locator("#iris-url").fill("https://danbooru.donmai.us/posts?tags=scroll")
+            page.locator("#iris-scan").click()
+            expect(page.locator("#iris-grid li").first).to_contain_text("Illustration 1")
+            expect(page.locator("#iris-save-drive")).to_be_disabled()
+            expect(page.locator("#iris-pack")).to_be_disabled()
+            expect(progress).to_be_visible()
+            expect(cancel_transfer).to_be_visible()
+            expect(transfer_status).to_contain_text("Enviando arquivo 1 de 2")
             with page.expect_request(upload_chunk):
                 mock_drive(held_chunks.pop(0))
         else:
