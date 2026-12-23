@@ -63,15 +63,11 @@ python3 edge/build.py /tmp/scrinium-synthetic --synthetic
 node --test --test-force-exit edge/*.test.* tests/*.test.*
 ```
 
-For an authorized deployment, use the existing configuration provided by
-the operator (the current public OAuth client ID, optional default vault
-name, and Access issuer). Build with `python3 edge/build.py <fresh-output>`
-and `python3 edge/build-worker.py <worker-output>`. Generate a static asset
-manifest with `edge/manifest.mjs` and the pinned Wrangler-compatible BLAKE3
-algorithm. Deploy only the dedicated Worker, with the existing bindings
-and runtime settings, through the version and deployment APIs. Verify the
-active version and retain the previous version for rollback. Do not change
-the portfolio, Pages, Private, Share, OAuth grant or redirect configuration.
+Cloudflare Workers Builds deploys the dedicated Worker from `main`, with
+`apps/scrinium` as the root directory and `wrangler.jsonc` as configuration.
+Public build values and runtime settings stay in the dashboard. Retain the
+previous version for rollback. Do not change the portfolio, Pages, Private,
+Share, OAuth grant or redirect configuration.
 
 Source lineage: Scrinium Scriptorium fixes from Horologiarius PR #516.
 The original runtime.js, session.js and real-transport.js are preserved.
