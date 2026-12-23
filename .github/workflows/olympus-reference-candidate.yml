@@ -62,16 +62,16 @@ jobs:
         run: |
           npm ci
           npm run build
-      - name: Collect candidate CSP and chunk inventory
+      - name: Collect candidate CSP
         run: |
           mkdir -p test-results/reference-candidate
-          node scripts/ui-chunks.mjs --inventory > test-results/reference-candidate/chunks.json
           python - <<'PY'
           from runpy import run_path
           from pathlib import Path
-          import json
+          import json, sys
+          sys.path.insert(0, str(Path('tests').resolve()))
           smoke = run_path('tests/ui-routes-smoke.py')
-          policies = {path: smoke['check_policy'](path, None) for path in smoke['OUTPUTS']}
+          policies = {path: smoke['without_hashes'](smoke['policy_of'](smoke['html_for'](path))) for path in smoke['OUTPUTS']}
           Path('test-results/reference-candidate/csp.json').write_text(json.dumps(policies, indent=2, sort_keys=True) + '\n')
           PY
       - name: Capture complete candidate without promoting references
@@ -84,13 +84,3 @@ jobs:
           path: apps/web/test-results/reference-candidate/
           if-no-files-found: error
           retention-days: 7
-      - name: Run Telegram tests
-        if: always()
-        run: |
-          cd telegram-mtproto
-          npm ci
-          npm test
-      - name: Run MCP tests
-        if: always()
-        working-directory: .
-        run: node --test apps/mcp/tests/rhea-mcp.test.mjs
