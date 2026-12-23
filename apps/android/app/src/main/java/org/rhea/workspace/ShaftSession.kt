@@ -77,7 +77,7 @@ internal class ShaftSession private constructor(private val app: Context) {
 
     private fun run(stage: ShaftStage, work: suspend () -> Unit) {
         if (mutable.value.stage != null) return
-        val operation = LibraryWork.start(app, "Organizar biblioteca · Shaft", ShaftMigrationActivity::class.java) {
+        val operation = LibraryWork.start(app, "Organizar biblioteca local", ShaftMigrationActivity::class.java) {
             pause()
         }
         if (operation == null) {
@@ -92,7 +92,7 @@ internal class ShaftSession private constructor(private val app: Context) {
             } catch (error: CancellationException) {
                 throw error
             } catch (_: SecurityException) {
-                notice("Selecione Pictures novamente para permitir a leitura e a gravação.")
+                notice("Selecione a pasta novamente para permitir a leitura e a gravação.")
             } catch (error: IllegalArgumentException) {
                 notice(error.message ?: "Verifique a pasta selecionada.")
             } catch (error: IOException) {

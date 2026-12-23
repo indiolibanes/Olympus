@@ -53,8 +53,8 @@ class ShaftMigrationActivity : Activity() {
         val content = alphaRoot()
         content.layoutTransition = LayoutTransition()
         alphaBack(content, ::leave)
-        content.alphaAdd(alphaTitle("Organizar Shaft"), 16)
-        content.alphaAdd(alphaText("ShaftImages → Shaft/Illusts/Artista (ID)", 15, AlphaPalette.muted), 8)
+        content.alphaAdd(alphaTitle("Organizar ilustrações"), 16)
+        content.alphaAdd(alphaText("Selecione a pasta com imagens do Shaft, Pixiv ou Íris. A prévia agrupa os arquivos reconhecidos por artista, sem excluir arquivos.", 15, AlphaPalette.muted), 8)
         status = alphaText("", 16).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         content.alphaAdd(status, 24)
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -76,7 +76,7 @@ class ShaftMigrationActivity : Activity() {
         content.alphaAdd(secondary, 8)
         alternate = alphaButton("") {}
         content.alphaAdd(alternate, 8)
-        tree = preferences.getString("pictures", null)?.let(Uri::parse)
+        tree = (preferences.getString("folder", null) ?: preferences.getString("pictures", null))?.let(Uri::parse)
         uiScope.launch {
             session.state.collect { current ->
                 if (current.stage == null && current.leaveAfterPause) {
@@ -128,17 +128,18 @@ class ShaftMigrationActivity : Activity() {
         val count = session.state.value.scan?.ready?.count { it.name != it.targetName } ?: 0
         if (count == 0) return
         AlertDialog.Builder(this).setTitle("Renomear ${images(count)}?")
-            .setMessage("Somente os nomes confirmados pelo Pixiv serão alterados dentro de ShaftImages. Nenhum arquivo será excluído ou enviado. Ainda não há desfazer automático.")
+            .setMessage("Somente os nomes confirmados pelo Pixiv serão alterados dentro da pasta de origem. Nenhum arquivo será excluído ou enviado. Ainda não há desfazer automático.")
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Renomear") { _, _ -> tree?.let(session::rename) }
             .show()
     }
 
     private fun confirmMove() {
-        val ready = session.state.value.scan?.ready ?: return
+        val scan = session.state.value.scan ?: return
+        val ready = scan.ready
         val folders = previewFolders(ready).size
         AlertDialog.Builder(this).setTitle("Mover ${images(ready.size)}?")
-            .setMessage("Os arquivos saem de ShaftImages para ${counted(folders, "pasta", "pastas")} de artista. " +
+            .setMessage("Origem: ${scan.sourceLabel}. Destino: ${scan.destinationLabel}, em ${counted(folders, "pasta", "pastas")} de artista. " +
                 "Os nomes confirmados também serão ajustados. Ainda não há desfazer automático.")
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Mover") { _, _ -> tree?.let(session::move) }
@@ -149,8 +150,7 @@ class ShaftMigrationActivity : Activity() {
     private fun selectFolder() {
         val select = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
             addFlags(grants or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-            putExtra(DocumentsContract.EXTRA_INITIAL_URI,
-                DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Pictures"))
+            tree?.let { previous -> putExtra(DocumentsContract.EXTRA_INITIAL_URI, previous) }
         }
         try {
             startActivityForResult(select, 101)
@@ -166,17 +166,19 @@ class ShaftMigrationActivity : Activity() {
         val uri = data?.data ?: return
         try {
             ShaftStorage(applicationContext, uri)
-            contentResolver.takePersistableUriPermission(uri, grants)
+            val granted = (data?.flags ?: 0) and grants
+            if (granted != grants) throw SecurityException("Read and write required")
+            contentResolver.takePersistableUriPermission(uri, granted)
             tree?.takeUnless { it == uri }?.let { previous ->
                 runCatching { contentResolver.releasePersistableUriPermission(previous, grants) }
             }
             tree = uri
-            preferences.edit().putString("pictures", uri.toString()).apply()
+            preferences.edit().putString("folder", uri.toString()).remove("pictures").apply()
             session.check(uri)
         } catch (_: SecurityException) {
-            session.notice("Permita o acesso de leitura e gravação à pasta Pictures.")
+            session.notice("Permita o acesso de leitura e gravação à pasta selecionada.")
         } catch (error: IllegalArgumentException) {
-            session.notice(error.message ?: "Escolha Pictures no armazenamento do celular.")
+            session.notice(error.message ?: "Escolha uma pasta no armazenamento do celular.")
         }
     }
 
@@ -199,7 +201,8 @@ class ShaftMigrationActivity : Activity() {
         val uncertainPages = result?.entries?.count { it.disposition == ShaftDisposition.PAGE_UNCERTAIN } ?: 0
         val remaining = (result?.entries?.size ?: 0) - ready - pending - uncertainPages
         status.text = listOfNotNull(
-            if (tree == null) "Selecione Pictures. Somente os IDs das obras são consultados no Pixiv." else null,
+            if (tree == null) "Escolha qualquer pasta disponível no seletor do Android. Somente os IDs das obras são consultados no Pixiv." else null,
+            result?.let { "Origem: ${it.sourceLabel}\nDestino: ${it.destinationLabel}/Artista (ID)" },
             result?.let {
                 "${numbers.format(ready)} de ${images(it.entries.size)} " +
                     if (ready == 1) "pronta para mover." else "prontas para mover."
@@ -226,7 +229,7 @@ class ShaftMigrationActivity : Activity() {
             state.stage == ShaftStage.CHECKING -> action(primary, "Pausar consulta") { session.pause() }
             state.stage == ShaftStage.MOVING -> action(primary, "Pausar movimentação") { session.pause() }
             state.stage == ShaftStage.RENAMING -> action(primary, "Pausar renomeação") { session.pause() }
-            tree == null -> action(primary, "Selecionar Pictures", ::selectFolder)
+            tree == null -> action(primary, "Selecionar pasta", ::selectFolder)
             ready > 0 -> action(primary, "Mover ${images(ready)}", ::confirmMove)
             pending > 0 -> action(primary, "Retomar consultas") { tree?.let(session::check) }
             else -> action(primary, "Verificar a pasta") { tree?.let(session::check) }
@@ -247,7 +250,7 @@ class ShaftMigrationActivity : Activity() {
         }
         if (state.total == 0) {
             return when (state.stage) {
-                ShaftStage.CHECKING -> "Lendo as pastas do Shaft…"
+                ShaftStage.CHECKING -> "Lendo a pasta selecionada…"
                 ShaftStage.RENAMING -> "Preparando a renomeação…"
                 else -> "Preparando a movimentação…"
             }
