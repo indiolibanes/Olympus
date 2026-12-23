@@ -26,6 +26,24 @@ acknowledgement and never invents progress or a receipt.
 The Obsidian plugin version remains 0.5.2. The editor uses the same
 .zip.age format, profile and revision metadata.
 
+## Automatic convergence
+
+Normal automatic draft uploads wait for 30 seconds without edits and at
+least three minutes after the last confirmed publication. The timestamp
+is retained across reloads, scoped to the vault root and profile, without
+storing credentials. Manual synchronization and best-effort exit
+synchronization can run sooner. Idle polling checks Drive metadata every
+minute and resumes promptly on focus or network recovery. An unchanged
+head skips media downloads only after validating the complete revision
+graph and matching the confirmed receipt. Missing ancestry and changed
+receipts are not treated as successful no-ops.
+
+Pending Web drafts remain encrypted locally. Exit synchronization is
+best effort; the browser or operating system can suspend the page before
+the request completes. A later unlock resumes pending work. The Google
+access token may still require renewal; no persistent refresh token or
+always-running background service is introduced.
+
 ## Build and qualification
 
 From this directory:

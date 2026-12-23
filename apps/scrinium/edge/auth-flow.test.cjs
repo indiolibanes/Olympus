@@ -65,13 +65,14 @@ function setup({fastNetworkTimers=false}={}) {
   page.fetch=fixture.fetcher;
   page.fixture=fixture;
   const tick=ms=>{for(const [id,t] of [...timers]) if(t.ms===ms){timers.delete(id);t.fn();}};
+  const tickAsync=async ms=>{for(const [id,t] of [...timers])if(t.ms===ms){timers.delete(id);await t.fn();}};
   function userClick(id, action=()=>element(id).click?.()) {
     const target=element(id);
     if (target.disabled) return;
     for (const capture of captures) capture({target});
     if (!target.disabled) return action();
   }
-  return {page,fixture,element,flows,tick,run,sessionStore,localStore,userClick};
+  return {page,fixture,element,flows,tick,tickAsync,run,sessionStore,localStore,userClick,timerDelays:()=>[...timers.values()].map(t=>t.ms)};
 }
 
 async function seedAndConnect(ui, expires=3600) {
@@ -334,4 +335,72 @@ test('The decimal publish ceiling allows exactly 100 MB including the manifest a
   assert.doesNotThrow(()=>ui.run("checkNewRevisionSize(new Map([['Synthetic.md',{bytes:{length:99_999_999}}]]),new Uint8Array(1))"));
   assert.throws(()=>ui.run("checkNewRevisionSize(new Map([['Synthetic.md',{bytes:{length:99_999_999}}]]),new Uint8Array(2))"),/100 MB/);
   assert.equal(ui.run("maxNewRevisionBytes"),100_000_000);
+});
+
+test('idle polling validates full ancestry, skips media for an unchanged head and detects a missing parent',async()=>{
+  const ui=setup();
+  const key=await seedAndConnect(ui);
+  ui.element('key').value=key;await ui.page.host.syncNow();
+  const first=[...ui.fixture.records.keys()][0];
+  ui.page.host.setText('second synthetic revision');
+  await ui.page.host.syncNow();
+  assert.equal(ui.fixture.records.size,2);
+  let media=0;
+  const fetcher=ui.page.fetch;
+  ui.page.fetch=(url,options)=>{if(new URL(url).searchParams.get('alt')==='media')media++;return fetcher(url,options);};
+  await ui.tickAsync(60000);
+  assert.equal(media,0);
+  assert.equal(ui.fixture.records.size,2);
+  ui.fixture.records.delete(first); // deliberate synthetic history fault; no Drive DELETE request
+  await ui.tickAsync(60000);
+  assert.match(ui.page.host.status().error,/anterior.*ausente|histórico.*incompleto/i);
+  assert.equal(media,0);
+  assert.equal(ui.fixture.records.size,1);
+});
+
+test('idle polling cannot silently accept a changed confirmed receipt',async()=>{
+  const ui=setup();
+  const key=await seedAndConnect(ui);
+  ui.element('key').value=key;await ui.page.host.syncNow();
+  const row=[...ui.fixture.records.values()][0];
+  row.file.sha256Checksum='f'.repeat(64);
+  await ui.tickAsync(60000);
+  assert.match(ui.page.host.status().error,/revisão confirmada mudou/i);
+  assert.equal(ui.fixture.records.size,1);
+});
+
+test('idle graph rejects disconnected cycles, duplicate ids, missing parents and changed receipts',()=>{
+  const ui=setup();
+  const row=(id,parents=[])=>({id,parents,root:'synthetic',size:10,sha256:'a'.repeat(64)});
+  const anchor=row('head',['base']);
+  const check=rows=>{ui.page.testRows=rows;ui.page.testAnchor=anchor;return ui.run("validIdleHistory(testRows,'head',testAnchor)");};
+  assert.equal(check([row('base'),anchor]),true);
+  assert.equal(check([anchor]),false);
+  assert.equal(check([row('base'),anchor,row('cycle1',['cycle2']),row('cycle2',['cycle1'])]),false);
+  assert.equal(check([row('base'),anchor,anchor]),false);
+  assert.equal(check([row('base'),{...anchor,sha256:'b'.repeat(64)}]),false);
+});
+
+test('upload spacing is retained across reload as scoped, non-secret timing metadata',async()=>{
+  const ui=setup();
+  const key=await seedAndConnect(ui);
+  ui.element('key').value=key;await ui.page.host.syncNow();
+  ui.page.host.setText('confirmed synthetic edit');await ui.page.host.syncNow();
+  const entries=[...ui.localStore.entries()].filter(([key])=>key.startsWith('scrinium.upload-time.v1:'));
+  assert.equal(entries.length,1);
+  assert.ok(Number(entries[0][1])>0);
+  assert.equal(entries[0][0].includes(key),false);
+  assert.doesNotMatch(entries[0][1],/synthetic-preview/);
+  const next=setup();
+  next.page.fetch=ui.page.fetch;
+  for(const [name,value] of ui.localStore)next.localStore.set(name,value);
+  await next.page.load();
+  next.element('google').click();
+  await next.flows[0].callback(response);
+  next.element('vault-name').value='Scrinium Web QA';
+  next.element('key').value=key;
+  await next.page.host.syncNow();
+  next.page.host.setText('edit after reload');
+  assert.ok(next.timerDelays().some(ms=>ms>=170000 && ms<=180000));
+  assert.equal(ui.fixture.records.size,2);
 });

@@ -1,7 +1,6 @@
 """Exercise the built Assistant with a synthetic MCP API."""
 
 import json
-import re
 from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect
@@ -12,6 +11,8 @@ from support.ui_helpers import Held
 REQUEST = 'A' * 43
 PROOF = 'B' * 43
 RENEWED_PROOF = 'C' * 43
+DISCARDED_REQUEST = ('O pedido do assistente chegou sem uma conexão preparada e foi descartado. '
+                     'Toque em Conectar no assistente desejado e só depois inicie a conexão nele, neste navegador.')
 DECISIONS = ('#mcp-approve', '#mcp-allow-propose', '#mcp-allow-organize', '#mcp-deny')
 
 
@@ -22,6 +23,7 @@ class Assistant:
         self.grants = [dict(id='synthetic-grant', client='ChatGPT', provider='gpt',
                             scope='relay:read' if legacy else 'rhea:read', active=True,
                             persistent=True, expires=1796126400)]
+        self.clients = []
         self.posts = []
         self.pending = Held()
         self.hold_grants = False
@@ -44,7 +46,7 @@ class Assistant:
                           namespace='relay' if self.legacy else 'rhea')
             if not self.legacy:
                 result.update(mode='private', configured=True, owner=False, subject='synthetic-subject',
-                              identities=[], events=[], clients=[], invites=[], drive='connected')
+                              identities=[], events=[], clients=self.clients, invites=[], drive='connected')
             if self.hold_grants:
                 self.hold_grants = False
                 return self.pending.hold(route, json=result)
@@ -76,6 +78,9 @@ class Assistant:
         if request.method != 'POST' or not action.startswith('mcp-'):
             return False
         self.posts.append((action, request.post_data_json))
+        if action == 'mcp-start':
+            route.fulfill(json={'prepared': True})
+            return True
         if action == 'mcp-approve' and self.consent:
             result = (dict(callback='/olympus/#assistente') if self.approval_status == 200
                       else dict(error=f'Falha sintética HTTP {self.approval_status}.'))
@@ -95,32 +100,59 @@ class Assistant:
         return 'unhandled'
 
 
+def open_advanced(page):
+    advanced = page.locator('.assistant-advanced')
+    if not advanced.evaluate('element => element.open'):
+        advanced.locator(':scope > summary').click()
+    expect(page.locator('#mcp-refresh')).to_be_visible()
+
+
 def providers_and_plans(scenario, base, mock, snapshot=None):
     page = scenario.page
+    clients = [('gpt', 'ChatGPT'), ('claude', 'Claude'), ('gemini', 'Gemini'), ('antigravity', 'Antigravity')]
+    mock.clients = [dict(id='synthetic-' + key, label=name, provider=key, auth='oauth')
+                    for key, name in clients]
+    # Capture clipboard writes in this synthetic browser, without accessing the system clipboard.
+    page.add_init_script("""
+        window.syntheticClipboard = [];
+        Object.defineProperty(navigator, 'clipboard', {value: {
+            writeText: async text => { window.syntheticClipboard.push(text); }
+        }});
+    """)
     page.goto(base + '/olympus/#assistente')
     expect(page.locator('#assistant-mcp-state')).to_have_text('MCP autorizado · somente leitura.')
     expect(page.locator('#mcp-revoke-global')).to_be_hidden()
     expect(page.locator('#mcp-endpoint')).to_have_value('https://mcp.example.test/mcp')
-    expect(page.locator('#mcp-message-text')).to_have_value(
-        re.compile('rhea_connection_status'))
+    expect(page.locator('#mcp-endpoint')).to_have_attribute('data-namespace', 'rhea')
+    expect(page.get_by_role('list', name='Dispositivos conectados a ChatGPT')).to_contain_text('Somente leitura')
     if snapshot:
         snapshot('read-only', page.locator('#assistente'))
-    page.get_by_role('button', name='Claude', exact=True).click()
-    expect(page.locator('#assistant-brand-name')).to_have_text('Claude')
-    expect(page.locator('#assistant-mcp-state')).to_have_text('Sem autorização MCP nesta sessão.')
-    page.get_by_role('button', name='Gemini', exact=True).click()
-    expect(page.locator('#assistant-brand-name')).to_have_text('Gemini CLI')
-    expect(page.locator('#mcp-cli')).to_be_visible()
-    config = json.loads(page.locator('#mcp-cli-json').input_value())
-    assert config['mcpServers']['rheaDrive']['oauth']['scopes'] == ['rhea:read']
-    expect(page.locator('#mcp-approval')).to_be_hidden()
+    page.get_by_role('button', name='Copiar URL do MCP').click()
+    expect(page.locator('#mcp-copy-status')).to_have_text('URL copiada.')
+    assert page.evaluate('window.syntheticClipboard') == ['https://mcp.example.test/mcp']
+    expect(page.locator('#assistant-brand-tabs')).to_be_hidden()
+    expected = []
+    for key, name in clients:
+        button = page.get_by_role('button', name='Conectar ' + name, exact=True)
+        button.focus()
+        button.press('Enter')
+        expected.append(('mcp-start', {'client': 'synthetic-' + key, 'label': name}))
+        expect(page.locator('#mcp-notice')).to_contain_text('Agora inicie a autorização em ' + name)
+        assert mock.posts == expected
+        expect(page.locator('#mcp-approval')).to_be_hidden()
+    expect(page.locator('#mcp-copy-status')).to_contain_text('Configuração do Antigravity copiada')
+    config = json.loads(page.evaluate('window.syntheticClipboard.at(-1)'))
+    assert config == {'mcpServers': {'olympus': {'serverUrl': 'https://mcp.example.test/mcp',
+                                                'oauth': {'clientId': 'synthetic-antigravity'}}}}
     page.get_by_role('button', name='Revisar esta proposta').click()
     expect(page.get_by_role('button', name='Confirmar destino')).to_be_visible()
-    assert mock.posts == [('mcp-plan-review', {'id': 'synthetic-plan'})]
+    expected.append(('mcp-plan-review', {'id': 'synthetic-plan'}))
+    assert mock.posts == expected
     page.get_by_role('button', name='Confirmar destino').click()
     link = page.get_by_role('link', name='Abrir pasta e selecionar o arquivo')
     expect(link).to_have_attribute('href', '/olympus/arquivos?folder=synthetic-folder#explorador')
-    assert mock.posts[1] == ('mcp-plan-execute', {'id': 'synthetic-plan', 'confirmed': True})
+    expected.append(('mcp-plan-execute', {'id': 'synthetic-plan', 'confirmed': True}))
+    assert mock.posts == expected
     scenario.assert_clean()
 
 
@@ -128,10 +160,14 @@ def legacy_namespace(scenario, base):
     page = scenario.page
     page.goto(base + '/olympus/arquivos/#assistente')
     expect(page.locator('#assistant-mcp-state')).to_have_text('MCP autorizado · somente leitura.')
+    expect(page.locator('#mcp-endpoint')).to_have_attribute('data-namespace', 'relay')
+    expect(page.get_by_role('list', name='Dispositivos conectados a ChatGPT')).to_contain_text('Somente leitura')
     expect(page.locator('#mcp-security-details')).to_be_hidden()
+    expect(page.locator('#mcp-revoke-all')).to_be_hidden()
+    expect(page.locator('#mcp-revoke-global')).to_be_hidden()
     page.get_by_role('button', name='Gemini', exact=True).click()
-    config = json.loads(page.locator('#mcp-cli-json').input_value())
-    assert config['mcpServers']['rheaDrive']['oauth']['scopes'] == ['relay:read']
+    expect(page.locator('#mcp-copy-status')).to_have_text('Gemini ainda não está disponível.')
+    assert not scenario.api.posts
     scenario.assert_clean()
 
 
@@ -141,10 +177,11 @@ def provider_select_without_brand_tabs(scenario, base):
     page.locator('#assistant-brand-tabs').evaluate('tabs => tabs.remove()')
     page.evaluate("location.hash = '#assistente'")
     expect(page.locator('#assistant-mcp-state')).to_have_text('MCP autorizado · somente leitura.')
-    expect(page.locator('#assistant-provider-label')).to_be_visible()
-    page.locator('#assistant-provider').select_option('gemini')
-    expect(page.locator('#assistant-brand-name')).to_have_text('Gemini CLI')
-    expect(page.locator('#mcp-cli')).to_be_visible()
+    expect(page.get_by_role('list', name='Dispositivos conectados a ChatGPT')).to_contain_text('Somente leitura')
+    expect(page.get_by_role('button', name='Copiar URL do MCP')).to_be_visible()
+    expect(page.locator('#assistant-provider')).to_be_hidden()
+    expect(page.get_by_role('button', name='Revisar esta proposta')).to_be_visible()
+    assert not scenario.api.posts
     scenario.assert_clean()
 
 
@@ -169,6 +206,7 @@ def consent(scenario, base, mock, *, revalidate=False, accepted=True):
     approve = page.locator('#mcp-approve')
     assert not mock.posts
     if revalidate:
+        open_advanced(page)
         mock.hold_grants = True
         with page.expect_request(base + API + '/mcp-grants'):
             page.locator('#mcp-refresh').click()
@@ -205,7 +243,7 @@ def approval_error(scenario, base, mock, status):
     elif status == 404:
         mock.review_missing = True
         mock.pending.release()
-        expect(page.locator('#mcp-notice')).to_have_text('Solicitação expirada.')
+        expect(page.locator('#mcp-notice')).to_have_text(DISCARDED_REQUEST)
         expect(page.locator('#mcp-approval')).to_be_hidden()
         assert page.evaluate("sessionStorage.getItem('rhea-mcp-request')") is None
     else:
@@ -231,6 +269,7 @@ def approval_error(scenario, base, mock, status):
 def superseded_review(scenario, base, mock):
     page = scenario.page
     open_consent(page, base)
+    open_advanced(page)
     mock.hold_review = True
     with page.expect_request(lambda request: '/mcp-review?' in request.url):
         page.locator('#mcp-refresh').click()
@@ -254,6 +293,7 @@ def stale_plans(scenario, base, mock):
     mock.hold_plans = True
     with page.expect_request(base + API + '/mcp-plans'):
         page.goto(base + '/olympus/#assistente')
+    open_advanced(page)
     mock.grants_unavailable = True
     page.locator('#mcp-refresh').click()
     expect(page.locator('#mcp-notice')).to_have_text('Conexões temporariamente indisponíveis.')
@@ -268,7 +308,7 @@ def expired_consent(scenario, base, mock):
     mock.review_missing = True
     page = scenario.page
     page.goto(base + '/olympus/?mcp_request=' + REQUEST + '#mcp-review')
-    expect(page.locator('#mcp-notice')).to_have_text('Solicitação expirada.')
+    expect(page.locator('#mcp-notice')).to_have_text(DISCARDED_REQUEST)
     expect(page.locator('#mcp-approval')).to_be_hidden()
     assert page.evaluate("sessionStorage.getItem('rhea-mcp-request')") is None
     assert not mock.posts

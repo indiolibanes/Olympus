@@ -15,6 +15,41 @@ revisionStream = function(files, manifest, recipient) {
   return originalRevisionStream(files, manifest, recipient);
 };
 
+// An unchanged head is only a no-op if the complete listed graph is valid.
+function validIdleHistory(records, id, confirmed) {
+  if (!confirmed || !id) return false;
+  const graph = new Map(records.map(row => [row.id, row]));
+  if (graph.size !== records.length) return false;
+  const head = graph.get(id);
+  if (!head || head.root !== confirmed.root || head.size !== confirmed.size || head.sha256 !== confirmed.sha256) return false;
+  const degrees = new Map(), children = new Map();
+  for (const row of records) {
+    degrees.set(row.id, row.parents.length);
+    for (const parent of row.parents) {
+      if (!graph.has(parent)) return false;
+      if (!children.has(parent)) children.set(parent, []);
+      children.get(parent).push(row.id);
+    }
+  }
+  const heads = records.filter(row => !children.has(row.id));
+  if (heads.length !== 1 || heads[0].id !== id) return false;
+  const ready = records.filter(row => !degrees.get(row.id)).map(row => row.id);
+  let visited = 0;
+  while (ready.length) {
+    const next = ready.pop();
+    visited++;
+    for (const child of children.get(next) ?? []) {
+      const degree = degrees.get(child) - 1;
+      degrees.set(child, degree);
+      if (!degree) ready.push(child);
+    }
+  }
+  return visited === records.length;
+}
+function sameRevisionReceipt(left, right) {
+  return left.id === right.id && left.root === right.root && left.size === right.size && left.sha256 === right.sha256;
+}
+
 (() => {
   const scope = 'https://www.googleapis.com/auth/drive.file';
   const params=new URLSearchParams(window.location?.hash?.slice(1)??'');
@@ -346,10 +381,32 @@ revisionStream = function(files, manifest, recipient) {
   function track(transport) {
     const mark = (name, fn) => (...args) => { stage = name; return fn(...args); };
     const {drive, service} = transport;
+    const confirmed = new Map();
+    const remember = record => {
+      if (!record?.id || !record.sha256) return;
+      const previous = confirmed.get(record.id);
+      if (previous && !sameRevisionReceipt(previous, record))
+        throw Error('A revisão confirmada mudou no Drive.');
+      confirmed.delete(record.id);
+      confirmed.set(record.id, {id:record.id, root:record.root, size:record.size, sha256:record.sha256});
+      while (confirmed.size > 8) confirmed.delete(confirmed.keys().next().value);
+    };
     return {
       ...transport,
-      drive:{...drive, root:mark('folder', drive.root), confirm:mark('confirm', drive.confirm),
-        reserve:mark('reserve', drive.reserve)},
+      confirmedRevision:id=>confirmed.get(id),
+      async publish(reservation, stream) {
+        const record=await transport.publish(reservation,stream);
+        remember(record);
+        return record;
+      },
+      drive:{...drive, root:mark('folder', drive.root), async confirm(record) {
+        stage='confirm';
+        const previous=confirmed.get(record.id);
+        if (previous && !sameRevisionReceipt(previous, record)) throw Error('A revisão confirmada mudou no Drive.');
+        const ok=await drive.confirm(record);
+        if (ok) remember(record);
+        return ok;
+      }, reserve:mark('reserve', drive.reserve)},
       service:{...service,
         call:(url, options) => { stage = stageOf(url, options); return service.call(url, options); },
         media:mark('download', service.media)}
@@ -360,8 +417,10 @@ revisionStream = function(files, manifest, recipient) {
     return async(reservation,stream)=>{
       stage='upload';
       uploadFailure=undefined;
-      await publishHorologiarius(drive,service,reservation,stream);
+      const receipt=await publishHorologiarius(drive,service,reservation,stream);
+      rememberUpload(reservation.root,reservation.sync.scriniumSync);
       stage='confirm';
+      return receipt;
     };
   }
 
@@ -518,7 +577,7 @@ revisionStream = function(files, manifest, recipient) {
     clearTimeout(autoTimer);
     clearTimeout(draftTimer);
     draftsReady = ownsDrafts = draftsKept = false;
-    unsentSince = lastUpload = 0;
+    lastDraftEdit = lastUpload = 0;
     closeMetadata();
     session?.close();
     session = current = unlockedIdentity = undefined;
@@ -814,19 +873,33 @@ revisionStream = function(files, manifest, recipient) {
   window.addEventListener('focus',resumeSync);
   document.addEventListener?.('visibilitychange',()=>{
     if (!document.hidden) return resumeSync();
-    if (hasDraft()) void flushDrafts();
-    if (hasDraft() && unlockedIdentity && usable() && !activity && !key.value) void synchronize(true);
+    leaveTab();
   });
+  function leaveTab() {
+    if (!hasDraft()) return;
+    void flushDrafts();
+    if (unlockedIdentity && usable() && !activity && !key.value) void synchronize(true);
+  }
   // Every upload is a whole new revision, so edits are grouped: at least three minutes between uploads
   // while writing. The device copy covers the text in between; leaving the tab or the sync button send now.
-  const quietBeforeUpload = 30000, uploadSpacing = 180000;
-  let unsentSince = 0, lastUpload = 0, autoGeneration = 0;
+  const quietBeforeUpload = 30000, uploadSpacing = 180000, idlePoll = 60000;
+  let lastDraftEdit = 0, lastUpload = 0, autoGeneration = 0;
   function draftDelay(now = Date.now()) {
-    const pause = unsentSince && now - unsentSince >= uploadSpacing ? 1200 : quietBeforeUpload;
-    return Math.max(pause, lastUpload + uploadSpacing - now);
+    return Math.max(0, lastDraftEdit + quietBeforeUpload - now, lastUpload + uploadSpacing - now);
+  }
+  function uploadTimeKey(root, profile) { return 'scrinium.upload-time.v1:' + root + ':' + profile; }
+  function readUploadTime(root, profile) {
+    try {
+      const stamp=Number(localStorage.getItem(uploadTimeKey(root,profile)));
+      return Number.isSafeInteger(stamp) && stamp>0 ? Math.min(stamp,Date.now()) : 0;
+    } catch { return 0; }
+  }
+  function rememberUpload(root, profile) {
+    lastUpload=Date.now();
+    try { localStorage.setItem(uploadTimeKey(root,profile),String(lastUpload)); } catch { /* Scheduling still works in memory. */ }
   }
   function scheduleEdit() {
-    unsentSince ||= Date.now();
+    lastDraftEdit=Date.now();
     scheduleAuto(draftDelay());
     keepDrafts();
   }
@@ -840,17 +913,15 @@ revisionStream = function(files, manifest, recipient) {
       const legacy = await drive.legacyRoot?.();
       const roots = [connection.root, ...(legacy && legacy !== connection.root ? [legacy] : [])];
       const list = (await Promise.all(roots.map(root => ScriniumSync.revisions(service, root, profile, false, true)))).flat();
-      const parents = new Set(list.flatMap(item => item.parents));
-      const heads = list.filter(item => !parents.has(item.id));
-      return heads.length === 1 && heads[0].id === head;
+      return validIdleHistory(list,head,connection.transport.confirmedRevision(head));
     } catch { return false; /* The full synchronization reports the problem. */ }
   }
-  function scheduleAuto(delay=15000) {
+  function scheduleAuto(delay=idlePoll) {
     clearTimeout(autoTimer);
     const generation = ++autoGeneration;
     if (!unlockedIdentity || !usable() || retryBlocked) return;
     autoTimer=setTimeout(async()=>{
-      if (!unlockedIdentity || !usable()) return;
+      if (generation !== autoGeneration || !unlockedIdentity || !usable()) return;
       if (document.hidden || activity || syncNow.disabled || key.value) return scheduleAuto(5000);
       if (!hasDraft()) {
         const unchanged = await remoteUnchanged();
@@ -896,7 +967,7 @@ revisionStream = function(files, manifest, recipient) {
       createNote.click();
     }
   });
-  window.addEventListener('pagehide',()=>{ if (hasDraft()) void flushDrafts(); });
+  window.addEventListener('pagehide',leaveTab);
   window.addEventListener('beforeunload',event=>{
     if (!hasDraft()) return;
     event.preventDefault();
@@ -953,15 +1024,13 @@ revisionStream = function(files, manifest, recipient) {
         openedName=discovered.name;
         attachments=discovered.matches[0].include;
         profile=discovered.matches[0].profile;
+        lastUpload=readUploadTime(root.id,profile);
         session?.close();
         session=newVaultSession();
       }
       stage = 'reconcile';
       const before = new Map(session.notes().map(path=>[path,session.read(path)]));
-      unsentSince = 0;
-      const sending = hasDraft();
       const result=await session.sync(identity);
-      if (sending) lastUpload = Date.now();
       // Offer the key to the browser's password manager on first unlock. The browser asks the
       // person; the page itself never writes the key to storage.
       try {
@@ -1000,7 +1069,7 @@ revisionStream = function(files, manifest, recipient) {
       retries=0; syncError='';
       receipts.unshift({at:Date.now(),notes:paths.length,conflicts:result.conflicts.length,profile:profile.slice(0,8)});
       receipts.length=Math.min(receipts.length,20);
-      scheduleAuto(hasDraft() ? draftDelay() : 15000);
+      scheduleAuto(hasDraft() ? draftDelay() : idlePoll);
       if (recovered.length) {
         scheduleEdit();
         say('Rascunho recuperado deste aparelho: ' + recovered.join(', ') + '. O envio ao Drive começa em instantes.', 'ok');
@@ -1008,7 +1077,7 @@ revisionStream = function(files, manifest, recipient) {
         say('Sincronização concluída. Versões em conflito preservadas: ' + result.conflicts.join(', '), 'conflict');
       } else say('Sincronização concluída · pasta '+tail(root.id)+' · perfil '+profile.slice(0,8)+' · '+paths.length+' notas · automático ativo.', 'ok');
     } catch (error) {
-      if (hasDraft()) { unsentSince ||= Date.now(); void flushDrafts(); }
+      if (hasDraft()) { lastDraftEdit ||= Date.now(); void flushDrafts(); }
       const f=relevantFailure(error);
       const message=explain(error);
       syncError=message;
@@ -1017,8 +1086,9 @@ revisionStream = function(files, manifest, recipient) {
       if (unlockedIdentity && usable() && identity===unlockedIdentity && ![401,403].includes(error.status) && !retryBlocked) {
         const seconds=Math.min(60,5*2**Math.min(retries++,4));
         retrying=true;
-        scheduleAuto(seconds*1000);
-        say(message+' Nova tentativa em '+seconds+' s.','error');
+        const delay=Math.max(seconds*1000,hasDraft()?draftDelay():0);
+        scheduleAuto(delay);
+        say(message+' Nova tentativa em '+Math.ceil(delay/1000)+' s.','error');
       } else say(message,'error');
     }
     finally {

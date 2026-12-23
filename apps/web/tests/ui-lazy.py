@@ -198,7 +198,7 @@ if __name__ == '__main__':
             folder(harness, viewport)
             models(harness, viewport)
             scene(harness, viewport)
-    print(f'22 initial visits and 8 first uses passed in {monotonic()-start:.3f}s')
+    print(f'{len(routes.OUTPUTS) * len(VIEWPORTS)} initial visits and 8 first uses passed in {monotonic()-start:.3f}s')
     with sync_playwright() as pw, Harness(pw) as harness:
         for viewport in VIEWPORTS:
             solar_caption(harness, viewport)

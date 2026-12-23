@@ -91,10 +91,11 @@ test('uploads are grouped into intervals of a few minutes', () => {
   const vault = source('web/vault.js');
   const code = vault.slice(vault.indexOf('  const quietBeforeUpload'), vault.indexOf('  function scheduleEdit'));
   const page = vm.createContext({Date, Math});
-  const delay = (unsentSince, lastUpload, now) =>
-    vm.runInContext(`(() => {${code}; unsentSince = ${unsentSince}; lastUpload = ${lastUpload}; return draftDelay(${now}); })()`, page);
+  const delay = (lastDraftEdit, lastUpload, now) =>
+    vm.runInContext(`(() => {${code}; lastDraftEdit = ${lastDraftEdit}; lastUpload = ${lastUpload}; return draftDelay(${now}); })()`, page);
   assert.equal(delay(1000000, 0, 1000000), 30000);
   assert.equal(delay(1010000, 1000000, 1020000), 160000);
-  assert.equal(delay(1000000, 900000, 1190000), 1200);
-  assert.equal(delay(1100000, 900000, 1110000), 30000);
+  assert.equal(delay(1189999, 900000, 1190000), 29999);
+  assert.equal(delay(1159999, 900000, 1190000), 0);
+  assert.equal(delay(1100000, 900000, 1110000), 20000);
 });

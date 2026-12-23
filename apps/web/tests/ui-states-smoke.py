@@ -133,7 +133,7 @@ def workspace(scenario, drive):
     if drive.case != 'renewal':
         check_listing(scenario, drive, status, page.locator('#explorer-refresh'),
                       page.locator('#explorer-files'), ['#explorer-files'] * 2,
-                      'Consultando o Google Drive', 'Não foi possível alcançar a API da RHEA')
+                      'Consultando o Google Drive', 'Não foi possível alcançar a API do Olympus')
 
 
 class MobileDrive(Drive):
@@ -235,7 +235,7 @@ def explorer(scenario, drive):
         open_collection(page)
     check_listing(scenario, drive, page.locator('#gd-status'), page.locator('#gd-refresh'),
                   page.locator('#gd-files'), ['#gd-files', '#gd-folders'],
-                  'Carregando…', 'Não foi possível alcançar a RHEA. Confira a conexão.')
+                  'Carregando…', 'Não foi possível alcançar o Olympus. Confira a conexão.')
 
 
 def run(harness, routes, check, cases, api=Drive):
