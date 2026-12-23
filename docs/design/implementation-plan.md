@@ -5,7 +5,7 @@ are independent of each other after phase 0.
 
 | Phase | Branch | Content | Accept when |
 | --- | --- | --- | --- |
-| 0 | this folder | Review tokens and the visual board; answer D1 to D5. | Owner approves. |
+| 0 | this folder | Review tokens and the visual board; answer D2 to D5. | Owner approves. |
 | 1 | `feat/android-design-tokens` | Skin attribute, palettes, fonts, shapes, spacing. | Unit tests, lint, APK; every screen captured on a device. |
 | 2 | `feat/android-design-components` | Field, row, status, progress, header. | Same, plus TalkBack and font scale 2.0. |
 | 3 | `feat/android-motion` | `OlympusMotion`, dialog animations. | Same, plus a run with animations off. |
@@ -18,7 +18,7 @@ are independent of each other after phase 0.
 
 | ID | Question | Recommendation |
 | --- | --- | --- |
-| D1 | Android module colours: web page palettes, or keep the darker navigation-pill variants from PR #297? | Web page palettes: one source. |
+| D1 | Android module colours. | **Decided:** web palettes, keeping Android conventions ([detail](android.md)). |
 | D2 | Remove the unreached Compose screens and other dead Android code? | Remove, in its own `chore/` branch. |
 | D3 | Offer Terra and Marfim on Android? | Later; ship Floresta first. |
 | D4 | Keep the English published collection on Nuvem? | Translate unless it is meant for an English-speaking audience. |

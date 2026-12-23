@@ -37,7 +37,7 @@ says what to do. Android: style `EditText` once in a helper; do not rely on the 
 | --- | --- | --- |
 | Card / panel | `radius.surface`, `surface`, 1 px `outlineVariant` | `space.4` phone, `space.5` wide |
 | Module tile | card with icon 24, title `type.subtitle`, description `type.bodySmall` | `space.3` |
-| Dialog | `radius.dialog`, `surfaceContainer` | `space.5` |
+| Dialog | `radius.dialog`, `surface`; Android keeps the system dialog shape | `space.5` |
 | Tag / badge | `radius.tag` or pill, `accentContainer` | `space.1` by `space.3` |
 
 `outlineVariant` is decorative. A border that identifies a control uses `outline`.

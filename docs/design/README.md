@@ -33,7 +33,8 @@ Brand marks stay defined in [the identity guide](../brand/IDENTITY.md).
 
 ## Canonical choices
 
-- The web tones and module pages are the reference. Android moves to them.
+- Colours come from the web tones and module pages. Android keeps its own shapes, control size,
+  gradients, themed dialogs and platform behaviour.
 - Headings are EB Garamond 400, interface text is Atkinson Hyperlegible, technical labels are
   IBM Plex Mono. Source Serif is retired.
 - Corners: 6 tag, 12 control, 16 surface, 20 dialog, pill. These extend the Android alpha shapes.

@@ -3,59 +3,71 @@
 The app is on `main` (`apps/android`). Keep the View screens: they are what ships. No Compose
 migration and no new dependency.
 
+## Decision: web colours, Android conventions
+
+The owner chose the web palettes for Android while keeping the app's own standard.
+
+| From the web | Stays as Android does it today |
+| --- | --- |
+| Colour values of the workspace and module pages | `AlphaSkin` with the same nine fields, so screens keep their calls |
+| EB Garamond headings | Shapes 6 / 12 / 16 and 48 dp controls |
+| Status colours | Full-screen and tile gradient for module skins (`moduleSurface`) |
+| | Ripple, system dialogs and system bars tinted per module through themes |
+| | Android dialog fill equal to the card colour |
+| | Platform back, activity transitions and animator settings |
+
 ## What to copy
 
-| From | To |
-| --- | --- |
-| `dist/android/java/OlympusTokens.kt` | `app/src/main/java/org/rhea/workspace/` |
-| `android-kit/OlympusMotion.kt` | same folder |
-| `dist/android/res/values/olympus_tokens.xml` | `res/values/` |
-| `dist/android/res/interpolator/*`, `dist/android/res/anim/*` | `res/interpolator/`, `res/anim/` |
+| From | To | Note |
+| --- | --- | --- |
+| `dist/android/java/AlphaSkin.kt` | `app/src/main/java/org/rhea/workspace/` | replaces the current file |
+| `dist/android/java/OlympusTokens.kt` | same folder | new |
+| `android-kit/OlympusMotion.kt` | same folder | new |
+| `android-kit/AlphaSkinTest.kt` | `app/src/test/java/org/rhea/workspace/` | replaces the current test |
+| `dist/android/res/values/styles.xml` | `res/values/` | replaces the current file |
+| `dist/android/res/values/attrs.xml`, `olympus_tokens.xml` | `res/values/` | new |
+| `dist/android/res/interpolator/*` | `res/interpolator/` | new |
+| `dist/android/res/anim/*` | `res/anim/` | replaces the dialog pair |
 
-Both Kotlin files compile with Kotlin 2.1.20 against the API 35 classes of
-`robolectric/android-all`. A Gradle build, lint and device run are still to do.
+Then edit two existing files. Without these the build fails on the removed `fromAccent`.
 
-## Skin resolution: change this first
-
-`AlphaSkin.fromAccent` identifies a module by its accent colour. In the web palettes MEGA, Íris
-and Meu Drive all use a white accent, so the lookup would pick the wrong module. Replace it with a
-theme attribute:
-
-```xml
-<!-- res/values/attrs.xml -->
-<resources><attr name="olympusSkin" format="integer" /></resources>
-
-<!-- in each theme: 0 workspace, 1 Íris, 2 MEGA, 3 Telegram, 4 Drive -->
-<item name="olympusSkin">1</item>
-```
+In `AlphaViews.kt`, replace `alphaSkin()`:
 
 ```kotlin
 internal fun Context.alphaSkin(): AlphaSkin {
     val value = TypedValue()
     val found = theme.resolveAttribute(R.attr.olympusSkin, value, true)
-    return AlphaSkin.entries.getOrElse(if (found) value.data else 0) { AlphaSkin.RHEA }
+    return AlphaSkin.fromIndex(if (found) value.data else 0)
 }
 ```
 
-Update `AlphaSkinTest` to the new lookup and keep its contrast assertions, adding
-`outline` on `card` at 3:1.
+The theme attribute is needed because MEGA, Íris and Meu Drive share a white accent in the web
+palettes, so the accent can no longer identify a module.
 
-## Palette mapping
+In `AndroidManifest.xml`, give `NativeDriveActivity` the theme `@style/RheaAlphaDrive`. In
+`NativeModuleActivity`, call `setTheme(R.style.RheaAlphaTelegram)` for Telegram next to the
+existing Íris case.
 
-`AlphaSkin` keeps its fields and takes its values from `OlympusPalettes`.
+### How this was checked
 
-| `AlphaSkin` field | `OlympusColors` |
-| --- | --- |
-| `background` | `bg` |
-| `card` | `surface` |
-| `rule` (control borders) | `outline` |
-| `text` / `muted` | `textPrimary` / `textMuted` |
-| `accent` / `onAccent` | `accent` / `onAccent` |
-| `glow` / `deepGlow` | `surfaceContainerHigh` / `surface` |
+On a throwaway copy, the View sources with the new files and the `alphaSkin()` change compiled
+with Kotlin 2.1.20 against `robolectric/android-all` (API 35), and the three `AlphaSkinTest` tests
+passed. Resource references resolve by name. The copy stubbed `R`, `BuildConfig` and
+`FileProvider`, left out the unreached Compose files, and added two `!!` where `android-all` types
+differ from the SDK. Gradle, `aapt2`, lint and a device run are still to do.
 
-Skins: `RHEA` = `floresta`, `IRIS` = `irisDark`, `MEGA` = `megaDark`, new `TELEGRAM` =
-`telegramDark`, new `DRIVE` = `driveDark`. Delete `AlphaPalette` and use the screen's skin.
-Update `windowBackground`, system bar and dialog colours in `styles.xml` to the same values.
+## Skins
+
+| Skin | Palette | Theme | Screens |
+| --- | --- | --- | --- |
+| `RHEA` | `floresta` | `RheaAlpha` | Home, local files, organizer, assistants, catalog |
+| `IRIS` | `irisDark` | `RheaAlphaIris` | Íris and its organizer entry |
+| `MEGA` | `megaDark` | `RheaAlphaMega` | MEGA |
+| `TELEGRAM` | `telegramDark` | `RheaAlphaTelegram` | Telegram |
+| `DRIVE` | `driveDark` | `RheaAlphaDrive` | Google Drive and cloud library |
+
+`rule` now uses the web `outline`, so borders are stronger than today and pass 3:1. The gradient
+runs from `surfaceContainerHigh` through `surfaceContainer` to `surface`, all opaque.
 
 ## File by file
 
@@ -66,7 +78,7 @@ Update `windowBackground`, system bar and dialog colours in `styles.xml` to the 
 | `NativeDriveActivity.kt`, `NativeMegaActivity.kt`, `AlphaFilesActivity.kt` | File and folder lists use `alphaRow`; animate new results only; horizontal progress for loading. | A4, A5 |
 | `NativeModuleActivity.kt` | Choose the theme per module before `super.onCreate`, as Íris already does; results as rows. | X3, A5 |
 | `ShaftMigrationActivity.kt` | Status card and progress use the shared helpers. | A5 |
-| `styles.xml` | Palettes, `olympusSkin`, dialog animation to the generated files; delete `olympus_dialog_*` duplicates by overwriting them. | X1, X4 |
+| `AlphaViews.kt` (`AlphaPalette`) | Delete the object; Home, Files and Drive read `alphaSkin()` instead. Until then they keep the old greens. | X1 |
 | `res/drawable/ic_alpha_*.xml` | Stroke `#FFFFFF`; tint at use. | A10 |
 | `res/font/` | Add EB Garamond Regular (TTF, OFL, licence already in `assets/licenses`); remove `source_serif_display.ttf` and its licence once unused. | X2 |
 

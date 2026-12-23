@@ -181,6 +181,88 @@ function dialogAnim(enter) {
 `;
 }
 
+/* Android keeps its own conventions; only the colour values come from the web palettes.
+   Index order is the value of the `olympusSkin` theme attribute. */
+const skins = [
+  { skin: 'RHEA', style: 'RheaAlpha', palette: 'floresta' },
+  { skin: 'IRIS', style: 'RheaAlphaIris', palette: 'irisDark' },
+  { skin: 'MEGA', style: 'RheaAlphaMega', palette: 'megaDark' },
+  { skin: 'TELEGRAM', style: 'RheaAlphaTelegram', palette: 'telegramDark' },
+  { skin: 'DRIVE', style: 'RheaAlphaDrive', palette: 'driveDark' },
+];
+const skinFields = {
+  background: 'bg', card: 'surface', rule: 'outline', text: 'textPrimary', muted: 'textMuted',
+  accent: 'accent', onAccent: 'onAccent', glow: 'surfaceContainerHigh', deepGlow: 'surfaceContainer',
+};
+const paletteNamed = (name) => palettes.find((p) => p.name === name).value;
+
+function alphaSkin() {
+  return `// ${HEADER}
+package org.rhea.workspace
+
+/** One skin per module. Colours follow the web palettes; the order matches R.attr.olympusSkin. */
+internal enum class AlphaSkin(
+${Object.keys(skinFields).map((f) => `    val ${f}: Int,`).join('\n')}
+) {
+${skins.map(({ skin, palette }) => `    ${skin}(
+${Object.entries(skinFields).map(([field, token]) => `        ${field} = OlympusPalettes.${palette}.${token},`).join('\n')}
+    )`).join(',\n')};
+
+    companion object {
+        fun fromIndex(index: Int): AlphaSkin = entries.getOrElse(index) { RHEA }
+    }
+}
+`;
+}
+
+function styles() {
+  const color = (name, token) => `@color/olympus_${snake(name)}_${snake(token)}`;
+  const item = (name, value) => `        <item name="${name}">${value}</item>`;
+  const blocks = skins.flatMap(({ style, palette }, index) => {
+    const base = style === 'RheaAlpha';
+    const dialog = `${style}Dialog`;
+    const screen = [
+      ...['windowBackground', 'statusBarColor', 'navigationBarColor'].map((n) => item(`android:${n}`, color(palette, 'bg'))),
+      item('android:colorAccent', color(palette, 'accent')),
+      item('android:alertDialogTheme', `@style/${dialog}`),
+      item('olympusSkin', index),
+    ];
+    const popup = [
+      item('android:colorBackground', color(palette, 'surface')),
+      item('android:colorBackgroundFloating', color(palette, 'surface')),
+      item('android:colorAccent', color(palette, 'accent')),
+      item('android:textColorPrimary', color(palette, 'textPrimary')),
+      item('android:textColorSecondary', color(palette, 'textMuted')),
+      ...(base ? [item('android:windowAnimationStyle', '@style/OlympusDialogMotion')] : []),
+    ];
+    return [
+      `    <style name="${style}" parent="${base ? 'android:style/Theme.Material.NoActionBar' : 'RheaAlpha'}">\n${screen.join('\n')}\n    </style>`,
+      `    <style name="${dialog}" parent="${base ? 'android:style/Theme.Material.Dialog.Alert' : 'RheaAlphaDialog'}">\n${popup.join('\n')}\n    </style>`,
+    ];
+  });
+  return `<?xml version="1.0" encoding="utf-8"?>
+<!-- ${HEADER} -->
+<resources>
+    <style name="RheaWindow" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0e0d0a</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+${blocks.join('\n')}
+    <style name="OlympusDialogMotion" parent="android:style/Animation.Dialog">
+        <item name="android:windowEnterAnimation">@anim/olympus_dialog_enter</item>
+        <item name="android:windowExitAnimation">@anim/olympus_dialog_exit</item>
+    </style>
+</resources>
+`;
+}
+
+const attrs = `<?xml version="1.0" encoding="utf-8"?>
+<!-- ${HEADER} -->
+<resources>
+    <attr name="olympusSkin" format="integer" />
+</resources>
+`;
+
 /* ---------- visual board ---------- */
 function board() {
   const fonts = resolve(root, '../../apps/web/src/assets/fonts');
@@ -240,7 +322,10 @@ body.play .track b{transform:translateX(min(50vw,360px))}
 const outputs = {
   'dist/web/olympus-tokens.css': webCss(),
   'dist/android/java/OlympusTokens.kt': kotlinTokens(),
+  'dist/android/java/AlphaSkin.kt': alphaSkin(),
   'dist/android/res/values/olympus_tokens.xml': androidValues(),
+  'dist/android/res/values/styles.xml': styles(),
+  'dist/android/res/values/attrs.xml': attrs,
   'dist/android/res/interpolator/olympus_enter.xml': interpolator(motion.easing.enter),
   'dist/android/res/interpolator/olympus_exit.xml': interpolator(motion.easing.exit),
   'dist/android/res/interpolator/olympus_move.xml': interpolator(motion.easing.move),
