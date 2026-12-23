@@ -26,6 +26,8 @@ jobs:
           packages: ''
       - name: Prepare Android SDK
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Test the Shaft migration CLI
+        run: python3 -m unittest discover -s tools -p test_shaft_migrate.py
       - name: Test and build
         working-directory: apps/android
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug

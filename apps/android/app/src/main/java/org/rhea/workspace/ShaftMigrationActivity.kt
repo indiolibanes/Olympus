@@ -209,7 +209,7 @@ class ShaftMigrationActivity : Activity() {
                 "${counted(folders.size, "artista", "artistas")}. Exemplo: ${folders.take(3).joinToString()}."
             },
             if (pending > 0) {
-                "${images(pending)} ${if (pending == 1) "aguarda" else "aguardam" consulta de autoria ou metadados."
+                "${images(pending)} ${if (pending == 1) "aguarda" else "aguardam"} consulta de autoria ou metadados."
             } else null,
             if (renames > 0) "${images(renames)} com novo nome confirmado." else null,
             if (uncertainPages > 0) "${images(uncertainPages)} sem página ou título verificável; mantidas na origem." else null,
