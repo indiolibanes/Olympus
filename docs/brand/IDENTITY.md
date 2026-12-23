@@ -25,15 +25,17 @@ accents while sharing the workspace's controls and typography.
 | Technical labels and wordmark | IBM Plex Mono |
 
 Use semantic color and typography tokens on screens so that the workspace's
-appearance modes and contrast settings also apply to new controls.
+tones and contrast settings also apply to new controls. Shared values,
+components and motion for web and Android are defined in the
+[design system](../design/README.md).
 
 ## Motion and language
 
-[`lamps.mjs`](../../apps/web/src/rhea/lamps.mjs) owns the lamp geometry and
+[`lamps.ts`](../../apps/web/src/rhea/lamps.ts) owns the lamp geometry and
 interaction. The static mark carries the same identity as the interactive
 face. Blinking, gaze and touch feedback are secondary to reading and
-navigation. Keep motion still in reduced-motion and serious modes and keep
-essential text accessible independently of animations.
+navigation. Keep motion still in reduced-motion mode and keep essential text
+accessible independently of animations.
 
 The original project-page concept explored kinetic lettering and a clockwise
 turn for Portuguese, with the opposite direction for English. A language
