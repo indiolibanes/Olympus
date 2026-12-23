@@ -97,10 +97,12 @@ jobs:
       - name: Exercise ten synthetic UI suites
         id: suites
         run: |
+          status=0
           for suite in routes states mega acervo catalog flows iris upload identity; do
-            time python "tests/ui-$suite-smoke.py"
+            time python "tests/ui-$suite-smoke.py" || status=1
           done
-          time python tests/ui-storage-inventory.py
+          time python tests/ui-storage-inventory.py || status=1
+          exit "$status"
       - name: Verify pristine CSS control and retain expected images
         id: control
         if: env.PROBE == 'css'
