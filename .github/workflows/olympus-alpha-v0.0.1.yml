@@ -1,0 +1,55 @@
+name: Publish Olympus alpha v0.0.1
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/olympus-alpha-v0.0.1.yml'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SOURCE_COMMIT: b4d55aea3e1c6e4854013d452e893553926d1886
+      SOURCE_RUN: '51246337935'
+      TAG: v0.0.1-alpha
+    steps:
+      - name: Verify the approved Android build
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run view "$SOURCE_RUN" --json headSha,conclusion,event |
+            jq -e --arg sha "$SOURCE_COMMIT" '.headSha == $sha and .conclusion == "success" and .event == "pull_request"'
+          gh run download "$SOURCE_RUN" --name olympus-alpha-v0.0.1 --dir release
+          (cd release && sha256sum --check SHA256SUMS)
+          grep -F "name='org.rhea.workspace' versionCode='5' versionName='0.0.1-alpha'" release/package-info.txt
+          grep -F "application-label:'Olympus'" release/package-info.txt
+      - name: Publish the verified APK as a pre-release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release exists; refusing to replace its assets."
+            exit 1
+          fi
+          cat > release-notes.md <<'EOF'
+          First Olympus-branded Android alpha. Configure the HTTPS workspace on first launch (the address remains editable).
+          
+          Hosted modules use the real workspace in the system browser/Custom Tabs: Drive, MEGA, Telegram, Cloud, Íris, catalog, MCP and Scrinium. Native local file, Shaft organization and query/transfer tools are retained.
+          
+          Android 8.0+ (API 26). CI compilation, unit tests, lint and APK signature verification passed. The APK is debug-signed for alpha testing: a stable owner-controlled signing key is required before future production releases. Live services and physical-device acceptance remain unverified. Scrinium/Scriptorium require the configured companion/deployment. The existing web UI safety-net failures remain unresolved; the web/MCP build passed.
+          
+          Build provenance: commit b4d55aea3e1c6e4854013d452e893553926d1886, Actions run 51246337935.
+          EOF
+          gh release create "$TAG" release/olympus-alpha-v0.0.1.apk release/SHA256SUMS release/package-info.txt \
+            --target "$GITHUB_SHA" --title "Olympus Alpha v0.0.1" --prerelease --notes-file release-notes.md
+          gh release view "$TAG" --json url,isPrerelease,assets
