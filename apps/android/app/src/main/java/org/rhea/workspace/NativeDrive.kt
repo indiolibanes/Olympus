@@ -260,7 +260,7 @@ internal object CloudLibraryWork {
     private fun run(context: Context, drive: NativeDrive, stage: ShaftStage, plan: CloudPlan? = null,
         execute: suspend () -> Unit) {
         if (mutable.value.stage != null) return
-        val origin = drive.workspace.origin.toASCIIString()
+        val origin = drive.workspace.connectionKey
         val operation = LibraryWork.start(context, "Organizar biblioteca · Drive", NativeDriveActivity::class.java) {
             pause.set(true)
         }

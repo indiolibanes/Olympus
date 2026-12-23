@@ -7,30 +7,55 @@ import org.junit.Test
 
 class AlphaWorkspaceTest {
     @Test
-    fun normalizesUserWorkspaceAndKeepsOnlyTheOrigin() {
-        val workspace = requireNotNull(AlphaWorkspace.fromInput(" RHEA.example:8443/rhea/arquivos#recents "))
-        assertEquals("rhea.example:8443", workspace.label)
-        assertEquals("https://rhea.example:8443/rhea#assistente", workspace.url(AlphaDestination.ASSISTANTS))
-        assertNotNull(AlphaWorkspace.fromInput("https://rhea.example/rhea/"))
-        assertNotNull(AlphaWorkspace.fromInput("https://rhea.example"))
+    fun normalizesUserWorkspaceAndKeepsOnlyTheOriginAndRoot() {
+        val workspace = requireNotNull(AlphaWorkspace.fromInput(" OLYMPUS.example:8443/olympus/arquivos#recents "))
+        assertEquals("olympus.example:8443/olympus", workspace.label)
+        assertEquals("https://olympus.example:8443/olympus", workspace.address)
+        assertEquals("https://olympus.example:8443/olympus/#assistente", workspace.url(AlphaDestination.ASSISTANTS))
+        assertNotNull(AlphaWorkspace.fromInput("https://olympus.example/olympus/"))
+        assertNotNull(AlphaWorkspace.fromInput("https://olympus.example"))
     }
 
     @Test
     fun rejectsServerEndpointsAndUnsafeUrls() {
-        for (url in listOf("http://rhea.example", "https://user:pass@rhea.example", "https://rhea.example/mcp",
-            "https://rhea.example/api/rhea/status", "https://rhea.example/rhea?token=test",
-            "https://rhea.example/rhea/../elsewhere", "file:///rhea", "https://rhea.example\\@elsewhere/",
-            "https://rhea.example:99999", "https:///rhea")) {
+        for (url in listOf("http://olympus.example", "https://user:pass@olympus.example", "https://olympus.example/mcp",
+            "https://olympus.example/api/rhea/status", "https://olympus.example/olympus?token=test",
+            "https://olympus.example/olympus/../elsewhere", "file:///olympus", "https://olympus.example\\@elsewhere/",
+            "https://olympus.example:99999", "https:///olympus", "https://olympus.example/olympus/%2e%2e",
+            "https://olympus.example/olympus/unknown")) {
             assertNull("Accepted invalid workspace: $url", AlphaWorkspace.fromInput(url))
         }
     }
 
     @Test
     fun routesEveryModuleToItsCanonicalMobilePage() {
-        val workspace = requireNotNull(AlphaWorkspace.fromInput("rhea.example"))
-        val expected = listOf("/rhea", "/rhea/arquivos", "/rhea#enviar", "/rhea#armazenamento",
-            "/rhea#assistente", "/rhea/image-catalog", "/rhea/iris", "/rhea/mega", "/rhea/library")
-        assertEquals(expected.map { "https://rhea.example$it" },
-            AlphaDestination.entries.map(workspace::url))
+        val workspace = requireNotNull(AlphaWorkspace.fromInput("olympus.example"))
+        val paths = mapOf(
+            AlphaDestination.HOME to "/", AlphaDestination.DRIVE to "/arquivos",
+            AlphaDestination.FULL_DRIVE to "/gdrive", AlphaDestination.UPLOAD to "/#enviar",
+            AlphaDestination.DRIVE_SETTINGS to "/#armazenamento", AlphaDestination.ASSISTANTS to "/#assistente",
+            AlphaDestination.CATALOG to "/image-catalog", AlphaDestination.IRIS to "/iris",
+            AlphaDestination.IRIS_COLLECTION to "/iris/acervo", AlphaDestination.MEGA to "/mega",
+            AlphaDestination.TELEGRAM to "/library", AlphaDestination.CLOUD to "/acervo",
+            AlphaDestination.SCRINIUM to "/scrinium",
+        )
+        assertEquals(AlphaDestination.entries.toSet(), paths.keys)
+        paths.forEach { (destination, path) ->
+            assertEquals("https://olympus.example/olympus$path", workspace.url(destination))
+        }
+    }
+
+    @Test
+    fun mirrorRoutingIsExplicitAndPreservesOrigin() {
+        val old = requireNotNull(AlphaWorkspace.fromInput("https://mirror.example/rhea/iris"))
+        assertEquals("https://mirror.example/rhea/iris", old.url(AlphaDestination.IRIS))
+        assertEquals("/api/rhea/status", old.apiPath("/api/rhea/status"))
+        val mirror = requireNotNull(AlphaWorkspace.fromInput("https://mirror.example", mirror = true))
+        assertEquals("https://mirror.example/rhea/acervo", mirror.url(AlphaDestination.CLOUD))
+        assertEquals("/api/relay/mobile-drive", mirror.apiPath("/api/rhea/mobile-drive"))
+        assertEquals("X-Relay-Account", mirror.header("X-Rhea-Account"))
+        assertEquals("Content-Range", mirror.header("Content-Range"))
+        assertEquals("X-Rhea-Account", old.header("X-Rhea-Account"))
+        assertNull(AlphaWorkspace.fromInput("https://mirror.example/api/relay/status", true))
     }
 }

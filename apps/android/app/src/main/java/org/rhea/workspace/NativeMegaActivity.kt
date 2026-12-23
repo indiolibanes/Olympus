@@ -73,6 +73,9 @@ class NativeMegaActivity : Activity() {
         val body = alphaRoot()
         alphaBack(body)
         body.alphaAdd(alphaTitle("MEGA"), 14)
+        configuredWorkspace(this)?.let { workspace ->
+            body.alphaAdd(alphaButton("Abrir módulo completo") { openWorkspacePage(workspace, AlphaDestination.MEGA) }, 10)
+        }
         val link = EditText(this).apply {
             hint = "Link da pasta compartilhada"
             isSingleLine = true

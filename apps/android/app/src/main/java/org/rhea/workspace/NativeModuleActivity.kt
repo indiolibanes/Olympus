@@ -46,6 +46,7 @@ class NativeModuleActivity : Activity() {
             }, 10, alphaDp(54))
         }
         body.alphaAdd(alphaTitle(title()), 12)
+        body.alphaAdd(alphaButton("Abrir módulo completo", primary = true) { openWorkspacePage(workspace, module) }, 10)
         message = alphaText("", 15, AlphaPalette.muted).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }

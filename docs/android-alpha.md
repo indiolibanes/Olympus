@@ -1,43 +1,40 @@
-# RHEA para Android · 0.2.0-alpha.3
+# Olympus Android · 0.0.1 alpha
 
-A alpha reúne a RHEA web e as ferramentas locais do Android em uma tela inicial.
-Cada instalação continua usando o próprio domínio, políticas de acesso e serviços
-conectados. Informe o endereço HTTPS da RHEA web em **Workspace web** ou use
-**Alterar endereço** para migrar para outro domínio mais tarde.
+The first Olympus-branded Android alpha combines the existing native tools with direct access to the complete hosted Olympus interface. Enter the HTTPS URL of your own deployment on first launch. No account, host credential, or service secret is bundled in the APK.
 
-| No app | O que abre |
+| Entry | Implementation |
 | --- | --- |
-| Arquivos do Drive | Navegação, busca, prévias, downloads e organização |
-| Enviar ao Drive | Seletor de arquivos e fila de envios da RHEA |
-| Conexão Google Drive | Conexão OAuth, verificação e desconexão |
-| MEGA | Navegação de pastas compartilhadas |
-| Telegram | Biblioteca, metadados, inventário, reconstrução e acompanhamento |
-| Íris | Descoberta de mídia e criação de pacotes |
-| Catálogo do Drive | Coleções de ilustrações e comparação por referência |
-| Conexões MCP | Sessões de assistentes, autorizações e permissões |
-| Organizar biblioteca | [Shaft no aparelho e arquivos do Pixiv no Drive](android-full-drive.md) |
-| Arquivos locais | Abrir, receber, compartilhar e salvar cópias de arquivos, além de guardar atalhos |
+| Google Drive, My Drive, uploads, account connections | Complete hosted workspace; native My Drive remains available separately |
+| MEGA | Complete hosted workspace; native shared-link reader remains available |
+| Telegram library and Cloud | Complete hosted catalog, metadata, reconstruction, operations and storage |
+| Íris, Íris collection, image catalog | Complete hosted discovery, transfers, ZIPs, illustration organization and reference search |
+| RHEA / MCP | Complete hosted assistant connection, consent and grant management |
+| Scrinium | Hosted integration page; encrypted backup/restore requires the configured Obsidian companion, and Scriptorium requires its own deployment |
+| Local files and Shaft | Native Android Storage Access Framework, sharing and on-device artist organization |
+| Native Drive/Íris/Telegram/catalog/MCP | Existing native transfer and query tools, with direct access to the full corresponding module |
 
-O Drive, a organização da biblioteca e as consultas de mídia usam telas
-nativas. O login do Access e o consentimento Google abrem no navegador.
-Para preparar o servidor e conferir o escopo de cada conexão, consulte o
-[guia do Drive completo](android-full-drive.md). As imagens organizadas pelo
-Shaft ficam no aparelho.
+Hosted routes use the system browser or Custom Tabs, not a WebView or an injected JavaScript bridge. This preserves the deployed React/TypeScript interface, browser file selection, OAuth and Cloudflare Access policies. The native and browser sessions are separate. Native Access login requires Managed OAuth, PKCE redirect registration and the configured server features described in [the full Drive guide](android-full-drive.md).
 
-Ao escolher **RHEA** no menu de compartilhamento do Android, os arquivos
-aparecem em **Arquivos locais**, na seção **Arquivos desta sessão**. Use
-**Salvar uma cópia** para guardar um arquivo recebido na pasta escolhida.
+For standalone Olympus, enter its HTTPS origin or a URL under /olympus. Older RHEA routes under /rhea may be entered explicitly; for a Private mirror whose API prefix is /api/relay, select **Espelho Private (API Relay)**. Feature availability (including Scrinium) depends on the actual mirror version and enabled services. No new backend privileges are granted.
 
-## Compilar
+## Build and verification
 
-Use JDK 21, Android SDK 35 e Build Tools 35.0.0. Para testar e compilar a partir de
-`apps/android`:
+Use JDK 21 and Android SDK 35, Build Tools 35.0.0:
 
 ```sh
+cd apps/android
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-Use `-PrheaWorkspaceOrigin=https://workspace.example.com` para predefinir a origem
-numa compilação de teste. O endereço também pode ser definido no app. Configure
-o workspace e as integrações pelos guias do projeto antes de testar os módulos
-conectados com uma conta autorizada.
+The Android CI workflow verifies the APK signature and manifest, exports `olympus-alpha-v0.0.1.apk` and records SHA-256. Android 8.0/API 26 or later is required. The application ID and OAuth callback scheme are preserved for compatibility. The version code increases to 5.
+
+The CI APK is a **debug-signed distribution candidate for alpha testing**, not a Play Store or production-signed release. Debug signing keys may differ across machines/runs; do not uninstall an older build without first preserving its local data. Use a stable owner-controlled signing key before future public upgrades.
+
+## Acceptance checklist
+
+- Install and open on a physical or emulated Android device; verify branding and tap targets.
+- Configure a deployed workspace, log in through the browser, and open each hosted module directly.
+- With a dedicated test account, verify upload/download, MEGA shared browsing, Íris scan and ZIP/transfer, Telegram read/proposal/rebuild preview, catalog comparisons, and MCP grant/revocation.
+- Exercise native local file share and Shaft organization using copied test files; test pause/resume and return from native OAuth with a configured Access provider.
+- Verify the Scrinium companion and Scriptorium against the actual host.
+- Do not claim production acceptance based on compilation alone. Backend services and real credentials are intentionally not part of the public build.
