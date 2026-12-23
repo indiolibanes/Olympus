@@ -42,6 +42,9 @@ const hasScope = (grant, scope) => grant.scope?.split(' ').includes(scope);
 
 // Served publicly by the workspace host.
 const iconUrl = cfg => cfg.approval + '/rhea-ui/olympus-icon.svg';
+const pngIconUrl = cfg => cfg.approval + '/olympus-icon.png';
+// Some clients send a long opaque state (Gemini sends over 1,100 characters). The URL itself stays capped at 4096.
+const maxState = 2048;
 
 function resourceMetadata(cfg) {
   return { resource: cfg.resource, authorization_servers: [cfg.origin], scopes_supported: scopes(cfg),
@@ -74,7 +77,7 @@ async function authorize(request, url, cfg, db) {
   }
   if (!client || !acceptsRedirect(client, callback) || one(p, 'response_type') !== 'code' ||
       (resource !== null && resource !== cfg.resource) || p.getAll('resource').length > 1 || p.getAll('scope').length > 1 ||
-      !state || state.length > 512 || !challengeFormat.test(challenge ?? '') ||
+      !state || state.length > maxState || !challengeFormat.test(challenge ?? '') ||
       one(p, 'code_challenge_method') !== 'S256' || !scope) return oauthError('invalid_request');
   const id = await db.request(clientId, callback, state, challenge, scope);
   return redirect(cfg.approval + '/olympus?' + new URLSearchParams({ mcp_request: id }) + '#mcp-review');
@@ -149,7 +152,8 @@ async function mcp(request, cfg, db, fetcher, env) {
     if (typeof requested !== 'string') return rpcError(call.id, -32602, 'Invalid initialization');
     return rpc(call.id, { protocolVersion: versions.includes(requested) ? requested : versions[0],
       capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: 'rhea', title: 'Olympus', version: '0.9.2', icons: [{ src: iconUrl(cfg), mimeType: 'image/svg+xml' }] } });
+      serverInfo: { name: 'rhea', title: 'Olympus', version: '0.9.2', icons: [{ src: pngIconUrl(cfg), mimeType: 'image/png', sizes: ['192x192'] },
+        { src: iconUrl(cfg), mimeType: 'image/svg+xml', sizes: ['any'] }] } });
   }
   if (call.method === 'ping') return rpc(call.id, {});
   const client = cfg.clients.get(grant.client);
@@ -215,7 +219,8 @@ export async function fetchGateway(request, env, fetcher = fetch) {
   const db = storage(cfg);
   try {
     if (request.method === 'GET') {
-      if (['/favicon.ico', '/favicon.svg'].includes(url.pathname)) return redirect(iconUrl(cfg));
+      if (url.pathname === '/favicon.ico') return redirect(pngIconUrl(cfg));
+      if (url.pathname === '/favicon.svg') return redirect(iconUrl(cfg));
       if (['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'].includes(url.pathname)) {
         return json(resourceMetadata(cfg));
       }

@@ -127,6 +127,8 @@ test('discovery and authenticated MCP list work while unapproved calls, audience
   assert.equal((await requestApproval(env, { resource: origin + '/different-api' })).status, 400);
   assert.equal((await requestApproval(env, { redirect_uri: 'https://other.rhea.test/callback' })).status, 400);
   assert.equal((await requestApproval(env, { code_challenge_method: 'plain' })).status, 400);
+  assert.equal((await requestApproval(env, { state: 's'.repeat(1200) })).status, 303);
+  assert.equal((await requestApproval(env, { state: 's'.repeat(2049) })).status, 400);
   const code = await approvedCode(env);
   assert.equal((await redeem(env, code, { client_id: 'other-client' })).status, 400);
   assert.equal((await redeem(env, code, { code_verifier: 'N'.repeat(50) })).status, 400);
@@ -139,6 +141,7 @@ test('discovery and authenticated MCP list work while unapproved calls, audience
   assert.equal(initialized.protocolVersion, '2025-11-25');
   assert.equal(initialized.serverInfo.name, 'rhea');
   assert.equal(initialized.serverInfo.title, 'Olympus');
+  assert.deepEqual(initialized.serverInfo.icons.map(icon => icon.mimeType), ['image/png', 'image/svg+xml']);
   const listing = await (await fetchGateway(rpc('tools/list', {}, grant.access_token), env)).json();
   assert.equal(listing.result.tools.length, 7);
   assert.ok(listing.result.tools.every(tool => tool.annotations.readOnlyHint));
