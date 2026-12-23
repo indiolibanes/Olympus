@@ -166,9 +166,9 @@ class ShaftMigrationActivity : Activity() {
         val uri = data?.data ?: return
         try {
             ShaftStorage(applicationContext, uri)
-            val granted = (data?.flags ?: 0) and grants
+            val granted = data.flags and grants
             if (granted != grants) throw SecurityException("Read and write required")
-            contentResolver.takePersistableUriPermission(uri, granted)
+            contentResolver.takePersistableUriPermission(uri, grants)
             tree?.takeUnless { it == uri }?.let { previous ->
                 runCatching { contentResolver.releasePersistableUriPermission(previous, grants) }
             }
