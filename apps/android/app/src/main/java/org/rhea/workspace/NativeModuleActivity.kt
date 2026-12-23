@@ -29,13 +29,14 @@ class NativeModuleActivity : Activity() {
     private var running = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
         val choice = runCatching { AlphaDestination.valueOf(intent.getStringExtra("module").orEmpty()) }.getOrNull()
+        if (choice == AlphaDestination.IRIS) setTheme(R.style.RheaAlphaIris)
+        super.onCreate(savedInstanceState)
         val workspace = configuredWorkspace(this)
         if (choice !in supported) { finish(); return }
         module = requireNotNull(choice)
         access = workspace?.let { NativeAccess(applicationContext, it) }
-        val body = alphaRoot(iris = module == AlphaDestination.IRIS)
+        val body = alphaRoot()
         alphaBack(body)
         if (module == AlphaDestination.IRIS) {
             body.alphaAdd(android.widget.ImageView(this).apply {
@@ -48,11 +49,11 @@ class NativeModuleActivity : Activity() {
         body.alphaAdd(alphaTitle(title()), 12)
         if (module == AlphaDestination.IRIS) {
             body.alphaAdd(alphaButton("Biblioteca local", primary = true) {
-                startActivity(Intent(this, ShaftMigrationActivity::class.java))
+                startActivity(Intent(this, ShaftMigrationActivity::class.java).putExtra("iris-theme", true))
             }, 12)
             body.alphaAdd(alphaText("Descobrir online", 20, weight = true).apply { alphaHeading() }, 20)
         }
-        message = alphaText("", 15, AlphaPalette.muted).apply {
+        message = alphaText("", 15, alphaSkin().muted).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         body.alphaAdd(message, 8)
@@ -190,7 +191,7 @@ class NativeModuleActivity : Activity() {
         for (grant in grants) {
             val label = grant.optString("label").ifBlank { grant.optString("client", "Assistente") }
             results.alphaAdd(alphaText(label, 16, weight = true), 8)
-            grant.optString("scope").takeIf(String::isNotBlank)?.let { results.alphaAdd(alphaText(it, 14, AlphaPalette.muted), 4) }
+            grant.optString("scope").takeIf(String::isNotBlank)?.let { results.alphaAdd(alphaText(it, 14, alphaSkin().muted), 4) }
         }
     }
 
