@@ -13,7 +13,7 @@ internal fun images(count: Int): String = counted(count, "imagem", "imagens")
 /** Ready files grouped by destination folder, so the move can be inspected before it runs. */
 internal fun previewFolders(entries: List<ShaftEntry>): List<Pair<String, List<String>>> =
     entries.filter { it.disposition == ShaftDisposition.READY }
-        .groupBy({ requireNotNull(it.folder) }, ShaftEntry::name)
+        .groupBy({ requireNotNull(it.folder) }) { if (it.name == it.targetName) it.name else "${it.name} → ${it.targetName}" }
         .toList()
         .sortedBy { it.first.lowercase(ptBr) }
 

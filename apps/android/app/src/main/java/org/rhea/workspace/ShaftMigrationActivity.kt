@@ -37,6 +37,7 @@ class ShaftMigrationActivity : Activity() {
     private lateinit var progressBar: ProgressBar
     private lateinit var primary: TextView
     private lateinit var preview: TextView
+    private lateinit var rename: TextView
     private lateinit var secondary: TextView
     private lateinit var alternate: TextView
 
@@ -69,6 +70,8 @@ class ShaftMigrationActivity : Activity() {
         content.alphaAdd(primary, 16)
         preview = alphaButton("Ver prévia por artista", action = ::showPreview)
         content.alphaAdd(preview, 8)
+        rename = alphaButton("Renomear no local", action = ::confirmRename)
+        content.alphaAdd(rename, 8)
         secondary = alphaButton("") {}
         content.alphaAdd(secondary, 8)
         alternate = alphaButton("") {}
@@ -88,12 +91,12 @@ class ShaftMigrationActivity : Activity() {
     }
 
     private fun leave() {
-        if (session.state.value.stage != ShaftStage.MOVING) {
+        if (session.state.value.stage !in setOf(ShaftStage.MOVING, ShaftStage.RENAMING)) {
             finish()
             return
         }
         AlertDialog.Builder(this).setTitle("Voltar à biblioteca?")
-            .setMessage("A movimentação pode continuar em segundo plano. Se pausar, a RHEA termina o arquivo atual antes de sair.")
+            .setMessage("A organização pode continuar em segundo plano. Ao pausar, o Olympus termina o arquivo atual antes de sair.")
             .setNegativeButton("Continuar em segundo plano") { _, _ -> finish() }
             .setPositiveButton("Pausar e sair") { _, _ -> session.pause(leave = true) }
             .show()
@@ -121,12 +124,22 @@ class ShaftMigrationActivity : Activity() {
             .show()
     }
 
+    private fun confirmRename() {
+        val count = session.state.value.scan?.ready?.count { it.name != it.targetName } ?: 0
+        if (count == 0) return
+        AlertDialog.Builder(this).setTitle("Renomear ${images(count)}?")
+            .setMessage("Somente os nomes confirmados pelo Pixiv serão alterados dentro de ShaftImages. Nenhum arquivo será excluído ou enviado. Ainda não há desfazer automático.")
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Renomear") { _, _ -> tree?.let(session::rename) }
+            .show()
+    }
+
     private fun confirmMove() {
         val ready = session.state.value.scan?.ready ?: return
         val folders = previewFolders(ready).size
         AlertDialog.Builder(this).setTitle("Mover ${images(ready.size)}?")
             .setMessage("Os arquivos saem de ShaftImages para ${counted(folders, "pasta", "pastas")} de artista. " +
-                "A RHEA ainda não desfaz a movimentação.")
+                "Os nomes confirmados também serão ajustados. Ainda não há desfazer automático.")
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Mover") { _, _ -> tree?.let(session::move) }
             .show()
@@ -182,7 +195,9 @@ class ShaftMigrationActivity : Activity() {
         val result = state.scan
         val ready = result?.ready?.size ?: 0
         val pending = result?.entries?.count { it.disposition == ShaftDisposition.PENDING } ?: 0
-        val remaining = (result?.entries?.size ?: 0) - ready - pending
+        val renames = result?.ready?.count { it.name != it.targetName } ?: 0
+        val uncertainPages = result?.entries?.count { it.disposition == ShaftDisposition.PAGE_UNCERTAIN } ?: 0
+        val remaining = (result?.entries?.size ?: 0) - ready - pending - uncertainPages
         status.text = listOfNotNull(
             if (tree == null) "Selecione Pictures. Somente os IDs das obras são consultados no Pixiv." else null,
             result?.let {
@@ -194,8 +209,10 @@ class ShaftMigrationActivity : Activity() {
                 "${counted(folders.size, "artista", "artistas")}. Exemplo: ${folders.take(3).joinToString()}."
             },
             if (pending > 0) {
-                "${images(pending)} ${if (pending == 1) "aguarda" else "aguardam"} consulta de autoria."
+                "${images(pending)} ${if (pending == 1) "aguarda" else "aguardam"} consulta de autoria ou metadados."
             } else null,
+            if (renames > 0) "${images(renames)} com novo nome confirmado." else null,
+            if (uncertainPages > 0) "${images(uncertainPages)} sem página ou título verificável; mantidas na origem." else null,
             if (remaining > 0) {
                 "${images(remaining)} ${if (remaining == 1) "fica" else "ficam"} na origem por falta de ID, " +
                     "autoria incerta ou conflito."
@@ -208,6 +225,7 @@ class ShaftMigrationActivity : Activity() {
         when {
             state.stage == ShaftStage.CHECKING -> action(primary, "Pausar consulta") { session.pause() }
             state.stage == ShaftStage.MOVING -> action(primary, "Pausar movimentação") { session.pause() }
+            state.stage == ShaftStage.RENAMING -> action(primary, "Pausar renomeação") { session.pause() }
             tree == null -> action(primary, "Selecionar Pictures", ::selectFolder)
             ready > 0 -> action(primary, "Mover ${images(ready)}", ::confirmMove)
             pending > 0 -> action(primary, "Retomar consultas") { tree?.let(session::check) }
@@ -215,6 +233,7 @@ class ShaftMigrationActivity : Activity() {
         }
         primary.alphaEnabled(!state.pausing)
         preview.visibility = if (!busy && ready > 0) View.VISIBLE else View.GONE
+        action(rename, if (!busy && renames > 0) "Renomear ${images(renames)} no local" else null, ::confirmRename)
         action(secondary, if (!busy && ready > 0 && pending > 0) "Retomar consultas" else null) {
             tree?.let(session::check)
         }
@@ -227,7 +246,11 @@ class ShaftMigrationActivity : Activity() {
             return if (checking) "Pausando após a consulta atual…" else "Pausando após o arquivo atual…"
         }
         if (state.total == 0) {
-            return if (checking) "Lendo as pastas do Shaft…" else "Preparando a movimentação…"
+            return when (state.stage) {
+                ShaftStage.CHECKING -> "Lendo as pastas do Shaft…"
+                ShaftStage.RENAMING -> "Preparando a renomeação…"
+                else -> "Preparando a movimentação…"
+            }
         }
         val label = if (checking) "Obras consultadas" else "Arquivos processados"
         return "$label: ${numbers.format(state.done)} de ${numbers.format(state.total)}"

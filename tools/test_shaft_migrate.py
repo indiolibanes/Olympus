@@ -34,6 +34,11 @@ class ShaftMigrationTests(unittest.TestCase):
         for filename in ('unknown.jpg', 'art12345678.png', 'art 12345678.txt'):
             self.assertIsNone(work_id(filename))
 
+    def test_extracts_manual_id_before_timestamp(self):
+        self.assertEqual(work_id('illust_90000001_20260101_120000.jpg'), '90000001')
+        self.assertEqual(work_id('illust_90000001_p2_20260101_120000.PNG'), '90000001')
+        self.assertIsNone(work_id('illust_90000001_bad_120000.jpg'))
+
     def test_ignores_camera_names_without_discarding_numeric_shaft_names(self):
         for filename in ('IMG_20240131.jpg', 'PXL_20240131_132005123.jpg', 'Screenshot_20240131-132005.png'):
             self.assertIsNone(work_id(filename))

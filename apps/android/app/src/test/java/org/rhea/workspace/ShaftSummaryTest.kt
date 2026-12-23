@@ -27,4 +27,9 @@ class ShaftSummaryTest {
         )
         assertEquals(listOf("Alfa (1)" to listOf("a.png"), "zeta (2)" to listOf("b.png")), previewFolders(entries))
     }
+    @Test
+    fun previewShowsTheOriginalAndProposedName() {
+        val entries = listOf(ShaftEntry("raw.jpg", "Author (1)", ShaftDisposition.READY, "verified.jpg"))
+        assertEquals(listOf("Author (1)" to listOf("raw.jpg → verified.jpg")), previewFolders(entries))
+    }
 }

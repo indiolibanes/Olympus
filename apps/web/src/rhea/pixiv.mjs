@@ -1,5 +1,6 @@
 // Pixiv conventions of the RHEA library, shared by the Drive browser and the server route that looks up authors.
 // The same rules run in apps/android (ShaftPlan.kt) and tools/shaft_migrate.py: keep the three in step.
+const manualName = /^illust_([1-9][0-9]{0,19})(?:_p[0-9]{1,5})?_[0-9]{8}_[0-9]{6}$/i;
 const workSuffix = /(?:^|[ _])([1-9][0-9]{0,19})(?:[ _]p[0-9]+)?$/i;
 const ugoiraSuffix = /(?:^|[ _])([1-9][0-9]{0,19})[ _]ugoira(?:[0-9]+(?:x[0-9]+)?)?$/i;
 const cameraName = /^(?:IMG|DSC|DSCF|PXL|MVIMG|SCREEN[ _-]?SHOT)[ _-][0-9]+(?:[ _.-][0-9]+)*$/i;
@@ -17,13 +18,16 @@ export const isPixivVideo = name => /\.(?:mp4|webm|mov)$/i.test(name);
 export function artworkId(name) {
   name = String(name ?? '');
   if (!isPixivImage(name) || cameraName.test(stem(name))) return null;
-  return workSuffix.exec(stem(name))?.[1] ?? null;
+  const base = stem(name);
+  if (/^illust_/i.test(base)) return manualName.exec(base)?.[1] ?? null;
+  return workSuffix.exec(base)?.[1] ?? null;
 }
 
 export function pixivMediaId(name) {
   if (!isPixivVideo(name) && !/\.gif$/i.test(name)) return artworkId(name);
   const base = stem(String(name ?? ''));
   if (cameraName.test(base)) return null;
+  if (/^illust_/i.test(base)) return manualName.exec(base)?.[1] ?? null;
   return (ugoiraSuffix.exec(base) ?? workSuffix.exec(base))?.[1] ?? null;
 }
 
