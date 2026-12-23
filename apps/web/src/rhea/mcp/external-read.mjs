@@ -1,28 +1,42 @@
 import { DriveError } from '../drive-files.mjs';
-import { mobileDrive } from '../mobile-drive.mjs';
+import { hyperionRead } from './hyperion-read.mjs';
 import { imageCatalogAccess, imageCatalogDrive } from '../image-catalog-drive.mjs';
 
 const readScope = 'https://www.googleapis.com/auth/drive.readonly';
 const id = { type: 'string', pattern: '^[A-Za-z0-9_-]{5,200}$' };
 const page = { type: 'string', maxLength: 2048 };
 const collection = { type: 'string', pattern: '^[a-z][a-z0-9-]{0,39}$' };
-const definition = (name, description, properties = {}, required = []) => ({
-  name: 'rhea_' + name, description,
+const definition = (name, description, properties = {}, required = [], namespace = 'rhea') => ({
+  name: namespace + '_' + name, description,
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   inputSchema: { type: 'object', properties, required, additionalProperties: false }, outputSchema: { type: 'object' },
 });
+const hyperion = (name, description, properties = {}, required = []) => definition(name, description, properties, required, 'hyperion');
+const statusTool = hyperion('connection_status', 'Check the separately approved Hyperion read-only Drive connection. Does not inspect file contents.');
+const listingOptions = {
+  folder_id: id, page, page_size: { type: 'integer', minimum: 1, maximum: 40 },
+  kind: { type: 'string', pattern: '^(folder|image|file)$' },
+};
 const fullTools = [
-  definition('full_drive_list', 'List a folder in the separately approved read-only Google account.', { folder_id: id, page }),
-  definition('full_drive_search', 'Search file names in the separately approved read-only Google account.', { query: { type: 'string', minLength: 1, maxLength: 120 }, page }, ['query']),
+  hyperion('list_folder', 'List metadata in any folder of the separately authorized Google Drive account (not limited to the Olympus workspace). Omit folder_id for My Drive root; paginate using next.', listingOptions),
+  hyperion('search_files', 'Search file names in the separately authorized Google Drive account. Optionally limit to the immediate children of a folder; paginate using next.',
+    { query: { type: 'string', minLength: 1, maxLength: 120 }, ...listingOptions }, ['query']),
+  hyperion('get_file_metadata', 'Read metadata, available checksums and image dimensions for a file in the separately authorized Google Drive account.', { file_id: id }, ['file_id']),
 ];
 const catalogTools = [
   definition('catalog_collections', 'List separately approved image catalog collections.'),
   definition('catalog_list', 'List metadata within a separately approved image catalog collection.', { collection, folder_id: id, page }, ['collection']),
 ];
 
+// Only a private owner with a valid RHEA read grant can discover the Hyperion status.
+function eligible(env, cfg, grant) {
+  return env.RHEA_MCP_TENANT_ONLY !== 'true' && cfg.policy?.configured && cfg.policy.mode === 'private' &&
+    cfg.policy.owners.includes(grant.actor) && grant.scope?.split(' ').includes(cfg.names.scope.read);
+}
+
 // An additional protected approval, never inherited from workspace OAuth or an old grant.
 export function externalReadPolicy(env,cfg,grant,now= Math.floor(Date.now()/1000)) {
-  if(env.RHEA_MCP_EXTERNAL_READ!=='true'||env.RHEA_MCP_TENANT_ONLY==='true'||!cfg.policy?.configured||cfg.policy.mode!=='private'||!cfg.policy.owners.includes(grant.actor)||!grant.scope?.split(' ').includes(cfg.names.scope.read)) return null;
+  if(env.RHEA_MCP_EXTERNAL_READ!=='true'||!eligible(env,cfg,grant)) return null;
   try {
     const rows=JSON.parse(env.RHEA_MCP_EXTERNAL_READ_GRANTS);
     if(!Array.isArray(rows)||rows.length>50) return null;
@@ -84,15 +98,28 @@ export async function readOnlyToken(c, account, fetcher) {
 }
 
 export function externalRead(env, cfg, grant, fetcher = fetch) {
+  if (!eligible(env, cfg, grant)) return null;
   const policy = externalReadPolicy(env, cfg, grant);
-  if (!policy) return null;
-  const credential = policy.fullDrive ? readCredential(env, grant) : null;
-  const all = policy.collections.length ? imageCatalogAccess(env, grant.actor) ?? [] : [];
+  const credential = policy?.fullDrive ? readCredential(env, grant) : null;
+  const all = policy?.collections.length ? imageCatalogAccess(env, grant.actor) ?? [] : [];
   const allowed = all.filter(c => policy.collections.includes(c.key));
-  const tools = [...(credential ? fullTools : []), ...(allowed.length ? catalogTools : [])];
+  const tools = [statusTool, ...(credential ? fullTools : []), ...(allowed.length ? catalogTools : [])];
   const active = () => externalReadPolicy(env, cfg, grant);
   async function call(name, args) {
-    if (!active() || !tools.some(t => t.name === name)) throw new DriveError(403, 'External read approval is unavailable.');
+    if (!tools.some(t => t.name === name)) throw new DriveError(403, 'External read approval is unavailable.');
+    if (name === statusTool.name) {
+      const status = { module: 'Hyperion', scope: 'drive.readonly', readOnly: true, connected: false };
+      if (env.RHEA_MCP_EXTERNAL_READ !== 'true') return { ...status, reason: 'disabled' };
+      if (!active()?.fullDrive) return { ...status, reason: 'approval_required' };
+      if (!credential) return { ...status, reason: 'credential_required' };
+      try {
+        await readOnlyToken(credential, grant.account, fetcher);
+      } catch {
+        return { ...status, reason: 'connection_unverified' };
+      }
+      return active()?.fullDrive ? { ...status, connected: true } : { ...status, reason: 'approval_expired' };
+    }
+    if (!active()) throw new DriveError(403, 'External read approval is unavailable.');
     let result;
     if (name === 'rhea_catalog_collections') {
       result = { collections: allowed.map(({ key, name }) => ({ key, name, mode: 'read' })) };
@@ -101,11 +128,12 @@ export function externalRead(env, cfg, grant, fetcher = fetch) {
       if (!c) throw new DriveError(404, 'Collection unavailable.');
       result = await imageCatalogDrive(env, { ...c, mode: 'read' }, all, driveReadFetch(fetcher, true)).listing(args.folder_id, args.page);
     } else {
-      if (name === 'rhea_full_drive_search' && !args.query?.trim()) throw new DriveError(400, 'Search term required.');
+      if (!active()?.fullDrive || !credential) throw new DriveError(403, 'Hyperion approval is unavailable.');
+      if (name === 'hyperion_search_files' && !args.query?.trim()) throw new DriveError(400, 'Search term required.');
       const token = await readOnlyToken(credential, grant.account, fetcher);
-      const service = mobileDrive(token, driveReadFetch(fetcher));
-      result = await service.children(name === 'rhea_full_drive_search' ?
-        { search: args.query, page: args.page } : { folder: args.folder_id, page: args.page });
+      const service = hyperionRead(token, driveReadFetch(fetcher));
+      result = await (name === 'hyperion_search_files' ? service.search(args) :
+        name === 'hyperion_get_file_metadata' ? service.info(args) : service.list(args));
     }
     if (!active()) throw new DriveError(403, 'External read approval expired.');
     return result;

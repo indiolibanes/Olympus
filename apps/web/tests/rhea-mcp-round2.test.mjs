@@ -234,7 +234,8 @@ test('a deployment that issued relay:* grants keeps that contract and the legacy
   const names = async token => (await (await fetchGateway(rpc('tools/list', {}, token), env)).json()).result.tools.map(tool => tool.name);
   const legacyNames = await names(legacy.access);
   // The legacy grant is not persistent, so the organization tools stay hidden until a durable consent exists.
-  assert.ok(legacyNames.includes('relay_list_folder') && legacyNames.every(name => name.startsWith('relay_')), legacyNames.join());
+  assert.ok(legacyNames.includes('relay_list_folder') && legacyNames.includes('hyperion_connection_status') &&
+    legacyNames.every(name => name.startsWith('relay_') || name === 'hyperion_connection_status'), legacyNames.join());
   const status = await (await call(env, legacy.access, 'relay_connection_status', {}, fetcher)).json();
   assert.equal(status.result.structuredContent.connected, true);
   assert.equal((await call(env, legacy.access, 'rhea_connection_status', {}, fetcher).then(response => response.json())).error.code, -32602);

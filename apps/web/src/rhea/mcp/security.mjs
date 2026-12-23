@@ -64,8 +64,16 @@ export function names(namespace = 'rhea') {
   const validScope = value => value === scope.read || value === readPropose || value === readOrganize;
   return { namespace, scope, readPropose, readOrganize, validScope,
     withinScope: (value, granted) => validScope(granted) && (value === granted || value === scope.read),
-    publicTool: name => namespace + name.slice(4),
-    internalTool: name => typeof name === 'string' && name.startsWith(namespace + '_') ? 'rhea' + name.slice(namespace.length) : null };
+    publicTool: name => name.startsWith('hyperion_') ? name : namespace + name.slice(4),
+    internalTool: name => {
+      if (typeof name !== 'string') return null;
+      if (name.startsWith('hyperion_')) return name;
+      // Older deployments exposed these two pilot names; keep existing calls working
+      // without advertising redundant tools or changing the OAuth namespace.
+      if (name === namespace + '_full_drive_list') return 'hyperion_list_folder';
+      if (name === namespace + '_full_drive_search') return 'hyperion_search_files';
+      return name.startsWith(namespace + '_') ? 'rhea' + name.slice(namespace.length) : null;
+    } };
 }
 
 export function configuration(env) {
