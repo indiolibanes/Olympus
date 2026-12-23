@@ -11,6 +11,8 @@ from support.ui_helpers import Held
 REQUEST = 'A' * 43
 PROOF = 'B' * 43
 RENEWED_PROOF = 'C' * 43
+DISCARDED_REQUEST = ('O pedido do assistente chegou sem uma conexão preparada e foi descartado. '
+                     'Toque em Conectar no assistente desejado e só depois inicie a conexão nele, neste navegador.')
 DECISIONS = ('#mcp-approve', '#mcp-allow-propose', '#mcp-allow-organize', '#mcp-deny')
 
 
@@ -241,7 +243,7 @@ def approval_error(scenario, base, mock, status):
     elif status == 404:
         mock.review_missing = True
         mock.pending.release()
-        expect(page.locator('#mcp-notice')).to_have_text('Solicitação expirada.')
+        expect(page.locator('#mcp-notice')).to_have_text(DISCARDED_REQUEST)
         expect(page.locator('#mcp-approval')).to_be_hidden()
         assert page.evaluate("sessionStorage.getItem('rhea-mcp-request')") is None
     else:
@@ -306,7 +308,7 @@ def expired_consent(scenario, base, mock):
     mock.review_missing = True
     page = scenario.page
     page.goto(base + '/olympus/?mcp_request=' + REQUEST + '#mcp-review')
-    expect(page.locator('#mcp-notice')).to_have_text('Solicitação expirada.')
+    expect(page.locator('#mcp-notice')).to_have_text(DISCARDED_REQUEST)
     expect(page.locator('#mcp-approval')).to_be_hidden()
     assert page.evaluate("sessionStorage.getItem('rhea-mcp-request')") is None
     assert not mock.posts
