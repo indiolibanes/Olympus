@@ -66,6 +66,9 @@ class NativeDriveActivity : Activity() {
         val body = alphaRoot()
         alphaBack(body)
         body.alphaAdd(alphaTitle(if (organizing) "Organizar biblioteca" else "Google Drive"), 16)
+        workspace?.let { configured ->
+            body.alphaAdd(alphaButton("Abrir explorador completo") { openWorkspacePage(configured, AlphaDestination.FULL_DRIVE) }, 10)
+        }
         status = alphaText("", 15, AlphaPalette.muted).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
@@ -94,7 +97,7 @@ class NativeDriveActivity : Activity() {
             var previous: ShaftStage? = null
             CloudLibraryWork.state.collect {
                 renderWork(it)
-                if (it.origin == drive?.workspace?.origin?.toASCIIString() &&
+                if (it.origin == drive?.workspace?.connectionKey &&
                     previous == ShaftStage.MOVING && it.stage == null && connected) refresh()
                 previous = it.stage
             }
@@ -278,7 +281,7 @@ class NativeDriveActivity : Activity() {
                 AlertDialog.Builder(this).setTitle("Autorizar Drive completo")
                     .setMessage("O Google vai pedir permissão para ler e organizar os arquivos da sua conta. A escolha da pasta para organizar é feita depois, na RHEA.")
                     .setNegativeButton("Cancelar", null).setPositiveButton("Continuar") { _, _ ->
-                        browser(Uri.parse(drive!!.workspace.origin.toASCIIString() + "/api/rhea/mobile-drive-connect"))
+                        browser(Uri.parse(drive!!.workspace.origin.toASCIIString() + drive!!.workspace.apiPath("/api/rhea/mobile-drive-connect")))
                     }.show()
             })
         }
@@ -360,7 +363,7 @@ class NativeDriveActivity : Activity() {
     private fun renderWork(state: CloudWorkState) {
         work.removeAllViews()
         val api = drive ?: return
-        if (state.origin != api.workspace.origin.toASCIIString()) return
+        if (state.origin != api.workspace.connectionKey) return
         if (state.stage != null) {
             val label = if (state.stage == ShaftStage.CHECKING) "Preparando a prévia"
             else if (state.plan != null) "Movendo imagens" else "Transferindo arquivo"

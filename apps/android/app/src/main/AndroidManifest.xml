@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <application android:label="RHEA" android:theme="@style/RheaWindow" android:icon="@drawable/rhea_original"
+    <application android:label="Olympus" android:theme="@style/RheaWindow" android:icon="@drawable/olympus_original"
         android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction" android:usesCleartextTraffic="false">
         <activity android:name=".AlphaHomeActivity" android:exported="true"
             android:theme="@style/RheaAlpha">

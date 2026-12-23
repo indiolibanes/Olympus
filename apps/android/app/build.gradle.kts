@@ -13,7 +13,7 @@ val workspaceUrl = if (workspaceOrigin.isEmpty()) "" else {
         origin.rawPath.isEmpty() && origin.rawQuery == null && origin.rawFragment == null) {
         "rheaWorkspaceOrigin must be an HTTPS origin without a trailing slash."
     }
-    "$origin/rhea"
+    "$origin/olympus/"
 }
 
 android {
@@ -23,8 +23,8 @@ android {
         applicationId = "org.rhea.workspace"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.2.0-alpha.3"
+        versionCode = 5
+        versionName = "0.0.1-alpha"
         buildConfigField("String", "RHEA_WORKSPACE_URL", "\"$workspaceUrl\"")
         resValue("string", "rhea_workspace_default", workspaceOrigin)
     }
