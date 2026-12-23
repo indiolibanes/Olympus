@@ -56,9 +56,12 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
         root = DocumentsContract.getTreeDocumentId(tree)
     }
 
-    suspend fun scan(shouldPause: () -> Boolean, onProgress: suspend (Int, Int) -> Unit): ShaftScan = withContext(Dispatchers.IO) {
+    suspend fun scan(shouldPause: () -> Boolean, onPhase: (ShaftScanPhase, Int?) -> Unit,
+        onProgress: suspend (Int, Int) -> Unit): ShaftScan = withContext(Dispatchers.IO) {
+        onPhase(ShaftScanPhase.READING, null)
         val layout = layout()
         val files = layout.sourceChildren.filter { !it.directory && isShaftImage(it.name) }
+        onPhase(ShaftScanPhase.INDEXING, files.size)
         val wanted = files.mapNotNull { artworkId(it.name) }.toSet()
         val destinationChildren = if (layout.legacy) {
             directory(layout.rootChildren, "Shaft")?.let { directory(children(it.id), "Illusts") }
@@ -84,7 +87,9 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
             }
         }
         val metadataWanted = files.mapNotNull { manualPixivName(it.name)?.work }.toSet()
+        onPhase(ShaftScanPhase.METADATA, files.size)
         val lookup = resolveShaftAuthors(context, (wanted - authors.keys) + metadataWanted, shouldPause, metadataWanted, onProgress)
+        onPhase(ShaftScanPhase.PLANNING, files.size)
         val index = ShaftIndex(folders, titles, authors)
         val duplicates = files.groupingBy { it.name.lowercase(Locale.ROOT) }.eachCount()
         val entries = planShaftFiles(files.map(ShaftDocument::name).sorted(), index, lookup.authors, lookup.unavailable, normalizeManual = true)

@@ -13,9 +13,11 @@ The Olympus Android alpha prioritizes native tools while keeping explicit access
 | Local files and Shaft | Native Android Storage Access Framework, sharing and on-device artist organization |
 | Native Drive/Íris/Telegram/catalog/MCP | Existing native transfer and query tools, with direct access to the full corresponding module |
 
-Hosted routes use the system browser or Custom Tabs, not a WebView or an injected JavaScript bridge. This preserves the deployed React/TypeScript interface, browser file selection, OAuth and Cloudflare Access policies. The native and browser sessions are separate. Native Access login requires Managed OAuth, PKCE redirect registration and the configured server features described in [the full Drive guide](android-full-drive.md).
+Hosted routes and native service sign-in use the same default Android browser via an HTTPS web intent, not Custom Tabs, a WebView or an injected JavaScript bridge. This preserves the deployed React/TypeScript interface, browser file selection, OAuth and Cloudflare Access policies. The native and browser sessions are separate. Native Access login requires Managed OAuth, PKCE redirect registration and the configured server features described in [the full Drive guide](android-full-drive.md).
 
 For standalone Olympus, enter its HTTPS origin or a URL under /olympus. Older RHEA routes under /rhea may be entered explicitly; for a Private mirror whose API prefix is /api/relay, select **Espelho Private (API Relay)**. Feature availability (including Scrinium) depends on the actual mirror version and enabled services. No new backend privileges are granted.
+
+The native Iris and MEGA surfaces use separate violet and red palettes, including tinted controls and dialogs. Screen and dialog transitions are brief and respect Android's animation settings. Local file selection reports the granted scope, saved shortcuts or temporary access, and ongoing reading. The illustration organizer verifies persisted read/write access before reading, shows scan phases, and offers optional progress notifications without making them a prerequisite for local storage.
 
 ## Build and verification
 

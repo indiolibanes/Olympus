@@ -119,22 +119,27 @@ class AlphaHomeActivity : Activity() {
         for (items in modules.chunked(if (twoColumns) 2 else 1)) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             for (item in items) {
+                val skin = when (item.icon) {
+                    R.drawable.iris_original -> AlphaSkin.IRIS
+                    R.drawable.ic_alpha_mega -> AlphaSkin.MEGA
+                    else -> AlphaSkin.RHEA
+                }
                 val tile = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     minimumHeight = alphaDp(116)
                     setPadding(alphaDp(12), alphaDp(12), alphaDp(12), alphaDp(12))
-                    background = if (item.icon == R.drawable.iris_original) irisRipple() else alphaRipple(AlphaPalette.card, AlphaShape.SURFACE, AlphaPalette.rule)
+                    background = if (skin == AlphaSkin.RHEA) alphaRipple(skin.card, AlphaShape.SURFACE, skin.rule) else moduleRipple(skin)
                     isFocusable = true
                     contentDescription = "${item.label}. ${item.description}"
                     accessibilityDelegate = alphaButtonAccessibility
                     setOnClickListener { item.open() }
                     addView(ImageView(this@AlphaHomeActivity).apply {
                         setImageResource(item.icon)
-                        if (item.icon != R.drawable.iris_original) setColorFilter(AlphaPalette.mint)
+                        if (item.icon != R.drawable.iris_original) setColorFilter(skin.accent)
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     }, LinearLayout.LayoutParams(alphaDp(24), alphaDp(24)))
-                    alphaAdd(alphaText(item.label, 16, weight = true), 8)
-                    alphaAdd(alphaText(item.description, 13, AlphaPalette.muted), 4)
+                    alphaAdd(alphaText(item.label, 16, skin.text, weight = true), 8)
+                    alphaAdd(alphaText(item.description, 13, skin.muted), 4)
                 }
                 row.addView(tile, LinearLayout.LayoutParams(0, -1, 1f).apply {
                     if (row.childCount > 0) marginStart = alphaDp(8)

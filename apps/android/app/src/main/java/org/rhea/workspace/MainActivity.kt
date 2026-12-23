@@ -1,6 +1,5 @@
 package org.rhea.workspace
 
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -220,11 +219,9 @@ private fun RheaScreen(incoming: List<Uri>, consumeIncoming: () -> Unit) {
                 if (BuildConfig.RHEA_WORKSPACE_URL.isNotEmpty()) {
                     TextButton(
                         onClick = {
-                            try {
-                                val workspace = Uri.parse(BuildConfig.RHEA_WORKSPACE_URL)
-                                context.startActivity(Intent(Intent.ACTION_VIEW, workspace))
-                            } catch (_: ActivityNotFoundException) {
-                                notice = "Nenhum navegador está disponível para abrir a RHEA."
+                            val workspace = Uri.parse(BuildConfig.RHEA_WORKSPACE_URL)
+                            if (!context.openExternalBrowser(workspace)) {
+                                notice = "Não foi possível abrir o navegador padrão do Android."
                             }
                         },
                         modifier = minimumControl,

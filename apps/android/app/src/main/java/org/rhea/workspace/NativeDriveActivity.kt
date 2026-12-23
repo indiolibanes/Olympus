@@ -2,7 +2,6 @@ package org.rhea.workspace
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -221,7 +220,7 @@ class NativeDriveActivity : Activity() {
             authenticating = true
             notifyStatus("Preparando o acesso ao workspace…")
             try {
-                notice = if (browser(api.access.loginUrl())) "Conclua o login no navegador; você retornará ao Olympus."
+                notice = if (openExternalBrowser(api.access.loginUrl())) "Conclua o login no navegador; você retornará ao Olympus."
                     else "Nenhum navegador disponível para autorizar o acesso."
             } catch (error: CancellationException) {
                 throw error
@@ -238,12 +237,6 @@ class NativeDriveActivity : Activity() {
         }
     }
 
-    private fun browser(uri: Uri): Boolean = try {
-        startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
-        true
-    } catch (_: ActivityNotFoundException) {
-        false
-    }
 
     @Suppress("DEPRECATION")
     private fun pickUpload(parent: DriveItem) {
@@ -297,7 +290,7 @@ class NativeDriveActivity : Activity() {
                 AlertDialog.Builder(this).setTitle("Autorizar Drive completo")
                     .setMessage("O Google vai pedir permissão para ler e organizar os arquivos da sua conta. A escolha da pasta para organizar é feita depois, na RHEA.")
                     .setNegativeButton("Cancelar", null).setPositiveButton("Continuar") { _, _ ->
-                        if (!browser(Uri.parse(drive!!.workspace.origin.toASCIIString() + drive!!.workspace.apiPath("/api/rhea/mobile-drive-connect")))) {
+                        if (!openExternalBrowser(Uri.parse(drive!!.workspace.origin.toASCIIString() + drive!!.workspace.apiPath("/api/rhea/mobile-drive-connect")))) {
                             notifyStatus("Nenhum navegador disponível para autorizar o Drive.")
                         }
                     }.show()
