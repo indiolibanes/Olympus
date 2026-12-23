@@ -55,6 +55,11 @@ export function validate(definition, input) {
     Object.entries(input).every(([key, value]) => Object.hasOwn(properties, key) && matchesSchema(value, properties[key]));
 }
 
+const namePrefix = (name, query) => {
+  const wanted = query.trim().toLowerCase();
+  return name.toLowerCase().split(/[^\p{L}\p{N}]+/u).some(word => word.startsWith(wanted)) || name.toLowerCase().startsWith(wanted);
+};
+
 async function walk(service, start, maxDepth, query = '') {
   const root = await service.root();
   if (!root && !start) return { folders: [], items: [], truncated: false };
@@ -63,20 +68,22 @@ async function walk(service, start, maxDepth, query = '') {
   const folders = [];
   const items = [];
   let truncated = false;
-  for (let step = 0; queue.length && step < 8; step++) {
+  // Every folder costs several Drive requests and the Worker has a fixed budget per call.
+  for (let step = 0; queue.length && step < 5; step++) {
     const next = queue.shift();
-    const subfolders = await service.listing({ id: next.id, kind: 'folder', sort: 'name', direction: 'asc' });
-    if (subfolders.page) truncated = true;
-    for (const folder of subfolders.files) {
+    const listed = await service.listing({ id: next.id, sort: 'name', direction: 'asc',
+      ...(query ? { search: query, withFolders: true } : { kind: 'folder' }) });
+    if (listed.page) truncated = true;
+    for (const file of listed.files) {
+      const folder = file.mimeType === folderType;
+      // Folders come back whether or not they match; keep the name test for them.
+      if (query && (!folder || namePrefix(file.name, query))) items.push({ ...file, parentId: next.id });
+      if (!folder) continue;
       if (next.depth < maxDepth) {
-        folders.push({ ...folder, parentId: next.id });
-        queue.push({ id: folder.id, depth: next.depth + 1 });
+        folders.push({ ...file, parentId: next.id });
+        queue.push({ id: file.id, depth: next.depth + 1 });
       } else if (query) truncated = true;
     }
-    if (!query) continue;
-    const matches = await service.listing({ id: next.id, search: query, sort: 'name', direction: 'asc' });
-    if (matches.page) truncated = true;
-    for (const file of matches.files) items.push({ ...file, parentId: next.id });
   }
   return { folders, items, truncated: truncated || queue.length > 0 };
 }
