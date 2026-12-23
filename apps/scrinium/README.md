@@ -65,7 +65,8 @@ node --test --test-force-exit edge/*.test.* tests/*.test.*
 
 Cloudflare Workers Builds deploys the dedicated Worker from `main`, with
 `apps/scrinium` as the root directory and `wrangler.jsonc` as configuration.
-Public build values and runtime settings stay in the dashboard. Retain the
+Public build values and runtime settings stay in the dashboard. Builds run only for changes under
+`apps/scrinium`. Retain the
 previous version for rollback. Do not change the portfolio, Pages, Private,
 Share, OAuth grant or redirect configuration.
 
