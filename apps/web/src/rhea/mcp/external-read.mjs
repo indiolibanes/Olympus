@@ -15,7 +15,14 @@ const hyperion = (name, description, properties = {}, required = []) => definiti
 const statusTool = hyperion('connection_status', 'Check the separately approved Hyperion read-only Drive connection. Does not inspect file contents.');
 const listingOptions = {
   folder_id: id, page, page_size: { type: 'integer', minimum: 1, maximum: 40 },
-  kind: { type: 'string', pattern: '^(folder|image|file)
+  kind: { type: 'string', pattern: '^(folder|image|file)$' },
+};
+const fullTools = [
+  hyperion('list_folder', 'List metadata in any folder of the separately authorized Google Drive account (not limited to the Olympus workspace). Omit folder_id for My Drive root; paginate using next.', listingOptions),
+  hyperion('search_files', 'Search file names in the separately authorized Google Drive account. Optionally limit to the immediate children of a folder; paginate using next.',
+    { query: { type: 'string', minLength: 1, maxLength: 120 }, ...listingOptions }, ['query']),
+  hyperion('get_file_metadata', 'Read metadata, available checksums and image dimensions for a file in the separately authorized Google Drive account.', { file_id: id }, ['file_id']),
+];
 const catalogTools = [
   definition('catalog_collections', 'List separately approved image catalog collections.'),
   definition('catalog_list', 'List metadata within a separately approved image catalog collection.', { collection, folder_id: id, page }, ['collection']),
