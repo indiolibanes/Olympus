@@ -642,20 +642,69 @@ function sameRevisionReceipt(left, right) {
     saveConnection({token,expires,root});
     saveLink({root, ...(hint ? {hint, who} : previous?.root === root ? {hint:previous.hint, who:previous.who} : {})});
     clearTimeout(expiryTimer);
-    expiryTimer = setTimeout(()=>{
-      saveConnection({token:'',expires:0,root});
-      say('A sessão do Google expirou. Renove a conexão para continuar. O rascunho continua aberto.', 'error');
-      setState(!!activity);
-    },Math.max(0,expires-Date.now()-30000));
+    // With server renewal, try five minutes early and keep the expiry notice as the fallback.
+    const left = expires-Date.now();
+    expiryTimer = server.linked && left > 330000 ? setTimeout(async()=>{
+      if (await renewSilently()) return;
+      expiryTimer = setTimeout(()=>sessionExpired(root), Math.max(0,expires-Date.now()-30000));
+    }, left-300000) : setTimeout(async()=>{
+      if (!await renewSilently()) sessionExpired(root);
+    }, Math.max(0,left-30000));
     say('Drive conectado · Syncing/Scrinium · …'+root.slice(-8) +
       (unlockedIdentity ? '. Sessão renovada. Continue a edição.' : '. Informe a chave de recuperação e toque em Sincronizar.'), 'ok');
     setTimeout(resumeSaved, 0);
+  }
+
+  // Server-held refresh, when the host offers it. Elsewhere the status call fails and the
+  // browser-only token flow stays in charge.
+  let server = {enabled:false, linked:false}, renewing;
+  async function oauthCall(action, body) {
+    const response = await fetch('oauth/' + action, action === 'status' ? {cache:'no-store'} : {
+      method:'POST', cache:'no-store', headers:{'Content-Type':'application/json','X-Scrinium':'1'},
+      body:JSON.stringify(body ?? {})
+    });
+    const data = await response.json();
+    if (!response.ok) throw Object.assign(new Error('OAuth'), {status:response.status, code:data.error});
+    return data;
+  }
+  // Renews without a popup. Returns false when the person has to connect again.
+  function renewSilently() {
+    if (!server.linked) return Promise.resolve(false);
+    const id = attempt, root = knownRoot();
+    return renewing ||= (async () => {
+      try {
+        const data = await oauthCall('refresh');
+        // A disconnect or a new popup made while waiting wins over this renewal.
+        if (id !== attempt) return false;
+        await connect(data.access_token, Date.now()+Number(data.expires_in)*1000, root, true);
+        return true;
+      } catch (error) {
+        if (error.status === 401) server.linked = false;
+        return false;
+      } finally { renewing = undefined; setState(!!activity); }
+    })();
+  }
+  function sessionExpired(root) {
+    saveConnection({token:'',expires:0,root});
+    say('A sessão do Google expirou. Renove a conexão para continuar. O rascunho continua aberto.', 'error');
+    setState(!!activity);
   }
 
   window.addEventListener('load', async () => {
     client = globalThis.google?.accounts?.oauth2;
     const cached = readConnection(), link = readLink();
     if (link?.who) who = link.who;
+    try {
+      const status = await oauthCall('status');
+      server = {enabled:status.enabled === true, linked:status.linked === true};
+    } catch { /* No server renewal on this host. */ }
+    if (server.linked && !(cached?.expires > Date.now() + 300000)) {
+      setState(true, 'Restaurando a conexão');
+      say('Restaurando a conexão do Drive…', 'busy');
+      const restored = await renewSilently();
+      setState(false);
+      if (restored) return;
+    }
     if (cached?.expires > Date.now() + 30000) {
       setState(true, 'Restaurando a conexão');
       say('Restaurando a conexão do Drive…', 'busy');
@@ -691,9 +740,10 @@ function sameRevisionReceipt(left, right) {
       setState(false);
     };
     const timer = setTimeout(()=>fail('O Google não retornou. Tente conectar novamente.'),120000);
+    const useCode = server.enabled && !!client.initCodeClient;
     try {
-      const flow = client.initTokenClient({
-        client_id:scriniumOAuthClientId,scope,include_granted_scopes:false,...(hint ? {hint} : {}),
+      const options = {
+        client_id:scriniumOAuthClientId,scope,include_granted_scopes:false,
         error_callback(error) {
           if (error?.type === 'popup_closed') {
             setTimeout(()=>fail('A janela fechou antes de devolver a conexão. Tente novamente no navegador.',true),1500);
@@ -703,8 +753,19 @@ function sameRevisionReceipt(left, right) {
         },
         async callback(response) {
           if (id !== attempt || received) return;
+          if (useCode && !response.error) {
+            if (!response.code) return fail('O Google não concedeu acesso aos arquivos do Scrinium.');
+            clearTimeout(timer);
+            try {
+              response = await oauthCall('exchange', {code:response.code});
+              server.linked = response.linked === true;
+            } catch (error) {
+              return fail('Não foi possível concluir a conexão' + (error.code ? ' (' + error.code + ')' : '') + '. Tente novamente.');
+            }
+            if (id !== attempt || received) return;
+          }
           if (response.error || !response.access_token || !(Number(response.expires_in)>30) ||
-              !client.hasGrantedAllScopes(response,scope)) {
+              !(useCode ? String(response.scope).split(' ').includes(scope) : client.hasGrantedAllScopes(response,scope))) {
             fail(response.error === 'access_denied'
               ? 'O Google não concedeu acesso. Se você revogou a autorização, conceda-a de novo.'
               : 'O Google não concedeu acesso aos arquivos do Scrinium.');
@@ -726,12 +787,28 @@ function sameRevisionReceipt(left, right) {
           // Do not wait for the idle timer or request another click. Never carry drafts to another account.
           if (connected && !switchAccount && unlockedIdentity && hasDraft() && usable()) await synchronize(false);
         }
-      });
-      flow.requestAccessToken({prompt:switchAccount ? 'select_account' : ''});
+      };
+      if (useCode) {
+        client.initCodeClient({...options,ux_mode:'popup',select_account:!!switchAccount,
+          ...(hint ? {login_hint:hint} : {})}).requestCode();
+      } else {
+        client.initTokenClient({...options,...(hint ? {hint} : {})})
+          .requestAccessToken({prompt:switchAccount ? 'select_account' : ''});
+      }
     } catch { fail('Não foi possível iniciar a conexão com o Google.'); }
   }
 
-  auth.addEventListener('click',()=>requestConnection(false));
+  // A linked browser renews without a popup; if that fails, the next click opens Google.
+  async function reconnect() {
+    if (!server.linked) return requestConnection(false);
+    if (activity) return;
+    setState(true, 'Renovando a conexão');
+    const renewed = await renewSilently();
+    setState(false);
+    if (!renewed) return say('Não foi possível renovar automaticamente. Toque em Renovar conexão novamente.', 'error');
+    if (unlockedIdentity && hasDraft() && usable()) await synchronize(false);
+  }
+  auth.addEventListener('click',()=>reconnect());
   account.addEventListener('click',()=>requestConnection(true));
   const newVaultSession = () => scriniumWebSession({
     transport:access.transport, vaultName:openedName, includeAttachments:attachments, real:true
@@ -866,6 +943,8 @@ function sameRevisionReceipt(left, right) {
   });
   let autoTimer, retries=0;
   function resumeSync() {
+    // Timers sleep with the machine; catch up on an expired linked session first.
+    if (!usable() && server.linked && !document.hidden) void renewSilently();
     // Back on this tab: look for changes from the phone or tablet right away.
     if (unlockedIdentity && !document.hidden && !activity && usable()) scheduleAuto(hasDraft() ? draftDelay() : 800);
   }
@@ -1138,7 +1217,7 @@ function sameRevisionReceipt(left, right) {
     mode:()=>reading?'read':editMode,
     setMode(mode){if(mode==='read')showMode(true);else{editMode=mode==='source'||!visualBtn?'source':'visual';showMode(false);}},
     busy:()=>edit.disabled||!current,
-    syncNow:manualSync, renew:()=>{if(!usable())return requestConnection(false);},
+    syncNow:manualSync, renew:()=>{if(!usable())return reconnect();},
     status:()=>({unlocked:!!unlockedIdentity,usable:usable(),link:hasLink(),syncing,activity,draft:hasDraft(),kept:draftsKept,error:syncError,retrying}),
     receipts:()=>receipts.slice(), inspect:inspectRevision, say
   };
@@ -1153,6 +1232,7 @@ function sameRevisionReceipt(left, right) {
     clearTimeout(expiryTimer);
     saveConnection(null);
     saveLink(null);
+    if (server.enabled) { server.linked=false; void oauthCall('forget').catch(()=>{}); }
     audit.textContent='';
     say('Conexão do Drive encerrada neste navegador. Para revogar a autorização, use a conta do Google.', 'info');
     setState(false);
