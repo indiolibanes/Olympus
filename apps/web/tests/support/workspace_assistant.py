@@ -101,7 +101,7 @@ class Assistant:
 def open_advanced(page):
     advanced = page.locator('.assistant-advanced')
     if not advanced.evaluate('element => element.open'):
-        advanced.locator('summary').click()
+        advanced.locator(':scope > summary').click()
     expect(page.locator('#mcp-refresh')).to_be_visible()
 
 

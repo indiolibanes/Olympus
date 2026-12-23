@@ -153,7 +153,7 @@ def run(h, viewport, recovery):
         assert [r['url'] for r in s.requests].count(MODEL) == 1
         api.offline = True
         offline_listing(s, 'image-catalog-files', folder.click)
-        visible_text(status, 'Não foi possível alcançar a API da RHEA.')
+        visible_text(status, 'Não foi possível alcançar a API do Olympus.')
         expect(retry).to_be_visible()
         assert api.folders[-1] == 'child'
         s.assert_clean()
@@ -334,7 +334,7 @@ def catalog_boundaries(h, viewport):
         p.goto(h.base + '/olympus/image-catalog/')
         expect(ui('document-list li')).to_have_count(1)
         ui('more').click()
-        expect(ui('status')).to_have_text('A RHEA respondeu de forma inesperada.')
+        expect(ui('status')).to_have_text('O Olympus respondeu de forma inesperada.')
         expect(ui('document-list li')).to_have_count(1)
         assert not ui('document-list').get_by_text('Segundo.txt').count()
         ui('retry').click()
@@ -377,7 +377,7 @@ def catalog_boundaries(h, viewport):
         p.once('dialog', lambda prompt: prompt.dismiss())
         rename.click()
         assert not api.writes
-        for message in ('A RHEA respondeu de forma inesperada.', 'Nome atualizado no Drive.'):
+        for message in ('O Olympus respondeu de forma inesperada.', 'Nome atualizado no Drive.'):
             p.once('dialog', lambda prompt: prompt.accept('Corrigido.txt'))
             rename.click()
             expect(ui('status')).to_have_text(message)
@@ -516,7 +516,7 @@ def character_queries(h, viewport):
         search('Unavailable')
         expect(status).to_have_text('Fontes indisponíveis.')
         search('Invalid')
-        expect(status).to_have_text('A RHEA respondeu de forma inesperada.')
+        expect(status).to_have_text('O Olympus respondeu de forma inesperada.')
         expect(results).to_be_empty()
         search('Current')
         expect(results.locator('li')).to_have_count(2)

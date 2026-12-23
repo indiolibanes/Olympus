@@ -206,7 +206,7 @@ def telegram_check(harness, viewport):
         assert checks == ['POST', 'POST']
 
     for startup, message in [
-        ((401, {'state': 'access_required'}), 'Entre na RHEA para verificar a conexão.'),
+        ((401, {'state': 'access_required'}), 'Entre no Olympus para verificar a conexão.'),
         ((403, {'state': 'not_allowed'}), 'Esta conta não está autorizada a verificar o canal de teste.'),
         ((200, None), 'A verificação está indisponível.'),
     ]:
@@ -1168,7 +1168,7 @@ def manual_publication_recovery(harness, viewport, *, mode='deferred'):
             held.hold(route, content_type='text/javascript', body=path.read_bytes())
 
         def check_recovery():
-            expect(notice).to_have_text('A RHEA não conseguiu confirmar no backup a cópia da publicação de origem #501. '
+            expect(notice).to_have_text('O Olympus não conseguiu confirmar no backup a cópia da publicação de origem #501. '
                                         'Preserve as cópias encontradas até concluir a conferência.')
             expect(notice).to_be_visible()
             expect(notice).to_have_attribute('role', 'status')
