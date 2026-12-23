@@ -84,7 +84,9 @@ jobs:
       - id: ci
         run: npm ci
       - id: test
-        run: npm test
+        run: |
+          npm test
+          (cd ../scrinium && node --test --test-force-exit edge/*.test.* tests/*.test.*)
       - id: build
         run: npm run build
       - id: typecheck
