@@ -1,14 +1,14 @@
-# Olympus Android · 0.0.1 alpha
+# Olympus Android · 0.0.2 alpha
 
-The first Olympus-branded Android alpha combines the existing native tools with direct access to the complete hosted Olympus interface. Enter the HTTPS URL of your own deployment on first launch. No account, host credential, or service secret is bundled in the APK.
+The Olympus Android alpha prioritizes native tools while keeping explicit access to the complete hosted interface. Local and cloud libraries appear side by side; selecting and inspecting a local folder does not require a workspace login. Enter the HTTPS URL of your own deployment on first launch. No account, host credential, or service secret is bundled in the APK.
 
 | Entry | Implementation |
 | --- | --- |
-| Google Drive, My Drive, uploads, account connections | Complete hosted workspace; native My Drive remains available separately |
-| MEGA | Complete hosted workspace; native shared-link reader remains available |
-| Telegram library and Cloud | Complete hosted catalog, metadata, reconstruction, operations and storage |
-| Íris, Íris collection, image catalog | Complete hosted discovery, transfers, ZIPs, illustration organization and reference search |
-| RHEA / MCP | Complete hosted assistant connection, consent and grant management |
+| Google Drive, My Drive, uploads, account connections | Native My Drive listing, search and transfers; scoped Olympus folder and advanced account/upload management remain hosted |
+| MEGA | Native shared-link reader; advanced operations remain hosted |
+| Telegram library and Cloud | Native status and topic queries; reconstruction and storage remain hosted |
+| Íris, Íris collection, image catalog | Native gallery discovery, local illustration organizer and collection queries; advanced transfers/ZIPs and reference search remain hosted |
+| RHEA / MCP | Native connection queries; consent and grant management remain hosted |
 | Scrinium | Hosted integration page; encrypted backup/restore requires the configured Obsidian companion, and Scriptorium requires its own deployment |
 | Local files and Shaft | Native Android Storage Access Framework, sharing and on-device artist organization |
 | Native Drive/Íris/Telegram/catalog/MCP | Existing native transfer and query tools, with direct access to the full corresponding module |
@@ -26,7 +26,7 @@ cd apps/android
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-The Android CI workflow verifies the APK signature and manifest, exports `olympus-alpha-v0.0.1.apk` and records SHA-256. Android 8.0/API 26 or later is required. The application ID and OAuth callback scheme are preserved for compatibility. The version code increases to 5.
+The Android CI workflow verifies the APK signature and manifest, exports `olympus-alpha-v0.0.2.apk` and records SHA-256. Android 8.0/API 26 or later is required. The application ID and OAuth callback scheme are preserved for compatibility. The version code is 6.
 
 The CI APK is a **debug-signed distribution candidate for alpha testing**, not a Play Store or production-signed release. Debug signing keys may differ across machines/runs; do not uninstall an older build without first preserving its local data. Use a stable owner-controlled signing key before future public upgrades.
 
@@ -35,6 +35,6 @@ The CI APK is a **debug-signed distribution candidate for alpha testing**, not a
 - Install and open on a physical or emulated Android device; verify branding and tap targets.
 - Configure a deployed workspace, log in through the browser, and open each hosted module directly.
 - With a dedicated test account, verify upload/download, MEGA shared browsing, Íris scan and ZIP/transfer, Telegram read/proposal/rebuild preview, catalog comparisons, and MCP grant/revocation.
-- Exercise native local file share and Shaft organization using copied test files; test pause/resume and return from native OAuth with a configured Access provider.
+- Exercise native local file share and illustration organization using copied test files in arbitrary granted folders (internal or SD card), including rename-only, preview, pause/resume, and the legacy Pictures/ShaftImages layout. Verify return from native OAuth with a configured Access provider.
 - Verify the Scrinium companion and Scriptorium against the actual host.
 - Do not claim production acceptance based on compilation alone. Backend services and real credentials are intentionally not part of the public build.

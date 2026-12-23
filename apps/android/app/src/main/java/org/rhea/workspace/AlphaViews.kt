@@ -47,7 +47,17 @@ internal fun Context.alphaRipple(
     ripple: Int = Color.argb(44, 255, 255, 255),
 ) = RippleDrawable(ColorStateList.valueOf(ripple), alphaBackground(color, radius, stroke), null)
 
-internal fun Activity.alphaRoot(): LinearLayout {
+/** The Íris glass surface is tinted violet rather than workspace green. */
+internal fun Context.irisGradient(radius: Int = 0) = GradientDrawable(
+    GradientDrawable.Orientation.TL_BR,
+    intArrayOf(Color.argb(205, 69, 37, 108), Color.argb(154, 40, 25, 74), Color.argb(220, 22, 14, 39)),
+).apply { cornerRadius = alphaDp(radius).toFloat() }
+
+internal fun Context.irisRipple() = RippleDrawable(
+    ColorStateList.valueOf(Color.argb(55, 255, 255, 255)), irisGradient(AlphaShape.SURFACE), null,
+)
+
+internal fun Activity.alphaRoot(iris: Boolean = false): LinearLayout {
     val content = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(alphaDp(20), alphaDp(19), alphaDp(20), alphaDp(24))
@@ -56,7 +66,7 @@ internal fun Activity.alphaRoot(): LinearLayout {
         // An id lets Android restore the scroll position after the screen is recreated.
         id = R.id.alpha_scroll
         isFillViewport = true
-        setBackgroundColor(AlphaPalette.background)
+        if (iris) background = irisGradient() else setBackgroundColor(AlphaPalette.background)
         addView(content)
     }
     if (Build.VERSION.SDK_INT >= 30) {

@@ -29,6 +29,11 @@ internal data class ShaftScan(
     val documents: Map<String, ShaftDocument>,
     val entries: List<ShaftEntry>,
     val pause: String?,
+    val treeUri: String,
+    val sourceId: String,
+    val legacyLayout: Boolean,
+    val sourceLabel: String,
+    val destinationLabel: String,
 ) {
     val ready = entries.filter { it.disposition == ShaftDisposition.READY }
 }
@@ -45,23 +50,24 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
     private val root: String
 
     init {
-        require(tree.authority == "com.android.externalstorage.documents" && DocumentsContract.isTreeUri(tree)) {
-            "Escolha Pictures no armazenamento do celular."
+        require(tree.scheme == "content" && !tree.authority.isNullOrBlank() && DocumentsContract.isTreeUri(tree)) {
+            "Escolha uma pasta pelo seletor de armazenamento do Android."
         }
         root = DocumentsContract.getTreeDocumentId(tree)
-        require(root.substringAfter(':') == "Pictures") { "Selecione a pasta Pictures inteira." }
     }
 
     suspend fun scan(shouldPause: () -> Boolean, onProgress: suspend (Int, Int) -> Unit): ShaftScan = withContext(Dispatchers.IO) {
-        val pictures = children(root)
-        val source = requireNotNull(directory(pictures, "ShaftImages")) { "A pasta Pictures/ShaftImages está ausente." }
-        val files = children(source.id).filter { !it.directory && isShaftImage(it.name) }
+        val layout = layout()
+        val files = layout.sourceChildren.filter { !it.directory && isShaftImage(it.name) }
         val wanted = files.mapNotNull { artworkId(it.name) }.toSet()
-        val destination = directory(pictures, "Shaft")?.let { directory(children(it.id), "Illusts") }
+        val destinationChildren = if (layout.legacy) {
+            directory(layout.rootChildren, "Shaft")?.let { directory(children(it.id), "Illusts") }
+                ?.let { children(it.id) }.orEmpty()
+        } else layout.sourceChildren
         val folders = mutableMapOf<String, MutableList<String>>()
         val titles = mutableMapOf<String, Set<String>>()
         val authors = mutableMapOf<String, MutableSet<String>>()
-        for (folder in destination?.let { children(it.id) }.orEmpty()) {
+        for (folder in destinationChildren) {
             currentCoroutineContext().ensureActive()
             val owner = artistId(folder.name) ?: continue
             // A file with the advertised folder's name also occupies this destination.
@@ -80,8 +86,12 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
         val metadataWanted = files.mapNotNull { manualPixivName(it.name)?.work }.toSet()
         val lookup = resolveShaftAuthors(context, (wanted - authors.keys) + metadataWanted, shouldPause, metadataWanted, onProgress)
         val index = ShaftIndex(folders, titles, authors)
-        ShaftScan(files.associateBy(ShaftDocument::name),
-            planShaftFiles(files.map(ShaftDocument::name).sorted(), index, lookup.authors, lookup.unavailable, normalizeManual = true), lookup.pause)
+        val duplicates = files.groupingBy { it.name.lowercase(Locale.ROOT) }.eachCount()
+        val entries = planShaftFiles(files.map(ShaftDocument::name).sorted(), index, lookup.authors, lookup.unavailable, normalizeManual = true)
+            .map { entry -> if (duplicates.getValue(entry.name.lowercase(Locale.ROOT)) > 1)
+                entry.copy(disposition = ShaftDisposition.COLLISION) else entry }
+        ShaftScan(files.associateBy(ShaftDocument::name), entries, lookup.pause, tree.toString(),
+            layout.sourceId, layout.legacy, layout.sourceLabel, layout.destinationLabel)
     }
 
     suspend fun apply(
@@ -90,14 +100,14 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
         onProgress: suspend (Int, Int) -> Unit,
     ): ShaftOutcome =
         withContext(Dispatchers.IO) {
-            val pictures = children(root)
-            val source = requireNotNull(directory(pictures, "ShaftImages")) { "A pasta ShaftImages está ausente." }
-            val current = children(source.id).associateBy(ShaftDocument::name).toMutableMap()
-            val names = current.keys.groupingBy { it.lowercase(Locale.ROOT) }.eachCount().toMutableMap()
-            val shaft = directory(pictures, "Shaft") ?: createDirectory(root, "Shaft")
-            val destination = directory(children(shaft.id), "Illusts") ?: createDirectory(shaft.id, "Illusts")
-            val existing = children(destination.id)
-            val byName = existing.associateBy(ShaftDocument::name)
+            val layout = checkedLayout(scan)
+            val current = layout.sourceChildren.associateBy(ShaftDocument::name).toMutableMap()
+            val names = layout.sourceChildren.groupingBy { it.name.lowercase(Locale.ROOT) }.eachCount().toMutableMap()
+            val destination = if (layout.legacy) {
+                val shaft = directory(layout.rootChildren, "Shaft") ?: createDirectory(root, "Shaft")
+                (directory(children(shaft.id), "Illusts") ?: createDirectory(shaft.id, "Illusts")).id
+            } else root
+            val existing = children(destination)
             val byArtist = existing.filter { artistId(it.name) != null }.groupBy { artistId(it.name) }
             var moved = 0
             var conflicts = 0
@@ -114,7 +124,7 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
                     continue
                 }
                 val target = try {
-                    directory(byName[name]?.let(::listOf).orEmpty(), name) ?: createDirectory(destination.id, name)
+                    directory(existing, name) ?: createDirectory(destination, name)
                 } catch (_: IOException) {
                     failed += entries.size
                     done += entries.size
@@ -127,13 +137,13 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
                     if (shouldPause()) break
                     val file = current[entry.name]
                     val folded = entry.targetName.lowercase(Locale.ROOT)
-                    if (folded in occupied || file == null || file != scan.documents[entry.name]) {
+                    if (folded in occupied || file == null || names.getOrDefault(entry.name.lowercase(Locale.ROOT), 0) != 1 || file != scan.documents[entry.name]) {
                         conflicts++
                     } else if (!file.movable || (entry.targetName != entry.name && !file.renamable)) {
                         failed++
                     } else {
-                        val renamed = renamePlanned(source.id, current, names, file, entry.targetName)
-                        if (renamed == null || !move(renamed.id, source.id, target.id)) {
+                        val renamed = renamePlanned(layout.sourceId, current, names, file, entry.targetName)
+                        if (renamed == null || !move(renamed.id, layout.sourceId, target.id)) {
                             failed++
                         } else {
                             current.remove(renamed.name)
@@ -152,9 +162,9 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
     /** Rename in the source only, using the already reviewed plan. No file is deleted. */
     suspend fun renameOnly(scan: ShaftScan, shouldPause: () -> Boolean,
         onProgress: suspend (Int, Int) -> Unit): ShaftOutcome = withContext(Dispatchers.IO) {
-        val source = requireNotNull(directory(children(root), "ShaftImages")) { "A pasta ShaftImages está ausente." }
-        val current = children(source.id).associateBy(ShaftDocument::name).toMutableMap()
-        val names = current.keys.groupingBy { it.lowercase(Locale.ROOT) }.eachCount().toMutableMap()
+        val layout = checkedLayout(scan)
+        val current = layout.sourceChildren.associateBy(ShaftDocument::name).toMutableMap()
+        val names = layout.sourceChildren.groupingBy { it.name.lowercase(Locale.ROOT) }.eachCount().toMutableMap()
         val entries = scan.ready.filter { it.targetName != it.name }
         var renamed = 0
         var conflicts = 0
@@ -164,10 +174,10 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
             currentCoroutineContext().ensureActive()
             if (shouldPause()) break
             val file = current[entry.name]
-            if (file == null || file != scan.documents[entry.name] ||
+            if (file == null || names.getOrDefault(entry.name.lowercase(Locale.ROOT), 0) != 1 || file != scan.documents[entry.name] ||
                 entry.targetName.lowercase(Locale.ROOT) in names) {
                 conflicts++
-            } else if (!file.renamable || renamePlanned(source.id, current, names, file, entry.targetName) == null) {
+            } else if (!file.renamable || renamePlanned(layout.sourceId, current, names, file, entry.targetName) == null) {
                 failed++
             } else renamed++
             onProgress(++done, entries.size)
@@ -176,7 +186,7 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
     }
 
     // A provider may return a new document ID after rename. Check the actual display name
-    // before moving anything. If the move fails, the named file stays in ShaftImages for rescan.
+    // before moving anything. If the move fails, the named file stays in the selected source for rescan.
     private fun renamePlanned(source: String, current: MutableMap<String, ShaftDocument>,
         names: MutableMap<String, Int>, file: ShaftDocument, targetName: String): ShaftDocument? {
         if (file.name == targetName) return file
@@ -195,7 +205,7 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
             current.clear()
             current.putAll(children(source).associateBy(ShaftDocument::name))
             names.clear()
-            names.putAll(current.keys.groupingBy { it.lowercase(Locale.ROOT) }.eachCount())
+            names.putAll(children(source).groupingBy { it.name.lowercase(Locale.ROOT) }.eachCount())
             return null
         }
         current.remove(file.name)
@@ -208,6 +218,37 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
     private fun decrementName(names: MutableMap<String, Int>, folded: String) {
         val count = names[folded] ?: return
         if (count <= 1) names.remove(folded) else names[folded] = count - 1
+    }
+
+    private data class Layout(
+        val rootChildren: List<ShaftDocument>,
+        val sourceChildren: List<ShaftDocument>,
+        val sourceId: String,
+        val legacy: Boolean,
+        val sourceLabel: String,
+        val destinationLabel: String,
+    )
+
+    private fun layout(): Layout {
+        val rootInfo = query(document(root)).singleOrNull()?.takeIf { it.directory }
+            ?: throw IOException("A pasta selecionada não está disponível.")
+        val rootChildren = children(root)
+        val shaftImages = rootChildren.singleOrNull { it.directory && it.name == "ShaftImages" }
+        val legacy = usesLegacyShaftLayout(tree.authority, root, shaftImages != null)
+        val source = if (legacy) requireNotNull(shaftImages) else rootInfo
+        val sourceLabel = if (legacy) "${rootInfo.name}/ShaftImages" else rootInfo.name
+        val destinationLabel = if (legacy) "${rootInfo.name}/Shaft/Illusts" else rootInfo.name
+        return Layout(rootChildren, if (legacy) children(source.id) else rootChildren,
+            source.id, legacy, sourceLabel, destinationLabel)
+    }
+
+    private fun checkedLayout(scan: ShaftScan): Layout {
+        require(scan.treeUri == tree.toString()) { "A pasta mudou. Gere uma nova prévia." }
+        return layout().also {
+            require(it.sourceId == scan.sourceId && it.legacy == scan.legacyLayout) {
+                "A estrutura da pasta mudou. Gere uma nova prévia."
+            }
+        }
     }
 
     private fun document(id: String): Uri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
@@ -233,7 +274,9 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
     }
 
     private fun directory(children: List<ShaftDocument>, name: String): ShaftDocument? {
-        val item = children.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: return null
+        val matches = children.filter { it.name.equals(name, ignoreCase = true) }
+        if (matches.isEmpty()) return null
+        val item = matches.singleOrNull() ?: throw IOException("O destino $name é ambíguo.")
         if (!item.directory || item.name != name) throw IOException("O destino $name está ocupado.")
         return item
     }

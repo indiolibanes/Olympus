@@ -39,7 +39,11 @@ internal class NativeAccess(context: Context, private val workspace: AlphaWorksp
     private val vault = AccessVault(context, if (workspace.mirror) "$origin/api/relay" else origin)
 
     suspend fun loginUrl(): Uri = withContext(Dispatchers.IO) {
-        val metadata = http("$origin/.well-known/oauth-authorization-server", method = "GET")
+        val metadata = try {
+            http("$origin/.well-known/oauth-authorization-server", method = "GET")
+        } catch (error: NativeApiError) {
+            throw NativeApiError(error.status, "Login nativo indisponível (HTTP ${error.status}). Confira o Managed OAuth no Cloudflare Access deste workspace.")
+        }
         val issuer = safeEndpoint(metadata.getString("issuer"))
         require(issuer.rawQuery == null)
         val authorization = providerEndpoint(metadata.getString("authorization_endpoint"), issuer)
@@ -50,8 +54,11 @@ internal class NativeAccess(context: Context, private val workspace: AlphaWorksp
             .put("grant_types", org.json.JSONArray(listOf("authorization_code", "refresh_token")))
             .put("response_types", org.json.JSONArray(listOf("code")))
             .put("token_endpoint_auth_method", "none")
-        val client = http(register, method = "POST", data = registration.toString(), type = "application/json")
-            .getString("client_id")
+        val client = try {
+            http(register, method = "POST", data = registration.toString(), type = "application/json").getString("client_id")
+        } catch (error: NativeApiError) {
+            throw NativeApiError(error.status, "Não foi possível registrar o Android (HTTP ${error.status}). Confira o retorno org.rhea.workspace:/oauth/callback no Access.")
+        }
         require(client.isNotBlank() && client.length <= 512)
         val verifier = random()
         val state = random()
@@ -86,6 +93,8 @@ internal class NativeAccess(context: Context, private val workspace: AlphaWorksp
     }
 
     suspend fun isConnected(): Boolean = withContext(Dispatchers.IO) { vault.read("token") != null }
+
+    suspend fun verifySession() { withContext(Dispatchers.IO) { accessToken() } }
 
     suspend fun clear() = withContext(Dispatchers.IO) {
         renewal.withLock { vault.write("token", null) }
