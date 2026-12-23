@@ -102,7 +102,7 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
   const labelKey = (id: string) => host.storage + '-mcp-label:' + id;
   const localLabel = (id: string) => { try { return localStorage.getItem(labelKey(id)) || ''; } catch { return ''; } };
 
-  const names: Partial<Record<string, string>> = { gpt: 'ChatGPT', claude: 'Claude', gemini: 'Antigravity' };
+  const names: Partial<Record<string, string>> = { gpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini', antigravity: 'Antigravity' };
   const modes: Partial<Record<string, string>> = { private: 'Privado', invite: 'Convite', 'multi-user': 'Multiusuário' };
   const driveStates: Partial<Record<string, string>> = { connected: 'conectado', disconnected: 'desconectado', disabled: 'desabilitado',
     reauthorization_required: 'requer nova autorização Google', misconfigured: 'configuração incompleta',
@@ -129,8 +129,12 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
     byId('mcp-revoke-all').hidden = !result.grants.length && !clients.length;
     byId('mcp-revoke-global').hidden = !result.owner;
     const selected = clientSelect.value;
-    clientSelect.replaceChildren(...clients.map(client => new Option(
-      [client.label, names[client.provider], client.id, client.auth].filter(Boolean).join(' · '), client.id)));
+    clientSelect.replaceChildren(...clients.map(client => {
+        const option = new Option(
+          [client.label, names[client.provider], client.id, client.auth].filter(Boolean).join(' · '), client.id);
+        option.dataset.provider = client.provider ?? '';
+        return option;
+      }));
     if (clients.some(client => client.id === selected)) clientSelect.value = selected;
     provision.hidden = !clients.length;
     createInvite.hidden = !result.owner || result.mode !== 'invite' || !clients.length;
@@ -366,7 +370,7 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
         groups.set(name, list);
         return list;
       };
-      for (const key of ['gpt', 'claude', 'gemini']) {
+      for (const key of ['gpt', 'claude', 'gemini', 'antigravity']) {
         if (result.clients?.some(client => client.provider === key) || grants.some(grant => grant.provider === key)) group(names[key] ?? key);
       }
       const totals = new Map();
