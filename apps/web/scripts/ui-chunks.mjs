@@ -73,5 +73,5 @@ if (process.env.RHEA_UPDATE_CHUNKS === '1') {
     }
   }
   assert.deepEqual(changed, [], 'Chunk inventory mismatch: ' + changed.join(', '));
-  console.log(Object.keys(assets).length, 'assets, 12 routes, four deferred entries verified');
+  console.log(Object.keys(assets).length, 'assets,', Object.keys(routes).length, 'routes, four deferred entries verified');
 }

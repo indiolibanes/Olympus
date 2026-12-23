@@ -20,11 +20,16 @@ def check_face_lifecycle(scenario, base, entry):
     page.goto(base + entry, wait_until='load')
     button = page.locator('#rhea-poke')
     face = button.locator('[data-rhea-lamps]')
+    # Olympus owns the two navigation marks; RHEA is the interactive face in the greeting.
+    expect(page.locator('[data-rhea-lamps]')).to_have_count(1)
+    marks = page.locator('.brand .brand-mark')
+    expect(marks).to_have_count(2)
+    assert marks.evaluate_all("marks => marks.every(mark => new URL(mark.src).pathname === '/rhea-ui/olympus-icon.svg')")
     expect(face.locator('canvas')).to_be_visible()
     expect(face.locator('svg')).to_be_hidden()
     assert page.evaluate("""() => {
         const halos = [...document.querySelectorAll('[data-rhea-lamps] radialGradient')];
-        return halos.length === 3 && new Set(halos.map(halo => halo.id)).size === 3
+        return halos.length === 1 && new Set(halos.map(halo => halo.id)).size === 1
             && halos.every(halo => halo.closest('svg').querySelector('[fill="url(#' + halo.id + ')"]'));
     }""")
     page.evaluate("""() => {
@@ -60,7 +65,7 @@ def check_face_lifecycle(scenario, base, entry):
     page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
     advance_frames(True)
     assert page.locator('.rhea-lamps:visible canvas').evaluate_all("""canvases =>
-        canvases.length === 2 && canvases.every(canvas => {
+        canvases.length === 1 && canvases.every(canvas => {
             const width = canvas.getBoundingClientRect().width;
             return canvas.width === Math.round(width * Math.min(devicePixelRatio, 2));
         })""")

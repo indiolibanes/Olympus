@@ -52,11 +52,11 @@ CHANGED_FILE = {
     'lazy': re.compile(re.escape(IRIS)),
 }
 TITLE_PREFIX = 'Probe - '
-LIBRARY_ROWS = 'rhea-library--'
+LIBRARY_ROWS = 'olympus-library--'
 # The visual contract, defined independently of the documents under evaluation.
-LIBRARY_KEYS = tuple(f'rhea-library--{state}--{width}--floresta'
+LIBRARY_KEYS = tuple(f'olympus-library--{state}--{width}--floresta'
                      for state in ('approval', 'catalog-L1', 'disconnected', 'waiting') for width in (390, 1200))
-DISCONNECTED_KEYS = ('rhea-library--disconnected--390--floresta', 'rhea-library--disconnected--1200--floresta')
+DISCONNECTED_KEYS = ('olympus-library--disconnected--390--floresta', 'olympus-library--disconnected--1200--floresta')
 SHA40 = re.compile(r'[0-9a-f]{40}')
 # Node and Python print an unindented exception header, with or without a message.
 # Carets, stack frames, assertion diffs and object dumps have a different shape.

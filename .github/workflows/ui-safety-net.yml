@@ -84,7 +84,9 @@ jobs:
       - id: ci
         run: npm ci
       - id: test
-        run: npm test
+        run: |
+          npm test
+          (cd ../scrinium && node --test --test-force-exit edge/*.test.* tests/*.test.*)
       - id: build
         run: npm run build
       - id: typecheck
@@ -149,7 +151,7 @@ jobs:
           manifest = Path('tests/support/golden/screenshots.json').read_bytes()
           assert manifest == (captures / 'routes.json').read_bytes()
           routes = json.loads(manifest)['routes']
-          assert len(routes) == 99 and sum('sha256' in row for row in routes.values()) == 97
+          assert len(routes) == 101 and sum('sha256' in row for row in routes.values()) == 99
           for name, row in routes.items():
               if 'sha256' in row:
                   data = (captures / (name + '.png')).read_bytes()
