@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-internal enum class ShaftStage { CHECKING, MOVING }
+internal enum class ShaftStage { CHECKING, MOVING, RENAMING }
 
 internal data class ShaftScreenState(
     val stage: ShaftStage? = null,
@@ -49,6 +49,19 @@ internal class ShaftSession private constructor(private val app: Context) {
         run(ShaftStage.MOVING) {
             val result = ShaftStorage(app, uri).apply(scan, pause::get, ::progress)
             notice(moveSummary(result.moved, result.conflicts, result.failed, result.paused))
+        }
+    }
+
+    fun rename(uri: Uri) {
+        val scan = mutable.value.scan?.takeIf { it.ready.any { row -> row.name != row.targetName } } ?: return
+        run(ShaftStage.RENAMING) {
+            val result = ShaftStorage(app, uri).renameOnly(scan, pause::get, ::progress)
+            notice(buildString {
+                append(counted(result.moved, "imagem renomeada.", "imagens renomeadas."))
+                if (result.conflicts > 0) append(" ").append(counted(result.conflicts, "conflito ignorado.", "conflitos ignorados."))
+                if (result.failed > 0) append(" ").append(images(result.failed)).append(" não foram renomeadas.")
+                if (result.paused) append(" Renomeação pausada. Verifique novamente para retomar.")
+            })
         }
     }
 

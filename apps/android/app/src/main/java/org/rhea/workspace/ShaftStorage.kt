@@ -22,6 +22,7 @@ internal data class ShaftDocument(
 ) {
     val directory get() = mime == Document.MIME_TYPE_DIR
     val movable get() = flags and Document.FLAG_SUPPORTS_MOVE != 0
+    val renamable get() = flags and Document.FLAG_SUPPORTS_RENAME != 0
 }
 
 internal data class ShaftScan(
@@ -76,10 +77,11 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
                 if (work != null && work in wanted) authors.getOrPut(work) { mutableSetOf() }.add(owner)
             }
         }
-        val lookup = resolveShaftAuthors(context, wanted - authors.keys, shouldPause, onProgress)
+        val metadataWanted = files.mapNotNull { manualPixivName(it.name)?.work }.toSet()
+        val lookup = resolveShaftAuthors(context, (wanted - authors.keys) + metadataWanted, shouldPause, metadataWanted, onProgress)
         val index = ShaftIndex(folders, titles, authors)
         ShaftScan(files.associateBy(ShaftDocument::name),
-            planShaftFiles(files.map(ShaftDocument::name).sorted(), index, lookup.authors, lookup.unavailable), lookup.pause)
+            planShaftFiles(files.map(ShaftDocument::name).sorted(), index, lookup.authors, lookup.unavailable, normalizeManual = true), lookup.pause)
     }
 
     suspend fun apply(
@@ -90,7 +92,8 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
         withContext(Dispatchers.IO) {
             val pictures = children(root)
             val source = requireNotNull(directory(pictures, "ShaftImages")) { "A pasta ShaftImages está ausente." }
-            val current = children(source.id).associateBy(ShaftDocument::name)
+            val current = children(source.id).associateBy(ShaftDocument::name).toMutableMap()
+            val names = current.keys.groupingBy { it.lowercase(Locale.ROOT) }.eachCount().toMutableMap()
             val shaft = directory(pictures, "Shaft") ?: createDirectory(root, "Shaft")
             val destination = directory(children(shaft.id), "Illusts") ?: createDirectory(shaft.id, "Illusts")
             val existing = children(destination.id)
@@ -123,14 +126,21 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
                     currentCoroutineContext().ensureActive()
                     if (shouldPause()) break
                     val file = current[entry.name]
-                    val folded = entry.name.lowercase(Locale.ROOT)
+                    val folded = entry.targetName.lowercase(Locale.ROOT)
                     if (folded in occupied || file == null || file != scan.documents[entry.name]) {
                         conflicts++
-                    } else if (!file.movable || !move(file.id, source.id, target.id)) {
+                    } else if (!file.movable || (entry.targetName != entry.name && !file.renamable)) {
                         failed++
                     } else {
-                        occupied.add(folded)
-                        moved++
+                        val renamed = renamePlanned(source.id, current, names, file, entry.targetName)
+                        if (renamed == null || !move(renamed.id, source.id, target.id)) {
+                            failed++
+                        } else {
+                            current.remove(renamed.name)
+                            decrementName(names, folded)
+                            occupied.add(folded)
+                            moved++
+                        }
                     }
                     done++
                     if (done % 20 == 0 || done == scan.ready.size) onProgress(done, scan.ready.size)
@@ -138,6 +148,67 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
             }
             ShaftOutcome(moved, conflicts, failed, paused = done < scan.ready.size)
         }
+
+    /** Rename in the source only, using the already reviewed plan. No file is deleted. */
+    suspend fun renameOnly(scan: ShaftScan, shouldPause: () -> Boolean,
+        onProgress: suspend (Int, Int) -> Unit): ShaftOutcome = withContext(Dispatchers.IO) {
+        val source = requireNotNull(directory(children(root), "ShaftImages")) { "A pasta ShaftImages está ausente." }
+        val current = children(source.id).associateBy(ShaftDocument::name).toMutableMap()
+        val names = current.keys.groupingBy { it.lowercase(Locale.ROOT) }.eachCount().toMutableMap()
+        val entries = scan.ready.filter { it.targetName != it.name }
+        var renamed = 0
+        var conflicts = 0
+        var failed = 0
+        var done = 0
+        for (entry in entries) {
+            currentCoroutineContext().ensureActive()
+            if (shouldPause()) break
+            val file = current[entry.name]
+            if (file == null || file != scan.documents[entry.name] ||
+                entry.targetName.lowercase(Locale.ROOT) in names) {
+                conflicts++
+            } else if (!file.renamable || renamePlanned(source.id, current, names, file, entry.targetName) == null) {
+                failed++
+            } else renamed++
+            onProgress(++done, entries.size)
+        }
+        ShaftOutcome(renamed, conflicts, failed, done < entries.size)
+    }
+
+    // A provider may return a new document ID after rename. Check the actual display name
+    // before moving anything. If the move fails, the named file stays in ShaftImages for rescan.
+    private fun renamePlanned(source: String, current: MutableMap<String, ShaftDocument>,
+        names: MutableMap<String, Int>, file: ShaftDocument, targetName: String): ShaftDocument? {
+        if (file.name == targetName) return file
+        val folded = targetName.lowercase(Locale.ROOT)
+        if (!file.renamable || folded in names) return null
+        val renamedUri = try {
+            DocumentsContract.renameDocument(resolver, document(file.id), targetName)
+        } catch (_: IOException) { return null }
+          catch (_: IllegalStateException) { return null }
+          catch (_: UnsupportedOperationException) { return null }
+        if (renamedUri == null) return null
+        val actual = query(renamedUri).singleOrNull()
+        if (actual == null || actual.directory || actual.name != targetName || actual.size != file.size) {
+            // Never continue with a provider-generated suffix or an unverifiable rename.
+            runCatching { DocumentsContract.renameDocument(resolver, renamedUri, file.name) }
+            current.clear()
+            current.putAll(children(source).associateBy(ShaftDocument::name))
+            names.clear()
+            names.putAll(current.keys.groupingBy { it.lowercase(Locale.ROOT) }.eachCount())
+            return null
+        }
+        current.remove(file.name)
+        current[actual.name] = actual
+        decrementName(names, file.name.lowercase(Locale.ROOT))
+        names[folded] = 1
+        return actual
+    }
+
+    private fun decrementName(names: MutableMap<String, Int>, folded: String) {
+        val count = names[folded] ?: return
+        if (count <= 1) names.remove(folded) else names[folded] = count - 1
+    }
 
     private fun document(id: String): Uri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
 
