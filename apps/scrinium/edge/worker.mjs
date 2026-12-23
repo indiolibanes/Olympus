@@ -1,6 +1,6 @@
 const base='/rhea/scrinium';
 const host='olympus.indiolibanes.dev';
-const editorCsp="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; connect-src https://www.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const editorCsp="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self'; connect-src https://www.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const landingCsp="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const webFiles=new Set(['index.html','theme.js','scriptorium.css','runtime.js','session.js','blocks.js','editor.js','real-transport.js','google-config.js','editorial.js','scriptorium-editor.js','scriptorium-inspector.js','scriptorium.js','vault.js','olympus.css',...['noble-curves','scure-base','yaml','RHEA','age-encryption','noble-post-quantum','noble-ciphers','noble-hashes','fflate'].map(x=>'licenses/'+x+'.txt')]);
 function headers(editor=false){

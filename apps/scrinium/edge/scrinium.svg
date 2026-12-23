@@ -1,1 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><style>.ring{transform-origin:50px 50px;animation:turn 1.1s cubic-bezier(.2,0,0,1) both}@keyframes turn{from{transform:rotate(-90deg);opacity:0}}@media(prefers-reduced-motion:reduce){.ring{animation:none}}</style><rect width="100" height="100" rx="22" fill="#16120e"/><g transform="translate(8 8) scale(.84)"><g class="ring" stroke-linecap="round"><path d="M50.0 11.5L50.0 2.5" stroke="#ff8a3d" stroke-width="4"/><path d="M71.25 13.19L73.5 9.3" stroke="#c9a45f" stroke-width="2.4"/><path d="M86.81 28.75L90.7 26.5" stroke="#c9a45f" stroke-width="2.4"/><path d="M88.5 50.0L97.5 50.0" stroke="#c9a45f" stroke-width="4"/><path d="M86.81 71.25L90.7 73.5" stroke="#c9a45f" stroke-width="2.4"/><path d="M71.25 86.81L73.5 90.7" stroke="#c9a45f" stroke-width="2.4"/><path d="M50.0 88.5L50.0 97.5" stroke="#c9a45f" stroke-width="4"/><path d="M28.75 86.81L26.5 90.7" stroke="#c9a45f" stroke-width="2.4"/><path d="M13.19 71.25L9.3 73.5" stroke="#c9a45f" stroke-width="2.4"/><path d="M11.5 50.0L2.5 50.0" stroke="#c9a45f" stroke-width="4"/><path d="M13.19 28.75L9.3 26.5" stroke="#c9a45f" stroke-width="2.4"/><path d="M28.75 13.19L26.5 9.3" stroke="#c9a45f" stroke-width="2.4"/></g><g fill="none" stroke="#efe4cf" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="50" cy="31" rx="19" ry="5.2"/><path d="M31 31v38c0 2.9 8.5 5.2 19 5.2s19-2.3 19-5.2V31"/><path d="M31 39.5c0 2.9 8.5 5.2 19 5.2s19-2.3 19-5.2"/></g><circle cx="50" cy="55" r="4.6" fill="#ff8a3d"/><path d="M47.6 57.6h4.8l1.9 10h-8.6z" fill="#ff8a3d"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <title>Scrinium</title>
+  <rect width="100" height="100" rx="23" fill="#14110e"/>
+  <circle cx="50" cy="50" r="44" fill="none" stroke="#b99a5b" stroke-width="3"/>
+  <g transform="translate(14 12) scale(.72)">
+    <g fill="none" stroke="#efe6d2" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M18.99 30.42V82.64A31.01 7.34 0 0 0 81.01 82.64V30.42"/>
+      <ellipse cx="50" cy="17.36" rx="31.01" ry="7.34"/>
+      <path d="M18.99 17.36V30.42A31.01 7.34 0 0 0 81.01 30.42V17.36"/>
+    </g>
+    <circle cx="50" cy="51.63" r="6.12" fill="#ff8a3d"/>
+    <polygon points="46.9,54.9 53.1,54.9 55.22,69.58 44.78,69.58" fill="#ff8a3d"/>
+  </g>
+</svg>
