@@ -15,7 +15,7 @@ test('external approvals fail closed for old grants, other accounts, clients, ow
   assert.equal(externalReadPolicy({...env,RHEA_MCP_TENANT_ONLY:'true'},cfg,grant,now),null);
   assert.equal(externalReadPolicy(env,{...cfg,policy:{...cfg.policy,owners:[]}},grant,now),null);
   assert.equal(externalReadPolicy({...env,RHEA_MCP_EXTERNAL_READ_GRANTS:JSON.stringify([record,record])},cfg,grant,now),null);
-  assert.equal(externalRead({},cfg,grant),null);
+  assert.deepEqual(externalRead({},cfg,grant).tools.map(t => t.name), ['hyperion_connection_status']);
 });
 test('transport only sends GETs to Drive and optional POST to exact token endpoint', async () => {
   const calls = [];
@@ -36,4 +36,17 @@ test('separate credential rejects a broad or absent Google scope and a mismatche
   await assert.rejects(readOnlyToken(c,grant.account,make('https://www.googleapis.com/auth/drive',grant.account)),{status:403});
   await assert.rejects(readOnlyToken(c,grant.account,make(undefined,grant.account)),{status:403});
   await assert.rejects(readOnlyToken(c,grant.account,make(scope,'other')),{status:403});
+});
+
+test('Hyperion status does not grant full Drive access and credentials are never disclosed', async () => {
+  const noApproval = externalRead({ RHEA_MCP_EXTERNAL_READ: 'true' }, cfg, grant);
+  assert.deepEqual(noApproval.tools.map(t => t.name), ['hyperion_connection_status']);
+  assert.deepEqual(await noApproval.call('hyperion_connection_status', {}), {
+    module: 'Hyperion', scope: 'drive.readonly', readOnly: true, connected: false, reason: 'approval_required',
+  });
+  await assert.rejects(noApproval.call('hyperion_list_folder', {}), { status: 403 });
+  assert.equal(externalRead({ RHEA_MCP_TENANT_ONLY: 'true' }, cfg, grant), null);
+  assert.equal(externalRead({}, cfg, { ...grant, actor: 'not-owner' }), null);
+  const disabled = externalRead({}, cfg, grant);
+  assert.equal((await disabled.call('hyperion_connection_status', {})).reason, 'disabled');
 });

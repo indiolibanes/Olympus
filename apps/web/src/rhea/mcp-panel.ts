@@ -469,11 +469,11 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
           displayedRequest = id;
           approval.scrollIntoView({ block: 'nearest' });
         }
-        byId('mcp-consent-text').textContent = [pending.label, pending.client].filter(Boolean).join(' · ') + ' (' + (pending.redirectOrigin ?? '') + (pending.redirectPath ?? '') + ') solicita ler nomes, metadados e trechos de texto de arquivos autorizados no Olympus' +
+        byId('mcp-consent-text').textContent = [pending.label, pending.client].filter(Boolean).join(' · ') + ' (' + (pending.redirectOrigin ?? '') + (pending.redirectPath ?? '') + ') solicita, pela RHEA, ler nomes, metadados e trechos de texto de arquivos autorizados na pasta Olympus' +
           (pending.canPropose || legacyPropose ? ' e propor alterações para sua aprovação' : '') +
           (pending.account ? ' na conta ' + pending.account + '.' : '. Conecte sua conta na seção Google Drive.') +
           (pending.canOrganize ? ' Se permitir organização, o conector também poderá criar pastas e mover arquivos dentro da raiz até você revogar.' : '') +
-          ' Autorize somente se você acabou de iniciar esta conexão na conta desejada. O Olympus exibe o rótulo que você informou e não verifica a conta do assistente.';
+          ' O Hyperion, para leitura do Drive inteiro, exige uma autorização separada. Autorize somente se você acabou de iniciar esta conexão na conta desejada. O Olympus exibe o rótulo que você informou e não verifica a conta do assistente.';
       } catch (error) {
         if (current !== revision || id !== requestId) return;
         if (statusOf(error) !== 404) { notice.textContent = messageOf(error); return; }

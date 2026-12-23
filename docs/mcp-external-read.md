@@ -1,6 +1,6 @@
-# External Drive read pilot (draft)
+# Hyperion — external Drive metadata read (staged)
 
-This is an opt-in server-side pilot, not an activated connector. Existing workspace grants and Google sessions retain their existing scope. Private's short-lived full Drive browser session is not reused.
+Hyperion is the read-only full Google Drive module of the Olympus MCP gateway. RHEA is the scoped Olympus workspace module. Both share the existing /mcp endpoint and assistant OAuth identity, but Hyperion has a separate protected approval and independent Google credential. Existing workspace grants and Google sessions retain their scope. Private's full Drive browser session is not reused. Source availability does not mean the module has been activated in a live deployment.
 
 ## Separate approval and credentials
 
@@ -15,3 +15,11 @@ The existing browser activation on Private separately requires RHEA_FULL_DRIVE=t
 ## Staging qualification
 
 Use an isolated gateway, test account, synthetic folders and separate test grants. Run node --test apps/web/tests/rhea-mcp-external-read.test.mjs from the root; then the full web suite on Node 24. Verify tool discovery for existing, explicit, expired, revoked and wrong-account grants, catalog collection boundary, exact read-only token response, pagination, and absence of any external write tool. Confirm the live client's tool allowlist supports the additional names. Never change real files in these tests. This pilot exposes metadata only, not image pixels or full file content. No rollout until review.
+
+## Discovery and use
+
+- `rhea_*` tools (or the existing `relay_*` namespace on the Private host) remain restricted to the application workspace. No grant or link is renamed or widened.
+- Eligible private owners can call `hyperion_connection_status` for a verified connection status. A disabled feature, missing approval, missing credential or unverified Google account must not be reported as connected.
+- With the separate approval and credential, discover `hyperion_list_folder`, `hyperion_search_files` and `hyperion_get_file_metadata`. Search is by name, optional folder and file-kind filter; listing/search return a bounded page and next token. These tools expose metadata, available MD5/SHA-256 checksums and image dimensions. No writes, previews or content downloads are available via Hyperion. A file name marked nameTruncated must not be used as exact naming evidence. Incomplete Drive search results are errors, not an empty library.
+- The old `rhea_full_drive_list` and `rhea_full_drive_search` pilot names (or their Relay equivalents) are accepted as aliases, with safe read-only metadata results; new discovery advertises only the Hyperion names.
+- After an approved Worker deployment, refresh the existing Olympus connector's tools in the client. If the client lists only RHEA, this does not establish Hyperion access. Validate status, list/search with synthetic folders outside Olympus, RHEA outside-root refusal and revocation before applying the connector to the illustration library.

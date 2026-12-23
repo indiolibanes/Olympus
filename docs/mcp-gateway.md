@@ -1,4 +1,4 @@
-# RHEA MCP gateway
+# Olympus MCP gateway — RHEA and Hyperion
 
 RHEA Pages Functions and a dedicated HTTPS Worker use the same Drive file service. Cloudflare Access remains in front of the workspace. The external Worker publishes OAuth discovery and a stateless JSON-RPC Streamable HTTP endpoint at `/mcp`. Calls require a short-lived Rhea bearer token. The dedicated hostname is needed because an AI client's back-end must discover and exchange OAuth credentials without using a Cloudflare Access browser cookie. The user-facing consent is still behind Access.
 
@@ -9,7 +9,7 @@ RHEA Pages Functions and a dedicated HTTPS Worker use the same Drive file servic
 - A dedicated D1 database stores one-use OAuth codes as hashes, hashed opaque tokens, encrypted Google credentials and limited audit data. Rhea uses PKCE S256, client/audience checks, rotating refresh credentials, a 15-second retry window for identical refresh requests, replay revocation after that window, and explicit revocation. A bearer can be reused by its client until its short expiration. The gateway does not claim sender-constrained access tokens.
 - MCP access tokens live for at most five minutes. An assistant grant backed by an offline Drive link can renew until the link is revoked, replaced by a different account, or Google declines to refresh it. Legacy grants end with their original temporary Google session.
 - No Google refresh token, Google access token or workspace cookie is delivered to the MCP client. The persistent Drive link is encrypted in D1 and shared with the workspace. Pages and the Worker renew it with the existing Google OAuth client. User-facing revocation takes effect for new requests; in-flight work may finish.
-- The gateway uses only `drive.file`, validates actual Drive ancestry and exposes an identical `rhea_list_folder` response contract to every client. Each tool response is bounded and treats text from files as untrusted input. Pending uploads that exist solely in a browser are not visible through MCP.
+- The RHEA workspace module uses only `drive.file`, validates actual Drive ancestry and exposes an identical `rhea_list_folder` response contract to every client. Optional Hyperion metadata reads of the separately authorized entire Drive use the independent `drive.readonly` consent and explicit protected approval described in [Hyperion external read](mcp-external-read.md). They never inherit the RHEA grant's write authority. Each tool response is bounded and treats text from files as untrusted input. Pending uploads that exist solely in a browser are not visible through MCP.
 
 ## Abuse and privacy checks
 
