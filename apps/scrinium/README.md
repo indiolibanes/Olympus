@@ -41,8 +41,18 @@ receipts are not treated as successful no-ops.
 Pending Web drafts remain encrypted locally. Exit synchronization is
 best effort; the browser or operating system can suspend the page before
 the request completes. A later unlock resumes pending work. The Google
-access token may still require renewal; no persistent refresh token or
-always-running background service is introduced.
+access token lasts one hour.
+
+## Persistent Drive session
+
+When the Worker has `GOOGLE_CLIENT_ID` (variable) and `GOOGLE_CLIENT_SECRET`
+(secret), the editor uses Google's authorization code flow and the Worker
+renews access without a popup. The refresh token is kept only in an HttpOnly,
+Secure, SameSite=Strict cookie, encrypted under a key derived from the client
+secret and bound to the Access subject. Page scripts never read it.
+Disconnecting clears it; revoking the app in the Google account or rotating
+the secret invalidates it. Without both settings the previous browser-only
+token flow remains. No server storage or background service is introduced.
 
 ## Build and qualification
 

@@ -46,3 +46,40 @@ test('only approved host, paths and read methods; auth required before asset loo
   for(const path of ['/web/fixture.js','/web/../../secret','/web/horologiarius.html','/private/'])assert.equal((await worker.fetch(req(path,valid),e)).status,404);
   assert.equal(calls,4);
 });
+
+test('server renewal keeps the refresh token sealed, same-origin and bound to the Access subject',async()=>{
+  const e={...env,GOOGLE_CLIENT_ID:'synthetic.apps.googleusercontent.com',GOOGLE_CLIENT_SECRET:'synthetic-secret'};
+  const scope='https://www.googleapis.com/auth/drive.file';
+  const original=globalThis.fetch,sent=[];
+  let reply={access_token:'synthetic-access',expires_in:3599,scope,refresh_token:'synthetic-refresh'},status=200;
+  globalThis.fetch=async(url,init)=>{
+    if(String(url).endsWith('/certs'))return Response.json({keys:[jwk]});
+    assert.equal(url,'https://oauth2.googleapis.com/token');
+    sent.push(Object.fromEntries(new URLSearchParams(init.body)));
+    return Response.json(reply,{status});
+  };
+  try{
+    const call=(action,{jwt=valid,body,cookie,origin='https://olympus.indiolibanes.dev',target=e,method='POST'}={})=>worker.fetch(new Request(base+'/web/oauth/'+action,{method,body,headers:{'Cf-Access-Jwt-Assertion':jwt,Origin:origin,'X-Scrinium':'1',...(cookie?{Cookie:cookie}:{})}}),target);
+    assert.equal((await call('refresh',{jwt:'forged'})).status,403);
+    assert.equal((await call('refresh',{origin:'https://elsewhere.invalid'})).status,403);
+    assert.equal((await call('refresh',{target:env})).status,409);
+    assert.deepEqual(await(await call('status',{method:'GET',target:env})).json(),{enabled:false,linked:false});
+    const exchanged=await call('exchange',{body:JSON.stringify({code:'synthetic-code'})});
+    const set=exchanged.headers.get('Set-Cookie');
+    assert.match(set,/HttpOnly; Secure; SameSite=Strict/);
+    assert.doesNotMatch(set+await exchanged.text(),/synthetic-refresh|synthetic-secret/);
+    assert.equal(sent[0].redirect_uri,'https://olympus.indiolibanes.dev');
+    const cookie=set.split(';')[0];
+    reply={access_token:'synthetic-access-2',expires_in:3599,scope};
+    assert.equal((await(await call('refresh',{cookie})).json()).access_token,'synthetic-access-2');
+    assert.equal(sent[1].refresh_token,'synthetic-refresh');
+    assert.equal((await call('refresh',{cookie,jwt:await token({sub:'another-user'})})).status,401);
+    reply={...reply,scope:scope+' https://www.googleapis.com/auth/drive'};
+    assert.equal((await call('refresh',{cookie})).status,502);
+    reply={error:'invalid_grant'};status=400;
+    const revoked=await call('refresh',{cookie});
+    assert.equal(revoked.status,401);
+    assert.match(revoked.headers.get('Set-Cookie'),/Max-Age=0/);
+    assert.match((await call('forget')).headers.get('Set-Cookie'),/Max-Age=0/);
+  }finally{globalThis.fetch=original;}
+});

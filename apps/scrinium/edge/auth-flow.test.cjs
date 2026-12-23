@@ -93,6 +93,25 @@ async function seedAndConnect(ui, expires=3600) {
   return key;
 }
 
+test('A linked browser restores and renews the session without any Google popup', async()=>{
+  const ui=setup(); const calls=[];
+  const drive=ui.fixture.fetcher;
+  ui.page.fetch=async(url,options)=>{
+    if(!String(url).startsWith('oauth/'))return drive(url,options);
+    calls.push(String(url));
+    return Response.json(url==='oauth/status'?{enabled:true,linked:true}:response);
+  };
+  await ui.page.load();
+  assert.deepEqual(calls,['oauth/status','oauth/refresh']);
+  assert.equal(ui.element('conn').dataset.state,'active');
+  assert.equal(ui.flows.length,0);
+  const early=ui.timerDelays().find(ms=>ms>3_200_000 && ms<=3_300_000);
+  assert.ok(early,'Renewal is scheduled five minutes before expiry');
+  await ui.tickAsync(early);
+  assert.equal(calls.filter(c=>c==='oauth/refresh').length,2);
+  assert.equal(ui.flows.length,0);
+});
+
 test('Initial popup_closed can recover from a late callback; drive.file stays exclusive', async()=>{
   const ui=setup();
   await ui.page.load();
