@@ -66,6 +66,7 @@ main { max-width: 1180px; margin-inline: auto; padding-inline: var(--page-gutter
 .intro { position: relative; isolation: isolate; display: grid; align-items: center; background: var(--color-surface); border-bottom: var(--rule); }
 .intro-copy { position: relative; z-index: 1; max-inline-size: 73%; padding: clamp(.95rem, 2.6vw, 1.75rem); }
 .intro-copy::before { content: ''; display: block; inline-size: 1.5rem; border-top: 2px solid var(--color-accent); }
+.intro-mark { display: block; inline-size: 7rem; block-size: 7rem; margin: .75rem auto; }
 .intro h1 { font-size: clamp(3.15rem, 5vw, 4.6rem); letter-spacing: -.035em; line-height: 1.03; }
 .intro p { margin-top: .25rem; color: var(--color-text-muted); font-size: .9375rem; line-height: 1.45; }
 .trajectory { display: none; }

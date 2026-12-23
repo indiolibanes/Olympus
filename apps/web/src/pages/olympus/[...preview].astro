@@ -65,6 +65,7 @@ Astro.csp?.insertDirective("media-src 'self' blob:");
       <main id="conteudo" tabindex="-1">
         <header class="intro">
           <div class="intro-copy">
+            <img class="intro-mark" src="/rhea-ui/olympus-mark-animated.svg" width="96" height="96" alt="" />
             <h1 id="rhea-title">{host.name}</h1>
             <p>{host.intro}</p>
             <OperationsCenter inline />
@@ -214,7 +215,7 @@ Astro.csp?.insertDirective("media-src 'self' blob:");
         <section id="assistente" class="prism-surface" hidden data-rhea-view aria-labelledby="h-assistant">
           <h2 id="h-assistant">Assistentes conectados</h2>
           <div id="assistant-brand-tabs" class="rhea-provider-tabs" role="group" aria-label="Conectar assistente">
-            {[['gpt', 'ChatGPT'], ['claude', 'Claude'], ['gemini', 'Antigravity']].map(([provider, label]) => <button type="button" class="editorial-action rhea-provider-tab" data-provider={provider}><BrandIcon provider={provider} />{label}</button>)}
+            {[['gpt', 'ChatGPT'], ['claude', 'Claude'], ['gemini', 'Gemini'], ['antigravity', 'Antigravity']].map(([provider, label]) => <button type="button" class="editorial-action rhea-provider-tab" data-provider={provider}><BrandIcon provider={provider === 'antigravity' ? 'gemini' : provider} />{label}</button>)}
           </div>
           <div class="rhea-controls"><button class="editorial-action" id="mcp-copy-url" type="button">Copiar URL do MCP</button></div>
           <p class="meta" id="mcp-copy-status" role="status"></p>

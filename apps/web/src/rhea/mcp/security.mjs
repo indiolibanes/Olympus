@@ -83,7 +83,7 @@ export function configuration(env) {
           !item.redirects.length || item.redirects.length > 6 || !item.redirects.every(approvedRedirect) ||
           (item.secretHash != null && !secretValue(item.secretHash))) return null;
       clients.set(id, { label: item.label, redirects: item.redirects, secretHash: item.secretHash,
-        provider: ['gpt', 'claude', 'gemini'].includes(item.provider) ? item.provider : null,
+        provider: ['gpt', 'claude', 'gemini', 'antigravity'].includes(item.provider) ? item.provider : null,
         propose: item.propose === true, organize: item.organize === true, loopbackPort: item.loopbackPort === true });
     }
     const namespace = env.RHEA_MCP_NAMESPACE ?? 'rhea';

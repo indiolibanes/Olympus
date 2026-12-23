@@ -393,7 +393,7 @@ with sync_playwright() as playwright:
     expect(page.locator('#mcp-endpoint')).to_have_value('')
     page.locator('[data-provider="gemini"]').click()
     expect(page.locator('#mcp-copy-status')).to_contain_text('ainda não está disponível')
-    expect(page.locator('#assistant-brand-tabs button')).to_have_count(3)
+    expect(page.locator('#assistant-brand-tabs button')).to_have_count(4)
     mcp_available = True
     mcp_legacy = True
     page.locator('.assistant-advanced > summary').click()
