@@ -89,6 +89,8 @@ let collection = null;
 let active = null;
 let reading = null;
 let restoring = false;
+// Changes whenever the gallery or selection changes, so a batch that ends later is not taken as the current one.
+let revision = 0;
 let batch = [];
 const batchResults = mountBatchResults(batchList, index => {
   const row = batch[index];
@@ -98,7 +100,8 @@ let savedZip;
 let directDriveId;
 const driveSource = value => ['danbooru', 'pixiv'].includes(value);
 const readyForDrive = () => savedZip?.done && driveSource(savedZip.platform) &&
-  (directDriveId === savedZip.id || [...archives.values()].some(archive => archive.jobId === savedZip.id));
+  (directDriveId === savedZip.id ||
+  [...archives.values()].some(archive => archive.jobId === savedZip.id && archive.revision === revision));
 const archives = new Map();
 const history = new Map();
 let mediaCards = [];
@@ -152,6 +155,7 @@ function clearArchive(link) {
 }
 
 function resetBatch() {
+  revision++;
   batch = [];
   batchPanel.open = false;
   directDriveId = null;
@@ -730,7 +734,7 @@ function groupArchiveFiles(entries) {
   return { files, names };
 }
 
-async function finishZip(job, rows, entries, signal) {
+async function finishZip(job, rows, entries, signal, startedAt) {
   const { files, names } = groupArchiveFiles(entries);
   const indexed = new Map(entries.map(entry => [entry.index, entry]));
   const skipped = entries.filter(entry => entry.failure).map(entry => entry.failure);
@@ -752,7 +756,7 @@ async function finishZip(job, rows, entries, signal) {
     const url = URL.createObjectURL(storedZip([...files, { name: 'origens.json', blob: manifest, crc }], job.createdAt));
     const link = job.missingOnly ? downloadMissing : download;
     clearArchive(link);
-    archives.set(link, { url, jobId: job.id, label: job.label, fileCount: files.length,
+    archives.set(link, { url, jobId: job.id, revision: startedAt, label: job.label, fileCount: files.length,
       rows: files.flatMap(entry => entry.indices.map(index => rows[index])) });
     link.href = url;
     link.download = 'iris-' + safeName(job.label).slice(0, 80) + (job.missingOnly ? '-faltantes' : '') + '.zip';
@@ -895,6 +899,7 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
         await startZipJob(job);
       }
       showSavedZip(job);
+      const startedAt = revision;
       if (driveRun) {
         driveRun.id = job.id;
         watchDriveProgress();
@@ -1011,7 +1016,7 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
         }
         // Reload only the durable Blob handles. Retire a Drive part only after all its receipts exist.
         const { entries } = await loadZipJob(job.id, true);
-        const result = fromFollowing ? groupArchiveFiles(entries) : await finishZip(job, rows, entries, signal);
+        const result = fromFollowing ? groupArchiveFiles(entries) : await finishZip(job, rows, entries, signal, startedAt);
         if (!job.driveOnly) {
           if (!job.done) job = await saveZipStep(job, job.next, null, { done: true });
           showSavedZip(job);
@@ -1048,7 +1053,7 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
               }
             }
           }
-          if (!fromFollowing) directDriveId = job.id;
+          if (!fromFollowing && startedAt === revision) directDriveId = job.id;
           const total = summary.confirmed + summary.prior;
           const prior = job.driveSaved - summary.confirmed;
           const message = count(job.driveSaved, 'ilustração confirmada no Drive', 'ilustrações confirmadas no Drive') + '.'
