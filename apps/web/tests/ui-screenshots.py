@@ -38,6 +38,7 @@ MATRIX = {
     '/olympus/library': 'disconnected catalog-L1 approval waiting',
     '/olympus/iris': 'initial long error offline-I1',
     '/': 'initial',
+    '/olympus/rhea': 'initial',
 }
 
 
@@ -421,7 +422,7 @@ def _run(args, update, out, report, status, rows, start):
         if args.filter:
             assert len(rows) > 2, 'No matching state'
         else:
-            assert len(rows) == 99
+            assert len(rows) == 101
         status['phase'] = 'report'
         manifest = dict(environment=current, promotions=PROMOTIONS, routes=rows)
         encoded = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + '\n'

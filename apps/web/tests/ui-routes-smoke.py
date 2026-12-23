@@ -1,6 +1,6 @@
 """Stage 1 route test: every build output loads cleanly at 390 and 1200 px.
 
-For every RHEA page and the site root this checks the HTTP status,
+For every Olympus workspace page, the RHEA home and the site root this checks the HTTP status,
 the Content Security Policy, the console, page errors, CSP violations and network containment. It also
 covers fragment entry on the workspace and the Cloud redirect.
 
@@ -37,7 +37,7 @@ from workspace_face import (  # noqa: E402
 
 GOLDEN = Path(__file__).resolve().parent / 'support' / 'golden' / 'csp.json'
 OUTPUTS = ['/', '/olympus', '/olympus/arquivos', '/olympus/gdrive', '/olympus/mega', '/olympus/cloud', '/olympus/acervo',
-           '/olympus/image-catalog', '/olympus/library', '/olympus/iris', '/olympus/iris/acervo', '/olympus/scrinium']
+           '/olympus/image-catalog', '/olympus/library', '/olympus/iris', '/olympus/iris/acervo', '/olympus/scrinium', '/olympus/rhea']
 # Where each output must end up after load (the Python server and Pages both add the trailing slash).
 LANDS_ON = {output: (output.rstrip('/') + '/') if output != '/' else '/' for output in OUTPUTS}
 LANDS_ON['/olympus/cloud'] = '/olympus/acervo/'
@@ -69,9 +69,6 @@ def without_hashes(directives):
 def check_policy(output, golden):
     document = html_for(output)
     directives = policy_of(document)
-    if output == '/':
-        assert directives is None, 'the site root carries no CSP meta; its framing rule lives in _headers'
-        return None
     assert directives, f'{output}: no CSP meta'
     for name in ('script-src', 'style-src'):
         for source in directives.get(name, []):
@@ -126,6 +123,8 @@ def visit(harness, output, viewport):
         page.wait_for_url(harness.base + LANDS_ON[output])
         assert page.evaluate('document.documentElement.lang') == 'pt-BR' or output == '/', f'{output}: lang'
         assert page.title(), f'{output}: empty title'
+        if output in ('/', '/olympus/rhea'):
+            expect(page).to_have_title('Olympus' if output == '/' else 'RHEA')
         if output in ('/olympus', '/olympus/arquivos'):
             check_workspace_nav(page, viewport)
         if output == '/olympus/scrinium':

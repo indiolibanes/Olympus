@@ -1,0 +1,96 @@
+name: Olympus reference candidate (diagnostic only)
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    if: github.head_ref == 'fix/olympus-ui-safety-net'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.63.0-noble@sha256:72bd171a9ffc2b4b59532aaa6210e21014d07093120dc25528870c0b840da1f0
+      options: --shm-size=1g
+    defaults:
+      run:
+        working-directory: apps/web
+        shell: bash
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+      DO_NOT_TRACK: '1'
+      npm_config_audit: 'false'
+      npm_config_fund: 'false'
+      npm_config_update_notifier: 'false'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Identify the toolchain and bundled browser
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          mkdir -p test-results
+          echo "RHEA_DIST=$PWD/dist" >> "$GITHUB_ENV"
+          python -m pip install --only-binary=:all: playwright==1.63.0 greenlet==3.5.6 pyee==13.0.1 typing-extensions==4.16.0
+          node --version
+          npm --version
+          python --version
+          python -m pip freeze
+          python -m playwright --version
+          fc-list | LC_ALL=C sort | sha256sum | tee test-results/fonts.txt
+          python - <<'PY' | tee test-results/browser.txt
+          from hashlib import sha256
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as pw:
+              browser = pw.chromium.launch(args=['--enable-automation', '--disable-background-networking',
+                  '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'])
+              command = browser.new_browser_cdp_session().send('Browser.getBrowserCommandLine')
+              print(browser.version, sha256(Path(command['arguments'][0]).read_bytes()).hexdigest())
+              browser.close()
+          PY
+      - name: Install and build
+        run: |
+          npm ci
+          npm run build
+      - name: Collect candidate CSP and chunk inventory
+        run: |
+          mkdir -p test-results/reference-candidate
+          node scripts/ui-chunks.mjs --inventory > test-results/reference-candidate/chunks.json
+          python - <<'PY'
+          from runpy import run_path
+          from pathlib import Path
+          import json
+          smoke = run_path('tests/ui-routes-smoke.py')
+          policies = {path: smoke['check_policy'](path, None) for path in smoke['OUTPUTS']}
+          Path('test-results/reference-candidate/csp.json').write_text(json.dumps(policies, indent=2, sort_keys=True) + '\n')
+          PY
+      - name: Capture complete candidate without promoting references
+        run: python tests/ui-screenshots.py --noise --out test-results/reference-candidate/screenshots
+      - name: Collect candidate evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: olympus-reference-candidate
+          path: apps/web/test-results/reference-candidate/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Run Telegram tests
+        if: always()
+        run: |
+          cd telegram-mtproto
+          npm ci
+          npm test
+      - name: Run MCP tests
+        if: always()
+        working-directory: .
+        run: node --test apps/mcp/tests/rhea-mcp.test.mjs

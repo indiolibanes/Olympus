@@ -60,9 +60,9 @@ AssertionError: ('initial /olympus/iris', 'image-catalog-embedding', 1, ())
 LAZY_OK = 'desktop solar deferred\n22 initial visits and 8 first uses passed in 29.230s\n'
 EXTRA_NODE = 'AssertionError [ERR_ASSERTION]: /olympus/mega/ eager /_astro/solar-scene.BfaTDJdq.js\n'
 EXTRA_PY = "AssertionError: ('initial /olympus/mega', 'solar-scene', 1, ())\n"
-LIBRARY = [f'rhea-library--{state}--{width}--floresta'
+LIBRARY = [f'olympus-library--{state}--{width}--floresta'
            for state in ('approval', 'catalog-L1', 'disconnected', 'waiting') for width in (390, 1200)]
-OTHERS = ['rhea--initial--390--floresta', 'rhea-iris--long--1200--floresta']
+OTHERS = ['olympus--initial--390--floresta', 'olympus-iris--long--1200--floresta']
 TEMPORARY = []
 
 
@@ -495,12 +495,12 @@ class Round3(Case):
 
     def test_f1_9_seven_consistent_rows(self):
         fixture = self.control('title')
-        self.drop_row(fixture, 'rhea-library--waiting--390--floresta')
+        self.drop_row(fixture, 'olympus-library--waiting--390--floresta')
         self.rejected(fixture, 'are not exactly the eight contract rows')
 
     def test_f1_9_swapped_key_keeps_eight(self):
         fixture = self.control('title')
-        old, new = 'rhea-library--waiting--390--floresta', 'rhea-library--pending--390--floresta'
+        old, new = 'olympus-library--waiting--390--floresta', 'olympus-library--pending--390--floresta'
         reference = json.loads(fixture.reference.read_text())
         reference['routes'][new] = reference['routes'].pop(old)
         fixture.write(fixture.reference, reference)
