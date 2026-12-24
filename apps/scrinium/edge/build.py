@@ -22,6 +22,7 @@ files = ("theme.js", "scriptorium.css", "runtime.js", "session.js", "blocks.js",
 for name in files:
     shutil.copyfile(SOURCE / name, web / name)
 shutil.copytree(SOURCE / "licenses", web / "licenses")
+shutil.copytree(SOURCE / "fonts", web / "fonts")
 
 def once(text, old, new):
     assert text.count(old) == 1, f"Build adapter changed: {old}"
@@ -39,6 +40,6 @@ shutil.copyfile(SOURCE / "vault.js", web / "vault.js")
 html = (SOURCE / "vault.html").read_text()
 html = once(html, '<strong>Scriptorium</strong>', '<a class="olympus-home" href="/rhea/scrinium/" aria-label="Scrinium · voltar à área inicial">Scrinium</a><strong>Scriptorium</strong>')
 html = once(html, '<link rel="stylesheet" href="scriptorium.css?v=0600">', '<link rel="stylesheet" href="scriptorium.css?v=0600"><link rel="stylesheet" href="olympus.css">')
-html = once(html, '<link rel="stylesheet" href="olympus.css">', '<link rel="stylesheet" href="olympus.css"><link rel="icon" href="../scrinium.svg?v=2" type="image/svg+xml">')
+html = once(html, '<link rel="stylesheet" href="olympus.css">', '<link rel="stylesheet" href="olympus.css"><link rel="icon" href="../scrinium.svg?v=3" type="image/svg+xml">')
 (web / "index.html").write_text(html)
-(web / "olympus.css").write_text(".olympus-home{color:inherit;font-size:.875rem;text-decoration:underline;text-underline-offset:.2em}.olympus-home:focus-visible{outline:2px solid currentColor;outline-offset:4px}.brand-text{min-width:0;grid-template-columns:auto auto;justify-content:start;align-items:baseline;column-gap:.4rem}.brand-text strong{font-size:.875rem}.brand-text .vault-label{grid-column:1/-1}\n")
+(web / "olympus.css").write_text(".olympus-home{display:inline-flex;align-items:center;padding:.2rem .65rem;border-radius:99rem;background:#6f55c9;color:#fff;font-size:.875rem;text-decoration:none}.olympus-home:hover{background:#5d44b4}.olympus-home:focus-visible{outline:2px solid currentColor;outline-offset:4px}.brand-text{min-width:0;grid-template-columns:auto auto;justify-content:start;align-items:baseline;column-gap:.75rem;row-gap:.15rem}.brand-text strong{font-size:.875rem;padding:.2rem .65rem;border:1px solid var(--accent);border-radius:99rem;background:var(--accent-soft);color:var(--accent)}.brand-text .vault-label{grid-column:1/-1}\n")
