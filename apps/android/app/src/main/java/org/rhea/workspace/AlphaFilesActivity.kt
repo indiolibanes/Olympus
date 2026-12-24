@@ -56,7 +56,7 @@ class AlphaFilesActivity : Activity() {
         alphaBack(body)
         body.alphaAdd(alphaTitle("Arquivos locais"), 16)
         body.alphaAdd(alphaText("Abra ou compartilhe arquivos com o seletor do Android. Os atalhos apontam para os arquivos originais.",
-            15, AlphaPalette.muted), 7)
+            15, alphaSkin().muted), 7)
         selectButton = alphaButton("Selecionar arquivos", primary = true, action = ::pick)
         body.alphaAdd(selectButton, 16)
         val initialStatus = if (links.size < remembered.size) "Alguns atalhos perderam a autorização salva. Selecione os arquivos novamente." else if (links.isNotEmpty()) "${counted(links.size, "atalho com autorização salva.", "atalhos com autorização salva.")}" else "Selecione arquivos para autorizar a leitura."
@@ -232,11 +232,11 @@ class AlphaFilesActivity : Activity() {
         val unsaved = received.filterNot { file -> links.any { it.uri == file.uri } }
         if (unsaved.isNotEmpty()) {
             list.alphaAdd(alphaText("Arquivos desta sessão", 18, weight = true).apply { alphaHeading() })
-            list.alphaAdd(alphaText("Salve uma cópia se quiser guardá-los em outra pasta.", 14, AlphaPalette.muted), 4)
+            list.alphaAdd(alphaText("Salve uma cópia se quiser guardá-los em outra pasta.", 14, alphaSkin().muted), 4)
             for (file in unsaved) list.alphaAdd(alphaButton(file.name) { showActions(file) }, 8)
         }
         if (links.isNotEmpty()) list.alphaAdd(alphaText("Atalhos", 18, weight = true).apply { alphaHeading() }, 12)
-        else if (unsaved.isEmpty()) list.alphaAdd(alphaText("Os atalhos dos arquivos selecionados aparecem aqui.", 14, AlphaPalette.muted))
+        else if (unsaved.isEmpty()) list.alphaAdd(alphaText("Os atalhos dos arquivos selecionados aparecem aqui.", 14, alphaSkin().muted))
         for (link in links) list.alphaAdd(alphaButton(link.name) { showActions(link) }, 8)
     }
 

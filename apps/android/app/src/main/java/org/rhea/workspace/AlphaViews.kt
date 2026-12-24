@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
@@ -15,6 +16,9 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
+import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -73,6 +77,41 @@ internal fun Context.moduleRipple(skin: AlphaSkin) = RippleDrawable(
     ColorStateList.valueOf(Color.argb(55, 255, 255, 255)), moduleSurface(skin, AlphaShape.SURFACE), null,
 )
 
+/** The theme whose accent resolves back to this skin, so every screen keeps its own colours. */
+internal val AlphaSkin.themeRes: Int
+    get() = when (this) {
+        AlphaSkin.RHEA -> R.style.RheaAlpha
+        AlphaSkin.IRIS -> R.style.RheaAlphaIris
+        AlphaSkin.MEGA -> R.style.RheaAlphaMega
+        AlphaSkin.DRIVE -> R.style.RheaAlphaDrive
+        AlphaSkin.ARCA -> R.style.RheaAlphaArca
+        AlphaSkin.SCRINIUM -> R.style.RheaAlphaScrinium
+        AlphaSkin.TELEGRAM -> R.style.RheaAlphaTelegram
+        AlphaSkin.CLOUD -> R.style.RheaAlphaCloud
+        AlphaSkin.FILES -> R.style.RheaAlphaFiles
+    }
+
+/** Fades a list of views in one after another, as if each window settled into place. */
+internal fun alphaCascade(views: List<View>, step: Long = 40L) {
+    views.forEachIndexed { index, view ->
+        view.animate().cancel()
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            view.alpha = 1f
+            view.translationY = 0f
+            view.scaleX = 1f
+            view.scaleY = 1f
+            return@forEachIndexed
+        }
+        view.alpha = 0f
+        view.translationY = view.context.alphaDp(22).toFloat()
+        view.scaleX = .92f
+        view.scaleY = .92f
+        view.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+            .setStartDelay(minOf(index, 12) * step).setDuration(320L)
+            .setInterpolator(OvershootInterpolator(.8f)).start()
+    }
+}
+
 /** A restrained entrance animation, disabled when Android disables animators. */
 internal fun View.alphaReveal() {
     animate().cancel()
@@ -89,6 +128,7 @@ internal fun View.alphaReveal() {
 
 internal fun Activity.alphaRoot(): LinearLayout {
     val skin = alphaSkin()
+    window.setBackgroundDrawable(ColorDrawable(skin.background))
     val content = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(alphaDp(20), alphaDp(19), alphaDp(20), alphaDp(24))
@@ -164,4 +204,74 @@ internal val alphaButtonAccessibility = object : View.AccessibilityDelegate() {
 
 internal fun View.alphaHeading() {
     if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+}
+
+/** Back button, animated module mark and title, shared by every module screen. */
+internal fun Activity.alphaModuleHeader(body: LinearLayout, mark: BrandMark, title: String, subtitle: String = "") {
+    alphaBack(body)
+    val header = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+    header.addView(BrandMarkView(this, mark), LinearLayout.LayoutParams(alphaDp(56), alphaDp(56)).apply {
+        marginEnd = alphaDp(14)
+    })
+    header.addView(LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(alphaTitle(title).apply { setTextSize(30f) })
+        if (subtitle.isNotEmpty()) addView(alphaText(subtitle, 13, alphaSkin().muted))
+    }, LinearLayout.LayoutParams(0, -2, 1f))
+    body.alphaAdd(header, 14)
+}
+
+/** A compact pill used for locations, filters and tabs. */
+internal fun Context.alphaChip(label: String, selected: Boolean, action: () -> Unit): TextView {
+    val skin = alphaSkin()
+    return alphaText(label, 14, if (selected) skin.onAccent else skin.text, weight = true).apply {
+        gravity = Gravity.CENTER
+        minimumHeight = alphaDp(40)
+        setPadding(alphaDp(14), alphaDp(6), alphaDp(14), alphaDp(6))
+        background = if (selected) alphaRipple(skin.accent, 20, ripple = Color.argb(44, 0, 0, 0))
+            else alphaRipple(skin.card, 20, skin.rule)
+        isSelected = selected
+        isFocusable = true
+        setOnClickListener { action() }
+        accessibilityDelegate = alphaButtonAccessibility
+    }
+}
+
+/** A horizontally scrolling row of chips. */
+internal fun Context.alphaChips(chips: List<View>): HorizontalScrollView {
+    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+    chips.forEachIndexed { index, chip ->
+        row.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { if (index > 0) marginStart = alphaDp(8) })
+    }
+    return HorizontalScrollView(this).apply {
+        isHorizontalScrollBarEnabled = false
+        addView(row)
+    }
+}
+
+/** A surface panel grouping related content. */
+internal fun Context.alphaPanel(padding: Int = 14): LinearLayout {
+    val skin = alphaSkin()
+    return LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = alphaBackground(skin.card, AlphaShape.SURFACE, skin.rule)
+        setPadding(alphaDp(padding), alphaDp(padding), alphaDp(padding), alphaDp(padding))
+    }
+}
+
+internal fun Context.alphaField(hintText: String): EditText {
+    val skin = alphaSkin()
+    return EditText(this).apply {
+        hint = hintText
+        isSingleLine = true
+        setTextColor(skin.text)
+        setHintTextColor(skin.muted)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        background = alphaBackground(skin.card, AlphaShape.CONTROL, skin.rule)
+        minimumHeight = alphaDp(48)
+        setPadding(alphaDp(14), alphaDp(10), alphaDp(14), alphaDp(10))
+    }
 }

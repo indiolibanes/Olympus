@@ -25,7 +25,11 @@ import org.json.JSONObject
 
 internal const val accessReturn = "org.rhea.workspace:/oauth/callback"
 
-internal class NativeApiError(val status: Int, message: String) : IOException(message)
+internal class NativeApiError(
+    val status: Int, message: String, val state: String = "", val retryAfter: Int = 0,
+) : IOException(message)
+
+internal class RawResponse(val bytes: ByteArray, val header: (String) -> String?)
 
 internal fun configuredWorkspace(context: Context): AlphaWorkspace? {
     val prefs = context.getSharedPreferences("alpha-workspace", Context.MODE_PRIVATE)
@@ -105,6 +109,72 @@ internal class NativeAccess(context: Context, private val workspace: AlphaWorksp
             http(apiTarget(path), if (data == null) "GET" else "POST", data = data?.toString(),
                 type = "application/json", bearer = accessToken(), originHeader = origin, extras = extras)
         }
+
+    /** PUT and DELETE calls. A 204 answer comes back as an empty object. */
+    suspend fun send(method: String, path: String, data: JSONObject? = null, extras: Map<String, String> = emptyMap()): JSONObject =
+        withContext(Dispatchers.IO) {
+            http(apiTarget(path), method, data = data?.toString(), type = "application/json",
+                bearer = accessToken(), originHeader = origin, extras = extras)
+        }
+
+    suspend fun post(path: String, bytes: ByteArray, extras: Map<String, String> = emptyMap()): JSONObject =
+        withContext(Dispatchers.IO) {
+            http(apiTarget(path), "POST", type = "application/octet-stream",
+                bearer = accessToken(), originHeader = origin, extras = extras, rawBytes = bytes)
+        }
+
+    /** A bounded binary answer: sealed Arca items, cloud chunks, thumbnails and, with [data], Íris originals. */
+    suspend fun bytes(path: String, extras: Map<String, String> = emptyMap(), limit: Int,
+        data: JSONObject? = null): RawResponse =
+        withContext(Dispatchers.IO) {
+            val connection = URI(apiTarget(path)).toURL().openConnection() as HttpURLConnection
+            try {
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 15_000
+                connection.readTimeout = 90_000
+                connection.setRequestProperty("Origin", origin)
+                connection.setRequestProperty("Authorization", "Bearer " + accessToken())
+                for ((name, value) in extras) connection.setRequestProperty(workspace.header(name), value)
+                if (data != null) {
+                    connection.requestMethod = "POST"
+                    connection.doOutput = true
+                    connection.setRequestProperty("Content-Type", "application/json")
+                    connection.outputStream.use { it.write(data.toString().toByteArray(Charsets.UTF_8)) }
+                }
+                val status = connection.responseCode
+                if (status in 300..399) throw NativeApiError(401, "Entre no workspace novamente.")
+                if (status != 200) {
+                    val text = connection.errorStream?.use { readBounded(it, 16 * 1024) }?.toString(Charsets.UTF_8)
+                    throw failure(status, text?.let { runCatching { JSONObject(it) }.getOrNull() })
+                }
+                val content = connection.inputStream.use { readBounded(it, limit) }
+                val headers = connection.headerFields.entries.mapNotNull { (name, values) ->
+                    name?.let { it.lowercase() to values.firstOrNull() }
+                }.toMap()
+                RawResponse(content) { headers[it.lowercase()] }
+            } finally {
+                connection.disconnect()
+            }
+        }
+
+    private fun readBounded(stream: InputStream, limit: Int): ByteArray {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(32 * 1024)
+        while (true) {
+            val count = stream.read(buffer)
+            if (count < 0) return output.toByteArray()
+            if (output.size() + count > limit) throw IOException("Arquivo maior que o permitido.")
+            output.write(buffer, 0, count)
+        }
+    }
+
+    private fun failure(status: Int, body: JSONObject?) = NativeApiError(
+        status,
+        body?.optString("error")?.takeIf { it.isNotBlank() && it.length <= 240 }
+            ?: "O workspace recusou a operação (HTTP $status).",
+        body?.optString("state").orEmpty(),
+        body?.optInt("retryAfter") ?: 0,
+    )
 
     suspend fun uploadChunk(path: String, bytes: ByteArray, extras: Map<String, String>): JSONObject =
         withContext(Dispatchers.IO) {
@@ -191,7 +261,8 @@ internal class NativeAccess(context: Context, private val workspace: AlphaWorksp
             connection.requestMethod = method
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 15_000
-            connection.readTimeout = 35_000
+            // Large bodies are relayed to Drive or Telegram before the workspace can answer.
+            connection.readTimeout = if ((rawBytes?.size ?: 0) > 256 * 1024) 150_000 else 35_000
             connection.setRequestProperty("Accept", "application/json")
             bearer?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
             originHeader?.let { connection.setRequestProperty("Origin", it) }
@@ -208,6 +279,7 @@ internal class NativeAccess(context: Context, private val workspace: AlphaWorksp
             }
             val status = connection.responseCode
             if (status in 300..399) throw NativeApiError(401, "Habilite a autenticação nativa no Cloudflare Access deste workspace.")
+            if (status == 204) return JSONObject()
             val dataStream = if (status in 200..299) connection.inputStream else connection.errorStream
             val response = dataStream?.bufferedReader(Charsets.UTF_8)?.use { reader ->
                 val chars = CharArray(4096)
@@ -220,10 +292,7 @@ internal class NativeAccess(context: Context, private val workspace: AlphaWorksp
                 }
                 runCatching { JSONObject(result.toString()) }.getOrNull()
             }
-            if (status !in 200..299) {
-                throw NativeApiError(status, response?.optString("error")?.takeIf { it.isNotBlank() && it.length <= 240 }
-                    ?: "O workspace recusou a operação (HTTP $status).")
-            }
+            if (status !in 200..299) throw failure(status, response)
             return response ?: throw IOException("O workspace não retornou uma resposta JSON válida.")
         } finally {
             connection.disconnect()

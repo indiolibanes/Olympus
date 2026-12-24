@@ -11,7 +11,7 @@ class LibraryChooserActivity : Activity() {
         val body = alphaRoot()
         alphaBack(body)
         body.alphaAdd(alphaTitle("Organizar biblioteca"), 16)
-        body.alphaAdd(alphaText("Escolha onde estão as imagens que você quer agrupar por artista.", 15, AlphaPalette.muted), 7)
+        body.alphaAdd(alphaText("Escolha onde estão as imagens que você quer agrupar por artista.", 15, alphaSkin().muted), 7)
         body.alphaAdd(alphaButton("Biblioteca local", primary = true) {
             startActivity(Intent(this, ShaftMigrationActivity::class.java))
         }, 20)
