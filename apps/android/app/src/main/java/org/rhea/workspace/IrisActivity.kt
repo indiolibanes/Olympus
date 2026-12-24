@@ -15,12 +15,11 @@ import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.graphics.Color
 import android.widget.TextView
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** Íris on the phone: read a gallery, choose illustrations, keep them on the device or in the Drive. */
@@ -40,7 +39,6 @@ class IrisActivity : ModuleScreen() {
     private var awaitingSave = emptyList<IrisItem>()
     private var finishedSeen = 0
     private val tiles = mutableMapOf<String, Pair<View, TextView>>()
-    private val thumbnails = mutableListOf<Job>()
     private lateinit var field: EditText
     private lateinit var options: LinearLayout
     private lateinit var transfer: LinearLayout
@@ -168,8 +166,6 @@ class IrisActivity : ModuleScreen() {
     }
 
     private fun renderResults(animate: Boolean) {
-        thumbnails.forEach(Job::cancel)
-        thumbnails.clear()
         tiles.clear()
         results.removeAllViews()
         renderActions()
@@ -177,21 +173,11 @@ class IrisActivity : ModuleScreen() {
         results.alphaAdd(alphaText(label, 19, weight = true).apply { alphaHeading() }, 8)
         results.alphaAdd(alphaText(images(items.size) + if (omitted > 0) " · $omitted fora pelos filtros ou pela fonte" else "",
             13, alphaSkin().muted), 2)
-        val columns = (resources.configuration.screenWidthDp / 130).coerceIn(2, 6)
         val views = mutableListOf<View>()
-        for (group in items.chunked(columns)) {
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            for (item in group) {
-                val tile = tile(item)
-                views += tile
-                row.addView(tile, LinearLayout.LayoutParams(0, -2, 1f).apply {
-                    if (row.childCount > 0) marginStart = alphaDp(8)
-                })
-            }
-            repeat(columns - group.size) {
-                row.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f).apply { marginStart = alphaDp(8) })
-            }
-            results.alphaAdd(row, 10)
+        for (item in items) {
+            val tile = tile(item)
+            views += tile
+            results.alphaAdd(tile, 8)
         }
         next?.let { marker ->
             results.alphaAdd(alphaButton("Carregar mais") { work("Lendo mais…") { read(url, marker) } }, 14)
@@ -199,55 +185,36 @@ class IrisActivity : ModuleScreen() {
         if (animate) alphaCascade(views.take(12), 35L)
     }
 
+    /** One line of facts per illustration. No thumbnail is requested, so long results stay light. */
     private fun tile(item: IrisItem): View {
-        val side = alphaDp(132)
-        val image = object : ImageView(this) {
-            override fun onMeasure(width: Int, height: Int) = super.onMeasure(width, width)
-        }.apply {
-            background = alphaBackground(alphaSkin().card, AlphaShape.CONTROL)
-            clipToOutline = true
-            scaleType = ImageView.ScaleType.CENTER
-            setImageResource(R.drawable.ic_folder)
-            setColorFilter(alphaSkin().rule)
-        }
-        if (item.preview.startsWith("https://")) {
-            thumbnails += scope.launch {
-                runCatching { publicImage(item.preview) }.getOrNull()?.let { bytes ->
-                    Thumbnails.decode(bytes, side)?.let {
-                        image.clearColorFilter()
-                        image.scaleType = ImageView.ScaleType.CENTER_CROP
-                        image.setImageBitmap(it)
-                    }
-                }
-            }
-        }
         val check = TextView(this).apply {
             gravity = Gravity.CENTER
             textSize = 14f
             setTextColor(alphaSkin().onAccent)
         }
-        val info = alphaText("ⓘ", 18, alphaSkin().accent).apply {
+        val marks = listOfNotNull("✓ no aparelho".takeIf { IrisTransfers.saved(this, item) },
+            "✓ no Drive".takeIf { IrisTransfers.sent(this, item) },
+            item.size.takeIf { it > 0 }?.let { android.text.format.Formatter.formatShortFileSize(this, it) })
+        val text = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(alphaText(item.label, 14, weight = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+            if (marks.isNotEmpty()) addView(alphaText(marks.joinToString(" · "), 12, alphaSkin().muted))
+        }
+        val info = alphaText("ⓘ", 20, alphaSkin().accent).apply {
             gravity = Gravity.CENTER
-            background = alphaBackground(alphaSkin().background, AlphaShape.TAG)
             contentDescription = "Detalhes de ${item.label}"
             isFocusable = true
             accessibilityDelegate = alphaButtonAccessibility
             setOnClickListener { details(item) }
         }
-        val frame = FrameLayout(this).apply {
-            addView(image, FrameLayout.LayoutParams(-1, -2))
-            addView(check, FrameLayout.LayoutParams(alphaDp(26), alphaDp(26), Gravity.TOP or Gravity.START).apply {
-                setMargins(alphaDp(6), alphaDp(6), 0, 0)
-            })
-            addView(info, FrameLayout.LayoutParams(alphaDp(40), alphaDp(40), Gravity.BOTTOM or Gravity.END))
-        }
         val tile = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(frame)
-            val marks = listOfNotNull("no aparelho".takeIf { IrisTransfers.saved(context, item) },
-                "no Drive".takeIf { IrisTransfers.sent(context, item) })
-            alphaAdd(alphaText(item.label, 12).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, 4)
-            if (marks.isNotEmpty()) alphaAdd(alphaText("✓ " + marks.joinToString(" · "), 11, alphaSkin().accent))
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = alphaDp(56)
+            setPadding(alphaDp(12), alphaDp(6), alphaDp(4), alphaDp(6))
+            addView(check, LinearLayout.LayoutParams(alphaDp(26), alphaDp(26)))
+            addView(text, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = alphaDp(12) })
+            addView(info, LinearLayout.LayoutParams(alphaDp(48), alphaDp(48)))
             isFocusable = true
             setOnClickListener { toggle(item) }
         }
@@ -277,7 +244,7 @@ class IrisActivity : ModuleScreen() {
         }
         check.visibility = if (item.token.isEmpty()) View.GONE else View.VISIBLE
         tile.contentDescription = item.label + if (on) ", selecionada" else ", não selecionada"
-        tile.animate().scaleX(if (on) 0.94f else 1f).scaleY(if (on) 0.94f else 1f).setDuration(120).start()
+        tile.background = alphaBackground(alphaSkin().card, AlphaShape.CONTROL, if (on) alphaSkin().accent else alphaSkin().rule)
     }
 
     private fun chosen() = items.filter { it.historyKey in selected }
@@ -298,7 +265,7 @@ class IrisActivity : ModuleScreen() {
             val archivable = chosen().count { it.archivable }
             if (archivable > 0) chips += alphaChip("Enviar ao Drive ($archivable)", true) {
                 send(chosen().filter { it.archivable })
-            }
+            }.tone(DRIVE_TONE)
         }
         actions.alphaAdd(alphaChips(chips))
         if (count > 0) actions.alphaAdd(alphaText("Destino no celular: ${destinationName()}", 12, alphaSkin().muted).apply {
@@ -435,17 +402,9 @@ class IrisActivity : ModuleScreen() {
     private fun renderTransfer(state: IrisTransfers.State) {
         transfer.removeAllViews()
         if (state.running) {
-            val panel = alphaPanel(14)
-            panel.addView(alphaText("${state.label} · ${state.done} de ${state.total}", 14, weight = true))
-            panel.alphaAdd(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-                max = state.total
-                progress = state.done
-                progressTintList = ColorStateList.valueOf(alphaSkin().accent)
-            }, 8)
-            panel.alphaAdd(alphaButton("Pausar") { IrisTransfers.cancel() }, 8)
-            transfer.alphaAdd(panel)
+            transfer.alphaAdd(progressPanel(state))
         } else if (state.notice.isNotEmpty()) {
-            transfer.alphaAdd(alphaText(state.notice, 14, alphaSkin().accent))
+            transfer.alphaAdd(noticePanel(state))
         }
         if (state.finished != finishedSeen) {
             finishedSeen = state.finished
@@ -454,7 +413,56 @@ class IrisActivity : ModuleScreen() {
         }
     }
 
+    /** A filled button in one of the fixed meanings: blue for the Drive, amber for pause. */
+    private fun TextView.tone(color: Int) = apply {
+        setTextColor(TONE_TEXT)
+        background = alphaRipple(color, AlphaShape.CONTROL, ripple = Color.argb(44, 0, 0, 0))
+    }
+
+    /** Steps, one large count, one bar and the file being handled, readable at a glance. */
+    private fun progressPanel(state: IrisTransfers.State): View {
+        val panel = alphaPanel(14)
+        val color = if (state.drive) DRIVE_TONE else alphaSkin().accent
+        panel.addView(alphaText("● " + state.label, 13, color, weight = true))
+        panel.alphaAdd(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.BOTTOM
+            addView(alphaText(state.done.toString(), 34, weight = true))
+            addView(alphaText(" de ${state.total}", 16, alphaSkin().muted))
+        }, 4)
+        panel.alphaAdd(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = state.total
+            progress = state.done
+            progressTintList = ColorStateList.valueOf(color)
+            contentDescription = "${state.label}: ${state.done} de ${state.total}"
+        }, 6)
+        if (state.current.isNotEmpty()) panel.alphaAdd(alphaText(state.current, 12, alphaSkin().muted).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+        }, 4)
+        panel.alphaAdd(alphaButton("❚❚  Pausar") { IrisTransfers.cancel() }.tone(WARN_TONE), 10)
+        return panel
+    }
+
+    /** The result of a batch: a title and colour for how it ended, one fact per line. */
+    private fun noticePanel(state: IrisTransfers.State): View {
+        val (title, color) = when (state.outcome) {
+            IrisTransfers.Outcome.DONE -> "✓ Concluído" to DONE_TONE
+            IrisTransfers.Outcome.PAUSED -> "❚❚ Pausado" to WARN_TONE
+            IrisTransfers.Outcome.PARTIAL -> "! Atenção" to WARN_TONE
+            IrisTransfers.Outcome.NONE -> "Aguarde" to WARN_TONE
+        }
+        val panel = alphaPanel(14)
+        panel.addView(alphaText(title, 13, color, weight = true))
+        for (line in state.notice.split(" · ")) panel.alphaAdd(alphaText(line, 14), 2)
+        return panel
+    }
+
     private companion object {
         const val PICK_FOLDER = 501
+        val DRIVE_TONE = 0xFF7FB2FF.toInt()
+        val WARN_TONE = 0xFFF6CB73.toInt()
+        val DONE_TONE = 0xFF8FE0A0.toInt()
+        val TONE_TEXT = 0xFF1B102D.toInt()
     }
 }
