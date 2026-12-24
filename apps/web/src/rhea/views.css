@@ -224,8 +224,8 @@ html[data-rhea-page='arca']:not([data-tone='marfim']) {
   --color-text-primary: #fff;
   --color-text-heading: #fff;
   --color-text-muted: #c4ece7;
-  --color-accent: #ffd166;
-  --color-accent-hover: #ffdf94;
+  --color-accent: #fff;
+  --color-accent-hover: #dcf7f3;
   --color-on-accent: #072f33;
   --color-outline: #6ccfc4;
   --color-outline-variant: #2f7a76;
@@ -270,8 +270,8 @@ html[data-rhea-page='scrinium']:not([data-tone='marfim']) {
   --color-text-primary: #fff;
   --color-text-heading: #fff;
   --color-text-muted: #ecdcbf;
-  --color-accent: #f2c96d;
-  --color-accent-hover: #f9dc9a;
+  --color-accent: #fff;
+  --color-accent-hover: #f8ebd2;
   --color-on-accent: #2b1d0f;
   --color-outline: #c7a15f;
   --color-outline-variant: #7c6036;
