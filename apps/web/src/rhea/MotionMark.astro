@@ -9,4 +9,6 @@ const { src, still, width, height = width, class: className } = Astro.props;
 </picture>
 <style>
   picture { display: contents; }
+  /* A source is not a visual flex/grid item when the picture has no box. */
+  source { display: none; }
 </style>

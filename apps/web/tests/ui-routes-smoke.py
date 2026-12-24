@@ -140,6 +140,10 @@ def check_motion_marks(page, output, base):
             assert instances.count(), f'{output}: missing mark {animated}'
             for img in instances.all():
                 expected = base + (still if preference == 'reduce' else animated)
+                source = img.locator('..').locator('source')
+                assert source.count() == 1
+                if source.locator('..').evaluate('element => getComputedStyle(element).display') == 'contents':
+                    assert source.evaluate('element => getComputedStyle(element).display') == 'none'
                 expect(img).to_have_js_property('currentSrc', expected)
                 expect(img).to_have_js_property('complete', True)
                 assert img.evaluate('image => image.naturalWidth > 0'), expected
