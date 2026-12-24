@@ -183,7 +183,7 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
 
     /** Images already inside artist folders: the organized library, however Shaft nested it. */
     suspend fun organized(): List<LocalArtwork> = withContext(Dispatchers.IO) {
-        val folders = artistFolders(children(root), ShaftDocument::name, ShaftDocument::directory) { children(it.id) }
+        val folders = artistFolders(children(root), ShaftDocument::name, ShaftDocument::directory, { children(it.id) })
         folders.flatMap { folder ->
             currentCoroutineContext().ensureActive()
             children(folder.id).filter { !it.directory && isShaftImage(it.name) && (it.size ?: 0) > 0 }

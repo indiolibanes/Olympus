@@ -63,12 +63,10 @@ class AlphaHomeActivity : Activity() {
             Module("Catálogo do Drive", "Todas as imagens do seu Drive", BrandMark.CATALOG, AlphaSkin.DRIVE,
                 online(screen(NativeDriveActivity::class.java) { putExtra("catalog", true) })),
             Module("Scrinium", "Abre o cofre no Obsidian", BrandMark.SCRINIUM, AlphaSkin.SCRINIUM,
-                extra = "Baixar plugin ↓" to ::downloadScrinium) {
-                openInstalled(listOf("md.obsidian"), "md.obsidian", "Obsidian")
-            },
-            Module("Telegram", "Abre o aplicativo oficial", BrandMark.TELEGRAM, AlphaSkin.TELEGRAM) {
-                openInstalled(telegramApps, telegramApps.first(), "Telegram")
-            },
+                open = { openInstalled(listOf("md.obsidian"), "md.obsidian", "Obsidian") },
+                extra = "Baixar plugin ↓" to ::downloadScrinium),
+            Module("Telegram", "Abre o aplicativo oficial", BrandMark.TELEGRAM, AlphaSkin.TELEGRAM,
+                open = { openInstalled(telegramApps, telegramApps.first(), "Telegram") }),
             Module("Conexões MCP", "Assistentes e dispositivos conectados", BrandMark.RHEA, AlphaSkin.RHEA,
                 online(screen(ConnectionsActivity::class.java))),
             Module("MEGA", "Em desenvolvimento", BrandMark.MEGA, AlphaSkin.MEGA,
@@ -163,9 +161,9 @@ class AlphaHomeActivity : Activity() {
 
     private class Module(
         val label: String, val description: String, val mark: BrandMark, val skin: AlphaSkin,
+        val open: (View?) -> Unit,
         /** A second action shown on the card itself. */
         val extra: Pair<String, () -> Unit>? = null,
-        val open: (View?) -> Unit,
     )
 
     /** Opens a module as a window growing out of its card. */
