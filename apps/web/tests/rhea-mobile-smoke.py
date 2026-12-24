@@ -545,7 +545,7 @@ with sync_playwright() as playwright:
     page.get_by_role('button', name='Verificar conexão').click()
     expect(page.locator('#telegram-status')).to_contain_text('Bot e permissões verificados')
     expect(page.get_by_role('heading', name='Catálogo do Telegram')).to_be_visible()
-    expect(page.get_by_role('link', name='Drive', exact=True)).to_have_attribute('href', '/olympus/arquivos')
+    expect(page.get_by_role('link', name='Google Drive', exact=True)).to_have_attribute('href', '/olympus/arquivos')
     expect(page.locator('#message-count')).to_have_text('0')
     expect(page.locator('#catalog-items > details')).to_have_count(0)
     expect(page.locator('#reflow, #plan-dialog')).to_have_count(0)
