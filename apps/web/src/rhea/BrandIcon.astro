@@ -1,8 +1,6 @@
 ---
 // Decorative logo: the adjacent text supplies the accessible name.
 const { provider } = Astro.props;
-// Marks with a motion version use it; each SVG stops itself under reduced motion.
-const animated = ['iris', 'scrinium', 'arca'];
 const supported = ['gpt', 'claude', 'gemini', 'antigravity', 'drive', 'mega', 'iris', 'telegram', 'scrinium', 'arca'];
 ---
-{supported.includes(provider) && <img class="rhea-brand-icon" src={`/rhea-ui/brands/${provider}${animated.includes(provider) ? '-animated' : ''}.svg`} alt="" width="24" height="24" decoding="async" />}
+{supported.includes(provider) && <img class="rhea-brand-icon" src={`/rhea-ui/brands/${provider}.svg`} alt="" width="24" height="24" decoding="async" />}
