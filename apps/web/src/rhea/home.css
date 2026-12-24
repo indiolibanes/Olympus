@@ -119,12 +119,12 @@
 }
 
 /* The four marks of the house, arriving one after the other and then floating gently. */
-.home-quartet { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem 1.5rem; margin: .75rem 0 1rem; padding: 0; list-style: none; }
+.home-quartet { display: grid; grid-template-columns: repeat(4, minmax(0, 5.5rem)); justify-content: center; gap: .5rem; margin: .75rem 0 1rem; padding: 0; list-style: none; }
 .home-quartet li { display: grid; justify-items: center; gap: .4rem; font-size: .9rem; color: var(--color-text-muted); animation: home-rise .7s cubic-bezier(.2,.8,.2,1) backwards, home-float 6s ease-in-out 1.4s infinite; }
 .home-quartet li:nth-child(2) { animation-delay: .15s, 1.9s; }
 .home-quartet li:nth-child(3) { animation-delay: .3s, 2.4s; }
 .home-quartet li:nth-child(4) { animation-delay: .45s, 2.9s; }
-.home-quartet img { width: 4.5rem; height: 4.5rem; }
+.home-quartet img { width: min(4.5rem, 100%); height: auto; }
 @keyframes home-rise { from { opacity: 0; transform: translateY(1.25rem) scale(.85); } }
 @keyframes home-float { 50% { transform: translateY(-.4rem); } }
 @media (prefers-reduced-motion: reduce) { .home-quartet li { animation: none; } }
