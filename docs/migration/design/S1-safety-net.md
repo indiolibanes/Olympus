@@ -154,3 +154,36 @@ Contract since S2-R01.2:
 A2 (product): the ↗ character in the MEGA folder button can render as a colour emoji, widen the button and wrap the adjacent disconnect action at 390 px. Revisit the text presentation selector or an SVG in the MEGA stage. No UI change in this round.
 
 A3: ui-chunks.mjs resolves the default dist relative to its own module, like the Python harness. An explicit RHEA_DIST still selects a different build. Keep setting it for ui-lazy.py.
+
+### Raster-only alternates and review-only chunk candidates (2026-12-24)
+
+The exact visual reference is still the source of truth: no pixel threshold, mask, fuzzy
+comparison, retries based on screenshot hashes, or automatic reference approval. Five
+complete Iris screenshots from the pinned Chromium runner have an explicitly reviewed
+alternate PNG digest in `rasterVariants`. Each alternate is tied to the canonical digest,
+route metadata, renderer environment and promotion notes. All five measured frames must
+still be byte-identical. A single fixed, recorded setup capture precedes the desktop Iris
+long-state measurements because the first compositor frame may contain an unfinished
+transfer-dock tile. The unfinished PNG is not an accepted alternate. The normal report
+records the actual observed digest and `accepted_raster_variants`; the probe classifier
+independently checks this decision and the actual PNG when a variant was used.
+An unreviewed digest or any route/metadata difference still fails.
+
+After a full approved visual refresh, check every retained alternate against the new
+canonical digest and metadata. Raw candidate manifests intentionally do not inherit or
+automatically bless alternates; reattach only evidence-backed variants after review.
+Treat a stale canonical binding as an invalid reference, never as a pass.
+
+On an ordinary chunk mismatch, CI writes `test-results/chunks-candidate.json` after the
+structural/lazy import invariants pass and before exact comparison. It is included in
+the failure artifact, never written over the committed reference. No candidate is
+generated for negative-control probes. Inspect byte sizes, route lists, dynamic edges
+and SHA-256 changes; only then commit an exact replacement in a separate reference
+commit. Local equivalent (run from apps/web, with Node 24.24.0):
+```sh
+ASTRO_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1 RHEA_MEGA_EXPLORER=1 npm run build
+mkdir -p test-results
+node scripts/ui-chunks.mjs --candidate test-results/chunks-candidate.json
+```
+An intentional mismatch still exits nonzero. Use a fresh candidate filename on each
+run. Do not promote a candidate from a failing structural check or probe.

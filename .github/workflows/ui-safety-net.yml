@@ -80,7 +80,9 @@ jobs:
           echo "A probe cannot update the reference." >&2
           exit 1
       - name: Unit-test the probe classifier offline
-        run: python tests/probe-verdict-test.py
+        run: |
+          python tests/probe-verdict-test.py
+          python tests/ui-screenshot-contract-test.py
       - id: ci
         run: npm ci
       - id: test
