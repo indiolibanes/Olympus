@@ -93,8 +93,9 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
         onPhase(ShaftScanPhase.METADATA, files.size)
         val lookup = resolveShaftAuthors(context, (wanted - authors.keys) + metadataWanted, shouldPause, metadataWanted, onProgress)
         onPhase(ShaftScanPhase.COMPARING, files.size)
+        val scanContext = currentCoroutineContext()
         val copies = redundantCopies(files, organized, ShaftDocument::name, ShaftDocument::size) { file ->
-            currentCoroutineContext().ensureActive()
+            scanContext.ensureActive()
             runCatching { resolver.openInputStream(document(file.id))?.use(::contentHash) }.getOrNull()
         }
         onPhase(ShaftScanPhase.PAGES, files.size)
