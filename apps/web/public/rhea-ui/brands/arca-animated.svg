@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <title>Arca</title><style>
+.ring{stroke-dasharray:1 1;animation:draw 1.2s cubic-bezier(.5,0,.2,1) backwards}
+.chest path{stroke-dasharray:1 1;animation:draw .9s ease-out .3s backwards}
+.lid{animation:lid 3.6s cubic-bezier(.45,0,.25,1) 1.6s infinite}
+.key{transform-box:fill-box;transform-origin:center;animation:key .6s ease-out 1.2s backwards,pulse 3.6s ease-in-out 1.8s infinite}
+@keyframes draw{from{stroke-dashoffset:1}}
+@keyframes lid{0%,55%,100%{transform:translateY(0)}68%,82%{transform:translateY(-5px)}}
+@keyframes key{from{opacity:0;transform:scale(.2)}}
+@keyframes pulse{50%{transform:scale(1.18)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+  <rect width="100" height="100" rx="23" fill="#0a3a3d"/>
+  <circle class="ring" pathLength="1" transform="rotate(-90 50 50)" cx="50" cy="50" r="44" fill="none" stroke="#5fd4c8" stroke-width="3"/>
+  <g class="chest" fill="none" stroke="#eafffb" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round">
+    <path class="lid" pathLength="1" d="M23 46V41C23 32.7 29.7 26 38 26H62C70.3 26 77 32.7 77 41V46"/>
+    <path pathLength="1" d="M23 46H77V68C77 70.8 74.8 73 72 73H28C25.2 73 23 70.8 23 68Z"/>
+    <path pathLength="1" d="M34 62V72M66 62V72"/><path class="lid" pathLength="1" d="M34 27V44M66 27V44"/>
+  </g>
+  <g class="key"><circle cx="50" cy="53" r="6" fill="#ffd166"/>
+  <polygon points="47,56 53,56 55,66 45,66" fill="#ffd166"/>
+</g>
+</svg>
