@@ -5,7 +5,7 @@ import { discoverPublic, pageEvidence } from './discovery.mjs';
 import { danbooruTitle, identifyOnline, otherNames, tagList } from './identify.mjs';
 import { artistCredits, contentMetadata, imageContent, mergeContent, visibleContent } from './content.mjs';
 import { pixivArtistWorks, pixivOriginal, pixivSource, scanPixiv } from './pixiv-source.mjs';
-import { pixivId } from '../pixiv.mjs';
+import { pixivId, parseWorkTags } from '../pixiv.mjs';
 import { characterName, rankCharacters } from './wallpapers.mjs';
 import { workTag } from './wallpaper-request.mjs';
 
@@ -537,7 +537,7 @@ async function wallpaperRead(queries, account, accountId, signal) {
 
 async function wallpaperCharacters(work, account, accountId, signal) {
   const [favorites, popular] = await wallpaperRead(
-    [account && 'fav:' + account.username + ' ' + work, work + ' order:score rating:g'], account, accountId, signal);
+    [account && 'fav:' + account.username + ' ' + work, work + ' order:score'], account, accountId, signal);
   const liked = rankCharacters(favorites).map(entry => ({ ...entry, name: characterName(entry.tag), favorite: true }));
   const known = new Set(liked.map(entry => entry.name));
   const others = rankCharacters(popular).map(entry => ({ ...entry, name: characterName(entry.tag), favorite: false }))
@@ -550,6 +550,17 @@ async function wallpaperPosts(ids, account, accountId, signal) {
   const [posts] = await wallpaperRead(['id:' + ids.join(',')], account, accountId, signal);
   return posts.filter(post => validId(post?.id)).map(({ id, rating, tag_string, tag_string_general, tag_string_character }) =>
     ({ id, rating, tag_string, tag_string_general, tag_string_character }));
+}
+
+// Metadata only: never return remote image URLs, tokens, or file bytes.
+async function wallpaperPixiv(id, signal) {
+  const referer = 'https://www.pixiv.net/artworks/' + id;
+  const result = await providerJson('https://www.pixiv.net/ajax/illust/' + id, signal, undefined, { Referer: referer });
+  const record = result?.body;
+  if (result?.error !== false || String(record?.id ?? record?.illustId ?? '') !== id) {
+    throw new IrisError(404, 'O Pixiv não disponibilizou metadados desta obra.');
+  }
+  return { id, tags: parseWorkTags(result), rating: Number.isInteger(record.xRestrict) ? ['general', 'R18', 'R18G'][record.xRestrict] ?? null : null };
 }
 
 async function saveBooruFavorite(account, postId, signal) {
@@ -679,6 +690,10 @@ export async function irisRequest(request, {
         throw new IrisError(403, 'O ZIP guardado expirou ou pertence a outra conta.');
       }
       return json({ ready: true });
+    }
+    if (data?.mode === 'wallpaper-pixiv') {
+      if (typeof data.id !== 'string' || !pixivId.test(data.id)) throw new IrisError(400, 'Publicação inválida.');
+      return json(await wallpaperPixiv(data.id, request.signal));
     }
     if (data?.mode === 'wallpaper-characters' || data?.mode === 'wallpaper-posts') {
       const reader = danbooruAccount(danbooruRead, sub);

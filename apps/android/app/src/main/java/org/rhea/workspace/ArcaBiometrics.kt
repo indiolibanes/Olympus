@@ -32,9 +32,22 @@ internal object ArcaBiometrics {
 
     fun binding(account: String, passwordSalt: String) = "$account|$passwordSalt"
 
-    fun available(context: Context): Boolean = Build.VERSION.SDK_INT >= 30 &&
-        context.getSystemService(BiometricManager::class.java)
-            ?.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
+    fun available(context: Context): Boolean = unavailable(context) == null
+
+    /** Why this phone cannot open the Arca with biometrics, or null when it can. */
+    fun unavailable(context: Context): String? {
+        if (Build.VERSION.SDK_INT < 30) return "A biometria da Arca precisa do Android 11 ou mais novo."
+        val manager = context.getSystemService(BiometricManager::class.java)
+            ?: return "Este aparelho não informa a biometria."
+        return when (manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)) {
+            BiometricManager.BIOMETRIC_SUCCESS -> null
+            BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED ->
+                "Cadastre uma digital (ou rosto de segurança forte) nos ajustes do Android."
+            BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE ->
+                "Este aparelho não tem um sensor biométrico de segurança forte."
+            else -> "A biometria está indisponível agora. Tente de novo depois de desbloquear o aparelho."
+        }
+    }
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 

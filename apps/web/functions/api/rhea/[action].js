@@ -128,10 +128,29 @@ async function googleFetch(path, token, options = {}) {
 }
 const query = (url, params) => url + '?' + new URLSearchParams(params);
 const postJson = value => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
+// The confirmation the phone browser lands on after Google. Self-contained: no scripts or remote files.
+const resultStyle = ':root{color-scheme:dark}*{box-sizing:border-box}' +
+  'body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#0b1626;color:#f3f7ff;' +
+  'font:16px/1.55 system-ui,sans-serif}' +
+  'main{width:min(100%,380px);padding:36px 28px 28px;text-align:center;background:#15294a;border:1px solid #ffffff26;' +
+  'border-radius:28px;animation:in .4s ease-out both}' +
+  'svg{width:84px;height:84px;fill:none;stroke:var(--tone);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}' +
+  'svg path,svg circle{stroke-dasharray:240;stroke-dashoffset:240;animation:draw .9s .2s ease-out forwards}' +
+  'h1{font:700 1.5rem/1.25 Georgia,serif;margin:20px 0 8px}p{margin:0;color:#c3d4f0}' +
+  'a{display:block;margin-top:24px;padding:14px 20px;border-radius:999px;background:#8fb8ff;color:#0b1626;' +
+  'font-weight:600;text-decoration:none}' +
+  '@keyframes draw{to{stroke-dashoffset:0}}@keyframes in{from{opacity:0;transform:translateY(12px) scale(.97)}}' +
+  '@media(prefers-reduced-motion:reduce){main,svg path,svg circle{animation:none;stroke-dashoffset:0}}';
 function mobileOAuthResult(success, clear = true) {
   const title = success ? 'Drive conectado ao Olympus' : 'A conexão ao Drive não foi concluída';
-  return new Response('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>' +
-    title + '</title><main><h1>' + title + '</h1><p><a href="org.rhea.workspace:/drive/connected">Voltar ao Olympus no Android</a></p></main></html>',
+  const detail = success ? 'Sua conta já está ligada. Pode voltar ao app.' : 'Volte ao app e tente conectar de novo.';
+  const mark = success ? '<path d="M27 44l10 10 20-22"/>' : '<path d="M31 31l22 22M53 31L31 53"/>';
+  return new Response('<!doctype html><html lang="pt-BR"><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1"><title>' + title + '</title><style>' +
+    resultStyle + '</style><main style="--tone:' + (success ? '#8ee6a8' : '#ffb4a9') + '">' +
+    '<svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="36"/>' + mark + '</svg>' +
+    '<h1>' + title + '</h1><p>' + detail + '</p>' +
+    '<a href="org.rhea.workspace:/drive/connected">Voltar ao Olympus no Android</a></main></html>',
   { status: success ? 200 : 400, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8',
     ...(clear ? { 'Set-Cookie': cookie(fullStateCookie, '', 0) } : {}) } });
 }

@@ -36,7 +36,7 @@ export const readTools = [
   tool('get_folder_tree', 'Read a bounded authorized folder tree.', { folder_id: id, depth: boundedInt(1, 3) }),
   tool('get_upload_status', 'Check a synchronized Drive receipt by remote file ID. Browser-only pending entries are unavailable.',
     { file_id: id }, ['file_id']),
-  tool('wallpaper_pack', 'Íris: build a link that picks safe wallpapers from the owner\'s own Drive illustration library, one per favorite character, for phone and tablet, and downloads them as a ZIP. Use when asked to choose wallpapers. Give the link to the person; the ZIP is built in their browser. work is a Danbooru series tag such as wuthering_waves or genshin_impact; omit characters to use their favorites.',
+  tool('wallpaper_pack', 'Íris: build a link that picks wallpapers from the owner\'s own Drive illustration library or device-selected files, one per favorite character, for phone and tablet, and downloads them as a ZIP after manual curation. Pixiv and Danbooru supply metadata only; age classifications are advisory. Use when asked to choose wallpapers. Give the link to the person; the ZIP is built in their browser. work is a Danbooru series tag such as wuthering_waves or genshin_impact; omit characters to use their favorites.',
     { work: { type: 'string', pattern: "^[a-z0-9_:.'!-]{2,80}$" }, phone: boundedInt(0, 30), tablet: boundedInt(0, 30),
       characters: { type: 'array', minItems: 1, maxItems: 30, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 60 } } }),
 ];

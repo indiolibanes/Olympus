@@ -1,7 +1,7 @@
 .wall { display: grid; gap: 1rem; }
 .wall-form { display: grid; gap: .8rem; padding: 1.2rem; border-radius: 1.2rem; }
 .wall-form label { display: grid; gap: .35rem; }
-.wall-form :is(input, textarea) { inline-size: 100%; box-sizing: border-box; font: inherit; color: inherit; }
+.wall-form :is(input, textarea, select) { inline-size: 100%; box-sizing: border-box; font: inherit; color: inherit; }
 .wall-form textarea { padding: .7rem .8rem; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: .75rem; background: transparent; resize: vertical; }
 .wall-counts { display: flex; flex-wrap: wrap; gap: .8rem; }
 .wall-actions { display: flex; flex-wrap: wrap; gap: .6rem; }

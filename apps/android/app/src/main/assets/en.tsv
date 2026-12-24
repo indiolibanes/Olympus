@@ -355,14 +355,14 @@ Pausar	Pause
 ✓ cadeado desenhado	✓ padlock drawn
 ✓ café reabastecido	✓ coffee restocked
 … ensinando as pastas a carregar	… teaching folders to load
-✗ 1 bug fugiu para debaixo do caderno	✗ 1 bug escaped under the notebook
+✗ 1 bug fugiu para debaixo do laptop	✗ 1 bug escaped under the laptop
 ✓ bug capturado com carinho	✓ bug gently captured
 Em breve	Coming soon
 ● Em desenvolvimento	● In development
 O MEGA ainda está no forno	MEGA is still in the oven
 Este módulo está indisponível por enquanto. Ele chega assim que passar nos testes.	This module is unavailable for now. It arrives once it passes the tests.
 Toque na Sophia para espiar o código.	Tap Sophia to peek at the code.
-Sophia escrevendo o código em um caderno. Toque para ver o registro.	Sophia writing code in a notebook. Tap to see the log.
+Sophia programando em um laptop. Toque para ver o registro.	Sophia coding on a laptop. Tap to see the log.
 Abrir o MEGA oficial ↗	Open official MEGA ↗
 Nenhum navegador disponível.	No browser available.
 Configure o endereço do workspace na tela inicial do Olympus.	Set the workspace address on the Olympus home screen.
@@ -731,3 +731,4 @@ Mandar {} para a lixeira	Send {} to the trash
 Mandar {} para a lixeira?	Send {} to the trash?
 Excluir {}	Delete {}
 Ainda há {} neste aparelho.	There are still {} on this device.
+Baixar plugin ↓	Get the plugin ↓

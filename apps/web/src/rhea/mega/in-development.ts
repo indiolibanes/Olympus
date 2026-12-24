@@ -3,7 +3,7 @@ const lines = [
   '✓ cadeado desenhado',
   '✓ café reabastecido',
   '… ensinando as pastas a carregar',
-  '✗ 1 bug fugiu para debaixo do caderno',
+  '✗ 1 bug fugiu para debaixo do laptop',
   '✓ bug capturado com carinho',
 ];
 

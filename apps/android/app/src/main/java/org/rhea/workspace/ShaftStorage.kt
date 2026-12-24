@@ -178,14 +178,13 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
         (options.outWidth to options.outHeight).takeIf { it.first > 0 && it.second > 0 }
     }.getOrNull()
 
-    /** Images already inside artist folders: the organized library. */
+    /** The chosen folder's own name, for messages. */
+    fun label(): String = query(document(root)).firstOrNull()?.name ?: "pasta escolhida"
+
+    /** Images already inside artist folders: the organized library, however Shaft nested it. */
     suspend fun organized(): List<LocalArtwork> = withContext(Dispatchers.IO) {
-        val layout = layout()
-        val destination = if (layout.legacy) {
-            directory(layout.rootChildren, "Shaft")?.let { directory(children(it.id), "Illusts") }
-                ?.let { children(it.id) }.orEmpty()
-        } else layout.sourceChildren
-        destination.filter { it.directory && artistId(it.name) != null }.flatMap { folder ->
+        val folders = artistFolders(children(root), ShaftDocument::name, ShaftDocument::directory, { children(it.id) })
+        folders.flatMap { folder ->
             currentCoroutineContext().ensureActive()
             children(folder.id).filter { !it.directory && isShaftImage(it.name) && (it.size ?: 0) > 0 }
                 .map { LocalArtwork(it.id, folder.name, it.name, requireNotNull(it.size)) }
