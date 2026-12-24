@@ -12,6 +12,7 @@ LINKS = [
     ('/olympus/acervo', 'Nuvem', ['telegram']),
     ('/olympus/gdrive', 'Meu Drive', ['drive']),
     ('/olympus/scrinium', 'Scrinium', ['scrinium']),
+    ('/olympus/arca', 'Arca', ['arca']),
 ]
 # The other layout's width, used to resize without reloading.
 OTHER_WIDTH = {'mobile': 1200, 'desktop': 390}

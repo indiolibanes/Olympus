@@ -90,7 +90,7 @@ async function bodyJson(request) {
 }
 const validCookieKey = secret => typeof secret === 'string' && /^[a-zA-Z0-9_-]{43,128}$/.test(secret);
 
-function driveSetupIssue(env) {
+export function driveSetupIssue(env) {
   if (!/^[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(env.RHEA_GOOGLE_CLIENT_ID ?? '')) return 'google_client_id';
   if (typeof env.RHEA_GOOGLE_CLIENT_SECRET !== 'string' || !env.RHEA_GOOGLE_CLIENT_SECRET ||
       /\s/.test(env.RHEA_GOOGLE_CLIENT_SECRET)) return 'google_client_secret';
@@ -115,7 +115,7 @@ async function driveState(env, request, sub) {
   if (stored?.known) return stored;
   return { session: await open(env.RHEA_COOKIE_KEY, 'drive', readCookie(request, sessionCookie), sub) };
 }
-const driveSession = async (env, request, sub) => (await driveState(env, request, sub)).session;
+export const driveSession = async (env, request, sub) => (await driveState(env, request, sub)).session;
 const driveError = status => status === 401 ? new RheaError(401, 'Reconecte a sua conta Google.')
   : new RheaError(502, 'O Drive não concluiu a operação. Tente novamente.');
 

@@ -28,6 +28,11 @@
 /olympus/gdrive/
   Cache-Control: no-store
 
+/olympus/arca
+  Cache-Control: no-store
+/olympus/arca/
+  Cache-Control: no-store
+
 /olympus/iris
   Cache-Control: no-store
 /olympus/iris/
