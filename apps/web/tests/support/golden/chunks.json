@@ -66,6 +66,12 @@
       "brotli": 1225,
       "sha256": "c6c9ed157d5b51326918b1d3bf83bb62b1667d87edc9f5771bb44d5781631e3f"
     },
+    "/_astro/_...entry_.astro_astro_type_script_index_0_lang.B_tuZG-a.js": {
+      "bytes": 17022,
+      "gzip": 5797,
+      "brotli": 5278,
+      "sha256": "9bd7cae9183c17dd125c8e45192830cc86e10acadf854a463da561543d24fc34"
+    },
     "/_astro/_...entry_.astro_astro_type_script_index_0_lang.Btth61C1.js": {
       "bytes": 23578,
       "gzip": 8596,
@@ -77,12 +83,6 @@
       "gzip": 1068,
       "brotli": 938,
       "sha256": "238d3ea212bc8a92b2c80a59969ccdb095a89fa90d554337b2f969b824133f22"
-    },
-    "/_astro/_...entry_.astro_astro_type_script_index_0_lang.CDB_R8te.js": {
-      "bytes": 16256,
-      "gzip": 5556,
-      "brotli": 5060,
-      "sha256": "f17137bc557d908c636d51f27a658d4e8eaf743d7f4a82fe82d708ac55750429"
     },
     "/_astro/_...entry_.astro_astro_type_script_index_0_lang.CMvUFJBx.js": {
       "bytes": 4808,
@@ -132,12 +132,6 @@
       "brotli": 611,
       "sha256": "2de64d2a682ac1a85b11275c723311238e63c833fe79cff7d3e1c71c38cc8b63"
     },
-    "/_astro/_..C5WinkRl.css": {
-      "bytes": 3180,
-      "gzip": 1007,
-      "brotli": 846,
-      "sha256": "bf5a3d0d4cd570aa0e662aa69c33b22796f842f6605d20bb7286d4f32f3cc9ec"
-    },
     "/_astro/_..C9m0gOxd.css": {
       "bytes": 58666,
       "gzip": 10544,
@@ -155,6 +149,12 @@
       "gzip": 833,
       "brotli": 703,
       "sha256": "213e025c5e4f0943f3957563d5435d3c15848366d0383ca275414797adec3856"
+    },
+    "/_astro/_..DXdnE-YO.css": {
+      "bytes": 7518,
+      "gzip": 1974,
+      "brotli": 1687,
+      "sha256": "38615078ac407b9296e87a2b5521f461985ee0659720493c795b356e1518a478"
     },
     "/_astro/_..Dd6G6pfS.css": {
       "bytes": 4219,
@@ -560,8 +560,8 @@
     "/olympus/arca/": [
       "/rhea-ui/settings.js",
       "/_astro/host.6WnLC0NK.css",
-      "/_astro/_..C5WinkRl.css",
-      "/_astro/_...entry_.astro_astro_type_script_index_0_lang.CDB_R8te.js"
+      "/_astro/_..DXdnE-YO.css",
+      "/_astro/_...entry_.astro_astro_type_script_index_0_lang.B_tuZG-a.js"
     ],
     "/olympus/arquivos/": [
       "/rhea-ui/settings.js",

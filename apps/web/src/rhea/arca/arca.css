@@ -30,3 +30,55 @@
 .arca-item small, .arca-note, .arca-empty { color: var(--color-text-muted); }
 .arca-note { font-size: .9rem; }
 .arca-recovery { display: block; padding: 1rem; border: 1px dashed var(--color-accent); border-radius: .5rem; font-size: clamp(1rem, 4vw, 1.25rem); letter-spacing: .06em; text-align: center; overflow-wrap: anywhere; user-select: all; }
+
+/* 3D padlock: slices stacked on the Z axis make the body and the shackle solid. */
+.padlock { display: grid; place-items: center; block-size: 13rem; perspective: 700px; }
+.padlock-scene { position: relative; inline-size: 8rem; block-size: 11rem; transform-style: preserve-3d; animation: padlock-sway 5s ease-in-out infinite alternate; }
+.padlock-shackle, .padlock-body { position: absolute; transform-style: preserve-3d; }
+.padlock-shackle { inset-block-start: 1rem; inset-inline-start: 1.6rem; inline-size: 4.8rem; block-size: 5.4rem; transform-origin: calc(100% - .45rem) 100%; }
+.padlock-shackle i, .padlock-body i { position: absolute; inset: 0; box-sizing: border-box; }
+.padlock-shackle i { border: .9rem solid #9fb6bb; border-block-end: 0; border-radius: 2.4rem 2.4rem 0 0; }
+.padlock-shackle i:nth-child(-n+3), .padlock-shackle i:nth-child(n+12) { display: none; }
+.padlock-shackle i:nth-child(4), .padlock-shackle i:nth-child(11) { border-color: #e6f4f4; }
+.padlock-body { inset-block-end: 1rem; inset-inline: 0; block-size: 6rem; }
+.padlock-body i { border-radius: 1.1rem; background: #0b5552; }
+.padlock-body i:last-of-type { background: linear-gradient(135deg, #7fe6da, #1c9c93 45%, #0d6e6a); box-shadow: inset 0 0 0 2px #a9f2ea; }
+.padlock-body i:first-of-type { background: #0d6e6a; }
+.padlock-shackle i:nth-child(1), .padlock-body i:nth-of-type(1) { transform: translateZ(-13px); }
+.padlock-shackle i:nth-child(2), .padlock-body i:nth-of-type(2) { transform: translateZ(-11px); }
+.padlock-shackle i:nth-child(3), .padlock-body i:nth-of-type(3) { transform: translateZ(-9px); }
+.padlock-shackle i:nth-child(4), .padlock-body i:nth-of-type(4) { transform: translateZ(-7px); }
+.padlock-shackle i:nth-child(5), .padlock-body i:nth-of-type(5) { transform: translateZ(-5px); }
+.padlock-shackle i:nth-child(6), .padlock-body i:nth-of-type(6) { transform: translateZ(-3px); }
+.padlock-shackle i:nth-child(7), .padlock-body i:nth-of-type(7) { transform: translateZ(-1px); }
+.padlock-shackle i:nth-child(8), .padlock-body i:nth-of-type(8) { transform: translateZ(1px); }
+.padlock-shackle i:nth-child(9), .padlock-body i:nth-of-type(9) { transform: translateZ(3px); }
+.padlock-shackle i:nth-child(10), .padlock-body i:nth-of-type(10) { transform: translateZ(5px); }
+.padlock-shackle i:nth-child(11), .padlock-body i:nth-of-type(11) { transform: translateZ(7px); }
+.padlock-shackle i:nth-child(12), .padlock-body i:nth-of-type(12) { transform: translateZ(9px); }
+.padlock-shackle i:nth-child(13), .padlock-body i:nth-of-type(13) { transform: translateZ(11px); }
+.padlock-shackle i:nth-child(14), .padlock-body i:nth-of-type(14) { transform: translateZ(13px); }
+.padlock-hole, .padlock-key { position: absolute; inset-inline-start: 50%; inset-block-start: 50%; }
+.padlock-hole { inline-size: 1.3rem; block-size: 1.3rem; margin: -1rem 0 0 -.65rem; border-radius: 50%; background: #06292b; transform: translateZ(14px); }
+.padlock-hole::after { content: ''; position: absolute; inset-block-start: .8rem; inset-inline-start: .38rem; inline-size: .54rem; block-size: 1.1rem; background: #06292b; }
+.padlock-key { inline-size: 0; block-size: 0; opacity: 0; transform: translateZ(90px); }
+.padlock-key b { position: absolute; inline-size: 2.1rem; block-size: 2.1rem; margin: -1.4rem 0 0 -1.05rem; box-sizing: border-box; border: .45rem solid #ffd166; border-radius: 50%; }
+.padlock-key b::after { content: ''; position: absolute; inset-block-start: 1.55rem; inset-inline-start: .4rem; inline-size: .42rem; block-size: 1.5rem; background: #ffd166; }
+.padlock-shadow { position: absolute; inset-block-end: -.2rem; inset-inline: .5rem; block-size: .8rem; border-radius: 50%; background: rgb(0 0 0 / 35%); filter: blur(5px); }
+.padlock[data-open='true'] .padlock-scene { animation: padlock-turn 1.8s ease-in-out forwards; }
+.padlock[data-open='true'] .padlock-key { animation: padlock-key 1.8s ease-in-out forwards; }
+.padlock[data-open='true'] .padlock-shackle { animation: padlock-open 1.8s cubic-bezier(.3, 1.3, .5, 1) forwards; }
+@keyframes padlock-sway { from { transform: rotateX(-8deg) rotateY(-28deg); } to { transform: rotateX(-8deg) rotateY(28deg); } }
+@keyframes padlock-turn { 0% { transform: rotateX(-8deg) rotateY(0); } 45% { transform: rotateX(-8deg) rotateY(-22deg); } 100% { transform: rotateX(-10deg) rotateY(26deg); } }
+@keyframes padlock-key {
+  0% { opacity: 0; transform: translateZ(90px) rotateZ(0); }
+  28% { opacity: 1; transform: translateZ(18px) rotateZ(0); }
+  50%, 85% { opacity: 1; transform: translateZ(18px) rotateZ(90deg); }
+  100% { opacity: 0; transform: translateZ(60px) rotateZ(90deg); }
+}
+@keyframes padlock-open {
+  0%, 48% { transform: translateY(0) rotateY(0); }
+  66% { transform: translateY(-1.3rem) rotateY(0); }
+  100% { transform: translateY(-1.3rem) rotateY(150deg); }
+}
+@media (prefers-reduced-motion: reduce) { .padlock-scene { animation: none; transform: rotateX(-8deg) rotateY(-20deg); } }
