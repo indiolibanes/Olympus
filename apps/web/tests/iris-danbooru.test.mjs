@@ -450,3 +450,17 @@ test('a tag is read in small pages that stay within the Workers CPU budget', asy
     assert.deepEqual(limits, [40, 200]);
   } finally { globalThis.fetch = old; }
 });
+
+test('following a tag without sending reads only its newest post', async () => {
+  const old = globalThis.fetch;
+  let limit;
+  globalThis.fetch = async href => {
+    limit = new URL(href).searchParams.get('limit');
+    return Response.json([makePost(77, 'g')]);
+  };
+  try {
+    const body = await (await scan({ followPreview: true, latestOnly: true })).json();
+    assert.equal(limit, '1');
+    assert.equal(body.follow.latestId, 77);
+  } finally { globalThis.fetch = old; }
+});

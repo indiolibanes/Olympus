@@ -249,7 +249,7 @@ export function mountFollowing({ api, pause, readHistory, getFilters, isBusy, is
         bundleStatus.textContent = 'Verificando link ' + (index + 1) + ' de ' + lines.length + '…';
         if (queries++) await pause(1000, signal);
         try {
-          const response = await api({ mode: 'scan', url: entry.url, followPreview: true, ...getFilters() }, signal);
+          const response = await api({ mode: 'scan', url: entry.url, followPreview: true, latestOnly: !send, ...getFilters() }, signal);
           const data = await response.json();
           const source = data.follow;
           if (data.platform !== 'danbooru' || !source || followingUrl(source.url) !== source.url ||

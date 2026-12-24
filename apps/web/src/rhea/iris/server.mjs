@@ -140,7 +140,7 @@ function booruTitle(post) {
 }
 
 async function scanBooru(url, before, signal, filters, account, accountId, after = null, followPreview = false,
-  pageSize = booruPageSize) {
+  pageSize = booruPageSize, latestOnly = false) {
   const headers = url.origin === danbooru && account ? danbooruAuth(account) : undefined;
   if (headers) headers['User-Agent'] = danbooruAgent(accountId);
   const read = path => providerJson(url.origin + path, signal, undefined, headers);
@@ -148,7 +148,8 @@ async function scanBooru(url, before, signal, filters, account, accountId, after
   const artistId = /^\/artists\/(\d+)\/?$/.exec(url.pathname)?.[1];
   const userId = /^\/users\/(\d+)\/?$/.exec(url.pathname)?.[1];
   if (followPreview && postId) throw new IrisError(400, 'Use um perfil ou uma busca do Danbooru para acompanhar tags.');
-  const limit = followPreview ? maxFollowRecent : pageSize;
+  // Following without sending only needs the newest post id.
+  const limit = followPreview ? (latestOnly ? 1 : Math.min(maxFollowRecent, pageSize)) : pageSize;
   const query = (url.searchParams.get('tags') ?? '').trim().split(/\s+/).filter(Boolean);
   const generalOnly = query.includes('rating:g') || (filters.hideAdult && after !== null);
   const search = query.filter(tag => tag !== 'rating:g');
@@ -773,7 +774,8 @@ export async function irisRequest(request, {
     } else {
       result = gallery ? await scanGallery(gallery, data.before, request.signal)
         : await scanBooru(page, data.before, request.signal, { ...filters, includeDeleted: data.includeDeleted === true },
-          danbooruAccount(danbooruRead, sub), danbooruUserId, after, followPreview, scanPageSize);
+          danbooruAccount(danbooruRead, sub), danbooruUserId, after, followPreview, scanPageSize,
+          data.latestOnly === true);
     }
     const entries = await Promise.all(result.items.map(async item => {
       const { file, mediaKey, unavailable, ...metadata } = item;
