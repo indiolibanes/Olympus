@@ -30,6 +30,11 @@ import traceback
 import zlib
 from pathlib import Path
 
+if __package__:
+    from .screenshot_contract import compare_routes, reviewed_variants
+else:
+    from screenshot_contract import compare_routes, reviewed_variants
+
 PROBES = ('css', 'chunk', 'title', 'lazy')
 CHECKS = ('chunks', 'lazy', 'screenshots')
 PRECONDITIONS = ('ci', 'test', 'build', 'typecheck', 'suites', 'mutate')
@@ -353,7 +358,8 @@ def _lazy(results, should_fail):
         raise Evidence(f'lazy did not report one initial embedding request on /olympus/iris: {message}')
 
 
-def _screenshots(probe, results, reference, should_fail, verdict):
+def _screenshots(probe, results, reference_doc, should_fail, verdict):
+    reference = reference_doc['routes']
     shots = Path(results) / 'screenshots'
     status = _load_json(shots / 'status.json', 'screenshots/status.json')
     routes_doc = _load_json(shots / 'routes.json', 'screenshots/routes.json')
@@ -368,7 +374,13 @@ def _screenshots(probe, results, reference, should_fail, verdict):
         raise Evidence(f'screenshots/routes.json has missing rows {missing} and extra rows {extra}')
     if sorted(status['captured']) != sorted(rows):
         raise Evidence('status.captured does not list exactly the observed rows')
-    changed = sorted(k for k in reference if rows[k] != reference[k])
+    changed, used = compare_routes(reference_doc, routes_doc)
+    if status.get('accepted_raster_variants', {}) != used:
+        raise Evidence('status.accepted_raster_variants differs from recomputed exact matches')
+    for name, digest in used.items():
+        path = shots / f'{name}.png'
+        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            raise Evidence(f'{name}: missing or invalid reviewed raster PNG')
     if sorted(status['changed']) != changed:
         # Keep going: the recomputed set is checked against the probe below as well.
         verdict['problems'].append(f"status.changed {sorted(status['changed'])} differs from the recomputed {changed}")
@@ -470,10 +482,11 @@ def judge(probe, outcomes, results, reference_path, record_path, problems=()):
     elif failed and failed != expected:
         verdict['problems'].append(f'expected failures missing: {sorted(expected - failed)}')
     try:
-        reference = _load_json(reference_path, 'the screenshot reference').get('routes')
-        if not isinstance(reference, dict):
+        reference = _load_json(reference_path, 'the screenshot reference')
+        if not isinstance(reference.get('routes'), dict):
             raise Evidence('the screenshot reference has no routes object')
-    except Evidence as error:
+        reviewed_variants(reference)
+    except (Evidence, ValueError) as error:
         verdict['problems'].append(str(error))
         reference = None
     for check, run in (('chunks', lambda f: _chunks(probe, results, record, f)),

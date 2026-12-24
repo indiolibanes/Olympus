@@ -236,6 +236,29 @@ class Retained(Case):
     def test_lazy(self):
         self.control('lazy')
 
+    def test_exact_reviewed_iris_variant_does_not_hide_title_probe(self):
+        fixture = self.control('title')
+        key = OTHERS[1]
+        alternate_png = png(6, 4, image(77))
+        alternate = sha256(alternate_png).hexdigest()
+        ref = json.loads(fixture.reference.read_text())
+        ref['rasterVariants'] = {key: dict(canonical=ref['routes'][key]['sha256'], alternate=alternate,
+                                          bounds=[0, 0, 6, 4], pixels=24, evidence='reviewed synthetic fixture')}
+        fixture.write(fixture.reference, ref)
+        rows = fixture.routes()['routes']
+        rows[key]['sha256'] = alternate
+        fixture.set_routes(rows)
+        (fixture.shots / (key + '.png')).write_bytes(alternate_png)
+        status_path = fixture.shots / 'status.json'
+        status = json.loads(status_path.read_text())
+        status['accepted_raster_variants'] = {key: alternate}
+        fixture.write(status_path, status)
+        code, verdict = fixture.cli()
+        self.assertEqual((code, verdict['verdict'], verdict['problems']), (0, 'detected', []))
+        # A fabricated assertion of an accepted variant is not evidence.
+        (fixture.shots / (key + '.png')).write_bytes(b'not the reviewed image')
+        self.rejected(fixture, 'missing or invalid reviewed raster PNG')
+
 
 class Astra(Case):
     """F1.1 to F1.6 from the Astra review of S2-R01.1."""

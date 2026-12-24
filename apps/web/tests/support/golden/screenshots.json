@@ -9,6 +9,68 @@
     "desktop Drive [data-view=\"shared\"] .gd-dot": "will-change:transform isolates the green status dot from raster rounding jitter.",
     "desktop Library approval #library-flow .library-flow-num": "will-change:transform stabilizes step digit rasterization across compositor frames."
   },
+  "rasterVariants": {
+    "olympus-iris--error--390--floresta": {
+      "alternate": "95a2357c891851a557df2eda7f881bfbc3536838e811aa0ccf2fbb61cce719bd",
+      "bounds": [
+        90,
+        82,
+        690,
+        262
+      ],
+      "canonical": "4135dc7a26473bd7c95480bdc2ee051ae695e21c56afaea916f4b24e4ca5ca0a",
+      "evidence": "https://github.com/indiolibanes/Olympus/actions/runs/51608053487 (runner 1, original repeat 2; independently compared to a complete canonical capture)",
+      "pixels": 4901
+    },
+    "olympus-iris--initial--390--floresta": {
+      "alternate": "8fa27a6671808cb651c68b59aa0c2d3c77f45640baa00bcdc5a4e48162ef1255",
+      "bounds": [
+        90,
+        1212,
+        690,
+        1392
+      ],
+      "canonical": "e7d6e3b3ed349083e589508a6b22314d852195250690ab650eaf4236d1fde74d",
+      "evidence": "https://github.com/indiolibanes/Olympus/actions/runs/51608053487 (runner 1, original repeat 1; independently compared to a complete canonical capture)",
+      "pixels": 4901
+    },
+    "olympus-iris--long--1200--floresta": {
+      "alternate": "bee49ea62de004cc9d4cea2887863a78f3a9548304c7b710fedba2347992552b",
+      "bounds": [
+        362,
+        790,
+        709,
+        805
+      ],
+      "canonical": "fabfdf8cf265e3962a5f7bb3af69f6b5011bc82fc0e841fcda14933368ffe21c",
+      "evidence": "https://github.com/indiolibanes/Olympus/actions/runs/51608053487 (runner 1, original repeat 1; independently compared to a complete canonical capture)",
+      "pixels": 1637
+    },
+    "olympus-iris--long--390--floresta": {
+      "alternate": "94edfac9e2e9179ecab6adc6c959a0f025d852d033b4b2688933b125bf5ece6f",
+      "bounds": [
+        109,
+        1293,
+        679,
+        1620
+      ],
+      "canonical": "8fe3b760187c3347729d0d52ec39fa96233a555e6368665edddee4481a526a7d",
+      "evidence": "https://github.com/indiolibanes/Olympus/actions/runs/51608053487 (runner 1, original repeat 1; independently compared to a complete canonical capture)",
+      "pixels": 17421
+    },
+    "olympus-iris--offline-I1--390--floresta": {
+      "alternate": "5e123729b3e36fa8e260054ae739c3e21ea026d7cf1180e2c7c81c1759f08241",
+      "bounds": [
+        90,
+        82,
+        690,
+        262
+      ],
+      "canonical": "1d8127a1265580b8e1c4020852ba59987310d157e3985875b7f7b1734195915c",
+      "evidence": "https://github.com/indiolibanes/Olympus/actions/runs/51608053487 (runner 2, original repeat 2; independently compared to a complete canonical capture)",
+      "pixels": 4901
+    }
+  },
   "routes": {
     "cloud-desktop": {
       "title": "Nuvem · Olympus",
