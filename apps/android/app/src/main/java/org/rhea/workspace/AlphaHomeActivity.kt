@@ -23,6 +23,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
+private const val SCRINIUM_PLUGIN_URL = "https://github.com/indiolibanes/Olympus/releases/tag/scrinium-0.5.2"
+
 class AlphaHomeActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("alpha-workspace", Context.MODE_PRIVATE) }
     private var workspace: AlphaWorkspace? = null
@@ -60,7 +62,8 @@ class AlphaHomeActivity : Activity() {
                 online(screen(CloudActivity::class.java))),
             Module("Catálogo do Drive", "Todas as imagens do seu Drive", BrandMark.CATALOG, AlphaSkin.DRIVE,
                 online(screen(NativeDriveActivity::class.java) { putExtra("catalog", true) })),
-            Module("Scrinium", "Abre o cofre no Obsidian", BrandMark.SCRINIUM, AlphaSkin.SCRINIUM) {
+            Module("Scrinium", "Abre o cofre no Obsidian", BrandMark.SCRINIUM, AlphaSkin.SCRINIUM,
+                extra = "Baixar plugin ↓" to ::downloadScrinium) {
                 openInstalled(listOf("md.obsidian"), "md.obsidian", "Obsidian")
             },
             Module("Telegram", "Abre o aplicativo oficial", BrandMark.TELEGRAM, AlphaSkin.TELEGRAM) {
@@ -160,6 +163,8 @@ class AlphaHomeActivity : Activity() {
 
     private class Module(
         val label: String, val description: String, val mark: BrandMark, val skin: AlphaSkin,
+        /** A second action shown on the card itself. */
+        val extra: Pair<String, () -> Unit>? = null,
         val open: (View?) -> Unit,
     )
 
@@ -173,6 +178,12 @@ class AlphaHomeActivity : Activity() {
     /** Same, after asking for the workspace address when there is none yet. */
     private fun online(open: (View?) -> Unit): (View?) -> Unit = { from ->
         if (workspace == null) configure { open(null) } else open(from)
+    }
+
+    private fun downloadScrinium() {
+        if (!openExternalBrowser(Uri.parse(SCRINIUM_PLUGIN_URL))) {
+            Toast.makeText(this, "Nenhum navegador disponível.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun openInstalled(packages: List<String>, store: String, name: String) {
@@ -209,6 +220,7 @@ class AlphaHomeActivity : Activity() {
                         LinearLayout.LayoutParams(alphaDp(52), alphaDp(52)))
                     alphaAdd(alphaText(item.label, 16, item.skin.text, weight = true), 10)
                     alphaAdd(alphaText(item.description, 13, item.skin.muted), 4)
+                    item.extra?.let { (text, action) -> alphaAdd(alphaChip(text, false, action), 8) }
                 }
                 tiles += tile
                 row.addView(tile, LinearLayout.LayoutParams(0, -1, 1f).apply {
