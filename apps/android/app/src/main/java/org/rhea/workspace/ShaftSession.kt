@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 internal enum class ShaftStage { CHECKING, MOVING, RENAMING }
-internal enum class ShaftScanPhase { READING, INDEXING, METADATA, PLANNING }
+internal enum class ShaftScanPhase { READING, INDEXING, METADATA, COMPARING, PAGES, PLANNING }
 
 internal data class ShaftScreenState(
     val stage: ShaftStage? = null,
