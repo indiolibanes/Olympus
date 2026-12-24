@@ -5,11 +5,15 @@ on:
     paths:
       - 'apps/android/**'
       - '.github/workflows/android-debug.yml'
+      - '.github/workflows/android-latest.yml'
+      - 'tools/android-signing*.sh'
   push:
     branches: [main]
     paths:
       - 'apps/android/**'
       - '.github/workflows/android-debug.yml'
+      - '.github/workflows/android-latest.yml'
+      - 'tools/android-signing*.sh'
   workflow_dispatch:
 
 permissions:
@@ -31,6 +35,8 @@ jobs:
           packages: ''
       - name: Prepare Android SDK
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Test signing provisioning guards without secrets
+        run: bash tools/android-signing.test.sh
       - name: Test the Shaft migration CLI
         run: python3 -m unittest discover -s tools -p test_shaft_migrate.py
       - name: Test and build

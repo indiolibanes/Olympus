@@ -1,6 +1,6 @@
 Olympus Android 0.0.5 alpha.
 
-- Stable signing: from this build on, updates install over the app from the home screen button. Uninstall the previous build one last time.
+- In-app updates require the same owner-controlled signing key as the installed build. Do not uninstall an existing build; preserve its data and verify signing compatibility before updating.
 - Confirmation windows and the Drive connection page follow the Olympus look.
 - The Shaft folder is found in more layouts, on Drive and on the phone.
 - Iris compares an artist against what is already kept and offers only what is missing.

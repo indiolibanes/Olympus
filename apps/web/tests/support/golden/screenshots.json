@@ -563,7 +563,7 @@
     "olympus-iris--error--390--floresta": {
       "height": 1688,
       "region": "#iris-status",
-      "sha256": "95a2357c891851a557df2eda7f881bfbc3536838e811aa0ccf2fbb61cce719bd",
+      "sha256": "4135dc7a26473bd7c95480bdc2ee051ae695e21c56afaea916f4b24e4ca5ca0a",
       "title": "Íris · Olympus",
       "url": "/olympus/iris/",
       "width": 780
@@ -579,7 +579,7 @@
     "olympus-iris--initial--390--floresta": {
       "height": 1688,
       "region": "#iris-url",
-      "sha256": "8fa27a6671808cb651c68b59aa0c2d3c77f45640baa00bcdc5a4e48162ef1255",
+      "sha256": "e7d6e3b3ed349083e589508a6b22314d852195250690ab650eaf4236d1fde74d",
       "title": "Íris · Olympus",
       "url": "/olympus/iris/",
       "width": 780
@@ -587,7 +587,7 @@
     "olympus-iris--long--1200--floresta": {
       "height": 900,
       "region": "#iris-grid .iris-file",
-      "sha256": "bee49ea62de004cc9d4cea2887863a78f3a9548304c7b710fedba2347992552b",
+      "sha256": "fabfdf8cf265e3962a5f7bb3af69f6b5011bc82fc0e841fcda14933368ffe21c",
       "title": "Íris · Olympus",
       "url": "/olympus/iris/",
       "width": 1200
@@ -611,7 +611,7 @@
     "olympus-iris--offline-I1--390--floresta": {
       "height": 1688,
       "region": "#iris-status",
-      "sha256": "5e123729b3e36fa8e260054ae739c3e21ea026d7cf1180e2c7c81c1759f08241",
+      "sha256": "1d8127a1265580b8e1c4020852ba59987310d157e3985875b7f7b1734195915c",
       "title": "Íris · Olympus",
       "url": "/olympus/iris/",
       "width": 780

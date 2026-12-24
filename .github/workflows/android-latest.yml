@@ -54,17 +54,48 @@ jobs:
           set -euo pipefail
           mkdir release
           cp apps/android/app/build/outputs/apk/debug/app-debug.apk release/olympus-latest.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose release/olympus-latest.apk
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$signer" verify --verbose release/olympus-latest.apk
+          certificates() {
+            "$signer" verify --print-certs "$1" |
+              sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' | LC_ALL=C sort
+          }
+          new_certs="$(certificates release/olympus-latest.apk)"
+          test -n "$new_certs"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging release/olympus-latest.apk > release/package-info.txt
           version="$((1000 + GITHUB_RUN_NUMBER))"
           grep -F "versionCode='$version'" release/package-info.txt
           grep -F "name='org.rhea.workspace'" release/package-info.txt
           printf '{"versionCode":%d,"sha256":"%s"}\n' "$version" \
             "$(sha256sum release/olympus-latest.apk | cut -d' ' -f1)" > release/update.json
-          gh release view android-latest >/dev/null 2>&1 ||
-            gh release create android-latest --target "$GITHUB_SHA" --prerelease \
-              --title "Olympus Android (latest)" --notes "Rolling build used by the in-app update button."
-          gh release upload android-latest release/olympus-latest.apk release/update.json --clobber
+          if gh release view android-latest >/dev/null 2>&1; then
+            mkdir "$RUNNER_TEMP/previous-android"
+            gh release download android-latest --pattern olympus-latest.apk --dir "$RUNNER_TEMP/previous-android"
+            previous="$RUNNER_TEMP/previous-android/olympus-latest.apk"
+            old_certs="$(certificates "$previous")"
+            if [[ -z "$old_certs" || "$new_certs" != "$old_certs" ]]; then
+              echo "::error::Signing identity differs from the published APK; refusing to replace it."
+              exit 1
+            fi
+            "$aapt" dump badging "$previous" > release/previous-package-info.txt
+            grep -F "name='org.rhea.workspace'" release/previous-package-info.txt
+            old_version="$(sed -n "s/^package:.*versionCode='\([0-9][0-9]*\)'.*/\1/p" release/previous-package-info.txt)"
+            [[ "$old_version" =~ ^[0-9]+$ ]]
+            if (( version < old_version )); then
+              echo "::error::Refusing a versionCode downgrade."
+              exit 1
+            elif (( version == old_version )); then
+              echo "This versionCode is already published; preserving the rolling APK."
+              exit 0
+            fi
+            gh release upload android-latest release/olympus-latest.apk release/update.json --clobber
+          else
+            # Upload the initial assets with the release; never create a deliberately empty rolling release.
+            gh release create android-latest release/olympus-latest.apk release/update.json \
+              --target "$GITHUB_SHA" --prerelease --title "Olympus Android (latest)" \
+              --notes "Rolling build used by the in-app update button."
+          fi
       - name: Publish a new version once
         shell: bash
         env:

@@ -52,9 +52,11 @@ Changes under `apps/android` on `main` are built and published to the `android-l
 `.github/workflows/android-latest.yml`. The app's home screen then shows an update button; Android asks
 for confirmation before installing. The workflow needs the `ANDROID_KEYSTORE_B64` repository secret: a
 base64 debug keystore (alias `androiddebugkey`, passwords `android`) that never changes. An install
-signed with another key must be uninstalled once. Web screens and APIs update without a new build.
+signed with another key cannot be updated in place. Do not uninstall it; preserve and verify its data
+and recover the original signing key before deciding on a migration. Web screens and APIs update without a new build.
 
-Create the key once with `tools/android-signing.sh` (on your own computer or in a Codespace, after
-`gh auth login`), then run **Publish Android update** from the Actions tab. The same workflow publishes
+Provision an existing owner-controlled key with `tools/android-signing.sh` (on your own computer or in a
+Codespace, after authenticating `gh`). The script refuses to create or replace a key; initial key
+creation and any signing-identity migration are separate owner decisions. Then run **Publish Android update** from the Actions tab. The same workflow publishes
 the versioned `v<versionName>` pre-release the first time it sees a new version. Install that build;
 pull request artifacts are signed with a throwaway key and cannot update it.
