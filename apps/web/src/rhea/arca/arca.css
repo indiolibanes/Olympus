@@ -147,3 +147,11 @@
 .arca-transfer p { margin: 0; }
 .arca-transfer progress { inline-size: 100%; block-size: .6rem; accent-color: var(--color-accent); }
 .arca-transfer .arca-list > li { min-inline-size: 0; }
+
+/* Folders, the path to the open one and the drop target that covers the page. */
+.arca-row.arca-folder { border-color: var(--color-accent); background: var(--color-surface-container-high); color: var(--color-text, inherit); }
+.arca-row.arca-folder .arca-item small { color: inherit; }
+.arca-trail { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: 0 1rem; }
+.arca-trail .arca-actions { margin-inline-start: auto; }
+.arca-main select { inline-size: 100%; min-block-size: 2.75rem; padding: .4rem .75rem; border: 1px solid var(--color-outline); border-radius: .5rem; background: var(--color-bg); color: inherit; font: inherit; }
+.arca-overlay { position: fixed; z-index: 40; inset: .75rem; display: grid; place-items: center; padding: 1rem; border: 3px dashed var(--color-accent); border-radius: 1.25rem; background: color-mix(in srgb, var(--color-bg) 85%, transparent); pointer-events: none; text-align: center; font-size: 1.25rem; }

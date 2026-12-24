@@ -1,6 +1,7 @@
 export interface Wrapped { salt: string; data: string }
 export interface VaultHeader { v: 1; revision: number; iterations: number; password: Wrapped; recovery: Wrapped }
-export interface ItemMeta { kind: 'text' | 'file'; title: string; name?: string; type?: string; size: number; note?: boolean }
+// `folder` is the uid of the folder an item sits in; only folders carry their own `uid`.
+export interface ItemMeta { kind: 'text' | 'file' | 'folder'; title: string; name?: string; type?: string; size: number; note?: boolean; folder?: string; uid?: string }
 
 export const iterations: number;
 export const minPassword: number;

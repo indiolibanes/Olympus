@@ -417,7 +417,7 @@ const methods = { 'mobile-drive': 'GET', 'mobile-drive-connect': 'GET', 'mobile-
   'image-catalog-files': 'GET', 'image-catalog-image': 'GET', 'image-catalog-document': 'GET',
   'image-catalog-rename': 'POST', 'image-catalog-characters': 'GET', 'image-catalog-reference': 'GET',
   files: 'GET', preview: 'GET', download: 'GET', metadata: 'GET', 'telegram-reference': 'GET', bootstrap: 'POST', reserve: 'POST',
-  start: 'POST', chunk: 'PUT', 'asset-ingest': 'POST', 'mcp-grants': 'GET', 'mcp-review': 'GET', 'mcp-approve': 'POST', 'mcp-unlink': 'POST', 'mcp-start': 'POST', 'mcp-revoke-all': 'POST', 'mcp-invite': 'POST', 'mcp-plans': 'GET', 'mcp-plan-review': 'POST', 'mcp-plan-execute': 'POST', folder: 'POST', rename: 'POST', move: 'POST', trash: 'POST' };
+  start: 'POST', chunk: 'PUT', 'asset-ingest': 'POST', 'mcp-grants': 'GET', 'mcp-review': 'GET', 'mcp-approve': 'POST', 'mcp-unlink': 'POST', 'mcp-label': 'POST', 'mcp-start': 'POST', 'mcp-revoke-all': 'POST', 'mcp-invite': 'POST', 'mcp-plans': 'GET', 'mcp-plan-review': 'POST', 'mcp-plan-execute': 'POST', folder: 'POST', rename: 'POST', move: 'POST', trash: 'POST' };
 
 async function ingestAsset(env, request, sub) {
   if (env.RHEA_ASSET_IMPORT_ENABLED !== 'true') throw new RheaError(404, 'A importação de assets está desativada.');
@@ -625,6 +625,11 @@ export async function onRequest({ request, env, data, params }) {
         const result = await mcp.invite(sub, await bodyJson(request));
         if (!result) throw new RheaError(403, 'Operação de convite indisponível.');
         return json(result);
+      }
+      if (action === 'mcp-label') {
+        const input = await bodyJson(request);
+        if (typeof input?.label !== 'string') throw new RheaError(400, 'Informe o nome da conexão.');
+        return json({ renamed: await mcp.rename(input.id, sub, input.label) });
       }
       if (action === 'mcp-unlink') return json({ revoked: await mcp.revoke((await bodyJson(request))?.id, sub) });
       const session = driveIssue ? null : await driveSession(env, request, sub);

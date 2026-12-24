@@ -146,6 +146,16 @@ test('A owner, B authorized with its own Drive and C unauthorized cross the real
   assert.deepEqual((await (await route(env, 'subject-b', 'mcp-grants')).json()).grants.map(grant => grant.label), ['ChatGPT B']);
   assert.deepEqual((await (await route(env, 'subject-c', 'mcp-grants')).json()).grants, []);
 
+  // A connection can be renamed only by its own subject.
+  const rename = (subject, id, label) => route(env, subject, 'mcp-label', { method: 'POST', body: { id, label } }).then(response => response.json());
+  assert.equal((await rename('subject-b', mine[0].id, 'alheio')).renamed, false);
+  const was = mine[0].label;
+  assert.equal((await rename('subject-a', mine[0].id, '  Celular ' + 'x'.repeat(80))).renamed, true);
+  const renamed = (await (await route(env, 'subject-a', 'mcp-grants')).json()).grants.find(grant => grant.id === mine[0].id);
+  assert.equal(renamed.label.length, 60);
+  assert.ok(renamed.label.startsWith('Celular x'));
+  assert.equal((await rename('subject-a', mine[0].id, was)).renamed, true);
+
   // Revocation is individual, actor-bound and independent per assistant account.
   const [personal] = mine.filter(grant => grant.label === 'ChatGPT pessoal');
   assert.equal((await (await route(env, 'subject-b', 'mcp-unlink', { method: 'POST', body: { id: personal.id } })).json()).revoked, false);

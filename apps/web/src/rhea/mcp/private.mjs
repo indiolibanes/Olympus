@@ -55,6 +55,12 @@ export function privateMcp(env, origin) {
     return Boolean(result);
   }
 
+  // A display name only; it follows the connection to every device and grants nothing.
+  async function rename(id, actor, label) {
+    const name = String(label ?? '').replace(/\p{Cc}/gu, ' ').trim().slice(0, 60);
+    return Boolean(await db.renameActor(id, actor, name || null));
+  }
+
   async function state(actor) {
     const clients = [];
     for (const [id, client] of cfg.clients) {
@@ -119,5 +125,5 @@ export function privateMcp(env, origin) {
     return null;
   }
 
-  return { endpoint: cfg.resource, review, approve, revoke, revokeAll, start, invite, state, proposals: proposals(cfg) };
+  return { endpoint: cfg.resource, review, approve, revoke, rename, revokeAll, start, invite, state, proposals: proposals(cfg) };
 }
