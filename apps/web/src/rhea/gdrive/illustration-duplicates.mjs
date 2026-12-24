@@ -12,6 +12,8 @@ const visual = file => file.preview && file.mimeType !== 'image/gif';
 const dimensions = file => file.width && file.height;
 const pixels = file => dimensions(file) ? file.width * file.height : 0;
 const isPng = file => file.mimeType === 'image/png';
+// Pixiv and Shaft originals always outrank a Danbooru repost, even a larger one.
+const demoted = (file, files) => file.source === 'Danbooru' && files.some(other => other.source === 'Pixiv' || other.source === 'Shaft');
 const crossSource = files => new Set(files.map(file => file.source)).size > 1;
 
 async function listImages(client, roots, scan, onStep) {
@@ -55,8 +57,14 @@ function bestCopy(files, exact) {
     if (a.source !== b.source) return sourceOrder.get(a.source) - sourceOrder.get(b.source);
     return a.id.localeCompare(b.id);
   });
+  if (demoted(ranked[0], files)) {
+    const preferred = ranked.findIndex(file => !demoted(file, files));
+    ranked.unshift(...ranked.splice(preferred, 1));
+  }
   const [keeper, runnerUp] = ranked;
   const reason = exact ? 'Mesmo conteúdo (MD5 e tamanho)'
+    : keeper.source !== 'Portfolio' && ranked.some(file => demoted(file, files) && pixels(file) > pixels(keeper))
+      ? 'Prioridade Shaft/Pixiv sobre Danbooru · a cópia do Danbooru é maior'
     : pixels(keeper) > pixels(runnerUp) ? 'Maior resolução'
       : isPng(keeper) && !isPng(runnerUp) ? 'PNG na mesma resolução'
         : keeper.source === 'Portfolio' && runnerUp.source !== 'Portfolio' ? 'Qualidade equivalente · origem direta do artista'
