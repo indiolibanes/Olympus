@@ -131,7 +131,13 @@ class NativeDriveActivity : Activity() {
         if (workspace == null) {
             notice = "Configure o endereço do workspace na tela inicial."
             render()
-        } else if (!receive(intent.data)) refresh()
+        } else if (!receive(intent.data)) {
+            refresh()
+            // "Comparar com o Drive" in the local library starts the comparison, not just the browser.
+            if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_COMPARE, false)) {
+                drive?.let { CloudLibraryWork.compare(this, it) }
+            }
+        }
     }
 
     override fun onSaveInstanceState(out: Bundle) {
@@ -746,7 +752,8 @@ class NativeDriveActivity : Activity() {
         super.onDestroy()
     }
 
-    private companion object {
-        const val RETURN_HOME = "return-home"
+    companion object {
+        const val EXTRA_COMPARE = "compare"
+        private const val RETURN_HOME = "return-home"
     }
 }

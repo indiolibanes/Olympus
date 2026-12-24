@@ -157,7 +157,7 @@ class ShaftMigrationActivity : Activity() {
 
     /** Copies are best settled on the phone first, so the Drive only sees what stays. */
     private fun compareWithDrive() {
-        val compare = { startActivity(Intent(this, NativeDriveActivity::class.java)) }
+        val compare = { startActivity(Intent(this, NativeDriveActivity::class.java).putExtra(NativeDriveActivity.EXTRA_COMPARE, true)) }
         val sets = session.state.value.scan?.duplicates?.size ?: 0
         if (sets == 0) return compare()
         AlertDialog.Builder(this).setTitle("Resolver as cópias antes?")
