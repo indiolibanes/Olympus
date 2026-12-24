@@ -6,6 +6,7 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -341,6 +342,7 @@ class ArcaActivity : ModuleScreen() {
         content.alphaAdd(alphaChips(listOf(
             alphaChip("＋ Texto", true, ::addText),
             alphaChip("＋ Arquivo", true, ::pickFile),
+            alphaChip("⇄ Transferir", false, ::openTransfer),
             alphaChip("Trancar", false) { lock("") },
             alphaChip("Trocar senha", false, ::changePassword),
             alphaChip("Novo código", false, ::renewCode),
@@ -356,27 +358,32 @@ class ArcaActivity : ModuleScreen() {
             return
         }
         val rows = mutableListOf<View>()
+        var pair: LinearLayout? = null
         // Quick notes come first, newest first; blocks and files follow by name.
         val (notes, others) = entries.partition { it.note }
-        for (entry in notes.sortedByDescending { it.item.modified } + others) {
+        (notes.sortedByDescending { it.item.modified } + others).forEachIndexed { index, entry ->
+            val tone = TONES[index % TONES.size]
             val row = alphaPanel(14).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                background = alphaRipple(alphaSkin().card, AlphaShape.CONTROL, alphaSkin().rule)
+                gravity = Gravity.TOP
+                background = alphaRipple(tone, AlphaShape.CONTROL, tone)
                 isFocusable = true
                 accessibilityDelegate = alphaButtonAccessibility
                 setOnClickListener { open(entry) }
             }
-            row.addView(alphaText(if (entry.note) "✎" else if (entry.kind == "text") "¶" else "⎙", 22, alphaSkin().accent),
-                LinearLayout.LayoutParams(alphaDp(34), -2))
-            row.addView(LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(alphaText(entry.title, 15, weight = true))
-                addView(note((if (entry.note) "Nota" else if (entry.kind == "text") "Texto" else "Arquivo") + " · " +
-                    Formatter.formatShortFileSize(this@ArcaActivity, entry.size)))
-            }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(alphaText(if (entry.note) "✎" else if (entry.kind == "text") "¶" else "⎙", 22, Color.WHITE))
+            row.addView(alphaText(entry.title, 15, Color.WHITE, weight = true))
+            row.addView(alphaText((if (entry.note) "Nota" else if (entry.kind == "text") "Texto" else "Arquivo") + " · " +
+                Formatter.formatShortFileSize(this, entry.size), 13, Color.WHITE))
             rows += row
-            content.alphaAdd(row, 8)
+            // Two columns, as on the web; a lone last block keeps the width of one.
+            if (index % 2 == 0) pair = LinearLayout(this).also {
+                it.orientation = LinearLayout.HORIZONTAL
+                it.weightSum = 2f
+                content.alphaAdd(it, 8)
+            }
+            pair?.addView(row, LinearLayout.LayoutParams(0, -1, 1f).apply {
+                if (index % 2 == 1) marginStart = alphaDp(8)
+            })
         }
         alphaCascade(rows)
     }
@@ -485,6 +492,12 @@ class ArcaActivity : ModuleScreen() {
         orientation = LinearLayout.VERTICAL
         setPadding(alphaDp(22), alphaDp(8), alphaDp(22), 0)
         views.forEachIndexed { index, view -> alphaAdd(view, if (index == 0) 0 else 8) }
+    }
+
+    private fun openTransfer() {
+        // Going to the transfer screen is not leaving the Arca, so it stays open.
+        picking = true
+        startActivity(Intent(this, TransferActivity::class.java))
     }
 
     @Suppress("DEPRECATION")
@@ -703,6 +716,8 @@ class ArcaActivity : ModuleScreen() {
         const val IDLE = 10 * 60_000L
         const val ADD = 301
         const val SAVE = 302
+        val TONES = listOf("#2f5bc0", "#8a4a12", "#27753c", "#66409a", "#a81f3a", "#0b6b63", "#74601c", "#12698f", "#41607a")
+            .map(Color::parseColor)
         val TEXT_NAME = Regex("\\.(txt|md|key|pem|pub|asc|json|env|ini|conf|yaml|yml|csv|log)$", RegexOption.IGNORE_CASE)
     }
 }
