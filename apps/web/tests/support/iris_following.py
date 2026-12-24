@@ -80,12 +80,8 @@ def following_saved(h, viewport):
         expect(grid.locator('li > span')).to_have_text([
             f'Amostra de IA · {TAG}', f'Amostra classificada · {TAG}', f'Céu sintético · {TAG}',
         ])
-        expect(grid.locator('img')).to_have_count(1)
-        expect(grid.locator('img')).to_have_attribute('src', PREVIEW)
-        expect(grid.locator('img')).to_have_attribute('loading', 'lazy')
-        expect(grid.locator('img')).to_have_attribute('referrerpolicy', 'no-referrer')
-        expect(grid.locator('img')).to_have_attribute('alt', '')
-        assert grid.locator('img').evaluate('(img) => img.decode().then(() => img.naturalWidth)') == 8
+        # The list is text only: no thumbnail is requested for found illustrations.
+        expect(grid.locator('img')).to_have_count(0)
 
         p.locator('#iris-hide-ai').check()
         expect(title).to_have_text('Novas ilustrações (2)')

@@ -80,8 +80,8 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
                 <button type="button" id="iris-bundle-toggle" class="editorial-action iris-bundle-toggle"
                   aria-label="Adicionar artistas em lote" aria-controls="iris-bundle-panel" aria-expanded="false" disabled>+</button>
               </div>
-              <button type="submit" id="iris-scan" class="iris-primary" disabled>Localizar mídias</button>
-              <button type="button" id="iris-cancel" class="editorial-action" hidden>Cancelar</button>
+              <button type="submit" id="iris-scan" class="iris-primary" data-icon="search" disabled>Localizar mídias</button>
+              <button type="button" id="iris-cancel" class="editorial-action" data-tone="warn" data-icon="stop" hidden>Cancelar</button>
             </div>
             <p class="meta muted" id="iris-hint">A Íris procura imagens e GIFs em páginas públicas e nas publicações vinculadas.</p>
             <fieldset class="iris-filters" aria-describedby="iris-filter-help">
@@ -115,7 +115,7 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
               </label>
               <p class="meta muted">Até 60 publicações recentes por tag, com os filtros atuais e as pastas por artista.</p>
               <div class="iris-actions iris-follow-actions">
-                <button type="submit" id="iris-following-add" class="iris-primary" disabled>Acompanhar links</button>
+                <button type="submit" id="iris-following-add" class="iris-primary" data-icon="add" disabled>Acompanhar links</button>
               </div>
               <p id="iris-following-bundle-status" class="meta" role="status"></p>
               <ul id="iris-following-bundle-errors" class="meta" hidden></ul>
@@ -126,8 +126,8 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
           <section id="iris-resume-panel" class="iris-names iris-recovery" aria-labelledby="iris-resume-status" hidden></section>
           <section id="iris-results" aria-labelledby="iris-source" hidden>
             <h2 id="iris-source" tabindex="-1"></h2>
-            <div class="iris-actions">
-              <button type="button" class="editorial-action" id="iris-follow" hidden>Acompanhar esta tag</button>
+            <div class="iris-actions iris-chips">
+              <button type="button" class="editorial-action" id="iris-follow" data-icon="add" hidden>Acompanhar esta tag</button>
               <button type="button" class="editorial-action" id="iris-select">Selecionar tudo (até 500)</button>
               <button type="button" class="editorial-action" id="iris-select-new" hidden>Selecionar novas</button>
               <button type="button" class="editorial-action" id="iris-select-deleted" hidden>Selecionar só as excluídas</button>
@@ -143,7 +143,7 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
               <ul class="iris-grid" id="iris-grid" aria-label="Mídias encontradas"></ul>
               <div class="iris-actions">
                 <button type="button" class="editorial-action" id="iris-next" hidden>Carregar mais resultados</button>
-                <button type="button" class="editorial-action" id="iris-page-cancel" hidden>Cancelar busca</button>
+                <button type="button" class="editorial-action" id="iris-page-cancel" data-tone="warn" data-icon="stop" hidden>Cancelar busca</button>
               </div>
               <p class="meta muted" id="iris-limits">No Danbooru, role para carregar mais ou use Selecionar tudo para buscar e marcar várias páginas. Selecione até 500 imagens. Cada ZIP comporta até 2 GiB de imagens, com até 60 MB por original. O envio ao Drive com a aba aberta usa partes de até 256 MiB. O envio em segundo plano aceita até 2 GiB por lote.</p>
             </details>
@@ -159,8 +159,8 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
               </label>
               <div id="iris-active-transfer"></div>
               <div class="iris-actions">
-                <a class="iris-primary iris-download" id="iris-download" hidden>Baixar ZIP</a>
-                <a class="iris-primary iris-download" id="iris-download-missing" hidden>Baixar ZIP dos faltantes</a>
+                <a class="iris-primary iris-download" id="iris-download" data-tone="success" data-icon="zip" hidden>Baixar ZIP</a>
+                <a class="iris-primary iris-download" id="iris-download-missing" data-tone="success" data-icon="zip" hidden>Baixar ZIP dos faltantes</a>
                 <a class="editorial-action" id="iris-download-details" href="#iris-batch" hidden>Ver resultado por arquivo</a>
               </div>
             </div>
@@ -168,8 +168,8 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
               <summary id="iris-batch-title">Resultado por arquivo</summary>
               <p id="iris-batch-status" class="meta" role="status"></p>
               <div class="iris-actions">
-                <button type="button" class="editorial-action" id="iris-retry-all">Preparar novo ZIP com todos</button>
-                <button type="button" class="editorial-action" id="iris-retry-missing" hidden>Preparar ZIP só com os faltantes</button>
+                <button type="button" class="editorial-action" id="iris-retry-all" data-icon="resume">Preparar novo ZIP com todos</button>
+                <button type="button" class="editorial-action" id="iris-retry-missing" data-icon="resume" hidden>Preparar ZIP só com os faltantes</button>
               </div>
               <section id="iris-pixiv-curation" aria-labelledby="iris-pixiv-curation-title" hidden>
                 <h4 id="iris-pixiv-curation-title">Curadoria no Pixiv</h4>
@@ -185,7 +185,7 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
           <summary id="iris-following-title">Novas ilustrações</summary>
           <p class="meta muted">Acompanhe até 50 tags do Danbooru. A Íris verifica as novidades enquanto esta página está aberta.</p>
           <div class="iris-actions iris-follow-actions">
-            <button type="button" id="iris-following-update" class="iris-primary" disabled>Atualizar novidades</button>
+            <button type="button" id="iris-following-update" class="iris-primary" data-icon="resume" disabled>Atualizar novidades</button>
             <div id="iris-following-pause-action" class="iris-transfer-contents"></div>
           </div>
           <p id="iris-following-status" class="meta" role="status"></p>
@@ -195,9 +195,9 @@ Astro.csp?.insertDirective(`connect-src 'self' ${modelUrl}`);
           <div id="iris-following-transfer" class="iris-transfer-contents"></div>
           <p id="iris-following-empty" class="meta">Adicione vários links de uma vez ou abra uma busca e selecione <strong>Acompanhar esta tag</strong>.</p>
           <details id="iris-following-photos" class="iris-names" hidden>
-            <summary id="iris-following-photos-title">Miniaturas das novidades</summary>
+            <summary id="iris-following-photos-title">Ilustrações novas</summary>
             <ul id="iris-following-grid" class="iris-grid" aria-label="Ilustrações novas"></ul>
-            <button type="button" id="iris-following-seen" class="editorial-action" disabled>Marcar as exibidas como vistas</button>
+            <button type="button" id="iris-following-seen" class="editorial-action" data-icon="check" disabled>Marcar as exibidas como vistas</button>
           </details>
           <details id="iris-following-manage" class="iris-names" hidden>
             <summary>Tags acompanhadas</summary>
