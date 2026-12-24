@@ -153,3 +153,15 @@ test('records a failure on a cancelled in-flight write and does not submit later
   assert.deepEqual(requests, ['first']);
   assert.deepEqual(receipts, [{ file: copies[0], error: failure }]);
 });
+
+test('keeps the Shaft original over a larger Danbooru repost and says so', async () => {
+  const lists = { [shaft.id]: [legacy], [legacy.id]: [image('original', legacy.id)],
+    [danbooru.id]: [image('repost', danbooru.id, { width: 2000, height: 2000, size: 90_000 })] };
+  const list = async ({ search, folder }) => search ? { files: [root] }
+    : { files: folder === root.id ? [shaft, danbooru] : lists[folder] ?? [] };
+  const plan = await scanIllustrationDuplicates({ list, image: async id => id },
+    { ...callbacks, fingerprint: async () => patternedImage() });
+  assert.equal(plan.rows[0].keeper.id, 'original');
+  assert.deepEqual(plan.rows[0].copies.map(file => file.id), ['repost']);
+  assert.match(plan.rows[0].reason, /Prioridade Shaft\/Pixiv sobre Danbooru · a cópia do Danbooru é maior/);
+});
