@@ -344,7 +344,8 @@ class ArcaActivity : ModuleScreen() {
             alphaChip("Trancar", false) { lock("") },
             alphaChip("Trocar senha", false, ::changePassword),
             alphaChip("Novo código", false, ::renewCode),
-        ) + biometricChip()))
+        )))
+        addBiometricControl()
         val draft = noteField("Escreva uma nota…", "")
         content.alphaAdd(draft, 12)
         content.alphaAdd(alphaButton("Guardar nota", primary = true) { saveNote(draft.text.toString(), null) }, 8)
@@ -380,15 +381,21 @@ class ArcaActivity : ModuleScreen() {
         alphaCascade(rows)
     }
 
-    private fun biometricChip(): List<View> {
-        val binding = biometricBinding() ?: return emptyList()
-        if (!ArcaBiometrics.available(this)) return emptyList()
-        return listOf(if (ArcaBiometrics.saved(this, binding)) alphaChip("Desativar biometria", false) {
-            ArcaBiometrics.forget(this)
-            ArcaBiometrics.decline(this, binding)
-            render()
-            say("Biometria desativada neste aparelho.")
-        } else alphaChip("Ativar biometria", false, ::rememberWithBiometrics))
+    /** A full-width button, not a chip at the end of a row that scrolls out of sight. */
+    private fun addBiometricControl() {
+        val binding = biometricBinding() ?: return
+        val reason = ArcaBiometrics.unavailable(this)
+        when {
+            reason != null -> content.alphaAdd(note(reason), 8)
+            ArcaBiometrics.saved(this, binding) -> content.alphaAdd(alphaButton("Desativar biometria") {
+                ArcaBiometrics.forget(this)
+                ArcaBiometrics.decline(this, binding)
+                render()
+                say("Biometria desativada neste aparelho.")
+            }, 8)
+            else -> content.alphaAdd(alphaButton("Ativar desbloqueio por biometria", primary = true,
+                action = ::rememberWithBiometrics), 8)
+        }
     }
 
     private fun noteField(hint: String, value: String) = alphaField(hint).apply {
