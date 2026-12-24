@@ -1024,11 +1024,12 @@ with sync_playwright() as playwright:
             expect(recovering.locator("#iris-resume-status")).to_contain_text("Envio pausado.", timeout=20_000)
             expect(recovering.locator("#iris-resume-status")).to_contain_text("HTTP 502")
             expect(recovering.locator("#iris-resume-status")).to_contain_text("1 arquivo segue na fila")
-            expect(recovering.locator("#iris-diagnosis")).to_contain_text("1 arquivo confirmado nos recibos locais")
+            expect(recovering.locator("#iris-diagnosis")).to_contain_text("2 arquivos confirmados nos recibos locais")
             expect(recovering.locator("#iris-diagnosis")).to_contain_text("Arquivo 2 · 002-Illustration 2 [2].png")
             expect(recovering.locator("#iris-diagnosis")).to_contain_text("conferência da sessão de envio")
             expect(recovering.locator("#iris-diagnosis")).to_contain_text("1 reserva a conferir")
-            assert len(drive_uploads) == before + 2
+            # Files travel side by side, so the third one is saved while the second stays blocked.
+            assert len(drive_uploads) == before + 3
             first = "001-Illustration 1 [1].png"
             blocked = "002-Illustration 2 [2].png"
             last = "003-Illustration 3 [3].png"
@@ -1036,8 +1037,10 @@ with sync_playwright() as playwright:
             blocked_size = drive_chunk_size + len(png)
             blocked_first = f"bytes 0-{drive_chunk_size - 1}/{blocked_size}"
             blocked_probe = f"bytes */{blocked_size}"
-            initial = [(first, small_range), (blocked, blocked_first)] + [(blocked, blocked_probe)] * 5
-            assert ordered_transfers == initial
+            transfers_of = lambda name: [span for item, span in ordered_transfers if item == name]
+            initial = [blocked_first] + [blocked_probe] * 5
+            assert transfers_of(blocked) == initial, ordered_transfers
+            assert transfers_of(first) == transfers_of(last) == [small_range], ordered_transfers
             drive_service_unavailable = True
             recovering.reload()
             expect(recovering.locator("#iris-diagnosis")).to_contain_text("1 reserva a conferir")
@@ -1049,13 +1052,15 @@ with sync_playwright() as playwright:
         expect(recovering.locator("#iris-pack-status")).to_contain_text("3 ilustrações confirmadas no Drive", timeout=20_000)
         if paused_drive_mode:
             remainder = f"bytes {drive_chunk_size}-{blocked_size - 1}/{blocked_size}"
-            assert ordered_transfers == initial + [(blocked, blocked_probe), (blocked, remainder), (last, small_range)]
+            # Only the blocked file is sent again.
+            assert transfers_of(blocked) == initial + [blocked_probe, remainder], ordered_transfers
+            assert transfers_of(first) == transfers_of(last) == [small_range], ordered_transfers
     expected_calls = ["drive-recovery-1"] + ["drive-recovery-2"] * (4 if legacy_mode else 6 if conflict_mode else 5) + ["drive-recovery-3"]
     assert drive_recovery_calls == expected_calls + (["drive-recovery-2"] if conflict_mode else [])
     assert "rhea-iris-activity:synthetic-actor" in recovering.evaluate("closedIrisDatabases")
     expected_writes = [1, 3] if legacy_mode else [1, 2, 3]
     assert len(drive_uploads) == before + len(expected_writes)
-    assert [entry["name"] for entry in list(drive_uploads.values())[before:]] == [
+    assert sorted(entry["name"] for entry in list(drive_uploads.values())[before:]) == [
         f"{i:03d}-Illustration {i} [{i}].png" for i in expected_writes]
     recovering.reload()
     expect(recovering.locator("#iris-resume-status")).to_contain_text("3 arquivos confirmados no Drive")

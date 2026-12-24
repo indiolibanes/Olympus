@@ -1093,8 +1093,10 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
           : { confirmed: 0, prior: 0, failed: 0, pending: 0, conflicts: [] };
         if (summary.failed || summary.pending) {
           const issue = summary.issue ?? 'Há arquivos aguardando confirmação do Drive.';
-          const pending = summary.pending
-            ? ' ' + count(summary.pending, 'arquivo segue na fila', 'arquivos seguem na fila') + ' nesta parte do lote.'
+          // A failed file stays queued too: files sent alongside it may have left nothing else waiting.
+          const queued = summary.pending + summary.failed;
+          const pending = queued
+            ? ' ' + count(queued, 'arquivo segue na fila', 'arquivos seguem na fila') + ' nesta parte do lote.'
             : '';
           job = await noteDriveStageFailure(job, issue + pending);
           showSavedZip(job, 'Envio pausado. ' + job.driveIssue);
