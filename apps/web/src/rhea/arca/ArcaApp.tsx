@@ -7,6 +7,8 @@ import {
 import Padlock3D from './Padlock3D';
 import Notes, { type Note } from './Notes';
 
+// One colour per block, all dark enough for white text.
+const tones = ['#2f5bc0', '#8a4a12', '#27753c', '#66409a', '#a81f3a', '#0b6b63', '#74601c', '#12698f', '#41607a'];
 const idleLimit = 10 * 60_000;
 // Length of the unlock animation in arca.css.
 const unlockTime = 1_800;
@@ -61,6 +63,9 @@ export default function ArcaApp() {
   // Content the person asked to see; it is dropped as soon as the pane changes.
   const [revealed, setRevealed] = useState<{ id: string; text: string } | null>(null);
   const search = useRef<HTMLInputElement>(null);
+  const paneRef = useRef<HTMLDivElement>(null);
+  // The pane sits above the cards, so bring it into view when something opens.
+  useEffect(() => { if (pane) paneRef.current?.scrollIntoView({ block: 'nearest' }); }, [pane]);
   const key = useRef<CryptoKey | null>(null);
   // Locking bumps the generation, so work started before it cannot show anything afterwards.
   const generation = useRef(0);
@@ -454,6 +459,8 @@ export default function ArcaApp() {
   const selected = entries.find(entry => entry.id === pane && !entry.meta?.note);
   const meta = selected?.meta;
   const copyable = Boolean(meta && meta.size <= copyLimit && (meta.kind === 'text' || textName.test(meta.name ?? '')));
+  // By position among all items, so neighbours differ and filtering does not repaint them.
+  const tone = (id: string) => tones[entries.filter(entry => !entry.meta?.note).findIndex(entry => entry.id === id) % tones.length];
   const paneOpen = category !== 'note' && (pane === 'new' || pane === 'settings' || Boolean(selected));
   const kind = (item: ItemMeta | null) => !item ? 'Ilegível' : item.kind === 'file' ? 'Arquivo' : 'Bloco';
   const icon = (item: ItemMeta | null) => !item ? '?' : item.kind === 'file' ? '📎' : '🔑';
@@ -532,7 +539,7 @@ export default function ArcaApp() {
             <ul className="arca-list">
               {shown.map(entry => (
                 <li key={entry.id}>
-                  <button type="button" className="arca-row" aria-current={pane === entry.id} onClick={() => open(entry.id)}>
+                  <button type="button" className="arca-row" style={{ background: tone(entry.id) }} aria-current={pane === entry.id} onClick={() => open(entry.id)}>
                     <span aria-hidden="true">{icon(entry.meta)}</span>
                     <span className="arca-item">
                       <strong>{entry.meta?.title ?? 'Item que não pôde ser decifrado'}</strong>
@@ -544,9 +551,8 @@ export default function ArcaApp() {
               {!shown.length && <li className="arca-empty">{filter ? 'Nada com esse nome.' : 'Nada guardado aqui ainda. Toque em + Novo.'}</li>}
             </ul>
 
-            <div className="arca-pane">
-              {paneOpen && <button type="button" className="arca-button arca-back" onClick={() => open('')}>← Voltar à lista</button>}
-              {!paneOpen && <p className="arca-empty">Escolha um item para ver os detalhes.</p>}
+            <div className="arca-pane" ref={paneRef}>
+              {paneOpen && <button type="button" className="arca-button arca-back" onClick={() => open('')}>× Fechar</button>}
 
               {selected && (editing?.id === selected.id && meta ? (
                 <form key={selected.id} className="arca-card arca-edit" onSubmit={event => saveEdit(event, selected)} aria-label={'Editar ' + meta.title}>
@@ -558,7 +564,7 @@ export default function ArcaApp() {
                   </div>
                 </form>
               ) : (
-                <section key={selected.id} className="arca-card" aria-label="Detalhes do item">
+                <section key={selected.id} className="arca-card arca-detail" style={{ borderTopColor: tone(selected.id) }} aria-label="Detalhes do item">
                   <h2>{meta?.title ?? 'Item que não pôde ser decifrado'}</h2>
                   <p className="arca-note">{kind(selected.meta)}{meta && ' · ' + size(meta.size)}{meta?.name && ' · ' + meta.name}</p>
                   {copyable && <pre className="arca-secret" aria-label="Conteúdo">{revealed?.id === selected.id ? revealed.text : '••••••••••••'}</pre>}
