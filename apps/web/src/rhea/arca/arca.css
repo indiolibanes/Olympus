@@ -119,3 +119,4 @@
   .arca-main, .arca-main * { animation: none !important; transition: none !important; }
   .arca-status::after { display: none; }
 }
+.arca-reconnect { margin-inline-start: .75rem; }
