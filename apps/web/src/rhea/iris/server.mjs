@@ -1,10 +1,10 @@
 import { declaredFilename, sourceFilename } from './archive.mjs';
-import { maxFileBytes, maxFollowRecent, maxItems, readBytes } from './limits.mjs';
+import { booruPageSize, maxFileBytes, maxFollowRecent, maxItems, readBytes } from './limits.mjs';
 import { IrisError, publicNetwork, webUrl } from './public-network.mjs';
 import { discoverPublic, pageEvidence } from './discovery.mjs';
 import { danbooruTitle, identifyOnline, otherNames, tagList } from './identify.mjs';
 import { artistCredits, contentMetadata, imageContent, mergeContent, visibleContent } from './content.mjs';
-import { pixivOriginal, pixivSource, scanPixiv } from './pixiv-source.mjs';
+import { pixivArtistWorks, pixivOriginal, pixivSource, scanPixiv } from './pixiv-source.mjs';
 import { pixivId } from '../pixiv.mjs';
 import { characterName, rankCharacters } from './wallpapers.mjs';
 import { workTag } from './wallpaper-request.mjs';
@@ -89,6 +89,7 @@ function refusal(response, url, requestHeaders) {
   const error = new IrisError(403, 'A fonte recusou o acesso a este conteúdo. (' + host + ', HTTP ' + response.status +
     (challenge ? ', desafio de acesso confirmado pela fonte' : ', pode exigir login ou permissão') + '.)' + action);
   if (source.origin === booruMedia && challenge) error.code = 'danbooru_media_challenge';
+  error.anonymousDanbooru = source.origin === danbooru && !requestHeaders?.Authorization;
   return error;
 }
 
@@ -138,7 +139,8 @@ function booruTitle(post) {
   return null;
 }
 
-async function scanBooru(url, before, signal, filters, account, accountId, after = null, followPreview = false) {
+async function scanBooru(url, before, signal, filters, account, accountId, after = null, followPreview = false,
+  pageSize = booruPageSize, latestOnly = false) {
   const headers = url.origin === danbooru && account ? danbooruAuth(account) : undefined;
   if (headers) headers['User-Agent'] = danbooruAgent(accountId);
   const read = path => providerJson(url.origin + path, signal, undefined, headers);
@@ -146,7 +148,8 @@ async function scanBooru(url, before, signal, filters, account, accountId, after
   const artistId = /^\/artists\/(\d+)\/?$/.exec(url.pathname)?.[1];
   const userId = /^\/users\/(\d+)\/?$/.exec(url.pathname)?.[1];
   if (followPreview && postId) throw new IrisError(400, 'Use um perfil ou uma busca do Danbooru para acompanhar tags.');
-  const limit = followPreview ? maxFollowRecent : maxItems;
+  // Following without sending only needs the newest post id.
+  const limit = followPreview ? (latestOnly ? 1 : maxFollowRecent) : pageSize;
   const query = (url.searchParams.get('tags') ?? '').trim().split(/\s+/).filter(Boolean);
   const generalOnly = query.includes('rating:g') || (filters.hideAdult && after !== null);
   const search = query.filter(tag => tag !== 'rating:g');
@@ -231,12 +234,14 @@ async function scanBooru(url, before, signal, filters, account, accountId, after
       parentId: validId(post.parent_id) ? post.parent_id : null,
     });
   }
-  const lastId = posts[maxItems - 1]?.id;
+  const lastId = posts[limit - 1]?.id;
   return {
     label: tag ? 'Danbooru · ' + tag : 'Danbooru · #' + postId,
     platform: 'danbooru',
     follow: !postId ? { tag, url: url.origin + '/posts?' + new URLSearchParams({ tags: tag }), latestId } : null,
-    items, omissions, next: !followPreview && after === null && !postId && posts.length === maxItems && validId(lastId) ? lastId : null,
+    items, omissions, next: !followPreview && after === null && !postId && posts.length === limit && validId(lastId) ? lastId : null,
+    // Danbooru refuses a wrong key, so a result read with it shows that the key was accepted.
+    signedIn: Boolean(headers),
   };
 }
 
@@ -478,9 +483,9 @@ async function streamImage(response, signal, check, background = false) {
   return { body, length: known ? declared : null };
 }
 
-function lookup(target, signal, sauceKey) {
+function lookup(target, signal, sauceKey, account, accountId) {
   return identifyOnline(target, {
-    readJson: url => providerJson(url, signal), readText: url => providerText(url, signal),
+    readJson: sourceReader(signal, account, accountId), readText: url => providerText(url, signal),
     sendJson: (url, form) => providerJson(url, signal, form), sendText: (url, form) => providerText(url, signal, form),
     sauceKey: typeof sauceKey === 'string' && /^[a-f0-9]{40}$/i.test(sauceKey) ? sauceKey : '',
   });
@@ -494,6 +499,25 @@ function danbooruAccount(config, sub) {
         /^[a-z0-9_-]{16,128}$/i.test(account.apiKey ?? '')) return account;
   } catch { /* Invalid bindings leave the provider account disconnected. */ }
   return null;
+}
+
+// Says which part of the stored key was not accepted, never its value.
+function danbooruSetupProblem(config, sub) {
+  if (danbooruAccount(config, sub)) return '';
+  if (typeof config !== 'string' || !config) return 'O segredo RHEA_IRIS_DANBOORU_READ não existe nesta publicação.';
+  let account;
+  try { account = JSON.parse(config); } catch { /* Reported below. */ }
+  if (!account || typeof account !== 'object') {
+    return 'RHEA_IRIS_DANBOORU_READ precisa ser um JSON com "sub", "username" e "apiKey", não apenas a chave.';
+  }
+  if (account.sub !== sub) return 'O "sub" de RHEA_IRIS_DANBOORU_READ não é o desta conta conectada.';
+  return 'O "username" ou o "apiKey" de RHEA_IRIS_DANBOORU_READ está em formato inválido.';
+}
+
+// Danbooru's JSON API gets the owner's key; every other source is read anonymously.
+function sourceReader(signal, account, accountId) {
+  return url => providerJson(url, signal, undefined, account && new URL(url).origin === danbooru
+    ? { ...danbooruAuth(account), 'User-Agent': danbooruAgent(accountId) } : undefined);
 }
 
 const danbooruAuth = account => ({ Authorization: 'Basic ' + btoa(account.username + ':' + account.apiKey) });
@@ -589,7 +613,7 @@ async function pixivItem(sub, item) {
 }
 
 export async function irisRequest(request, {
-  sub, secret, galleries, protectedDomains = '', sauceKey = '', danbooruRead, danbooruUserId = '', danbooruFavorites, pixivCatalog,
+  sub, secret, galleries, protectedDomains = '', sauceKey = '', danbooruRead, danbooruUserId = '', danbooruFavorites, pixivCatalog, scanPageSize,
 } = {}) {
   if (!sub) return json({ error: 'Entre no Olympus para usar a Íris.' }, 401);
   if (request.method !== 'POST') return json({ error: 'Método não permitido.' }, 405);
@@ -614,7 +638,8 @@ export async function irisRequest(request, {
       const blob = await readBytes(new Response(request.body, { headers: request.headers }), 768 * 1024, request.signal);
       const head = new Uint8Array(await blob.slice(0, 3).arrayBuffer());
       if (head[0] !== 0xff || head[1] !== 0xd8 || head[2] !== 0xff) throw new IrisError(415, 'A miniatura não é uma imagem JPEG.');
-      return json(await lookup({ blob }, request.signal, sauceKey));
+      return json(await lookup({ blob }, request.signal, sauceKey,
+        danbooruAccount(danbooruRead, sub), danbooruUserId));
     }
     const body = await readBytes(new Response(request.body, { headers: request.headers }), 10 * 1024, request.signal);
     let data;
@@ -692,11 +717,20 @@ export async function irisRequest(request, {
       const item = await verify(key, sub, data.token);
       const file = webUrl(item?.file);
       if (!file) throw new IrisError(403, 'A seleção expirou. Analise o endereço novamente.');
-      return json(await lookup({ url: file.href }, request.signal, sauceKey));
+      return json(await lookup({ url: file.href }, request.signal, sauceKey,
+        danbooruAccount(danbooruRead, sub), danbooruUserId));
     }
     if (data?.mode === 'names') {
       if (typeof data.term !== 'string') throw new IrisError(400, 'Digite um nome.');
-      return json({ term: data.term, matches: await otherNames(data.term, { readJson: url => providerJson(url, request.signal) }) });
+      const readJson = sourceReader(request.signal, danbooruAccount(danbooruRead, sub), danbooruUserId);
+      return json({ term: data.term, matches: await otherNames(data.term, { readJson }) });
+    }
+    if (data?.mode === 'pixiv-works') {
+      if (typeof data.user !== 'string' || !/^[1-9]\d{0,19}$/.test(data.user)) {
+        throw new IrisError(400, 'Informe o ID do artista no Pixiv.');
+      }
+      return json(await pixivArtistWorks(data.user, (path, referer) =>
+        providerJson('https://www.pixiv.net' + path, request.signal, undefined, { Referer: referer })));
     }
     if (data?.mode !== 'scan') throw new IrisError(400, 'Operação inválida.');
     const page = webUrl(data.url);
@@ -736,7 +770,8 @@ export async function irisRequest(request, {
     } else {
       result = gallery ? await scanGallery(gallery, data.before, request.signal)
         : await scanBooru(page, data.before, request.signal, { ...filters, includeDeleted: data.includeDeleted === true },
-          danbooruAccount(danbooruRead, sub), danbooruUserId, after, followPreview);
+          danbooruAccount(danbooruRead, sub), danbooruUserId, after, followPreview, scanPageSize,
+          data.latestOnly === true);
     }
     const entries = await Promise.all(result.items.map(async item => {
       const { file, mediaKey, unavailable, ...metadata } = item;
@@ -773,7 +808,10 @@ export async function irisRequest(request, {
     return json({ ...result, items, omissions, hiddenKeys, filtered: (result.filtered ?? 0) + hiddenKeys.length,
       canFavoriteAtSource: Boolean(account && page.origin === danbooru && !gallery) });
   } catch (error) {
-    if (error instanceof IrisError) return json({ error: error.message, code: error.code }, error.status);
+    if (error instanceof IrisError) {
+      const problem = error.anonymousDanbooru ? danbooruSetupProblem(danbooruRead, sub) : '';
+      return json({ error: problem ? error.message + ' ' + problem : error.message, code: error.code }, error.status);
+    }
     if (error instanceof RangeError) return json({ error: 'O conteúdo ultrapassou o limite de tamanho da Íris.' }, 413);
     return json({ error: 'A Íris não conseguiu concluir a leitura da fonte.' }, 502);
   }

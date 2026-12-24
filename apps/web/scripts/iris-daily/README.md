@@ -1,5 +1,23 @@
 # Iris daily archive pilot
 
+## GitHub Actions
+
+`.github/workflows/iris-daily.yml` runs the job every day at 18:00
+America/Campo_Grande (22:00 UTC), and on demand. Add these repository secrets
+under Settings, Secrets and variables, Actions: `HYPERION_CLIENT_ID`,
+`HYPERION_CLIENT_SECRET`, `HYPERION_REFRESH_TOKEN` (offline Drive grant with
+write access), `IRIS_SUB`, `SHAFT_ROOT` and `SHAFT_TAGS` (Danbooru artist tags
+separated by spaces). `SHAFT_ARTISTS`, `SHAFT_SAVED_SEARCH_LABEL`,
+`DANBOORU_READ`, `DANBOORU_USER_ID` and `DANBOORU_FAVORITES` are optional.
+While a required secret is missing the run ends with a notice and does nothing.
+
+The ledger is kept in the Actions cache, encrypted with a key derived from the
+secrets. If the cache is lost, the job starts again from that day. GitHub
+disables schedules in public repositories after 60 days without activity.
+
+## Linux host
+
+
 Use one private Linux host with systemd, Node 24.24+ and a checkout at
 `/opt/rhea`. The service is single-owner, with a persistent SQLite ledger.
 The timer runs at 18:00 America/Campo_Grande and catches up after downtime.

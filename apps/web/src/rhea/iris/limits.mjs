@@ -1,5 +1,7 @@
 // Danbooru serves at most 200 posts per page; subsequent pages retain the selection.
 export const maxItems = 200;
+// A Danbooru page costs CPU per post, and Workers Free allows about 10 ms per request.
+export const booruPageSize = 40;
 export const maxFollowRecent = 60;
 export const maxFileBytes = 60_000_000;
 export const maxBundleBytes = 2 * 1024 ** 3;

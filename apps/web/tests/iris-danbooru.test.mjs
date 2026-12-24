@@ -97,9 +97,10 @@ test('Danbooru accounts for the exact missing post when 44 of 45 originals are s
   const old = globalThis.fetch;
   const fixture = Array.from({ length: 45 }, (_, index) => makePost(index + 1, 'g'));
   delete fixture[24].file_url;
+  const url = 'https://danbooru.donmai.us/posts?tags=test_artist';
   globalThis.fetch = async () => Response.json(fixture);
   try {
-    const body = await (await scan()).json();
+    const body = await (await request({ mode: 'scan', url }, { scanPageSize: 200 })).json();
     assert.equal(body.items.length, 44);
     assert.ok(body.items.every(item => item.token && item.postId !== 25));
     assert.deepEqual(body.omissions, [{
@@ -111,7 +112,7 @@ test('Danbooru accounts for the exact missing post when 44 of 45 originals are s
     fixture[2].file_url = 'https://cdn.donmai.us/original/aa/bb/3.webm';
     fixture[3].file_url = 'https://other.example/4.jpg';
     fixture[4].rating = 'unknown';
-    const restricted = await (await scan()).json();
+    const restricted = await (await request({ mode: 'scan', url }, { scanPageSize: 200 })).json();
     assert.equal(restricted.items.length, 39);
     assert.deepEqual(Object.fromEntries(restricted.omissions.map(({ postId, reason }) => [postId, reason])), {
       1: 'deleted_available', 2: 'restricted', 3: 'unsupported_format', 4: 'invalid_original',
@@ -400,4 +401,66 @@ test('a declared original name takes precedence over a Danbooru storage hash', a
     assert.equal(unnamed.headers.get('Content-Disposition'), "attachment; filename*=UTF-8''" + hash + '.jpg');
     assert.deepEqual(new Uint8Array(await unnamed.arrayBuffer()), bytes);
   } finally { globalThis.fetch = fetcher; }
+});
+
+test('name searches use the Danbooru key, and a rejected key says which part was wrong', async () => {
+  const old = globalThis.fetch;
+  const settings = { danbooruRead: JSON.stringify({ sub: 'owner', username: 'fixture', apiKey: 'test-key-1234567890' }) };
+  const calls = [];
+  try {
+    globalThis.fetch = async (href, init) => {
+      const url = new URL(href);
+      calls.push({ host: url.hostname, auth: new Headers(init.headers).get('Authorization') });
+      return Response.json(url.hostname === 'danbooru.donmai.us' ? [] : { data: [] });
+    };
+    const response = await request({ mode: 'names', term: 'test character' }, settings);
+    assert.equal(response.status, 200);
+    assert.ok(calls.some(call => call.host === 'danbooru.donmai.us'));
+    for (const call of calls) assert.equal(Boolean(call.auth), call.host === 'danbooru.donmai.us');
+
+    globalThis.fetch = async () => new Response('blocked', { status: 403, headers: { 'cf-mitigated': 'challenge' } });
+    const problem = async danbooruRead => (await (await request({ mode: 'scan',
+      url: 'https://danbooru.donmai.us/posts?tags=test_artist' }, { danbooruRead })).json()).error;
+    assert.match(await problem(undefined), /não existe nesta publicação/);
+    assert.match(await problem('test-key-1234567890'), /precisa ser um JSON/);
+    assert.match(await problem(JSON.stringify({ sub: 'other', username: 'fixture', apiKey: 'test-key-1234567890' })), /"sub"/);
+    assert.match(await problem(JSON.stringify({ sub: 'owner', username: 'fixture', apiKey: 'short' })), /formato inválido/);
+    assert.doesNotMatch(await problem('secret-looking-value-000'), /secret-looking/);
+  } finally { globalThis.fetch = old; }
+});
+
+test('a tag is read in small pages that stay within the Workers CPU budget', async () => {
+  const old = globalThis.fetch;
+  const limits = [];
+  globalThis.fetch = async href => {
+    const limit = Number(new URL(href).searchParams.get('limit'));
+    limits.push(limit);
+    return Response.json(Array.from({ length: limit }, (_, i) => makePost(1000 - i, 'g')));
+  };
+  try {
+    let body = await (await scan()).json();
+    assert.equal(body.items.length, 40);
+    assert.equal(body.next, 961);
+    assert.equal(body.signedIn, false);
+    const account = JSON.stringify({ sub: 'owner', username: 'fixture', apiKey: 'test-key-1234567890' });
+    body = await (await request({ mode: 'scan', url: 'https://danbooru.donmai.us/posts?tags=test_artist' },
+      { danbooruRead: account, scanPageSize: 200 })).json();
+    assert.equal(body.signedIn, true);
+    assert.equal(body.next, 801);
+    assert.deepEqual(limits, [40, 200]);
+  } finally { globalThis.fetch = old; }
+});
+
+test('following a tag without sending reads only its newest post', async () => {
+  const old = globalThis.fetch;
+  let limit;
+  globalThis.fetch = async href => {
+    limit = new URL(href).searchParams.get('limit');
+    return Response.json([makePost(77, 'g')]);
+  };
+  try {
+    const body = await (await scan({ followPreview: true, latestOnly: true })).json();
+    assert.equal(limit, '1');
+    assert.equal(body.follow.latestId, 77);
+  } finally { globalThis.fetch = old; }
 });

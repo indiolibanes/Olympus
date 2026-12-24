@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { synchronize } from '../scripts/iris-daily.mjs';
+import { listedTags, synchronize } from '../scripts/iris-daily.mjs';
 import { digest, hyperion } from '../scripts/iris-daily/drive.mjs';
 import { savedArtistTags } from '../scripts/iris-daily/danbooru.mjs';
 
@@ -174,4 +174,10 @@ test('saved searches require the designated label and a verified artist tag', as
   const env = { SHAFT_SAVED_SEARCH_LABEL: 'shaft', IRIS_SUB: 'synthetic',
     DANBOORU_READ: JSON.stringify({ sub: 'synthetic', username: 'example', apiKey: 'x'.repeat(24) }) };
   assert.deepEqual(await savedArtistTags(env, async () => {}), ['artist_one']);
+});
+
+test('accepts a plain list of artist tags and refuses search syntax', () => {
+  assert.deepEqual(listedTags(' alpha_(one)\nbeta  alpha_(one) '), ['alpha_(one)', 'beta']);
+  assert.deepEqual(listedTags(undefined), []);
+  assert.throws(() => listedTags('alpha rating:e'), /Invalid artist tag list/);
 });

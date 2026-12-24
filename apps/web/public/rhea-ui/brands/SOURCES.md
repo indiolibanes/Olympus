@@ -8,6 +8,7 @@ Locally served SVGs for identification only. Product names and trademarks belong
 - Google Drive: [Super Tiny Icons](https://github.com/edent/SuperTinyIcons), MIT; white canvas removed and viewBox tightened.
 
 - Íris: original RHEA artwork, canonical file `docs/brand/iris-mark.svg`; not a third-party mark.
+- Nuvem: original Olympus artwork, first drawn for the Android app (`cloud.svg`, `cloud-animated.svg`). It marks the Olympus cloud; the Telegram mark is used only for Telegram itself.
 
 - gpt: https://raw.githubusercontent.com/lobehub/lobe-icons/master/packages/static-svg/icons/openai.svg
 - claude: https://raw.githubusercontent.com/lobehub/lobe-icons/master/packages/static-svg/icons/claude-color.svg
@@ -16,3 +17,5 @@ Locally served SVGs for identification only. Product names and trademarks belong
 - drive: https://raw.githubusercontent.com/edent/SuperTinyIcons/master/images/svg/google_drive.svg
 - mega: https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/mega.svg
 - telegram: https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/telegram.svg
+
+- Sophia (`../mega/sophia-writing.webp`, `sophia-still.png`): the owner's own character art, copied from indiolibanes/portfolio.

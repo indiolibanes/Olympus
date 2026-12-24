@@ -23,8 +23,8 @@ android {
         applicationId = "org.rhea.workspace"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.0.3-alpha"
+        versionCode = 8
+        versionName = "0.0.4-alpha"
         buildConfigField("String", "RHEA_WORKSPACE_URL", "\"$workspaceUrl\"")
         resValue("string", "rhea_workspace_default", workspaceOrigin)
     }

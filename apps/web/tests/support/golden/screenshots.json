@@ -21,7 +21,7 @@
     "olympus--contrast--1200--floresta": {
       "height": 900,
       "region": "#drive-status",
-      "sha256": "441fd2313db8cd6ab836a6c3e165d46c24c655acbbd1195f818b7e39dcdfe257",
+      "sha256": "1da5ab52bf1c4cbffc8fd9c27eefce071db29695f23e19dfc5716a0d85613862",
       "title": "Olympus",
       "url": "/olympus/",
       "width": 1200
@@ -29,7 +29,7 @@
     "olympus--empty--1200--floresta": {
       "height": 900,
       "region": "#explorer-files",
-      "sha256": "63fdcb7aef018978bc51866479bd53c59d3d0a7179a484f15b096ebd54221993",
+      "sha256": "a3ae12e6f136ffcdcc0571d8b19809307c239595942487ce01909f1521b5638a",
       "title": "Olympus",
       "url": "/olympus/",
       "width": 1200
@@ -45,7 +45,7 @@
     "olympus--error--1200--floresta": {
       "height": 900,
       "region": "#explorer-status",
-      "sha256": "b05156fda150a3f2145e590e084d94feaa6fc29ad91226da508e8d2a1b3298b4",
+      "sha256": "77ac0123c043a563cc973536b0282ffcec1411974e7dfb5c1ca6868510262f06",
       "title": "Olympus",
       "url": "/olympus/",
       "width": 1200
@@ -61,7 +61,7 @@
     "olympus--initial--1200--floresta": {
       "height": 900,
       "region": "#drive-status",
-      "sha256": "d2c672ad1b499a6d4ba023708c772ae225b80c17779f672f370605abe4e28169",
+      "sha256": "7e77d379a62e5b3adb4d80f43ceeb1aa07149fa5cfd20ba5534254a7f705ba97",
       "title": "Olympus",
       "url": "/olympus/",
       "width": 1200
@@ -69,7 +69,7 @@
     "olympus--initial--1200--marfim": {
       "height": 900,
       "region": "#drive-status",
-      "sha256": "ccdc21b5d400f0ac1f0041941c14f2dcf41d09f1aa3b2869127de057697a6fc0",
+      "sha256": "f8885ff856b3d5e35ae429bbc1a2dffc5436c72b5b3e2eec88d8fe508b90fa49",
       "title": "Olympus",
       "url": "/olympus/",
       "width": 1200
@@ -77,7 +77,7 @@
     "olympus--initial--1200--terra": {
       "height": 900,
       "region": "#drive-status",
-      "sha256": "a5383e586b367a80f2c352cfe1c955f82e9a686c23f682c84d3bc5627891d2ba",
+      "sha256": "b8b8a479ab7c4ca5badd69f6531a9dedb7e895fcd54dac24c757e0376cac23ca",
       "title": "Olympus",
       "url": "/olympus/",
       "width": 1200
@@ -109,7 +109,7 @@
     "olympus--loading--1200--floresta": {
       "height": 900,
       "region": "#explorer-status",
-      "sha256": "7a8af5ea5118a6ed7861259575330b48b2553e1e0db9375d6da5adbdcaee04c5",
+      "sha256": "3174aa02ab5e2b6d583a138a1e519a94d9f5b8dd5a5b8f2d3f2a2ee2bdc20399",
       "title": "Olympus",
       "url": "/olympus/",
       "width": 1200
@@ -125,7 +125,7 @@
     "olympus--long--1200--floresta": {
       "height": 900,
       "region": "#explorer-files",
-      "sha256": "1060ee8676b2444182fcbb46d8dfd9075685c5e49a338391158b0d1ee1388996",
+      "sha256": "9b0901723f9f999871fe4f6ad5e078b0eed097f8579baeb12a74152a170d220e",
       "title": "Olympus",
       "url": "/olympus/",
       "width": 1200
@@ -141,7 +141,7 @@
     "olympus--no-preference--1200--floresta": {
       "height": 900,
       "region": "#drive-status",
-      "sha256": "5ab87dadbfb97eb812d9909da1560e2095a435e56d87c0a5696c1a4d312546b1",
+      "sha256": "f18b8416484885ba962fb4d7bc0740b1bce39ef3ebabbe494a4b81a0374e7a5b",
       "title": "Olympus",
       "url": "/olympus/",
       "width": 1200
@@ -149,7 +149,7 @@
     "olympus--offline--1200--floresta": {
       "height": 900,
       "region": "#explorer-status",
-      "sha256": "7c404641ea78bdfa4e67a6e43ab1562a9b94b913fe82a9ef1ef8b44b9f37fd60",
+      "sha256": "818324806abc63ac55ba910303124683aad823f47c81f82b9f910c05a8cafa39",
       "title": "Olympus",
       "url": "/olympus/",
       "width": 1200
@@ -165,7 +165,7 @@
     "olympus--serious--1200--floresta": {
       "height": 900,
       "region": "#drive-status",
-      "sha256": "849ccc9bd7df454178061db7f133c62946ff6ba328ed3372620fd72a06f2f8a7",
+      "sha256": "4eaa931f4d98316f7047064438ff703caeb086ab55682860be073f2944074abd",
       "title": "Olympus",
       "url": "/olympus/",
       "width": 1200
@@ -173,7 +173,7 @@
     "olympus-acervo--denied--1200--floresta": {
       "height": 900,
       "region": "[data-catalog-status]",
-      "sha256": "5c7574dc8a7b56696ee51aa0cb83ee89325efb2891fa2f184b5bb8ee8e0df00f",
+      "sha256": "49365daa602123aa4269be829aaffb079cfc846e49df12688a8a29f6f7896994",
       "title": "Nuvem · Olympus",
       "url": "/olympus/acervo/",
       "width": 1200
@@ -189,7 +189,7 @@
     "olympus-acervo--empty--1200--floresta": {
       "height": 900,
       "region": "[data-catalog-status]",
-      "sha256": "aec143dc3d6ce470c50f2e6ee775beb91e4f52244a753abe963b6dd5651d14df",
+      "sha256": "dc663bd098c32d6ede6a7245a055e4d47a549b7fdd597f4cf433228b0cc52306",
       "title": "Nuvem · Olympus",
       "url": "/olympus/acervo/",
       "width": 1200
@@ -205,7 +205,7 @@
     "olympus-acervo--published--1200--floresta": {
       "height": 900,
       "region": "[data-published-collection]",
-      "sha256": "41d0eb725d3b92754d338e03ff16ad705d63e535f6835990b6ac32413cdca9be",
+      "sha256": "d74caffa90ecd67875612a75a288282902365bc6a7f90be614bfb06b04157c5b",
       "title": "Nuvem · Olympus",
       "url": "/olympus/acervo/",
       "width": 1200
@@ -221,7 +221,7 @@
     "olympus-arquivos--empty--1200--floresta": {
       "height": 900,
       "region": "#explorer-files",
-      "sha256": "63fdcb7aef018978bc51866479bd53c59d3d0a7179a484f15b096ebd54221993",
+      "sha256": "a3ae12e6f136ffcdcc0571d8b19809307c239595942487ce01909f1521b5638a",
       "title": "Olympus",
       "url": "/olympus/arquivos/",
       "width": 1200
@@ -237,7 +237,7 @@
     "olympus-arquivos--error--1200--floresta": {
       "height": 900,
       "region": "#explorer-status",
-      "sha256": "b05156fda150a3f2145e590e084d94feaa6fc29ad91226da508e8d2a1b3298b4",
+      "sha256": "77ac0123c043a563cc973536b0282ffcec1411974e7dfb5c1ca6868510262f06",
       "title": "Olympus",
       "url": "/olympus/arquivos/",
       "width": 1200
@@ -253,7 +253,7 @@
     "olympus-arquivos--initial--1200--floresta": {
       "height": 900,
       "region": "#drive-status",
-      "sha256": "d2c672ad1b499a6d4ba023708c772ae225b80c17779f672f370605abe4e28169",
+      "sha256": "7e77d379a62e5b3adb4d80f43ceeb1aa07149fa5cfd20ba5534254a7f705ba97",
       "title": "Olympus",
       "url": "/olympus/arquivos/",
       "width": 1200
@@ -261,7 +261,7 @@
     "olympus-arquivos--initial--1200--marfim": {
       "height": 900,
       "region": "#drive-status",
-      "sha256": "ccdc21b5d400f0ac1f0041941c14f2dcf41d09f1aa3b2869127de057697a6fc0",
+      "sha256": "f8885ff856b3d5e35ae429bbc1a2dffc5436c72b5b3e2eec88d8fe508b90fa49",
       "title": "Olympus",
       "url": "/olympus/arquivos/",
       "width": 1200
@@ -269,7 +269,7 @@
     "olympus-arquivos--initial--1200--terra": {
       "height": 900,
       "region": "#drive-status",
-      "sha256": "a5383e586b367a80f2c352cfe1c955f82e9a686c23f682c84d3bc5627891d2ba",
+      "sha256": "b8b8a479ab7c4ca5badd69f6531a9dedb7e895fcd54dac24c757e0376cac23ca",
       "title": "Olympus",
       "url": "/olympus/arquivos/",
       "width": 1200
@@ -301,7 +301,7 @@
     "olympus-arquivos--loading--1200--floresta": {
       "height": 900,
       "region": "#explorer-status",
-      "sha256": "7a8af5ea5118a6ed7861259575330b48b2553e1e0db9375d6da5adbdcaee04c5",
+      "sha256": "3174aa02ab5e2b6d583a138a1e519a94d9f5b8dd5a5b8f2d3f2a2ee2bdc20399",
       "title": "Olympus",
       "url": "/olympus/arquivos/",
       "width": 1200
@@ -317,7 +317,7 @@
     "olympus-arquivos--long--1200--floresta": {
       "height": 900,
       "region": "#explorer-files",
-      "sha256": "1060ee8676b2444182fcbb46d8dfd9075685c5e49a338391158b0d1ee1388996",
+      "sha256": "9b0901723f9f999871fe4f6ad5e078b0eed097f8579baeb12a74152a170d220e",
       "title": "Olympus",
       "url": "/olympus/arquivos/",
       "width": 1200
@@ -333,7 +333,7 @@
     "olympus-arquivos--offline--1200--floresta": {
       "height": 900,
       "region": "#explorer-status",
-      "sha256": "7c404641ea78bdfa4e67a6e43ab1562a9b94b913fe82a9ef1ef8b44b9f37fd60",
+      "sha256": "818324806abc63ac55ba910303124683aad823f47c81f82b9f910c05a8cafa39",
       "title": "Olympus",
       "url": "/olympus/arquivos/",
       "width": 1200
@@ -349,7 +349,7 @@
     "olympus-gdrive--disconnected--1200--floresta": {
       "height": 900,
       "region": "#gd-connect",
-      "sha256": "741ea2a43f2d98fb0a8289e9011895d18d73202c06225bc11ea77a5a927cecf5",
+      "sha256": "54c0094247cdb8ab25c91c58205b83686154ea8a60f9e1dc0c9ad78f0331f2be",
       "title": "Meu Drive · Olympus",
       "url": "/olympus/gdrive/",
       "width": 1200
@@ -357,7 +357,7 @@
     "olympus-gdrive--disconnected--1200--marfim": {
       "height": 900,
       "region": "#gd-connect",
-      "sha256": "c1b7b4de1d9bb8297a1aeaee757f56693598165eef572ecf8d37142b5da4877b",
+      "sha256": "51f361f08709f1cccec20f768fef8db44aa0aee29a4264c5624ee78b033d2fc2",
       "title": "Meu Drive · Olympus",
       "url": "/olympus/gdrive/",
       "width": 1200
@@ -381,7 +381,7 @@
     "olympus-gdrive--empty--1200--floresta": {
       "height": 900,
       "region": "#gd-files",
-      "sha256": "1e2108548bcaccf923658d00c3fc419de963c63abdae4ea4e0a9e18c3fa63d43",
+      "sha256": "1f6e337afcea0da2fdfa6077f95057a120d71c4cf4cef4c9fe2b0fa283e1ab3d",
       "title": "Meu Drive · Olympus",
       "url": "/olympus/gdrive/",
       "width": 1200
@@ -397,7 +397,7 @@
     "olympus-gdrive--error--1200--floresta": {
       "height": 900,
       "region": "#gd-status",
-      "sha256": "4c276cbb8733716f578a9d7311a0884bb90152a4fd8052c9ebd489edc6150088",
+      "sha256": "64ff0d880fa3e764449ee6eb16f578c6b7812ed1ab5cd41a8dcc911cea73fc78",
       "title": "Meu Drive · Olympus",
       "url": "/olympus/gdrive/",
       "width": 1200
@@ -413,7 +413,7 @@
     "olympus-gdrive--loading--1200--floresta": {
       "height": 900,
       "region": "#gd-status",
-      "sha256": "8f873a5724f55aae360a9da940595c0cbad48c944533aebafcee31f8683eb74b",
+      "sha256": "1a2a327276f1f3915759b72c36eddacebd32450cfa0b0574b686b2ebacf97d58",
       "title": "Meu Drive · Olympus",
       "url": "/olympus/gdrive/",
       "width": 1200
@@ -429,7 +429,7 @@
     "olympus-gdrive--long--1200--floresta": {
       "height": 900,
       "region": "#gd-files",
-      "sha256": "3d7a14e37d7a3ce49a1a353b821a8eccab9ce764f698def1372ce6646bc95d42",
+      "sha256": "5d439046d4df7abd6f1f49f60f2f1d132712368cbba50544cfa59f814f2ea333",
       "title": "Meu Drive · Olympus",
       "url": "/olympus/gdrive/",
       "width": 1200
@@ -493,7 +493,7 @@
     "olympus-iris--error--1200--floresta": {
       "height": 900,
       "region": "#iris-status",
-      "sha256": "f11569e4ff783afaae79ee5f03e223a8c9ff7775e8c3b7c223b05a7373990c53",
+      "sha256": "76713397ecd62dd645cf1c6fb6719209412d6a2875e04586dca3a6983df51962",
       "title": "Íris · Olympus",
       "url": "/olympus/iris/",
       "width": 1200
@@ -501,7 +501,7 @@
     "olympus-iris--error--390--floresta": {
       "height": 1688,
       "region": "#iris-status",
-      "sha256": "70532d6db3334cc0ad9a01db18c6892a111c692457e959e23ad57d0c3072ff6d",
+      "sha256": "4135dc7a26473bd7c95480bdc2ee051ae695e21c56afaea916f4b24e4ca5ca0a",
       "title": "Íris · Olympus",
       "url": "/olympus/iris/",
       "width": 780
@@ -509,7 +509,7 @@
     "olympus-iris--initial--1200--floresta": {
       "height": 900,
       "region": "#iris-url",
-      "sha256": "6467af63e3a68f155a094c809dfebf0ca214270f3f577260c6c1ff058057abc8",
+      "sha256": "5b2f3ff69d4d139ccd3a01d21dd71a6b20bfb54531b79f20b9e6c3fa7bf5d3c7",
       "title": "Íris · Olympus",
       "url": "/olympus/iris/",
       "width": 1200
@@ -517,7 +517,7 @@
     "olympus-iris--initial--390--floresta": {
       "height": 1688,
       "region": "#iris-url",
-      "sha256": "cc10a4ec7ae2266f26d108351ff0c3ee4c424e035f826b4fe323798dd816026b",
+      "sha256": "e7d6e3b3ed349083e589508a6b22314d852195250690ab650eaf4236d1fde74d",
       "title": "Íris · Olympus",
       "url": "/olympus/iris/",
       "width": 780
@@ -525,7 +525,7 @@
     "olympus-iris--long--1200--floresta": {
       "height": 900,
       "region": "#iris-grid .iris-file",
-      "sha256": "444a3c39c76f3a348e12a1a88e9f85adb76c13f8857a9c39e35cc7fec0ab1198",
+      "sha256": "fabfdf8cf265e3962a5f7bb3af69f6b5011bc82fc0e841fcda14933368ffe21c",
       "title": "Íris · Olympus",
       "url": "/olympus/iris/",
       "width": 1200
@@ -533,7 +533,7 @@
     "olympus-iris--long--390--floresta": {
       "height": 1688,
       "region": "#iris-grid .iris-file",
-      "sha256": "b4d283e1ac86aafd754ce4ff533f69b9d4de14dde92362c873fbf862c4740b9a",
+      "sha256": "8fe3b760187c3347729d0d52ec39fa96233a555e6368665edddee4481a526a7d",
       "title": "Íris · Olympus",
       "url": "/olympus/iris/",
       "width": 780
@@ -541,7 +541,7 @@
     "olympus-iris--offline-I1--1200--floresta": {
       "height": 900,
       "region": "#iris-status",
-      "sha256": "84cef37403e15bea38d92321e504573bd76d62de89b5cccc7375bffe116f0799",
+      "sha256": "d717098faca7e344149f6cda1b39e214062475348dbec771de98c0d0d1528c94",
       "title": "Íris · Olympus",
       "url": "/olympus/iris/",
       "width": 1200
@@ -549,7 +549,7 @@
     "olympus-iris--offline-I1--390--floresta": {
       "height": 1688,
       "region": "#iris-status",
-      "sha256": "d46fd1f78a1e581f0d6d3dba5ebacfb00eb79509f4c5ac80532ef857c2d79aa2",
+      "sha256": "1d8127a1265580b8e1c4020852ba59987310d157e3985875b7f7b1734195915c",
       "title": "Íris · Olympus",
       "url": "/olympus/iris/",
       "width": 780
@@ -557,7 +557,7 @@
     "olympus-iris-acervo--disconnected--1200--floresta": {
       "height": 900,
       "region": "#gd-connect",
-      "sha256": "2982d123b7af10a6b95651890cbe9803e1b2c0dda83d4fa86250eabd751978d8",
+      "sha256": "2add1ad4549b5b7ced92ab277b552cf7d75e52fe6cf853c875421276f759c9ca",
       "title": "Acervo de ilustrações · Íris · Olympus",
       "url": "/olympus/iris/acervo/",
       "width": 1200
@@ -565,7 +565,7 @@
     "olympus-iris-acervo--disconnected--1200--marfim": {
       "height": 900,
       "region": "#gd-connect",
-      "sha256": "197ee4e1ee3335658ff4431b8081efbc1da036492b6b1a39105535283f9a3815",
+      "sha256": "d2fd484b8c2b92fe79da8f600c1f6d30c894c692f675af0913844351f7a4301f",
       "title": "Acervo de ilustrações · Íris · Olympus",
       "url": "/olympus/iris/acervo/",
       "width": 1200
@@ -589,7 +589,7 @@
     "olympus-iris-acervo--empty--1200--floresta": {
       "height": 900,
       "region": "#gd-files",
-      "sha256": "6c8e6b3cbcf63ffb66347db0a868d808cd94cb5f119e3a17e8c09c25f3b1ed7c",
+      "sha256": "0a3aa1f837c33f9cb4dee8fa062231b205c97c97c145b7f766ec6e07afbc3f1e",
       "title": "Acervo de ilustrações · Íris · Olympus",
       "url": "/olympus/iris/acervo/",
       "width": 1200
@@ -605,7 +605,7 @@
     "olympus-iris-acervo--error--1200--floresta": {
       "height": 900,
       "region": "#gd-status",
-      "sha256": "0e8eb63dcad51335369fb58664c2d678523d82c64a59c8e1b7eb467b530d20ce",
+      "sha256": "cb0f74ad98a2392f997b76f3179f9a86711a0970a453ad0cf9dc6a451f323b5e",
       "title": "Acervo de ilustrações · Íris · Olympus",
       "url": "/olympus/iris/acervo/",
       "width": 1200
@@ -621,7 +621,7 @@
     "olympus-iris-acervo--loading--1200--floresta": {
       "height": 900,
       "region": "#gd-status",
-      "sha256": "280626f854c11ebca0f473011bb565b54b54552e116b9dbf8844d26c62b37ff9",
+      "sha256": "c6b93ab980a0d71f90809777a00b156231c5d156ae95ecfca42458625fbc7119",
       "title": "Acervo de ilustrações · Íris · Olympus",
       "url": "/olympus/iris/acervo/",
       "width": 1200
@@ -637,7 +637,7 @@
     "olympus-iris-acervo--long--1200--floresta": {
       "height": 900,
       "region": "#gd-files",
-      "sha256": "13debe14ff53fbed3562939315a0e915ce4cf64a513dc6aea8ee369ca44e1a5e",
+      "sha256": "ce9942177a300bd510a8596162f6a0ae12adf57bae86c181bdc684e79bc6a1ac",
       "title": "Acervo de ilustrações · Íris · Olympus",
       "url": "/olympus/iris/acervo/",
       "width": 1200
@@ -653,7 +653,7 @@
     "olympus-library--approval--1200--floresta": {
       "height": 900,
       "region": "#enrich-op-state",
-      "sha256": "600df4fb1d9871acee950c7765b3e8aee1cb62f5f7f79533606e1a792bf0d142",
+      "sha256": "b620a1997389d0d21770b77408f28f5194d65bcedecdde69f488b4868094d257",
       "title": "Telegram · Olympus",
       "url": "/olympus/library/",
       "width": 1200
@@ -669,7 +669,7 @@
     "olympus-library--catalog-L1--1200--floresta": {
       "height": 900,
       "region": "#catalog-items",
-      "sha256": "9e0bd5d0ec299aff3faecadc6029ee1b3519a5978251f129d43ce2afeb513f62",
+      "sha256": "6cfc721634194f60fc29a2800b83a4689e3b946786d240fd67a6ebb809d7c897",
       "title": "Telegram · Olympus",
       "url": "/olympus/library/#K",
       "width": 1200
@@ -685,7 +685,7 @@
     "olympus-library--disconnected--1200--floresta": {
       "height": 900,
       "region": "#mtproto-status",
-      "sha256": "b7a47bb4c608ffe56280971ae5ce0f087c9f2ae89b15e62dc46079d86eeabe6a",
+      "sha256": "8760864a35179855e632babbc8e6ac9af33477f1e173b678680d5bbf7a7fb5e5",
       "title": "Telegram · Olympus",
       "url": "/olympus/library/",
       "width": 1200
@@ -701,7 +701,7 @@
     "olympus-library--waiting--1200--floresta": {
       "height": 900,
       "region": "#enrich-publish-wait",
-      "sha256": "0f9d6dafc111247aec7fee04658730bd60a6952609aaa8f44a8893767fd581ec",
+      "sha256": "1df4fcf7739807a8f6509e708aa517f8fceb75fc06d46f4b5ea1e4c3be4ccdba",
       "title": "Telegram · Olympus",
       "url": "/olympus/library/",
       "width": 1200
@@ -717,7 +717,7 @@
     "olympus-mega--empty-search--1200--floresta": {
       "height": 900,
       "region": "#mega-status",
-      "sha256": "6c18668408d3a4a4d8c5c5e94a8fbfb3caadf4190c00e17ba532f6c15770fed3",
+      "sha256": "d38d6d910bcc5cb08b2237838bf9c0b5af20ae2e446e20a0bde4c33a919225fa",
       "title": "MEGA · Olympus",
       "url": "/olympus/mega/",
       "width": 1200
@@ -725,7 +725,7 @@
     "olympus-mega--empty-search--390--floresta": {
       "height": 1688,
       "region": "#mega-status",
-      "sha256": "3c1e5438badef0652b3bad00ed5d81fcdfc39d2043f41a85686b58234444c1bb",
+      "sha256": "d7e3d6798c220380c1dc6f74584571c644abae1d5163e2f2bf22d1825bb7a947",
       "title": "MEGA · Olympus",
       "url": "/olympus/mega/",
       "width": 780
@@ -733,7 +733,7 @@
     "olympus-mega--folder--1200--floresta": {
       "height": 900,
       "region": "#mega-files",
-      "sha256": "0208ed8e635bc460fe55e26b70159bd007605ace7045451ef4987ddfd139b221",
+      "sha256": "ab09639602a7053a40fffa0f065f79a77cf509e4c0a24d25fcd276fef46a36b5",
       "title": "MEGA · Olympus",
       "url": "/olympus/mega/",
       "width": 1200
@@ -741,7 +741,7 @@
     "olympus-mega--folder--390--floresta": {
       "height": 1688,
       "region": "#mega-files",
-      "sha256": "a5f8b9a202cf79e03fd05dfb4a2c66eeeebaa0217124e8f0b1d9511ad2d5fe38",
+      "sha256": "8d4c9e89ac1932b4400526aa7c9bc7d0f62fd2e935eda0f8198883a6ca31143e",
       "title": "MEGA · Olympus",
       "url": "/olympus/mega/",
       "width": 780
@@ -749,7 +749,7 @@
     "olympus-mega--initial--1200--floresta": {
       "height": 900,
       "region": "#mega-link",
-      "sha256": "83ce42552d961c4da7fec57c05ae361f041aaae727094f9d875fe437bf9df088",
+      "sha256": "6807c6f460b0b02a586a139d02098656dbee7bb3b31f19a2af0a560450f576ee",
       "title": "MEGA · Olympus",
       "url": "/olympus/mega/",
       "width": 1200
@@ -757,7 +757,7 @@
     "olympus-mega--initial--390--floresta": {
       "height": 1688,
       "region": "#mega-link",
-      "sha256": "6c5d74682f3b32f2d1e6e4668d45976c3befdfd1d502c4fa873cbd19c319899f",
+      "sha256": "7a50b10068b33f28c02872da5eae3c69229ff2d48334952aa33a1b6abf59a2d8",
       "title": "MEGA · Olympus",
       "url": "/olympus/mega/",
       "width": 780
@@ -765,7 +765,7 @@
     "olympus-mega--invalid--1200--floresta": {
       "height": 900,
       "region": "#mega-status",
-      "sha256": "83388c354905650956105434e6a8965e066f42e810942ba8d35b8b5fcef18a7d",
+      "sha256": "0e500b14a88f9ae8acafc7ecf7bffc8ded68f40f923d284b00b12ff40563412f",
       "title": "MEGA · Olympus",
       "url": "/olympus/mega/",
       "width": 1200
@@ -773,7 +773,7 @@
     "olympus-mega--invalid--390--floresta": {
       "height": 1688,
       "region": "#mega-status",
-      "sha256": "5210774cad4ebcb9524740c16f0a2518a8a73fde81f107c20086b83a5b6db106",
+      "sha256": "c680837f8f2cb3eecc1dee22775897c7a124ba327b533d01b3f40e11f644fba4",
       "title": "MEGA · Olympus",
       "url": "/olympus/mega/",
       "width": 780
@@ -781,7 +781,7 @@
     "olympus-rhea--initial--1200--floresta": {
       "height": 900,
       "region": "body",
-      "sha256": "9e8ad430fa6b7b1d4ab164ab288ff828e7921eb74218012af6d9d650400ae642",
+      "sha256": "c898d39da0edd8799d7349f5a366be37a5de1fdd9edd29c57e248f00ace9bd3c",
       "title": "RHEA",
       "url": "/olympus/rhea/",
       "width": 1200
@@ -789,7 +789,7 @@
     "olympus-rhea--initial--390--floresta": {
       "height": 1688,
       "region": "body",
-      "sha256": "c7292e2467fe25ac0ce9e2ec21ecb08ab7cbd706d488036c28326578b09ea982",
+      "sha256": "6cdd9ee3d634fa18af237e9ab407507bc5a628b7293967b829db2e11406b8a76",
       "title": "RHEA",
       "url": "/olympus/rhea/",
       "width": 780
@@ -797,7 +797,7 @@
     "root--initial--1200--floresta": {
       "height": 900,
       "region": "body",
-      "sha256": "4bb105a9366dd788d530428a81ef4c017a6b6b6ceed0eab1f29575ac8b7598ef",
+      "sha256": "58729b9ac9dd910e703f9f00689a119bbb3aadb776a6a62197a407ebbfe49bdb",
       "title": "Olympus",
       "url": "/",
       "width": 1200
@@ -805,7 +805,7 @@
     "root--initial--390--floresta": {
       "height": 1688,
       "region": "body",
-      "sha256": "5ee63684d417b8e23ec7225322bb9869a8995aa230d6799dfe805e695ff3ba4e",
+      "sha256": "8e8695d6cd64729965cc27a61400f5ddb0756cad673499c70a0935e30a722cd5",
       "title": "Olympus",
       "url": "/",
       "width": 780

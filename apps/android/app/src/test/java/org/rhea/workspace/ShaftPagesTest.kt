@@ -28,6 +28,21 @@ class ShaftPagesTest {
     }
 
     @Test
+    fun listsEveryIdenticalSetWithTheCopyWorthKeepingFirst() {
+        data class File(val name: String, val size: Long, val hash: String)
+        val source = listOf(File("illust_90000001_20260101_120000.jpg", 5, "x"), File("Obra 90000001 p0.jpg", 5, "x"),
+            File("lone.jpg", 9, "q"), File("other.jpg", 5, "y"))
+        val organized = listOf(File("A p0.jpg", 7, "z"), File("B p0.jpg", 7, "z"))
+        val groups = identicalGroups(source, organized, File::name, File::size, File::hash)
+            .map { group -> group.map { it.item.name to it.organized } }
+            .sortedBy { it.first().first }
+        assertEquals(listOf(
+            listOf("A p0.jpg" to true, "B p0.jpg" to true),
+            listOf("Obra 90000001 p0.jpg" to false, "illust_90000001_20260101_120000.jpg" to false),
+        ), groups)
+    }
+
+    @Test
     fun movesAnUnidentifiedPageUnderItsOriginalName() {
         val names = listOf("illust_90000001_20260101_120000.jpg", "illust_90000001_20260101_120001.jpg")
         val plan = planShaftFiles(names, ShaftIndex(emptyMap(), emptyMap(), emptyMap()),

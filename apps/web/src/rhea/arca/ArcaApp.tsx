@@ -5,6 +5,7 @@ import {
   type VaultHeader, type ItemMeta,
 } from './crypto.mjs';
 import Padlock3D from './Padlock3D';
+import Notes, { type Note } from './Notes';
 
 const idleLimit = 10 * 60_000;
 // Length of the unlock animation in arca.css.
@@ -15,7 +16,7 @@ const copyLimit = 200_000;
 
 interface StoredItem { id: string; key: string; meta: string; modified: string }
 interface Listing { connected: boolean; account?: string; name?: string; vault?: VaultHeader | null; items?: StoredItem[] }
-interface Entry { id: string; key: string; meta: ItemMeta | null }
+interface Entry { id: string; key: string; meta: ItemMeta | null; modified: string }
 type Stage = 'loading' | 'offline' | 'disconnected' | 'create' | 'recovery' | 'locked' | 'open';
 
 async function request(query: string, init: RequestInit = {}): Promise<Response> {
@@ -50,6 +51,10 @@ export default function ArcaApp() {
   // Locking bumps the generation, so work started before it cannot show anything afterwards.
   const generation = useRef(0);
   const lastUse = useRef(Date.now());
+  const [editing, setEditing] = useState<{ id: string; text: string | null } | null>(null);
+  const [notes, setNotes] = useState<Note[]>([]);
+  // Decrypted note texts by item id; an item never changes, so each is downloaded once.
+  const noteTexts = useRef(new Map<string, string>());
 
   const load = useCallback(async () => {
     const data = await (await request('')).json() as Listing;
@@ -74,6 +79,9 @@ export default function ArcaApp() {
     generation.current += 1;
     key.current = null;
     setEntries([]);
+    setNotes([]);
+    setEditing(null);
+    noteTexts.current.clear();
     setRecovery('');
     setFilter('');
     setConfirming('');
@@ -110,7 +118,7 @@ export default function ArcaApp() {
 
   async function readEntries(data: Listing, vault: CryptoKey): Promise<Entry[]> {
     const list = await Promise.all((data.items ?? []).map(async item => ({
-      id: item.id, key: item.key,
+      id: item.id, key: item.key, modified: item.modified,
       meta: await openMeta(vault, item.key, item.meta).catch(() => null),
     })));
     return list.sort((a, b) => (a.meta?.title ?? '').localeCompare(b.meta?.title ?? '', 'pt-BR'));
@@ -121,6 +129,69 @@ export default function ArcaApp() {
     if (!key.current) return;
     const list = await readEntries(data, key.current);
     if (current === generation.current) setEntries(list);
+  }
+
+  // Notes are text items flagged as such; their contents are shown, newest first.
+  useEffect(() => {
+    const current = generation.current;
+    let stale = false;
+    const list = entries.filter(entry => entry.meta?.note).sort((a, b) => b.modified.localeCompare(a.modified));
+    void Promise.all(list.map(async entry => {
+      let text = noteTexts.current.get(entry.id) ?? null;
+      if (text === null) {
+        text = await content(entry).then(bytes => new TextDecoder().decode(bytes)).catch(() => null);
+        if (text !== null && current === generation.current) noteTexts.current.set(entry.id, text);
+      }
+      return { id: entry.id, text };
+    })).then(result => { if (!stale && current === generation.current) setNotes(result); });
+    return () => { stale = true; };
+  }, [entries]);
+
+  // Another device may have written a note meanwhile.
+  useEffect(() => {
+    if (stage !== 'open') return;
+    const back = () => {
+      if (document.visibilityState === 'visible') void refresh().catch(() => {});
+      // Leaving the app does not move the focus; this does, so the note being written is saved.
+      else if (document.activeElement instanceof HTMLTextAreaElement && document.activeElement.closest('.arca-notes')) document.activeElement.blur();
+    };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, [stage, listing?.account]);
+
+  async function trash(id: string) {
+    // Already gone (deleted or replaced on another device) counts as done.
+    await request('?item=' + encodeURIComponent(id), { method: 'DELETE', headers: account() })
+      .catch(error => { if (message(error) !== 'Item não encontrado na Arca.') throw error; });
+  }
+
+  /** Seals and uploads a new item, then retires the one it replaces. */
+  async function store(vault: CryptoKey, meta: ItemMeta, bytes: Uint8Array, replaces: string | null) {
+    const id = crypto.randomUUID();
+    const sealed = await sealItem(vault, id, meta, bytes);
+    await request('?key=' + id, { method: 'POST', body: sealed.body as BodyInit,
+      headers: { ...account(), 'Content-Type': 'application/octet-stream', 'X-Arca-Meta': sealed.meta } });
+    // The old version goes to the Drive trash only after the new one is stored.
+    if (replaces) await trash(replaces);
+  }
+
+  async function saveNote(text: string, replaces: string | null) {
+    const vault = key.current;
+    if (!vault) throw new Error('A Arca está trancada.');
+    const bytes = new TextEncoder().encode(text);
+    if (bytes.length > copyLimit) throw new Error('A nota está longa demais. Guarde como arquivo.');
+    const title = (text.trim().split('\n')[0] ?? '').slice(0, 60);
+    await store(vault, { kind: 'text', title, size: bytes.length, note: true }, bytes, replaces);
+    await refresh();
+  }
+
+  async function removeNote(id: string) {
+    try {
+      await trash(id);
+      await refresh();
+    } catch (error) {
+      setStatus(message(error));
+    }
   }
 
   async function run(working: string, action: (current: number) => Promise<string | void>) {
@@ -199,14 +270,11 @@ export default function ArcaApp() {
       const vault = key.current;
       if (!vault) return;
       const bytes = file ? new Uint8Array(await file.arrayBuffer()) : new TextEncoder().encode(text);
-      const id = crypto.randomUUID();
       const meta: ItemMeta = file
         ? { kind: 'file', title: (title || file.name).slice(0, 120), name: file.name.slice(-160), type: file.type.slice(0, 100), size: length }
         : { kind: 'text', title: title.slice(0, 120), size: length };
-      const sealed = await sealItem(vault, id, meta, bytes);
       if (current !== generation.current) return;
-      await request('?key=' + id, { method: 'POST', body: sealed.body as BodyInit,
-        headers: { ...account(), 'Content-Type': 'application/octet-stream', 'X-Arca-Meta': sealed.meta } });
+      await store(vault, meta, bytes, null);
       if (current === generation.current) form.reset();
       await refresh();
       return 'Guardado.';
@@ -219,6 +287,38 @@ export default function ArcaApp() {
     const body = new Uint8Array(await (await request('?item=' + encodeURIComponent(entry.id), { headers: account() })).arrayBuffer());
     if (vault !== key.current) throw new Error('A Arca está trancada.');
     return openBody(vault, entry.key, body);
+  }
+
+  // Only text short enough to show is edited; anything else is just renamed.
+  const editableText = (meta: ItemMeta) => meta.kind === 'text' && meta.size <= copyLimit;
+
+  function edit(entry: Entry) {
+    void run('Decifrando…', async current => {
+      const text = entry.meta && editableText(entry.meta) ? new TextDecoder().decode(await content(entry)) : null;
+      if (current !== generation.current) return;
+      setEditing({ id: entry.id, text });
+      return '';
+    });
+  }
+
+  function saveEdit(event: FormEvent<HTMLFormElement>, entry: Entry) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const title = field(form, 'title').trim().slice(0, 120);
+    const text = editing?.text == null ? null : field(form, 'text');
+    if (!title) return setStatus('Dê um nome ao item.');
+    if (text === '') return setStatus('Escreva o conteúdo.');
+    if (text !== null && new TextEncoder().encode(text).length > maxItemBytes) return setStatus('Cada item pode ter até 10 MB.');
+    void run('Cifrando e guardando…', async current => {
+      const vault = key.current;
+      if (!vault || !entry.meta) return;
+      const bytes = text === null ? await content(entry) : new TextEncoder().encode(text);
+      if (current !== generation.current) return;
+      await store(vault, { ...entry.meta, title, size: bytes.length }, bytes, entry.id);
+      setEditing(null);
+      await refresh();
+      return 'Alterações salvas.';
+    });
   }
 
   function copy(entry: Entry) {
@@ -296,7 +396,7 @@ export default function ArcaApp() {
   }
 
   const secretProps = { autoComplete: 'off', spellCheck: false, autoCapitalize: 'off', autoCorrect: 'off' };
-  const shown = entries.filter(entry => (entry.meta?.title ?? '').toLocaleLowerCase('pt-BR').includes(filter.toLocaleLowerCase('pt-BR')));
+  const shown = entries.filter(entry => !entry.meta?.note && (entry.meta?.title ?? '').toLocaleLowerCase('pt-BR').includes(filter.toLocaleLowerCase('pt-BR')));
 
   return (
     <>
@@ -352,10 +452,25 @@ export default function ArcaApp() {
             }}>Trancar</button>
           </div>
 
+          <Notes notes={notes.filter(note => (note.text ?? '').toLocaleLowerCase('pt-BR').includes(filter.toLocaleLowerCase('pt-BR')))}
+            save={saveNote} remove={removeNote} />
+
           <ul className="arca-list">
             {shown.map(entry => {
               const meta = entry.meta;
               const copyable = meta && meta.size <= copyLimit && (meta.kind === 'text' || textName.test(meta.name ?? ''));
+              if (meta && editing?.id === entry.id) return (
+                <li key={entry.id}>
+                  <form className="arca-edit" onSubmit={event => saveEdit(event, entry)} aria-label={'Editar ' + meta.title}>
+                    <label>Nome<input type="text" name="title" defaultValue={meta.title} maxLength={120} {...secretProps} /></label>
+                    {editing.text !== null && <label>Conteúdo<textarea name="text" rows={6} defaultValue={editing.text} {...secretProps} /></label>}
+                    <div className="arca-actions">
+                      <button type="submit" className="arca-button arca-primary" disabled={busy}>Salvar</button>
+                      <button type="button" className="arca-button" disabled={busy} onClick={() => setEditing(null)}>Cancelar</button>
+                    </div>
+                  </form>
+                </li>
+              );
               return (
                 <li key={entry.id}>
                   <div className="arca-item">
@@ -365,6 +480,7 @@ export default function ArcaApp() {
                   <div className="arca-actions">
                     {copyable && <button type="button" className="arca-button arca-primary" disabled={busy} onClick={() => copy(entry)} aria-label={'Copiar ' + meta.title}>Copiar</button>}
                     {meta && <button type="button" className="arca-button" disabled={busy} onClick={() => download(entry)} aria-label={'Baixar ' + meta.title}>Baixar</button>}
+                    {meta && <button type="button" className="arca-button" disabled={busy} onClick={() => edit(entry)} aria-label={'Editar ' + meta.title}>Editar</button>}
                     <button type="button" className="arca-button arca-danger" disabled={busy} onClick={() => remove(entry)}
                       aria-label={(confirming === entry.id ? 'Confirmar exclusão de ' : 'Apagar ') + (meta?.title ?? 'item')}>
                       {confirming === entry.id ? 'Confirmar' : 'Apagar'}
@@ -373,7 +489,7 @@ export default function ArcaApp() {
                 </li>
               );
             })}
-            {!shown.length && <li className="arca-empty">{entries.length ? 'Nada com esse nome.' : 'A Arca está vazia.'}</li>}
+            {!shown.length && <li className="arca-empty">{entries.some(entry => !entry.meta?.note) ? 'Nada com esse nome.' : 'Nenhum bloco ou arquivo guardado.'}</li>}
           </ul>
 
           <form className="arca-card" onSubmit={add}>

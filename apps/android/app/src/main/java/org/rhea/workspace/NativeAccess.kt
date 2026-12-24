@@ -58,6 +58,8 @@ internal class NativeAccess(context: Context, private val workspace: AlphaWorksp
             .put("grant_types", org.json.JSONArray(listOf("authorization_code", "refresh_token")))
             .put("response_types", org.json.JSONArray(listOf("code")))
             .put("token_endpoint_auth_method", "none")
+            // Shown beside the name on the authorization page, which printed "null" without it.
+            .put("client_uri", "$origin/olympus/")
         val client = try {
             http(register, method = "POST", data = registration.toString(), type = "application/json").getString("client_id")
         } catch (error: NativeApiError) {

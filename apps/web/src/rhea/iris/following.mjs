@@ -71,18 +71,20 @@ export function mountFollowing({ api, pause, readHistory, getFilters, isBusy, is
       if (Array.isArray(value)) rows = value.filter(row => row && typeof row.tag === 'string' &&
         allowedUrl(row.url, /^\/posts$/) && cursored(row.after) && cursored(row.followedAt) &&
         Array.isArray(row.items)).slice(0, maxFollows);
-    } catch { status.textContent = 'Não foi possível abrir as tags salvas neste navegador.'; }
+    } catch { status.dataset.state = 'error'; status.textContent = 'Não foi possível abrir as tags salvas neste navegador.'; }
     return rows;
   }
 
   function writeRows(value, renderOptions) {
     const name = key();
     if (!name) {
+      status.dataset.state = 'error';
       status.textContent = 'Entre novamente no Olympus para guardar o acompanhamento.';
       return false;
     }
     try { localStorage.setItem(name, JSON.stringify(value)); }
     catch {
+      status.dataset.state = 'error';
       status.textContent = 'Não foi possível salvar o acompanhamento neste navegador.';
       return false;
     }
@@ -93,6 +95,7 @@ export function mountFollowing({ api, pause, readHistory, getFilters, isBusy, is
 
   function unfollow(row) {
     if (!writeRows(readRows().filter(saved => saved.url !== row.url), { syncTags: true })) return;
+    status.dataset.state = 'success';
     status.textContent = 'Você deixou de acompanhar ' + row.tag + '.';
     const nextAction = list.querySelector('button:not([disabled])');
     (nextAction ?? title).focus();
@@ -138,7 +141,7 @@ export function mountFollowing({ api, pause, readHistory, getFilters, isBusy, is
     syncControls(items);
     photos.hidden = !items.length;
     if (!items.length) photos.open = false;
-    photosTitle.textContent = 'Miniaturas das novidades (' + Math.min(items.length, maxZipItems) + ')';
+    photosTitle.textContent = 'Ilustrações novas (' + Math.min(items.length, maxZipItems) + ')';
     empty.hidden = rows.length > 0;
     manage.hidden = !rows.length;
     renderLists(rows, items.slice(0, maxZipItems), syncTags);
@@ -160,6 +163,7 @@ export function mountFollowing({ api, pause, readHistory, getFilters, isBusy, is
     const { signal } = job = new AbortController();
     const batch = lastCheck = Date.now();
     status.textContent = 'Consultando o Danbooru…';
+    status.dataset.state = 'working';
     render();
     let paused = false;
     let failed = false;
@@ -189,12 +193,14 @@ export function mountFollowing({ api, pause, readHistory, getFilters, isBusy, is
       await syncHistory();
       const items = visibleItems();
       const found = items.filter(item => item.batch === batch).length;
+      status.dataset.state = paused || failed ? 'partial' : 'success';
       status.textContent = paused ? 'O Danbooru interrompeu a consulta. As novidades já encontradas foram mantidas.'
         : failed ? 'A consulta ficou incompleta. Tente atualizar novamente.'
           : found ? found + (found === 1 ? ' nova ilustração encontrada.' : ' novas ilustrações encontradas.')
             : items.length ? 'Nenhuma novidade nesta consulta. Há ilustrações aguardando envio.'
               : 'Nenhuma ilustração nova com os filtros atuais.';
     } catch (error) {
+      status.dataset.state = 'error';
       if (!signal.aborted) status.textContent = 'A consulta foi interrompida.';
     } finally {
       job = null;
@@ -213,6 +219,7 @@ export function mountFollowing({ api, pause, readHistory, getFilters, isBusy, is
     bundleErrors.replaceChildren();
     bundleErrors.hidden = true;
     if (lines.length > maxFollowLinks) {
+      bundleStatus.dataset.state = 'error';
       bundleStatus.textContent = 'Cole até ' + maxFollowLinks + ' links por vez.';
       return;
     }
@@ -246,10 +253,11 @@ export function mountFollowing({ api, pause, readHistory, getFilters, isBusy, is
           unresolvedLine(entry, stopped || 'O limite de ' + maxFollows + ' tags acompanhadas foi atingido.');
           continue;
         }
+        bundleStatus.dataset.state = 'working';
         bundleStatus.textContent = 'Verificando link ' + (index + 1) + ' de ' + lines.length + '…';
         if (queries++) await pause(1000, signal);
         try {
-          const response = await api({ mode: 'scan', url: entry.url, followPreview: true, ...getFilters() }, signal);
+          const response = await api({ mode: 'scan', url: entry.url, followPreview: true, latestOnly: !send, ...getFilters() }, signal);
           const data = await response.json();
           const source = data.follow;
           if (data.platform !== 'danbooru' || !source || followingUrl(source.url) !== source.url ||
@@ -283,10 +291,12 @@ export function mountFollowing({ api, pause, readHistory, getFilters, isBusy, is
       links.value = unresolved.join('\n');
       bundleErrors.hidden = !unresolved.length;
       await syncHistory();
+      bundleStatus.dataset.state = unresolved.length ? 'partial' : 'success';
       bundleStatus.textContent = added.size + (added.size === 1 ? ' tag adicionada.' : ' tags adicionadas.') +
         (duplicates ? ' ' + duplicates + (duplicates === 1 ? ' link repetido ou já acompanhado.' : ' links repetidos ou já acompanhados.') : '') +
         (unresolved.length ? ' Revise os links que ficaram no campo.' : '');
     } catch (error) {
+      bundleStatus.dataset.state = 'error';
       if (!signal.aborted) bundleStatus.textContent = error.message || 'A consulta foi interrompida.';
       return;
     } finally {
@@ -325,6 +335,7 @@ export function mountFollowing({ api, pause, readHistory, getFilters, isBusy, is
     const saved = readRows();
     if (saved.some(row => row.url === current.url)) { render(); return; }
     if (saved.length >= maxFollows) {
+      status.dataset.state = 'partial';
       status.textContent = 'Você já acompanha ' + maxFollows + ' tags. Remova uma para acompanhar outra.';
       get('following').open = true;
       manage.open = true;
@@ -336,6 +347,7 @@ export function mountFollowing({ api, pause, readHistory, getFilters, isBusy, is
       status.scrollIntoView({ block: 'nearest' });
       return;
     }
+    status.dataset.state = 'success';
     status.textContent = 'Agora acompanhando ' + current.tag + '.';
     get('following').open = true;
   });
@@ -353,6 +365,7 @@ export function mountFollowing({ api, pause, readHistory, getFilters, isBusy, is
     readRows();
     const marked = new Set(visibleItems().slice(0, maxZipItems).map(item => item.historyKey));
     if (writeRows(rows.map(row => ({ ...row, items: row.items.filter(item => !marked.has(item.historyKey)) })))) {
+      status.dataset.state = 'success';
       status.textContent = 'Ilustrações exibidas marcadas como vistas.';
     }
   });
@@ -373,6 +386,7 @@ export function mountFollowing({ api, pause, readHistory, getFilters, isBusy, is
     setSource(source) { current = source; render(); },
     refreshView: render,
     reportExport: exportView.report,
+    reportStage: exportView.stage,
     focusExport: exportView.focus,
     syncControls,
     syncHistory,

@@ -63,6 +63,23 @@ function workItems(record, work, filters) {
 
 const byNewest = (a, b) => b.length - a.length || b.localeCompare(a);
 
+const workIds = profile => [...new Set([...Object.keys(profile.illusts ?? {}), ...Object.keys(profile.manga ?? {})])]
+  .filter(id => pixivId.test(id)).sort(byNewest);
+
+// Every work ID of one artist, newest first, without reading each work: enough to compare a collection.
+export async function pixivArtistWorks(user, read) {
+  const referer = artistLink(user);
+  const ids = workIds(body(await read('/ajax/user/' + user + '/profile/all', referer)));
+  let name = '';
+  try {
+    const found = body(await read('/ajax/user/' + user + '?full=0', referer)).name;
+    if (typeof found === 'string') name = found.trim().slice(0, 100);
+  } catch (error) {
+    if (![403, 404, 502].includes(error.status)) throw error;
+  }
+  return { id: user, name, works: ids };
+}
+
 export async function scanPixiv(source, cursor, filters, read) {
   let ids = source.work ? [source.work] : [];
   let nextBatch = null;
@@ -70,8 +87,7 @@ export async function scanPixiv(source, cursor, filters, read) {
   const batch = cursor?.batch ?? 1;
   if (source.user) {
     const profile = body(await read('/ajax/user/' + source.user + '/profile/all', artistLink(source.user)));
-    ids = [...new Set([...Object.keys(profile.illusts ?? {}), ...Object.keys(profile.manga ?? {})])]
-      .filter(id => pixivId.test(id)).sort(byNewest);
+    ids = workIds(profile);
     label += ' · ' + source.user;
   }
   if (source.tag) {
