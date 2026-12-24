@@ -69,6 +69,20 @@ Use o endereço HTTPS do workspace ou de uma página do Olympus.	Use the HTTPS a
 Voltar	Back
 Cifrada neste aparelho, guardada no seu Drive	Encrypted on this device, kept in your Drive
 A Arca foi trancada depois de 10 minutos sem uso.	The Arca was locked after 10 minutes of inactivity.
+＋ Arquivos	＋ Files
+＋ Pasta	＋ Folder
+Renomear pasta	Rename folder
+Apagar pasta	Delete folder
+Dê um nome à pasta.	Name the folder.
+Esvazie a pasta antes de apagar.	Empty the folder before deleting it.
+Esta pasta está vazia.	This folder is empty.
+Pasta · {} itens	Folder · {} items
+Pasta · 1 item	Folder · 1 item
+Guardando {} de {}…	Saving {} of {}…
+{} arquivos guardados.	{} files saved.
+{}: não foi possível ler	{}: could not be read
+{}: está vazio	{}: is empty
+{}: passa de 10 MB	{}: is over 10 MB
 Abrindo a Arca…	Opening the Arca…
 Item ilegível	Unreadable item
 A Arca guarda os arquivos cifrados numa pasta do seu Drive. Conecte a conta Google ao Olympus uma vez.	The Arca keeps encrypted files in a folder of your Drive. Connect the Google account to Olympus once.
