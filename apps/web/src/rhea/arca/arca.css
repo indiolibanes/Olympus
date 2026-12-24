@@ -89,3 +89,4 @@
 .arca-main .arca-notes textarea { font-family: var(--font-ui); }
 .arca-notes ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); gap: .6rem; margin: 0; padding: 0; list-style: none; }
 .arca-notes li { display: grid; align-content: start; gap: .4rem; min-inline-size: 0; }
+.arca-edit { display: grid; gap: .6rem; inline-size: 100%; }
