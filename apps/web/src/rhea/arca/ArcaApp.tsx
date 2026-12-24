@@ -164,7 +164,7 @@ export default function ArcaApp() {
   async function refresh() {
     const current = generation.current;
     const data = await load();
-    if (!key.current) return;
+    if (!key.current) return data;
     const list = await readEntries(data, key.current);
     if (current === generation.current) setEntries(list);
     return data;
