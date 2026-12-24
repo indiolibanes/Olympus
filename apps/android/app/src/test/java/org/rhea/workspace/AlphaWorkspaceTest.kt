@@ -38,7 +38,7 @@ class AlphaWorkspaceTest {
             AlphaDestination.IRIS_COLLECTION to "/iris/acervo", AlphaDestination.MEGA to "/mega",
             AlphaDestination.TELEGRAM to "/library", AlphaDestination.CLOUD to "/acervo",
             AlphaDestination.SCRINIUM to "/scrinium",
-            AlphaDestination.ARCA to "/arca",
+            AlphaDestination.ARCA to "/arca", AlphaDestination.IRIS_WALLPAPERS to "/iris/wallpapers",
         )
         assertEquals(AlphaDestination.entries.toSet(), paths.keys)
         paths.forEach { (destination, path) ->
