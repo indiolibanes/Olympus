@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'apps/android/**'
+      - 'apps/scrinium/plugin/**'
       - '.github/workflows/android-latest.yml'
   workflow_dispatch:
 

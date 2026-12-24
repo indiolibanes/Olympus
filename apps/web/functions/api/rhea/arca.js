@@ -12,7 +12,7 @@ const vaultName = 'vault.json';
 const sealOverhead = 28; // AES-GCM IV and tag.
 const maxHeader = 4096;
 const maxMeta = 4096;
-const maxPages = 5;
+const maxPages = 20;
 const fields = 'id,name,mimeType,parents,trashed,size,modifiedTime,createdTime,description,appProperties,ownedByMe,driveId';
 const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
   'Cross-Origin-Resource-Policy': 'same-origin' };

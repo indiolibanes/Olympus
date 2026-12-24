@@ -7,6 +7,7 @@ import {
 import Padlock3D from './Padlock3D';
 import Notes, { type Note } from './Notes';
 import Transfer from './Transfer';
+import { droppedFiles, folderMap, folderOf, folderPath, isFolder, trail, type Dropped } from './folders.mjs';
 
 // One colour per block, all dark enough for white text.
 const tones = ['#2f5bc0', '#8a4a12', '#27753c', '#66409a', '#a81f3a', '#0b6b63', '#74601c', '#12698f', '#41607a'];
@@ -16,6 +17,8 @@ const unlockTime = 1_800;
 // Small text files (keys, notes) can be copied as well as downloaded.
 const textName = /\.(txt|md|key|pem|pub|asc|json|env|ini|conf|yaml|yml|csv|log)$/i;
 const copyLimit = 200_000;
+// Files sent to the Drive at the same time.
+const uploadsAtOnce = 3;
 
 interface StoredItem { id: string; key: string; meta: string; modified: string }
 interface Listing { connected: boolean; account?: string; name?: string; vault?: VaultHeader | null; items?: StoredItem[] }
@@ -55,7 +58,12 @@ export default function ArcaApp() {
   const [adding, setAdding] = useState<'text' | 'file'>('text');
   const [confirming, setConfirming] = useState('');
   const [copied, setCopied] = useState(false);
-  const [picked, setPicked] = useState<File | null>(null);
+  const [picked, setPicked] = useState<File[]>([]);
+  // The folder being looked at; empty is the root.
+  const [folder, setFolder] = useState('');
+  // Text pasted outside any field, waiting for the new block form.
+  const [draft, setDraft] = useState('');
+  const textField = useRef<HTMLTextAreaElement>(null);
   const [dragging, setDragging] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
   const [category, setCategory] = useState<Category>('all');
@@ -107,7 +115,9 @@ export default function ArcaApp() {
     noteTexts.current.clear();
     setRecovery('');
     setFilter('');
-    setPicked(null);
+    setPicked([]);
+    setFolder('');
+    setDraft('');
     setConfirming('');
     setUnlocking(false);
     setBusy(false);
@@ -301,34 +311,206 @@ export default function ArcaApp() {
     });
   }
 
+  async function storeFolder(vault: CryptoKey, title: string, parent: string, uid = crypto.randomUUID() as string, replaces: string | null = null) {
+    const bytes = new TextEncoder().encode(title);
+    await store(vault, { kind: 'folder', title, size: bytes.length, uid, folder: parent || undefined }, bytes, replaces);
+    return uid;
+  }
+
+  /** Stores many files at once into the open folder, recreating any folders that were dropped. */
+  function addFiles(list: Dropped[], title = '') {
+    if (!list.length) return;
+    if (busy) return setStatus('Aguarde o envio em andamento terminar.');
+    const fits = list.filter(({ file }) => file.size > 0 && file.size <= maxItemBytes);
+    if (!fits.length) return setStatus(list.length === 1 && !list[0]!.file.size ? 'O arquivo está vazio.' : 'Cada item pode ter até 10 MB.');
+    const into = folder;
+    void run('Cifrando e guardando…', async current => {
+      const vault = key.current;
+      if (!vault) return;
+      const known = new Map<string, string>();
+      for (const entry of folders.values()) known.set(folderOf(entry, folders) + '\n' + entry.meta!.title, entry.meta!.uid!);
+      const jobs: { file: File; folder: string }[] = [];
+      // Folders first and one at a time, so two files never create the same one twice.
+      for (const { file, path } of fits) {
+        let parent = into;
+        for (const name of path) {
+          if (current !== generation.current) return;
+          let uid = known.get(parent + '\n' + name);
+          if (!uid) known.set(parent + '\n' + name, uid = await storeFolder(vault, name, parent));
+          parent = uid;
+        }
+        jobs.push({ file, folder: parent });
+      }
+      const queue = jobs.values();
+      const failed: string[] = [];
+      let done = 0;
+      let last = '';
+      let stopped = false;
+      await Promise.all(Array.from({ length: uploadsAtOnce }, async () => {
+        for (const job of queue) {
+          if (stopped || current !== generation.current) return;
+          try {
+            const bytes = new Uint8Array(await job.file.arrayBuffer());
+            const name = job.file.name;
+            last = await store(vault, { kind: 'file', title: ((jobs.length === 1 && title) || name).slice(0, 120), name: name.slice(-160),
+              type: job.file.type.slice(0, 100), size: bytes.length, folder: job.folder || undefined }, bytes, null);
+            done += 1;
+          } catch (error) {
+            failed.push(job.file.name + ': ' + message(error));
+            // Signing in again is needed; the remaining files would fail the same way.
+            if (reconnectable.test(message(error))) stopped = true;
+          }
+          lastUse.current = Date.now();
+          if (current === generation.current && jobs.length > 1) setStatus('Guardando ' + done + ' de ' + jobs.length + '…');
+        }
+      }));
+      if (current !== generation.current) return;
+      setPicked([]);
+      const data = await refresh();
+      // One file opens its details, as before.
+      const saved = list.length === 1 ? data.items?.find(item => item.key === last) : undefined;
+      if (current === generation.current) open(saved?.id ?? '');
+      const left = list.length - fits.length;
+      return [done === 1 ? 'Guardado.' : done + ' arquivos guardados.',
+        left > 0 && (left === 1 ? '1 ficou de fora (vazio ou acima de 10 MB).' : left + ' ficaram de fora (vazios ou acima de 10 MB).'),
+        failed.length > 0 && failed.length + ' não foram enviados. ' + failed[0]].filter(Boolean).join(' ');
+    });
+  }
+
   function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const title = field(form, 'title').trim();
-    const file = adding === 'file' ? (form.elements.namedItem('file') as HTMLInputElement).files?.[0] : undefined;
-    const text = adding === 'text' ? field(form, 'text') : '';
-    if (adding === 'file' && !file) return setStatus('Escolha um arquivo.');
-    if (adding === 'text' && !title) return setStatus('Dê um nome ao bloco.');
-    if (adding === 'text' && !text) return setStatus('Escreva o conteúdo.');
-    const length = file ? file.size : new TextEncoder().encode(text).length;
-    if (length < 1) return setStatus('O arquivo está vazio.');
-    if (length > maxItemBytes) return setStatus('Cada item pode ter até 10 MB.');
+    if (adding === 'file') {
+      if (!picked.length) return setStatus('Escolha um arquivo.');
+      addFiles(picked.map(file => ({ file, path: [] })), title);
+      form.reset();
+      return;
+    }
+    const text = field(form, 'text');
+    if (!title) return setStatus('Dê um nome ao bloco.');
+    if (!text) return setStatus('Escreva o conteúdo.');
+    const bytes = new TextEncoder().encode(text);
+    if (bytes.length > maxItemBytes) return setStatus('Cada item pode ter até 10 MB.');
+    const into = folder;
     void run('Cifrando e guardando…', async current => {
       const vault = key.current;
       if (!vault) return;
-      const bytes = file ? new Uint8Array(await file.arrayBuffer()) : new TextEncoder().encode(text);
-      const meta: ItemMeta = file
-        ? { kind: 'file', title: (title || file.name).slice(0, 120), name: file.name.slice(-160), type: file.type.slice(0, 100), size: length }
-        : { kind: 'text', title: title.slice(0, 120), size: length };
-      if (current !== generation.current) return;
-      const sent = await store(vault, meta, bytes, null);
-      if (current === generation.current) { form.reset(); setPicked(null); }
+      const sent = await store(vault, { kind: 'text', title: title.slice(0, 120), size: bytes.length, folder: into || undefined }, bytes, null);
+      if (current === generation.current) form.reset();
       // The server gives the stored file its own id; the key is how it is found again.
       const saved = (await refresh()).items?.find(item => item.key === sent);
       if (current === generation.current && saved) open(saved.id);
       return 'Guardado.';
     });
   }
+
+  function createFolder(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const title = field(form, 'folder').trim().slice(0, 120);
+    if (!title) return setStatus('Dê um nome à pasta.');
+    const parent = folder;
+    void run('Criando a pasta…', async current => {
+      const vault = key.current;
+      if (!vault) return;
+      await storeFolder(vault, title, parent);
+      await refresh();
+      if (current === generation.current) { form.reset(); open(''); }
+      return 'Pasta criada.';
+    });
+  }
+
+  function renameFolder(event: FormEvent<HTMLFormElement>, entry: Entry) {
+    event.preventDefault();
+    const title = field(event.currentTarget, 'folder').trim().slice(0, 120);
+    if (!title) return setStatus('Dê um nome à pasta.');
+    void run('Renomeando…', async current => {
+      const vault = key.current;
+      if (!vault || !entry.meta) return;
+      await storeFolder(vault, title, entry.meta.folder ?? '', entry.meta.uid, entry.id);
+      await refresh();
+      if (current === generation.current) open('');
+      return 'Pasta renomeada.';
+    });
+  }
+
+  function removeFolder(entry: Entry) {
+    if (entries.some(item => item.id !== entry.id && item.meta?.folder === entry.meta?.uid)) return setStatus('Esvazie a pasta antes de apagar.');
+    if (confirming !== entry.id) return setConfirming(entry.id);
+    setConfirming('');
+    void run('Apagando…', async current => {
+      await trash(entry.id);
+      await refresh();
+      if (current === generation.current) { setFolder(entry.meta?.folder ?? ''); open(''); }
+      return 'Pasta movida para a lixeira do Google Drive.';
+    });
+  }
+
+  // Dropping or pasting anywhere on the open Arca stores the files in the current folder.
+  const incoming = useRef(addFiles);
+  incoming.current = addFiles;
+  const inVault = useRef(true);
+  inVault.current = category !== 'note' && category !== 'transfer';
+  useEffect(() => {
+    if (stage !== 'open') return;
+    const files = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes('Files');
+    // The transfer tab has its own drop field.
+    const elsewhere = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest('.arca-transfer'));
+    const over = (event: DragEvent) => {
+      if (!files(event) || elsewhere(event.target)) return;
+      // Without this a drop would leave the page and lose the unlocked Arca.
+      event.preventDefault();
+      setDragging(inVault.current);
+    };
+    const leave = (event: DragEvent) => { if (!event.relatedTarget) setDragging(false); };
+    const drop = (event: DragEvent) => {
+      if (!files(event) || elsewhere(event.target) || !event.dataTransfer) return;
+      event.preventDefault();
+      setDragging(false);
+      lastUse.current = Date.now();
+      if (!inVault.current) return setStatus('Abra Itens, Blocos ou Arquivos para soltar arquivos.');
+      void droppedFiles(event.dataTransfer).then(list => incoming.current(list)).catch(() => setStatus('Não foi possível ler o que foi solto.'));
+    };
+    const paste = (event: ClipboardEvent) => {
+      if (!inVault.current || elsewhere(event.target)) return;
+      const pasted = Array.from(event.clipboardData?.files ?? []);
+      if (pasted.length) {
+        event.preventDefault();
+        const stamp = new Date().toLocaleString('pt-BR').replace(/[/:]/g, '-').replace(',', '');
+        // Screenshots arrive as "image.png"; a time keeps them apart.
+        incoming.current(pasted.map(file => ({ path: [], file: file.name === 'image.png' ? new File([file], 'Colado ' + stamp + '.png', { type: file.type }) : file })));
+        return;
+      }
+      const typing = event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]');
+      const text = event.clipboardData?.getData('text/plain') ?? '';
+      if (typing || !text) return;
+      event.preventDefault();
+      setAdding('text');
+      open('new');
+      setDraft(text);
+    };
+    addEventListener('dragenter', over);
+    addEventListener('dragover', over);
+    addEventListener('dragleave', leave);
+    addEventListener('drop', drop);
+    addEventListener('paste', paste);
+    return () => {
+      removeEventListener('dragenter', over);
+      removeEventListener('dragover', over);
+      removeEventListener('dragleave', leave);
+      removeEventListener('drop', drop);
+      removeEventListener('paste', paste);
+      setDragging(false);
+    };
+  }, [stage]);
+  useEffect(() => {
+    const area = textField.current;
+    if (!draft || !area) return;
+    area.value = area.value ? area.value + '\n' + draft : draft;
+    area.focus();
+    setDraft('');
+  }, [draft, adding, pane]);
 
   async function content(entry: Entry): Promise<Uint8Array> {
     const vault = key.current;
@@ -355,6 +537,7 @@ export default function ArcaApp() {
     const form = event.currentTarget;
     const title = field(form, 'title').trim().slice(0, 120);
     const text = editing?.text == null ? null : field(form, 'text');
+    const into = field(form, 'into') || undefined;
     if (!title) return setStatus('Dê um nome ao item.');
     if (text === '') return setStatus('Escreva o conteúdo.');
     if (text !== null && new TextEncoder().encode(text).length > maxItemBytes) return setStatus('Cada item pode ter até 10 MB.');
@@ -363,7 +546,7 @@ export default function ArcaApp() {
       if (!vault || !entry.meta) return;
       const bytes = text === null ? await content(entry) : new TextEncoder().encode(text);
       if (current !== generation.current) return;
-      const sent = await store(vault, { ...entry.meta, title, size: bytes.length }, bytes, entry.id);
+      const sent = await store(vault, { ...entry.meta, title, size: bytes.length, folder: into }, bytes, entry.id);
       const saved = (await refresh()).items?.find(item => item.key === sent);
       if (current === generation.current) open(saved?.id ?? '');
       return 'Alterações salvas.';
@@ -456,14 +639,21 @@ export default function ArcaApp() {
 
   const secretProps = { autoComplete: 'off', spellCheck: false, autoCapitalize: 'off', autoCorrect: 'off' };
   const matches = (value: string) => value.toLocaleLowerCase('pt-BR').includes(filter.toLocaleLowerCase('pt-BR'));
-  const shown = entries.filter(entry => !entry.meta?.note && (category === 'all' || entry.meta?.kind === category) && matches(entry.meta?.title ?? ''));
-  const selected = entries.find(entry => entry.id === pane && !entry.meta?.note);
+  const folders = folderMap(entries);
+  const items = entries.filter(entry => !entry.meta?.note && !isFolder(entry));
+  // Searching looks through every folder; otherwise only the open one is listed.
+  const here = (entry: Entry) => filter ? matches(entry.meta?.title ?? '') : folderOf(entry, folders) === folder;
+  const shown = items.filter(entry => (category === 'all' || entry.meta?.kind === category) && here(entry));
+  const shownFolders = [...folders.values()].filter(here);
+  const openFolder = folders.get(folder);
+  const selected = items.find(entry => entry.id === pane);
+  const inside = (uid: string) => entries.filter(entry => !entry.meta?.note && entry.meta?.folder === uid).length;
   const meta = selected?.meta;
   const copyable = Boolean(meta && meta.size <= copyLimit && (meta.kind === 'text' || textName.test(meta.name ?? '')));
   // By position among all items, so neighbours differ and filtering does not repaint them.
-  const tone = (id: string) => tones[entries.filter(entry => !entry.meta?.note).findIndex(entry => entry.id === id) % tones.length];
+  const tone = (id: string) => tones[items.findIndex(entry => entry.id === id) % tones.length];
   const vaultView = category !== 'note' && category !== 'transfer';
-  const paneOpen = vaultView && (pane === 'new' || pane === 'settings' || Boolean(selected));
+  const paneOpen = vaultView && (['new', 'settings', 'folder', 'rename'].includes(pane) || Boolean(selected));
   const kind = (item: ItemMeta | null) => !item ? 'Ilegível' : item.kind === 'file' ? 'Arquivo' : 'Bloco';
   const icon = (item: ItemMeta | null) => !item ? '?' : item.kind === 'file' ? '📎' : '🔑';
 
@@ -519,6 +709,7 @@ export default function ArcaApp() {
           <div className="arca-bar">
             <label className="arca-search">Procurar<input ref={search} type="search" value={filter} placeholder="Nome do item ( / )" onChange={event => setFilter(event.target.value)} {...secretProps} /></label>
             {vaultView && <button type="button" className="arca-button arca-primary" aria-pressed={pane === 'new'} onClick={() => open('new')}>+ Novo</button>}
+            {vaultView && <button type="button" className="arca-button" aria-pressed={pane === 'folder'} onClick={() => open('folder')}>+ Pasta</button>}
             {vaultView && <button type="button" className="arca-button" aria-pressed={pane === 'settings'} onClick={() => open('settings')}>Ajustes</button>}
             {copied && <button type="button" className="arca-button" onClick={clearClipboard}>Limpar área de transferência</button>}
             <button type="button" className="arca-button" onClick={() => {
@@ -543,20 +734,49 @@ export default function ArcaApp() {
               keepAwake={() => { lastUse.current = Date.now(); }} />
           </div>
 
+          {vaultView && !filter && openFolder && (
+            <nav className="arca-trail" aria-label="Pasta atual">
+              <button type="button" className="arca-button" onClick={() => { setFolder(''); open(''); }}>Arca</button>
+              {trail(folder, folders).map(entry => (
+                <button key={entry.id} type="button" className="arca-button" aria-current={entry.meta!.uid === folder}
+                  onClick={() => { setFolder(entry.meta!.uid!); open(''); }}>{entry.meta!.title}</button>
+              ))}
+              <span className="arca-actions">
+                <button type="button" className="arca-button" aria-pressed={pane === 'rename'} onClick={() => open('rename')}>Renomear pasta</button>
+                <button type="button" className="arca-button arca-danger" disabled={busy} onClick={() => removeFolder(openFolder)}>
+                  {confirming === openFolder.id ? 'Confirmar exclusão' : 'Apagar pasta'}
+                </button>
+              </span>
+            </nav>
+          )}
+
+          {dragging && <div className="arca-overlay" aria-hidden="true"><p>Solte para guardar em <strong>{openFolder?.meta?.title ?? 'Arca'}</strong></p></div>}
+
           <div className="arca-split" hidden={!vaultView} data-pane={paneOpen}>
             <ul className="arca-list">
+              {shownFolders.map(entry => (
+                <li key={entry.id}>
+                  <button type="button" className="arca-row arca-folder" onClick={() => { setFolder(entry.meta!.uid!); setFilter(''); open(''); }}>
+                    <span aria-hidden="true">📁</span>
+                    <span className="arca-item">
+                      <strong>{entry.meta!.title}</strong>
+                      <small>Pasta · {inside(entry.meta!.uid!)} {inside(entry.meta!.uid!) === 1 ? 'item' : 'itens'}</small>
+                    </span>
+                  </button>
+                </li>
+              ))}
               {shown.map(entry => (
                 <li key={entry.id}>
                   <button type="button" className="arca-row" style={{ background: tone(entry.id) }} aria-current={pane === entry.id} onClick={() => open(entry.id)}>
                     <span aria-hidden="true">{icon(entry.meta)}</span>
                     <span className="arca-item">
                       <strong>{entry.meta?.title ?? 'Item que não pôde ser decifrado'}</strong>
-                      {entry.meta && <small>{kind(entry.meta)} · {size(entry.meta.size)}</small>}
+                      {entry.meta && <small>{kind(entry.meta)} · {size(entry.meta.size)}{filter && folderOf(entry, folders) && ' · ' + folderPath(folderOf(entry, folders), folders)}</small>}
                     </span>
                   </button>
                 </li>
               ))}
-              {!shown.length && <li className="arca-empty">{filter ? 'Nada com esse nome.' : 'Nada guardado aqui ainda. Toque em + Novo.'}</li>}
+              {!shown.length && !shownFolders.length && <li className="arca-empty">{filter ? 'Nada com esse nome.' : 'Nada guardado aqui ainda. Toque em + Novo, arraste arquivos ou cole com Ctrl+V.'}</li>}
             </ul>
 
             <div className="arca-pane" ref={paneRef}>
@@ -566,6 +786,10 @@ export default function ArcaApp() {
                 <form key={selected.id} className="arca-card arca-edit" onSubmit={event => saveEdit(event, selected)} aria-label={'Editar ' + meta.title}>
                   <label>Nome<input type="text" name="title" defaultValue={meta.title} maxLength={120} {...secretProps} /></label>
                   {editing.text !== null && <label>Conteúdo<textarea name="text" rows={8} defaultValue={editing.text} {...secretProps} /></label>}
+                  <label>Pasta<select name="into" defaultValue={folderOf(selected, folders)}>
+                    <option value="">Arca (raiz)</option>
+                    {[...folders.keys()].map(uid => <option key={uid} value={uid}>{folderPath(uid, folders)}</option>)}
+                  </select></label>
                   <div className="arca-actions">
                     <button type="submit" className="arca-button arca-primary" disabled={busy}>Salvar</button>
                     <button type="button" className="arca-button" disabled={busy} onClick={() => setEditing(null)}>Cancelar</button>
@@ -591,31 +815,38 @@ export default function ArcaApp() {
                 </section>
               ))}
 
+              {pane === 'folder' && (
+                <form className="arca-card" onSubmit={createFolder}>
+                  <h2>Nova pasta</h2>
+                  <label>Nome da pasta<input type="text" name="folder" maxLength={120} autoFocus {...secretProps} /></label>
+                  <button type="submit" className="arca-button arca-primary" disabled={busy}>Criar pasta</button>
+                </form>
+              )}
+
+              {pane === 'rename' && openFolder && (
+                <form key={openFolder.id} className="arca-card" onSubmit={event => renameFolder(event, openFolder)}>
+                  <h2>Renomear pasta</h2>
+                  <label>Nome da pasta<input type="text" name="folder" maxLength={120} defaultValue={openFolder.meta!.title} {...secretProps} /></label>
+                  <button type="submit" className="arca-button arca-primary" disabled={busy}>Salvar</button>
+                </form>
+              )}
+
               {/* Kept mounted so that looking at another item does not lose what was typed. */}
               <form className="arca-card" onSubmit={add} hidden={pane !== 'new'}>
                 <h2>Novo item</h2>
                 <div className="arca-tabs" role="group" aria-label="Tipo de item">
-                  <button type="button" className="arca-button" aria-pressed={adding === 'text'} onClick={() => { setAdding('text'); setPicked(null); }}>Bloco de texto</button>
-                  <button type="button" className="arca-button" aria-pressed={adding === 'file'} onClick={() => setAdding('file')}>Arquivo</button>
+                  <button type="button" className="arca-button" aria-pressed={adding === 'text'} onClick={() => { setAdding('text'); setPicked([]); }}>Bloco de texto</button>
+                  <button type="button" className="arca-button" aria-pressed={adding === 'file'} onClick={() => setAdding('file')}>Arquivos</button>
                 </div>
-                <label>{adding === 'file' ? 'Nome (opcional)' : 'Nome'}<input type="text" name="title" maxLength={120} {...secretProps} /></label>
+                <label>{adding === 'file' ? 'Nome (opcional, para um arquivo só)' : 'Nome'}<input type="text" name="title" maxLength={120} disabled={adding === 'file' && picked.length > 1} {...secretProps} /></label>
                 {adding === 'text'
-                  ? <label key="text">Conteúdo<textarea name="text" rows={4} {...secretProps} /></label>
-                  : <label key="file" className="arca-drop" data-over={dragging}
-                      onDragOver={event => { event.preventDefault(); setDragging(true); }}
-                      onDragLeave={() => setDragging(false)}
-                      onDrop={event => {
-                        event.preventDefault();
-                        setDragging(false);
-                        const input = event.currentTarget.querySelector('input');
-                        if (!input || !event.dataTransfer.files.length) return;
-                        input.files = event.dataTransfer.files;
-                        setPicked(input.files[0] ?? null);
-                      }}>
-                      Arraste um arquivo para cá ou escolha (até 10 MB)
-                      <input type="file" name="file" onChange={event => setPicked(event.target.files?.[0] ?? null)} />
-                      {picked && <small role="status" data-large={picked.size > maxItemBytes}>
-                        {picked.name} · {size(picked.size)}{picked.size > maxItemBytes && ' · passa do limite de 10 MB'}
+                  ? <label key="text">Conteúdo<textarea ref={textField} name="text" rows={4} {...secretProps} /></label>
+                  : <label key="file" className="arca-drop" data-over={dragging}>
+                      Escolha vários arquivos, arraste arquivos ou pastas para a página, ou cole com Ctrl+V (até 10 MB cada)
+                      <input type="file" name="file" multiple onChange={event => setPicked(Array.from(event.target.files ?? []))} />
+                      {picked.length > 0 && <small role="status" data-large={picked.some(file => file.size > maxItemBytes)}>
+                        {picked.length === 1 ? picked[0]!.name + ' · ' + size(picked[0]!.size) : picked.length + ' arquivos · ' + size(picked.reduce((sum, file) => sum + file.size, 0))}
+                        {picked.some(file => file.size > maxItemBytes) && ' · o que passa de 10 MB fica de fora'}
                       </small>}
                     </label>}
                 <button type="submit" className="arca-button arca-primary" disabled={busy}>Guardar na Arca</button>
