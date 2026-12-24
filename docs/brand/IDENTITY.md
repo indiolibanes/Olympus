@@ -41,6 +41,17 @@ switch using that concept needs a visible, keyboard-accessible control and
 an immediate text swap when reduced motion is active. The workspace
 currently uses Brazilian Portuguese interface labels.
 
+## Module marks
+
+Íris, Scrinium, Arca and Nuvem each have a still mark and an animated one in
+[`brands`](../../apps/web/public/rhea-ui/brands). The animated files are used on
+the home pages, in navigation and in the README, and stop under reduced motion.
+The RHEA lamp face has its own animated copy there too.
+
+Nuvem is a cloud inside a light blue ring, with two arrows rising into it
+(`#112f44`, `#7fe0ee`, `#f0fcff`). It replaces the Telegram mark that the Olympus
+cloud used to borrow; the Telegram mark now stands only for Telegram.
+
 ## Íris mark
 
 Íris is the RHEA module that gathers gallery images and names the characters

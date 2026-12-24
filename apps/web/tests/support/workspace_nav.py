@@ -11,7 +11,7 @@ LINKS = [
     ('/olympus/scrinium', 'Scrinium', ['scrinium']),
     ('/olympus/iris', 'Íris', ['iris']),
     ('/olympus/library', 'Telegram', ['telegram']),
-    ('/olympus/acervo', 'Nuvem', ['telegram']),
+    ('/olympus/acervo', 'Nuvem', ['cloud']),
     ('/olympus/mega', 'MEGA', ['mega']),
 ]
 # The other layout's width, used to resize without reloading.
