@@ -195,3 +195,23 @@ test('Pixiv validates only the image signature and preserves a large first chunk
   valid = false;
   assert.equal((await call({ mode: 'file', token, resume: true })).status, 415);
 });
+
+test('Pixiv lists every work ID of an artist without reading each work, for collection comparison', async () => {
+  const original = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async href => {
+    const url = new URL(href);
+    calls.push(url.pathname);
+    if (url.pathname === '/ajax/user/42/profile/all') return response({ illusts: { 99: null, 101: null }, manga: [] });
+    assert.equal(url.pathname, '/ajax/user/42');
+    return response({ name: '画家' });
+  };
+  try {
+    const listed = await (await call({ mode: 'pixiv-works', user: '42' })).json();
+    assert.deepEqual(listed, { id: '42', name: '画家', works: ['101', '99'] });
+    assert.deepEqual(calls, ['/ajax/user/42/profile/all', '/ajax/user/42']);
+    for (const user of ['0', '42/../1', 42]) assert.equal((await call({ mode: 'pixiv-works', user })).status, 400);
+    assert.equal((await call({ mode: 'pixiv-works', user: '42' }, '')).status, 401);
+    assert.equal(calls.length, 2);
+  } finally { globalThis.fetch = original; }
+});
