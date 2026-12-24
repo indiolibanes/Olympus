@@ -150,6 +150,7 @@ internal class IrisDrive(private val drive: NativeDrive) {
         val result = mutableMapOf<String, DriveItem>()
         children.only("Danbooru", "Illusts")?.let { result["Danbooru"] = it }
         children.only("Shaft", "Illusts")?.let { shaft ->
+            result["Shaft"] = shaft
             val inner = folderPages(shaft.id)
             inner.only("Illusts", "Illusts/Shaft")?.let { result["Shaft/Illusts"] = it }
             inner.only("Ugoira", "Illusts/Shaft")?.let { result["Shaft/Ugoira"] = it }
@@ -158,6 +159,15 @@ internal class IrisDrive(private val drive: NativeDrive) {
     }
 
     private fun headers() = mapOf("X-Rhea-Account" to account)
+
+    /** Shaft/Ugoira is made on the first animation instead of being required beforehand. */
+    private suspend fun newAnimationFolder(branch: String): DriveItem? {
+        val shaft = library()["Shaft"].takeIf { branch == "Shaft/Ugoira" } ?: return null
+        val id = access.request("/api/rhea/mobile-drive-folder",
+            JSONObject().put("account", account).put("parent", shaft.id).put("name", "Ugoira")).getString("id")
+        return DriveItem(id, "Ugoira", "application/vnd.google-apps.folder", null, null)
+            .also { branches = library() + (branch to it) }
+    }
 
     /** The artist folder an item belongs to, created when the artist is new. */
     private suspend fun destination(item: IrisItem, mime: String): String {
@@ -169,7 +179,8 @@ internal class IrisDrive(private val drive: NativeDrive) {
             mime == "image/gif" -> "Shaft/Ugoira"
             else -> "Shaft/Illusts"
         }
-        val root = library()[branch] ?: throw IOException("A pasta Illusts/$branch precisa existir no Meu Drive.")
+        val root = library()[branch] ?: newAnimationFolder(branch)
+            ?: throw IOException("A pasta Illusts/$branch precisa existir no Meu Drive.")
         val key = branch + "|" + (pixiv ?: artist.name.trim().lowercase(Locale.ROOT))
         folders[key]?.let { return it }
         val known = mappings ?: access.request("/api/rhea/mobile-drive-iris-targets", JSONObject(), headers())

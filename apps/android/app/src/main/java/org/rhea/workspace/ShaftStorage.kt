@@ -32,6 +32,9 @@ internal data class ShaftDocument(
     val renamable get() = flags and Document.FLAG_SUPPORTS_RENAME != 0
 }
 
+/** A file that has identical twins; [folder] is its artist folder, or null in the selected folder. */
+internal data class ShaftCopy(val id: String, val name: String, val size: Long, val folder: String?)
+
 internal data class ShaftScan(
     val documents: Map<String, ShaftDocument>,
     val entries: List<ShaftEntry>,
@@ -41,6 +44,8 @@ internal data class ShaftScan(
     val legacyLayout: Boolean,
     val sourceLabel: String,
     val destinationLabel: String,
+    /** Sets of identical files, each with the one worth keeping first. */
+    val duplicates: List<List<ShaftCopy>> = emptyList(),
 ) {
     val ready = entries.filter { it.disposition == ShaftDisposition.READY }
 }
@@ -78,6 +83,7 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
         val titles = mutableMapOf<String, Set<String>>()
         val authors = mutableMapOf<String, MutableSet<String>>()
         val organized = mutableListOf<ShaftDocument>()
+        val artistOf = mutableMapOf<String, String>()
         // Each artist folder is one provider query; reading a few at a time is what makes large libraries open fast.
         val artistFolders = destinationChildren.filter { artistId(it.name) != null }
         val gate = Semaphore(6)
@@ -97,7 +103,10 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
             val contents = listed.getValue(folder.id)
             titles[folder.name] = contents.map { it.name.lowercase(Locale.ROOT) }.toSet()
             for (item in contents) {
-                if (!item.directory && isShaftImage(item.name)) organized.add(item)
+                if (!item.directory && isShaftImage(item.name)) {
+                    organized.add(item)
+                    artistOf[item.id] = folder.name
+                }
                 val work = if (item.directory) null else artworkId(item.name)
                 if (work != null && work in wanted) authors.getOrPut(work) { mutableSetOf() }.add(owner)
             }
@@ -107,10 +116,11 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
         val lookup = resolveShaftAuthors(context, (wanted - authors.keys) + metadataWanted, shouldPause, metadataWanted, onProgress)
         onPhase(ShaftScanPhase.COMPARING, files.size)
         val scanContext = currentCoroutineContext()
-        val copies = redundantCopies(files, organized, ShaftDocument::name, ShaftDocument::size) { file ->
+        val identical = identicalGroups(files, organized, ShaftDocument::name, ShaftDocument::size) { file ->
             scanContext.ensureActive()
-            runCatching { resolver.openInputStream(document(file.id))?.use(::contentHash) }.getOrNull()
+            hashOf(file.id)
         }
+        val copies = redundantNames(identical, ShaftDocument::name)
         onPhase(ShaftScanPhase.PAGES, files.size)
         val unnamed = files.mapNotNull { file ->
             val manual = manualPixivName(file.name)
@@ -122,13 +132,44 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
         val pages = resolveShaftPages(context, unnamed, shouldPause, onProgress)
         onPhase(ShaftScanPhase.PLANNING, files.size)
         val index = ShaftIndex(folders, titles, authors)
-        val duplicates = files.groupingBy { it.name.lowercase(Locale.ROOT) }.eachCount()
+        val sameName = files.groupingBy { it.name.lowercase(Locale.ROOT) }.eachCount()
         val entries = planShaftFiles(files.map(ShaftDocument::name).sorted(), index, lookup.authors, lookup.unavailable, normalizeManual = true,
             pages = pages, duplicates = copies, keepUncertainName = true)
-            .map { entry -> if (duplicates.getValue(entry.name.lowercase(Locale.ROOT)) > 1)
+            .map { entry -> if (sameName.getValue(entry.name.lowercase(Locale.ROOT)) > 1)
                 entry.copy(disposition = ShaftDisposition.COLLISION) else entry }
         ShaftScan(files.associateBy(ShaftDocument::name), entries, lookup.pause, tree.toString(),
-            layout.sourceId, layout.legacy, layout.sourceLabel, layout.destinationLabel)
+            layout.sourceId, layout.legacy, layout.sourceLabel, layout.destinationLabel,
+            identical.map { group ->
+                group.map { ShaftCopy(it.item.id, it.item.name, it.item.size ?: 0, artistOf[it.item.id]) }
+            }.sortedBy { it.first().name.lowercase(Locale.ROOT) })
+    }
+
+    private fun hashOf(id: String): String? =
+        runCatching { resolver.openInputStream(document(id))?.use(::contentHash) }.getOrNull()
+
+    /**
+     * Permanently deletes the chosen copies. Each one goes only after a copy that stays has just been
+     * read again and found identical, so the last copy of a picture can never be removed here.
+     */
+    suspend fun deleteCopies(groups: List<List<ShaftCopy>>, chosen: Set<String>, shouldPause: () -> Boolean,
+        onProgress: suspend (Int, Int) -> Unit): ShaftOutcome = withContext(Dispatchers.IO) {
+        val total = groups.sumOf { group -> group.count { it.id in chosen } }
+        var deleted = 0
+        var failed = 0
+        var done = 0
+        for (group in groups) {
+            val (leaving, staying) = group.partition { it.id in chosen }
+            if (leaving.isEmpty()) continue
+            val kept = staying.mapNotNullTo(mutableSetOf()) { hashOf(it.id) }
+            for (copy in leaving) {
+                currentCoroutineContext().ensureActive()
+                if (shouldPause()) return@withContext ShaftOutcome(deleted, 0, failed, paused = true)
+                val hash = hashOf(copy.id)
+                if (hash != null && hash in kept && delete(copy.id)) deleted++ else failed++
+                onProgress(++done, total)
+            }
+        }
+        ShaftOutcome(deleted, 0, failed)
     }
 
     private fun imageBounds(file: ShaftDocument): Pair<Int, Int>? = runCatching {

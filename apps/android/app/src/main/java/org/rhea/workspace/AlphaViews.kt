@@ -89,6 +89,7 @@ internal val AlphaSkin.themeRes: Int
         AlphaSkin.TELEGRAM -> R.style.RheaAlphaTelegram
         AlphaSkin.CLOUD -> R.style.RheaAlphaCloud
         AlphaSkin.FILES -> R.style.RheaAlphaFiles
+        AlphaSkin.PIXIV -> R.style.RheaAlphaPixiv
     }
 
 /** Fades a list of views in one after another, as if each window settled into place. */

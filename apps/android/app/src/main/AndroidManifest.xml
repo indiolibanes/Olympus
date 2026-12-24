@@ -3,6 +3,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Opening the Arca with a fingerprint or face. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Apps the module cards open directly. -->
     <queries>
         <package android:name="md.obsidian" />
@@ -36,9 +38,14 @@
         <activity android:name=".MainActivity" android:exported="false" />
         <activity android:name=".ShaftMigrationActivity" android:exported="false"
             android:enableOnBackInvokedCallback="true"
-            android:theme="@style/RheaAlphaFiles" />
+            android:theme="@style/RheaAlphaPixiv" />
+        <activity android:name=".ShaftDuplicatesActivity" android:exported="false"
+            android:theme="@style/RheaAlphaPixiv" />
+        <activity android:name=".DriveCrossActivity" android:exported="false"
+            android:theme="@style/RheaAlphaDrive" />
         <activity android:name=".LibraryChooserActivity" android:exported="false" android:theme="@style/RheaAlpha" />
         <activity android:name=".NativeMegaActivity" android:exported="false" android:theme="@style/RheaAlphaMega" />
+        <activity android:name=".MegaSoonActivity" android:exported="false" android:theme="@style/RheaAlphaMega" />
         <activity android:name=".IrisActivity" android:exported="true" android:launchMode="singleTop"
             android:theme="@style/RheaAlphaIris">
             <intent-filter>
