@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <style>
+.blades{transform-origin:24px 24px;animation:turn 9s cubic-bezier(.6,0,.3,1) infinite}
+.eye{transform-origin:24px 24px;animation:shut 4.5s ease-in-out infinite}
+.glint{animation:glint 4.5s ease-in-out infinite}
+@keyframes turn{0%{transform:rotate(0)}60%,100%{transform:rotate(360deg)}}
+@keyframes shut{0%,62%,100%{transform:scale(1) rotate(0)}76%{transform:scale(.86) rotate(-14deg)}}
+@keyframes glint{50%{opacity:.15}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+  <defs>
+    <linearGradient id="iris-ring" x1="7" y1="5" x2="43" y2="45" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ead7ff"/>
+      <stop offset=".51" stop-color="#c4a2ff"/>
+      <stop offset="1" stop-color="#8debff"/>
+    </linearGradient>
+  </defs>
+  <circle cx="24" cy="24" r="22" fill="#30204f"/>
+  <circle cx="24" cy="24" r="20.9" stroke="url(#iris-ring)" stroke-width="1.6"/>
+  <g class="eye"><g class="blades">
+  <g stroke="#30204f" stroke-width="2" stroke-linejoin="round" paint-order="stroke">
+    <path fill="#f4c6ff" d="M24 31.39 11.71 38.49A19 19 0 0 1 5.31 20.6Z"/>
+    <path fill="#d6b0ff" d="M17.6 27.7 5.31 20.6A19 19 0 0 1 17.6 6.11Z"/>
+    <path fill="#b4a4ff" d="M17.6 20.3V6.11A19 19 0 0 1 36.29 9.51Z"/>
+    <path fill="#92b8ff" d="M24 16.61 36.29 9.51A19 19 0 0 1 42.69 27.4Z"/>
+    <path fill="#82dcff" d="M30.4 20.3 42.69 27.4A19 19 0 0 1 30.4 41.89Z"/>
+    <path fill="#9af0d8" d="M30.4 27.7V41.89A19 19 0 0 1 11.71 38.49Z"/>
+  </g>
+  </g></g>
+  <circle class="glint" cx="22.1" cy="22.1" r="1.35" fill="#fff"/>
+</svg>

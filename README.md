@@ -29,10 +29,10 @@ Olympus is software you deploy in your own infrastructure—not a hosted service
 ## Integrations
 
 <p align="center">
-  <a href="https://indiolibanes.dev/olympus/"><img alt="RHEA" src="docs/brand/rhea-face.png" height="36"></a>&nbsp;&nbsp;
-  <a href="#íris"><img alt="Íris" src="docs/brand/iris-mark.svg" height="36"></a>&nbsp;&nbsp;
-  <a href="#scrinium"><img alt="Scrinium" src="apps/web/public/rhea-ui/brands/scrinium.svg" height="36"></a>&nbsp;&nbsp;
-  <a href="#arca"><img alt="Arca" src="apps/web/public/rhea-ui/brands/arca.svg" height="36"></a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="https://indiolibanes.dev/olympus/"><img alt="RHEA" src="docs/brand/rhea-icon-animated.svg" height="36"></a>&nbsp;&nbsp;
+  <a href="#íris"><img alt="Íris" src="apps/web/public/rhea-ui/brands/iris-animated.svg" height="36"></a>&nbsp;&nbsp;
+  <a href="#scrinium"><img alt="Scrinium" src="apps/web/public/rhea-ui/brands/scrinium-animated.svg" height="36"></a>&nbsp;&nbsp;
+  <a href="#arca"><img alt="Arca" src="apps/web/public/rhea-ui/brands/arca-animated.svg" height="36"></a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
   <a href="https://telegram.org/"><img alt="Telegram" src="apps/web/public/rhea-ui/brands/telegram.svg" height="36"></a>&nbsp;&nbsp;
   <a href="https://mega.io/"><img alt="MEGA" src="apps/web/public/rhea-ui/brands/mega.svg" height="36"></a>&nbsp;&nbsp;
   <a href="https://drive.google.com/"><img alt="Google Drive" src="apps/web/public/rhea-ui/brands/drive.svg" height="36"></a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
@@ -64,7 +64,7 @@ RHEA is the face of the workspace, Íris is its visual discovery and organizatio
 ## Íris
 
 <p align="center">
-  <img src="docs/brand/iris-mark.svg" alt="Íris — a six-blade iris diaphragm with a rainbow gradient on a violet disc" width="120" height="120">
+  <img src="apps/web/public/rhea-ui/brands/iris-animated.svg" alt="Íris — a six-blade iris diaphragm with a rainbow gradient on a violet disc" width="120" height="120">
 </p>
 
 <p align="center"><strong>Discover, recognize and organize illustrations.</strong></p>
@@ -82,7 +82,7 @@ See the [Íris implementation](apps/web/src/rhea/iris), [ZIP checkpoint implemen
 ## Scrinium
 
 <p align="center">
-  <img src="apps/web/public/rhea-ui/brands/scrinium.svg" alt="Scrinium mark" width="96" height="96">
+  <img src="apps/web/public/rhea-ui/brands/scrinium-animated.svg" alt="Scrinium mark" width="96" height="96">
 </p>
 
 Scrinium, at `/olympus/scrinium`, explains how encrypted copies of an Obsidian vault travel to Google Drive. The Scrinium plugin prepares or restores each `.zip.age` copy on the device and manages the Drive authorization.
@@ -90,7 +90,7 @@ Scrinium, at `/olympus/scrinium`, explains how encrypted copies of an Obsidian v
 ## Arca
 
 <p align="center">
-  <img src="apps/web/public/rhea-ui/brands/arca.svg" alt="Arca mark: a chest with a keyhole inside a gold ring" width="96" height="96">
+  <img src="apps/web/public/rhea-ui/brands/arca-animated.svg" alt="Arca mark: a chest with a keyhole inside a gold ring" width="96" height="96">
 </p>
 
 Arca, at `/olympus/arca`, is a small vault for the things you need quickly on a computer where you will not install anything: a password, a key file, a short note. It needs only the browser, your Cloudflare Access sign-in and the Drive connection the workspace already has. There is no new OAuth client, variable or Worker to configure.
@@ -294,9 +294,9 @@ See the [MCP gateway security contract](docs/mcp-gateway.md), [Library MCP propo
 ## Visual identity
 
 <p align="center">
-  <a href="docs/brand/olympus-mark.svg"><img alt="Olympus mark: a three-peak summit inside an open gold ring" src="docs/brand/olympus-mark.svg" height="96"></a>&nbsp;&nbsp;&nbsp;
-  <a href="docs/brand/rhea-mark.svg"><img alt="RHEA mark, the lamp face that Olympus grew from" src="docs/brand/rhea-mark.svg" height="96"></a>&nbsp;&nbsp;&nbsp;
-  <a href="docs/brand/iris-mark.svg"><img alt="Íris mark: a six-blade iris diaphragm" src="docs/brand/iris-mark.svg" height="96"></a>
+  <a href="docs/brand/olympus-mark.svg"><img alt="Olympus mark: a three-peak summit inside an open gold ring" src="docs/brand/olympus-mark-animated.svg" height="96"></a>&nbsp;&nbsp;&nbsp;
+  <a href="docs/brand/rhea-mark.svg"><img alt="RHEA mark, the lamp face that Olympus grew from" src="docs/brand/rhea-mark-animated.svg" height="96"></a>&nbsp;&nbsp;&nbsp;
+  <a href="docs/brand/iris-mark.svg"><img alt="Íris mark: a six-blade iris diaphragm" src="apps/web/public/rhea-ui/brands/iris-animated.svg" height="96"></a>
 </p>
 
 <p align="center"><strong>Olympus</strong> · <strong>Rhea</strong> · <strong>Íris</strong></p>
