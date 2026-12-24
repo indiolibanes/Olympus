@@ -344,7 +344,11 @@ class ArcaActivity : ModuleScreen() {
             alphaChip("Trancar", false) { lock("") },
             alphaChip("Trocar senha", false, ::changePassword),
             alphaChip("Novo código", false, ::renewCode),
-        ) + biometricChip()))
+        )))
+        addBiometricControl()
+        val draft = noteField("Escreva uma nota…", "")
+        content.alphaAdd(draft, 12)
+        content.alphaAdd(alphaButton("Guardar nota", primary = true) { saveNote(draft.text.toString(), null) }, 8)
         if (entries.isEmpty()) {
             content.alphaAdd(alphaPanel(22).apply {
                 addView(note("A Arca está vazia.").apply { gravity = Gravity.CENTER })
@@ -377,15 +381,77 @@ class ArcaActivity : ModuleScreen() {
         alphaCascade(rows)
     }
 
-    private fun biometricChip(): List<View> {
-        val binding = biometricBinding() ?: return emptyList()
-        if (!ArcaBiometrics.available(this)) return emptyList()
-        return listOf(if (ArcaBiometrics.saved(this, binding)) alphaChip("Desativar biometria", false) {
-            ArcaBiometrics.forget(this)
-            ArcaBiometrics.decline(this, binding)
-            render()
-            say("Biometria desativada neste aparelho.")
-        } else alphaChip("Ativar biometria", false, ::rememberWithBiometrics))
+    /** A full-width button, not a chip at the end of a row that scrolls out of sight. */
+    private fun addBiometricControl() {
+        val binding = biometricBinding() ?: return
+        val reason = ArcaBiometrics.unavailable(this)
+        when {
+            reason != null -> content.alphaAdd(note(reason), 8)
+            ArcaBiometrics.saved(this, binding) -> content.alphaAdd(alphaButton("Desativar biometria") {
+                ArcaBiometrics.forget(this)
+                ArcaBiometrics.decline(this, binding)
+                render()
+                say("Biometria desativada neste aparelho.")
+            }, 8)
+            else -> content.alphaAdd(alphaButton("Ativar desbloqueio por biometria", primary = true,
+                action = ::rememberWithBiometrics), 8)
+        }
+    }
+
+    private fun noteField(hint: String, value: String) = alphaField(hint).apply {
+        isSingleLine = false
+        minLines = 2
+        gravity = Gravity.TOP
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        setText(value)
+    }
+
+    private fun noteTitle(text: String) = text.trim().lineSequence().first().take(60)
+
+    /** The same shape the web Arca uses, so notes show up on both. */
+    private fun saveNote(text: String, replaces: String?) {
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        when {
+            text.isBlank() -> say("Escreva a nota.")
+            bytes.size > 200_000 -> say("A nota está longa demais. Guarde como arquivo.")
+            else -> store(JSONObject().put("kind", "text").put("title", noteTitle(text)).put("size", bytes.size)
+                .put("note", true), bytes, replaces)
+        }
+    }
+
+    /** Items never change in place: the edit is stored as a new one and the old one goes to the trash. */
+    private fun editEntry(entry: Entry, bytes: ByteArray) {
+        val editable = entry.kind == "text" && bytes.size <= 200_000
+        if (entry.note && !editable) {
+            say("A nota está longa demais. Guarde uma cópia como arquivo.")
+            return
+        }
+        val title = alphaField("Nome").apply { setText(entry.title) }
+        val text = noteField("Conteúdo", if (editable) String(bytes, Charsets.UTF_8) else "")
+        val fields = listOfNotNull(title.takeUnless { entry.note }, text.takeIf { editable })
+        val built = show(AlertDialog.Builder(this).setTitle(if (editable) "Editar" else "Renomear")
+            .setView(form(*fields.toTypedArray()))
+            .setNegativeButton("Cancelar", null).setPositiveButton("Salvar", null))
+        built.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val name = title.text.toString().trim().take(120)
+            val value = text.text.toString()
+            when {
+                entry.note && value.isBlank() -> text.error = "Escreva a nota."
+                !entry.note && name.isEmpty() -> title.error = "Dê um nome ao item."
+                editable && value.isEmpty() -> text.error = "Escreva o conteúdo."
+                editable && value.toByteArray(Charsets.UTF_8).size > 200_000 -> text.error = "O texto está longo demais. Guarde como arquivo."
+                else -> {
+                    built.dismiss()
+                    if (entry.note) saveNote(value, entry.item.id) else {
+                        val next = if (editable) value.toByteArray(Charsets.UTF_8) else bytes
+                        val meta = JSONObject().put("kind", entry.kind).put("title", name).put("size", next.size)
+                        if (entry.kind == "file") meta.put("name", entry.name).put("type", entry.type)
+                        store(meta, next, entry.item.id)
+                    }
+                }
+            }
+        }
     }
 
     private fun addText() {

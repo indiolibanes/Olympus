@@ -5,6 +5,15 @@ on:
     paths:
       - 'apps/android/**'
       - '.github/workflows/android-debug.yml'
+      - '.github/workflows/android-latest.yml'
+      - 'tools/android-signing*.sh'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/android/**'
+      - '.github/workflows/android-debug.yml'
+      - '.github/workflows/android-latest.yml'
+      - 'tools/android-signing*.sh'
   workflow_dispatch:
 
 permissions:
@@ -26,6 +35,8 @@ jobs:
           packages: ''
       - name: Prepare Android SDK
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Test signing provisioning guards without secrets
+        run: bash tools/android-signing.test.sh
       - name: Test the Shaft migration CLI
         run: python3 -m unittest discover -s tools -p test_shaft_migrate.py
       - name: Test and build
@@ -36,14 +47,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p android-artifact
-          cp apps/android/app/build/outputs/apk/debug/app-debug.apk android-artifact/olympus-alpha-v0.0.4.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs android-artifact/olympus-alpha-v0.0.4.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging android-artifact/olympus-alpha-v0.0.4.apk | tee android-artifact/package-info.txt
-          grep -F "versionName='0.0.4-alpha'" android-artifact/package-info.txt
-          (cd android-artifact && sha256sum olympus-alpha-v0.0.4.apk > SHA256SUMS)
+          cp apps/android/app/build/outputs/apk/debug/app-debug.apk android-artifact/olympus-alpha-v0.0.5.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs android-artifact/olympus-alpha-v0.0.5.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging android-artifact/olympus-alpha-v0.0.5.apk | tee android-artifact/package-info.txt
+          grep -F "versionName='0.0.5-alpha'" android-artifact/package-info.txt
+          (cd android-artifact && sha256sum olympus-alpha-v0.0.5.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v7
         with:
-          name: olympus-alpha-v0.0.4
+          name: olympus-alpha-v0.0.5
           path: android-artifact/
           if-no-files-found: error
           retention-days: 14

@@ -29,10 +29,10 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** The MEGA module is not ready: a cheerful notice with Sophia "writing the code" as the easter egg. */
+/** The MEGA module is not ready: a cheerful notice with Sophia typing on a laptop as the easter egg. */
 class MegaSoonActivity : Activity() {
     private val lines = listOf("sophia@lab:~$ ./mega --build", "✓ cadeado desenhado", "✓ café reabastecido",
-        "… ensinando as pastas a carregar", "✗ 1 bug fugiu para debaixo do caderno", "✓ bug capturado com carinho")
+        "… ensinando as pastas a carregar", "✗ 1 bug fugiu para debaixo do laptop", "✓ bug capturado com carinho")
     private var next = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,7 +55,7 @@ class MegaSoonActivity : Activity() {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         })
         val sophia = ImageView(this).apply {
-            contentDescription = "Sophia escrevendo o código em um caderno. Toque para ver o registro."
+            contentDescription = "Sophia programando em um laptop. Toque para ver o registro."
             scaleType = ImageView.ScaleType.FIT_CENTER
             isFocusable = true
             setOnClickListener {

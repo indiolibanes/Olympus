@@ -1,0 +1,125 @@
+.scrinium-setting-icon {
+  display: inline-flex;
+  margin-inline-end: 0.45em;
+  vertical-align: middle;
+}
+
+.scrinium-setting-icon .svg-icon {
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+.scrinium-publication-preview {
+  width: 100%;
+  min-height: 10rem;
+  max-height: 48vh;
+  resize: vertical;
+  font-family: var(--font-monospace);
+}
+
+.scrinium-qa-panel input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-block: .75rem;
+}
+
+.scrinium-qa-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-block: .5rem;
+}
+
+.scrinium-qa-actions button {
+  max-width: 100%;
+  min-height: 2.75rem;
+  height: auto;
+  white-space: normal;
+}
+
+.scrinium-qa-receipt {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.scrinium-qa-panel > button {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  height: auto;
+  min-height: 2.75rem;
+  margin-block: .65rem;
+  width: 100%;
+  padding: .55rem;
+}
+.scrinium-qa-panel [role=status] {
+  color: var(--text-accent);
+  overflow-wrap: anywhere;
+}
+
+.scrinium-metadata { margin-block: .8rem; max-width: 100%; }
+.scrinium-meta-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem .9rem; }
+.scrinium-meta-field { display:flex; flex-direction:column; gap:.3rem; min-width:0; font-size:.9rem; margin:0; }
+.scrinium-meta-field input,.scrinium-meta-field textarea,.scrinium-meta-field select { width:100%; box-sizing:border-box; min-width:0; font-size:1rem; min-height:2.65rem; margin:0; }
+.scrinium-meta-field textarea { min-height:4rem; resize:vertical; }
+.scrinium-meta-actions { display:flex; flex-wrap:wrap; gap:.5rem; margin-block:.7rem; }
+.scrinium-meta-status,.scrinium-meta-preview { font-size:.875rem; overflow-wrap:anywhere; }
+.scrinium-meta-actions button { min-height:2.65rem; }
+@media(max-width:560px) { .scrinium-meta-grid { grid-template-columns:1fr; } }
+
+/* One status surface; the native status bar is desktop-only. */
+.scrinium-sync-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--size-4-1, 4px);
+  min-height: 44px;
+  min-width: 44px;
+  padding: var(--size-4-1, 4px) var(--size-4-2, 8px);
+  color: var(--text-muted);
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m, 8px);
+  font-size: var(--font-ui-small);
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.scrinium-sync-mobile {
+  position: fixed;
+  inset-inline-end: var(--size-4-2, 8px);
+  inset-block-end: calc(env(safe-area-inset-bottom, 0px) + var(--input-height, 44px) + var(--size-4-3, 12px));
+  z-index: 10;
+  max-inline-size: calc(100vw - 16px);
+}
+.scrinium-sync-icon { display: inline-flex; }
+.scrinium-sync-icon .svg-icon { width: 1em; height: 1em; }
+.scrinium-sync-indicator[data-state="saved"] { color: var(--text-success, var(--text-normal)); }
+.scrinium-sync-indicator[data-state="pending"],
+.scrinium-sync-indicator[data-state="conflict"] { color: var(--text-warning, var(--text-normal)); }
+.scrinium-sync-indicator[data-state="sending"] { color: var(--text-accent); }
+.scrinium-sync-indicator[data-state="error"] { color: var(--text-error, var(--text-normal)); }
+.scrinium-sync-indicator:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+.scrinium-settings button, .scrinium-settings input, .scrinium-settings select,
+.scrinium-qa-panel button, .scrinium-qa-panel input, .scrinium-qa-panel select,
+.scrinium-meta-field input, .scrinium-meta-field select, .scrinium-meta-actions button {
+  min-height: 44px;
+}
+.scrinium-settings button { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .scrinium-settings .setting-item { flex-wrap: wrap; gap: var(--size-4-2, 8px); }
+  .scrinium-settings .setting-item-control { flex-wrap: wrap; justify-content: start; max-width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scrinium-sync-indicator, .scrinium-settings *, .scrinium-qa-panel *, .scrinium-metadata * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

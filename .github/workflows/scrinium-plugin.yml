@@ -1,0 +1,41 @@
+name: Publish Scrinium plugin
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/scrinium/plugin/**'
+      - '.github/workflows/scrinium-plugin.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Publish this plugin version once
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd apps/scrinium/plugin
+          node --check rhea-drive-backup/main.js
+          version="$(jq -r .version rhea-drive-backup/manifest.json)"
+          tag="scrinium-$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag exists; raise the version in manifest.json to publish a new one."
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/out/licenses"
+          zip -r "$RUNNER_TEMP/out/$tag.zip" rhea-drive-backup licenses README.md
+          cp rhea-drive-backup/{main.js,manifest.json,styles.css} "$RUNNER_TEMP/out/"
+          (cd "$RUNNER_TEMP/out" && sha256sum "$tag.zip" main.js manifest.json styles.css > SHA256SUMS)
+          gh release create "$tag" "$RUNNER_TEMP/out/$tag.zip" "$RUNNER_TEMP/out/main.js" \
+            "$RUNNER_TEMP/out/manifest.json" "$RUNNER_TEMP/out/styles.css" "$RUNNER_TEMP/out/SHA256SUMS" \
+            --target "$GITHUB_SHA" --title "Scrinium $version for Obsidian" --prerelease --notes-file README.md
