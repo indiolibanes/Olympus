@@ -6,6 +6,7 @@ import {
 } from './crypto.mjs';
 import Padlock3D from './Padlock3D';
 import Notes, { type Note } from './Notes';
+import Transfer from './Transfer';
 
 // One colour per block, all dark enough for white text.
 const tones = ['#2f5bc0', '#8a4a12', '#27753c', '#66409a', '#a81f3a', '#0b6b63', '#74601c', '#12698f', '#41607a'];
@@ -19,8 +20,8 @@ const copyLimit = 200_000;
 interface StoredItem { id: string; key: string; meta: string; modified: string }
 interface Listing { connected: boolean; account?: string; name?: string; vault?: VaultHeader | null; items?: StoredItem[] }
 interface Entry { id: string; key: string; meta: ItemMeta | null; modified: string }
-type Category = 'all' | 'text' | 'file' | 'note';
-const categories: [Category, string][] = [['all', 'Itens'], ['text', 'Blocos'], ['file', 'Arquivos'], ['note', 'Notas']];
+type Category = 'all' | 'text' | 'file' | 'note' | 'transfer';
+const categories: [Category, string][] = [['all', 'Itens'], ['text', 'Blocos'], ['file', 'Arquivos'], ['note', 'Notas'], ['transfer', 'Transferir']];
 type Stage = 'loading' | 'offline' | 'disconnected' | 'create' | 'recovery' | 'locked' | 'open';
 
 const expired = 'A sessão do Olympus expirou. Toque em Reconectar ao Drive e tente de novo.';
@@ -461,7 +462,8 @@ export default function ArcaApp() {
   const copyable = Boolean(meta && meta.size <= copyLimit && (meta.kind === 'text' || textName.test(meta.name ?? '')));
   // By position among all items, so neighbours differ and filtering does not repaint them.
   const tone = (id: string) => tones[entries.filter(entry => !entry.meta?.note).findIndex(entry => entry.id === id) % tones.length];
-  const paneOpen = category !== 'note' && (pane === 'new' || pane === 'settings' || Boolean(selected));
+  const vaultView = category !== 'note' && category !== 'transfer';
+  const paneOpen = vaultView && (pane === 'new' || pane === 'settings' || Boolean(selected));
   const kind = (item: ItemMeta | null) => !item ? 'Ilegível' : item.kind === 'file' ? 'Arquivo' : 'Bloco';
   const icon = (item: ItemMeta | null) => !item ? '?' : item.kind === 'file' ? '📎' : '🔑';
 
@@ -516,8 +518,8 @@ export default function ArcaApp() {
         <>
           <div className="arca-bar">
             <label className="arca-search">Procurar<input ref={search} type="search" value={filter} placeholder="Nome do item ( / )" onChange={event => setFilter(event.target.value)} {...secretProps} /></label>
-            {category !== 'note' && <button type="button" className="arca-button arca-primary" aria-pressed={pane === 'new'} onClick={() => open('new')}>+ Novo</button>}
-            {category !== 'note' && <button type="button" className="arca-button" aria-pressed={pane === 'settings'} onClick={() => open('settings')}>Ajustes</button>}
+            {vaultView && <button type="button" className="arca-button arca-primary" aria-pressed={pane === 'new'} onClick={() => open('new')}>+ Novo</button>}
+            {vaultView && <button type="button" className="arca-button" aria-pressed={pane === 'settings'} onClick={() => open('settings')}>Ajustes</button>}
             {copied && <button type="button" className="arca-button" onClick={clearClipboard}>Limpar área de transferência</button>}
             <button type="button" className="arca-button" onClick={() => {
               if (copied) { void navigator.clipboard.writeText('').catch(() => {}); setCopied(false); }
@@ -535,7 +537,13 @@ export default function ArcaApp() {
             <Notes notes={notes.filter(note => matches(note.text ?? ''))} save={saveNote} remove={removeNote} />
           </div>
 
-          <div className="arca-split" hidden={category === 'note'} data-pane={paneOpen}>
+          {/* Stays mounted so that changing tabs does not stop an upload. */}
+          <div hidden={category !== 'transfer'}>
+            <Transfer account={listing?.account ?? ''} filter={filter} active={category === 'transfer'} size={size}
+              keepAwake={() => { lastUse.current = Date.now(); }} />
+          </div>
+
+          <div className="arca-split" hidden={!vaultView} data-pane={paneOpen}>
             <ul className="arca-list">
               {shown.map(entry => (
                 <li key={entry.id}>

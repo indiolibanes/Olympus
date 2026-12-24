@@ -142,3 +142,8 @@
 .arca-more summary { min-block-size: 2.75rem; }
 .arca-back { margin-block-end: .75rem; }
 @media (max-width: 30rem) { .arca-split > .arca-list { grid-template-columns: minmax(0, 1fr); } }
+
+.arca-transfer { display: grid; gap: .75rem; }
+.arca-transfer p { margin: 0; }
+.arca-transfer progress { inline-size: 100%; block-size: .6rem; accent-color: var(--color-accent); }
+.arca-transfer .arca-list > li { min-inline-size: 0; }
