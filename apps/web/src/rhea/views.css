@@ -213,6 +213,99 @@ html[data-rhea-page='iris'][data-tone='marfim'] {
   --view-sky-b: rgb(255 255 255 / 70%);
 }
 
+/* Arca: deep petrol with a brass accent. Scrinium: coffee with gold. Both follow their marks. */
+html[data-rhea-page='arca']:not([data-tone='marfim']) {
+  color-scheme: dark;
+  --color-bg: #072f33;
+  --color-surface: #0c3d42;
+  --color-surface-container: #11494f;
+  --color-surface-container-high: #16575d;
+  --color-surface-container-highest: #1c666c;
+  --color-text-primary: #fff;
+  --color-text-heading: #fff;
+  --color-text-muted: #c4ece7;
+  --color-accent: #ffd166;
+  --color-accent-hover: #ffdf94;
+  --color-on-accent: #072f33;
+  --color-outline: #6ccfc4;
+  --color-outline-variant: #2f7a76;
+  --color-accent-container: #146066;
+  --color-on-accent-container: #fff;
+  --rhea-band: #2fa79c;
+  --rhea-glow: rgb(95 212 200 / 36%);
+  --view-sky-a: rgb(64 200 188 / 30%);
+  --view-sky-b: rgb(255 209 102 / 14%);
+}
+
+html[data-rhea-page='arca'][data-tone='marfim'] {
+  color-scheme: light;
+  --color-bg: #e3f6f3;
+  --color-surface: #fff;
+  --color-surface-container: #eefaf8;
+  --color-surface-container-high: #d3efea;
+  --color-surface-container-highest: #c1e8e1;
+  --color-text-primary: #073a3e;
+  --color-text-heading: #06292c;
+  --color-text-muted: #315f62;
+  --color-accent: #0b5f63;
+  --color-accent-hover: #08494c;
+  --color-on-accent: #fff;
+  --color-outline: #3f8a86;
+  --color-outline-variant: #afd8d2;
+  --color-accent-container: #ccefe9;
+  --color-on-accent-container: #06292c;
+  --rhea-band: #7fc9c0;
+  --rhea-glow: rgb(30 150 140 / 26%);
+  --view-sky-a: rgb(95 212 200 / 36%);
+  --view-sky-b: rgb(255 255 255 / 70%);
+}
+
+html[data-rhea-page='scrinium']:not([data-tone='marfim']) {
+  color-scheme: dark;
+  --color-bg: #2b1d0f;
+  --color-surface: #392815;
+  --color-surface-container: #44311b;
+  --color-surface-container-high: #503a21;
+  --color-surface-container-highest: #5c4428;
+  --color-text-primary: #fff;
+  --color-text-heading: #fff;
+  --color-text-muted: #ecdcbf;
+  --color-accent: #f2c96d;
+  --color-accent-hover: #f9dc9a;
+  --color-on-accent: #2b1d0f;
+  --color-outline: #c7a15f;
+  --color-outline-variant: #7c6036;
+  --color-accent-container: #6d5020;
+  --color-on-accent-container: #fff;
+  --rhea-band: #a98236;
+  --rhea-glow: rgb(242 201 109 / 34%);
+  --view-sky-a: rgb(214 162 72 / 30%);
+  --view-sky-b: rgb(255 138 61 / 16%);
+}
+
+html[data-rhea-page='scrinium'][data-tone='marfim'] {
+  color-scheme: light;
+  --color-bg: #f8eeda;
+  --color-surface: #fffdf8;
+  --color-surface-container: #fcf5e6;
+  --color-surface-container-high: #f1e3c5;
+  --color-surface-container-highest: #e9d6ae;
+  --color-text-primary: #3a2a10;
+  --color-text-heading: #2b1d0f;
+  --color-text-muted: #6a5531;
+  --color-accent: #74520f;
+  --color-accent-hover: #5c400a;
+  --color-on-accent: #fff;
+  --color-outline: #9a7b41;
+  --color-outline-variant: #ddcaa0;
+  --color-accent-container: #f2dfb4;
+  --color-on-accent-container: #2b1d0f;
+  --rhea-band: #d2b373;
+  --rhea-glow: rgb(190 145 60 / 28%);
+  --view-sky-a: rgb(230 190 100 / 36%);
+  --view-sky-b: rgb(255 255 255 / 70%);
+}
+
 /* The tinted sky behind the glass: two soft lights, fixed, so the translucent surfaces have something to show. */
 html[data-rhea-page][data-glass='on'] body {
   background:
