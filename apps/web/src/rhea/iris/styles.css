@@ -64,8 +64,8 @@
   list-style: none;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
-  gap: .7rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: .55rem;
 }
 .iris-grid li {
   min-inline-size: 0;
@@ -75,14 +75,6 @@
   border-radius: var(--radius-control);
   padding: .55rem;
   overflow-wrap: anywhere;
-}
-.iris-grid img {
-  display: block;
-  inline-size: 100%;
-  aspect-ratio: 4 / 3;
-  object-fit: contain;
-  border-radius: var(--radius-action);
-  background: var(--color-bg);
 }
 .iris-check {
   display: flex;
@@ -98,10 +90,12 @@
   accent-color: var(--color-accent);
 }
 .iris-footer, .iris-download { margin-block-start: .9rem; }
-.iris-grid li { display: grid; align-content: start; gap: .45rem; }
+.iris-grid li { display: grid; align-content: start; gap: .3rem; }
+/* Cards outside the screen are not laid out or painted: long results stay light on a phone. */
+.iris-grid li { content-visibility: auto; contain-intrinsic-size: auto 6rem; }
 .iris-grid .iris-check { margin: 0; }
+.iris-grid .iris-check input { min-block-size: 0; min-height: 0; }
 .iris-file { font-variant-numeric: tabular-nums; font-size: .95rem; line-height: 1.35; }
-.iris-grid img { max-block-size: 11rem; }
 .iris-names, .iris-names details {
   margin-block: .7rem;
   padding: .55rem .8rem;
@@ -124,20 +118,7 @@
 .iris-dock .iris-footer { margin-block-start: .5rem; }
 .iris-dock p { margin-block: .4rem 0; }
 #iris-active-transfer, .iris-transfer-contents { display: contents; }
-.iris-transfer-status:empty { margin: 0; }
-.iris-transfer-status[data-state]:not(:empty) {
-  padding: .55rem .7rem;
-  border-inline-start: 3px solid var(--color-accent);
-  background: var(--color-surface-container);
-  overflow-wrap: anywhere;
-}
-.iris-transfer-status:is([data-state='partial'], [data-state='error'], [data-state='paused']) {
-  border-inline-start-color: var(--color-warning, #f4c27a);
-}
 #iris-following-seen { margin-block-start: .65rem; }
-@media (max-width: 580px) {
-  .iris-dock { padding-inline-end: 7.5rem; }
-}
 
 .iris-shaft {
   margin-block: .8rem;
@@ -171,13 +152,10 @@
     radial-gradient(circle, transparent 0 26%, color-mix(in srgb, var(--color-bg) 70%, transparent) 27% 31%, transparent 32%),
     var(--iris-spectrum);
   filter: blur(42px) saturate(1.2);
-  opacity: .24;
-  animation: iris-turn 40s linear infinite;
+  opacity: .2;
   pointer-events: none;
 }
-@keyframes iris-turn { to { --iris-turn: 360deg; } }
-
-.iris-panel, .iris-grid li, .iris-names, .iris-shaft, .iris-dock {
+.iris-panel, .iris-names, .iris-shaft, .iris-dock {
   position: relative;
   background:
     radial-gradient(120% 80% at 10% -10%, color-mix(in srgb, white 14%, transparent), transparent 55%),
@@ -192,7 +170,7 @@
     0 18px 40px -22px color-mix(in srgb, black 70%, transparent);
 }
 /* The iridescent rim: a 1px spectrum masked to the border. */
-.iris-panel::after, .iris-grid li::after, .iris-shaft::after {
+.iris-panel::after, .iris-shaft::after {
   content: '';
   position: absolute;
   inset: -1px;
@@ -206,14 +184,8 @@
   pointer-events: none;
 }
 .iris-panel { border-radius: calc(var(--radius-control) + 8px); }
-.iris-grid li {
-  border-radius: calc(var(--radius-control) + 2px);
-  transition: transform .25s cubic-bezier(.2, .8, .2, 1), box-shadow .25s;
-}
-.iris-grid li:has(input:checked)::after { opacity: .8; }
-.iris-grid li:has(p[data-state='found'])::after { opacity: 1; }
-.iris-grid li:hover { transform: translateY(-2px); }
-.iris-grid img { box-shadow: inset 0 0 0 1px color-mix(in srgb, white 12%, transparent); }
+.iris-grid li { border-radius: calc(var(--radius-control) + 2px); }
+.iris-grid li:has(input:checked) { border-color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface-container)); }
 .iris-shaft { border: 1px solid transparent; }
 .iris-dock { background: var(--iris-glass-strong); border-radius: var(--radius-control) var(--radius-control) 0 0; }
 .iris-primary {
@@ -222,17 +194,16 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .iris-main::before, .iris-grid li::after, .iris-shaft::after { animation: none !important; }
-  .iris-grid li { transition: none; }
+  .iris-shaft::after { animation: none !important; }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .iris-panel, .iris-grid li, .iris-names, .iris-shaft, .iris-dock {
+  .iris-panel, .iris-names, .iris-shaft, .iris-dock {
     background: var(--color-surface); -webkit-backdrop-filter: none; backdrop-filter: none;
   }
   .iris-main::before { display: none; }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .iris-panel, .iris-grid li, .iris-names, .iris-shaft, .iris-dock { background: var(--color-surface); }
+  .iris-panel, .iris-names, .iris-shaft, .iris-dock { background: var(--color-surface); }
 }
 
 .iris-batch { scroll-margin-block-start: 1rem; }
@@ -412,52 +383,199 @@
 
 #iris-drive-action { display: contents; }
 
-.iris-recovery {
-  border-inline-start: .25rem solid #f6cb73;
-  padding: .85rem 1rem;
-}
-.iris-recovery > p { margin: 0 0 .65rem; max-inline-size: 65ch; }
-.iris-recovery > p:empty { display: none; }
-.iris-recovery-actions { gap: .65rem; }
-.iris-recovery[data-running='true'] :is(.iris-resume-cta, .iris-diagnose-cta) { display: none; }
-.iris-recovery :is(.iris-resume-cta, .iris-resume-cta:enabled:hover) {
-  min-block-size: 3rem;
-  background: #f6cb73;
-  color: #241731;
-}
-.iris-recovery .iris-resume-cta:enabled:hover { background: #ffe2a5; }
-.iris-recovery :is(.iris-resume-cta, .iris-diagnose-cta, .iris-discard):focus-visible {
-  outline: 2px solid var(--color-text-primary);
-  outline-offset: 3px;
-}
-.iris-recovery > #iris-diagnosis {
-  padding: .7rem;
-  background: var(--color-surface-container);
-  border-radius: var(--radius-action);
-}
-.iris-discard {
-  min-block-size: 2.75rem;
-  margin-block-start: .45rem;
-  padding: .35rem .15rem;
-  border: 0;
-  background: transparent;
-  color: var(--color-text-muted);
-  font: inherit;
-  text-align: start;
-  text-decoration: underline;
-  text-underline-offset: .2em;
-}
-.iris-discard:enabled:hover { cursor: pointer; color: var(--color-text-primary); }
-.iris-discard:disabled { opacity: .65; }
-.iris-footer .iris-drive-cta:not([disabled]) {
-  background: var(--color-surface-container);
-  border-color: #f6cb73;
-  color: var(--color-text-primary);
-}
-.iris-footer .iris-drive-cta:not([disabled]):hover {
-  background: #f6cb73;
-  color: #241731;
-}
 @media (max-width: 580px) {
   .iris-recovery-actions > :is(.iris-resume-cta, .iris-diagnose-cta) { inline-size: 100%; }
+}
+
+/* ── Status at a glance ───────────────────────────────────────────────────────
+   Every message carries a state: its colour, its title and, while running, a moving bar. */
+.iris-main { --tone-drive: #7fb2ff; --tone-warn: #f6cb73; --tone-danger: #ff8f9c; --tone-success: #8fe0a0; }
+.iris-main p[role='status']:not(:empty, .iris-sr-only, #iris-selection),
+.iris-main #iris-resume-live:not(:empty, .iris-sr-only) {
+  --tone: var(--color-accent);
+  position: relative;
+  overflow: hidden;
+  margin-block: .65rem;
+  padding: .65rem .8rem .7rem;
+  border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent);
+  border-inline-start: .3rem solid var(--tone);
+  border-radius: var(--radius-action);
+  background: color-mix(in srgb, var(--tone) 11%, var(--color-surface));
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+.iris-main p[role='status'] > span { display: block; }
+.iris-main p[role='status'] > span:first-child { font-weight: 700; }
+.iris-main p[data-state]:not(:empty, .iris-sr-only)::before {
+  display: block;
+  margin-block-end: .2rem;
+  color: color-mix(in srgb, var(--tone) 75%, var(--color-text-primary));
+  font-size: .72rem;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.iris-main p[data-state='working']:not(.iris-sr-only)::before { content: '● Em andamento'; }
+.iris-main p[data-state='success']:not(.iris-sr-only) { --tone: var(--tone-success); }
+.iris-main p[data-state='success']:not(.iris-sr-only)::before { content: '✓ Concluído'; }
+.iris-main p[data-state='partial']:not(.iris-sr-only) { --tone: var(--tone-warn); }
+.iris-main p[data-state='partial']:not(.iris-sr-only)::before { content: '! Atenção'; }
+.iris-main p[data-state='paused']:not(.iris-sr-only) { --tone: var(--tone-warn); }
+.iris-main p[data-state='paused']:not(.iris-sr-only)::before { content: '❚❚ Pausado'; }
+.iris-main p[data-state='error']:not(.iris-sr-only) { --tone: var(--tone-danger); }
+.iris-main p[data-state='error']:not(.iris-sr-only)::before { content: '✕ Não concluído'; }
+.iris-main p[data-title]:not(:empty)::before { content: attr(data-title); }
+.iris-main p[data-state='working']:not(:empty, .iris-sr-only)::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  block-size: 3px;
+  background: linear-gradient(90deg, transparent, var(--tone), transparent) no-repeat 0 0 / 40% 100%;
+  animation: iris-working 1.3s linear infinite;
+}
+@keyframes iris-working { from { background-position: -70% 0; } to { background-position: 170% 0; } }
+.iris-lines > span { display: block; }
+
+/* Running batch: three steps, one large count, one bar and the folder being written. */
+.iris-stage {
+  margin-block: .7rem;
+  padding: .75rem .85rem .8rem;
+  border: 1px solid color-mix(in srgb, var(--tone-drive) 40%, transparent);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--tone-drive) 10%, var(--color-surface));
+}
+.iris-stage p { margin: 0; }
+.iris-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; margin: 0 0 .65rem; padding: 0; list-style: none; }
+.iris-steps li {
+  margin: 0;
+  padding-block-start: .4rem;
+  border-block-start: 4px solid var(--color-outline-variant);
+  color: var(--color-text-muted);
+  font-size: .8rem;
+  line-height: 1.25;
+}
+.iris-steps li[data-state='done'] { border-color: var(--tone-success); }
+.iris-steps li[data-state='done']::before { content: '✓ '; }
+.iris-steps li[data-state='current'] { border-color: var(--tone-drive); color: var(--color-text-primary); font-weight: 700; }
+.iris-count { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .4rem; font-variant-numeric: tabular-nums; }
+.iris-count strong { font-size: 2.1rem; line-height: 1.05; }
+.iris-count span { color: var(--color-text-muted); }
+.iris-count em { margin-inline-start: auto; font-style: normal; font-size: .875rem; }
+.iris-stage progress {
+  appearance: none;
+  display: block;
+  inline-size: 100%;
+  block-size: .7rem;
+  margin-block: .4rem .1rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-text-primary) 14%, transparent);
+}
+.iris-stage progress::-webkit-progress-bar { background: transparent; }
+.iris-stage progress::-webkit-progress-value { background: var(--tone-drive); border-radius: 999px; }
+.iris-stage progress::-moz-progress-bar { background: var(--tone-drive); border-radius: 999px; }
+.iris-main .iris-folder { margin-block-start: .45rem; font-size: .85rem; overflow-wrap: anywhere; }
+.iris-folder::before { content: '📁 '; }
+
+/* Saved batch */
+.iris-recovery { --tone: var(--tone-drive); padding: .85rem .9rem; border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent); border-radius: var(--radius-control); }
+.iris-recovery[data-tone='paused'], .iris-recovery[data-tone='attention'] { --tone: var(--tone-warn); }
+.iris-recovery-title { display: flex; align-items: center; gap: .5rem; margin: 0 0 .55rem; font-weight: 800; font-size: 1.05rem; }
+.iris-recovery-title::before { content: ''; inline-size: .65rem; block-size: .65rem; border-radius: 50%; background: var(--tone); }
+.iris-recovery .iris-note { margin: 0 0 .55rem; max-inline-size: 65ch; }
+.iris-note > span { display: block; }
+.iris-stats { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 .7rem; padding: 0; list-style: none; }
+.iris-stats li {
+  flex: 1 1 7rem;
+  margin: 0;
+  padding: .5rem .7rem;
+  border-radius: var(--radius-action);
+  background: var(--color-surface-container);
+  border-block-end: 3px solid var(--color-outline-variant);
+  font-variant-numeric: tabular-nums;
+}
+.iris-stats li[data-tone='drive'] { border-color: var(--tone-drive); }
+.iris-stats li[data-tone='warn'] { border-color: var(--tone-warn); }
+.iris-stats strong { display: block; font-size: 1.5rem; line-height: 1.15; }
+.iris-stats span { color: var(--color-text-muted); font-size: .8rem; }
+.iris-recovery-actions { gap: .55rem; }
+.iris-recovery[data-running='true'] :is(.iris-resume-cta, .iris-diagnose-cta) { display: none; }
+.iris-recovery > #iris-diagnosis { padding: .7rem; background: var(--color-surface-container); border-radius: var(--radius-action); }
+.iris-recovery > #iris-diagnosis:not([hidden]) > span:first-child { font-weight: 700; }
+.iris-main .iris-discard { margin-block-start: .6rem; }
+
+/* ── Buttons: one shape, five meanings ───────────────────────────────────────
+   Filled: the main step. Blue: Drive. Amber: pause. Green: a file is ready. Red: removes or interrupts. */
+.iris-main :is(button, a).editorial-action, .iris-main :is(button, a).iris-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  min-block-size: 2.75rem;
+  padding: .45rem .95rem;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: var(--radius-action);
+  font: 700 .9rem/1.3 var(--font-ui);
+  text-align: center;
+  text-decoration: none;
+}
+.iris-main :is(button, a).editorial-action { border-color: var(--color-outline-variant); background: var(--color-surface-container); color: var(--color-text-primary); }
+.iris-main :is(button, a).editorial-action:is(:hover, :focus-visible):not(:disabled) { border-color: var(--color-accent); }
+.iris-main :is(button, a).iris-primary { border-color: transparent; }
+.iris-main button:not(:disabled) { cursor: pointer; }
+.iris-main :is(button, a)[data-tone='drive'] { --tone: var(--tone-drive); }
+.iris-main :is(button, a)[data-tone='warn'] { --tone: var(--tone-warn); }
+.iris-main :is(button, a)[data-tone='danger'] { --tone: var(--tone-danger); }
+.iris-main :is(button, a)[data-tone='success'] { --tone: var(--tone-success); }
+.iris-main :is(button, a).editorial-action[data-tone], .iris-main a.iris-primary[data-tone] {
+  border-color: color-mix(in srgb, var(--tone) 65%, transparent);
+  background: color-mix(in srgb, var(--tone) 18%, var(--color-surface));
+  color: var(--color-text-primary);
+  box-shadow: none;
+}
+.iris-main :is(button, a)[data-tone]:is(:hover, :focus-visible):not(:disabled) {
+  border-color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 32%, var(--color-surface));
+}
+.iris-main :is(button, a):disabled { opacity: .55; }
+.iris-main :is(button, a):focus-visible { outline: 2px solid var(--color-text-primary); outline-offset: 3px; }
+.iris-main [data-icon]::before {
+  content: '';
+  flex: none;
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+  background: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+.iris-main [data-icon='search'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='10' cy='10' r='6'/%3E%3Cpath d='m15 15 5 5'/%3E%3C/svg%3E"); }
+.iris-main [data-icon='add'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E"); }
+.iris-main [data-icon='zip'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v10m-5-4 5 5 5-5M5 20h14'/%3E%3C/svg%3E"); }
+.iris-main [data-icon='drive'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 16V5m-5 4 5-5 5 5M4 15v4h16v-4'/%3E%3C/svg%3E"); }
+.iris-main [data-icon='pause'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 5v14M16 5v14'/%3E%3C/svg%3E"); }
+.iris-main [data-icon='resume'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 11a8 8 0 1 0-2 6M20 4v7h-7'/%3E%3C/svg%3E"); }
+.iris-main [data-icon='stop'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E"); }
+.iris-main [data-icon='trash'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13'/%3E%3C/svg%3E"); }
+.iris-main [data-icon='check'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 13 5 5L20 6'/%3E%3C/svg%3E"); }
+.iris-main [data-icon='open'] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 16 18 6m-8-1h9v9M5 9v10h10'/%3E%3C/svg%3E"); }
+/* Selection shortcuts read as filters, not as actions. */
+.iris-main .iris-chips .editorial-action { min-block-size: 2.4rem; border-radius: 999px; padding-inline: .85rem; font-weight: 600; }
+.iris-chips #iris-selection { margin-inline-start: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.iris-sr-only {
+  position: absolute !important;
+  inline-size: 1px !important;
+  block-size: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+.iris-main [hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .iris-main p[data-state='working']::after { animation: none; background-size: 100% 100%; }
 }

@@ -116,12 +116,7 @@ def media_cards(h, viewport, png):
         expect(origin).to_have_attribute('href', f'{SOURCE}/1')
         expect(origin).to_have_attribute('rel', 'noopener noreferrer')
         expect(origin).to_have_attribute('target', '_blank')
-        image = first.locator('img')
-        expect(image).to_have_attribute('src', PREVIEW)
-        expect(image).to_have_attribute('loading', 'lazy')
-        expect(image).to_have_attribute('decoding', 'async')
-        expect(image).to_have_attribute('referrerpolicy', 'no-referrer')
-        assert image.evaluate('(img) => img.decode().then(() => img.naturalWidth)') == 8
+        expect(grid.locator('img')).to_have_count(0)
 
         first.get_by_role('checkbox').press('Space')
         removed.get_by_role('checkbox').press('Space')

@@ -9,7 +9,6 @@ type Media = {
   page: string;
   token?: string;
   historyKey?: string;
-  preview?: string | null;
   credit?: string | null;
   sourceDeleted?: boolean;
   ai?: boolean | null;
@@ -38,8 +37,6 @@ const MediaCard = React.memo(function MediaCard({ item, badge, checked, disabled
 
   return (
     <li>
-      <img alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
-        src={item.preview || undefined} hidden={!item.preview} />
       <label className="iris-check">
         {token && <input type="checkbox" checked={checked} disabled={disabled}
           onChange={event => changeSelection(token, event.currentTarget.checked)} />}

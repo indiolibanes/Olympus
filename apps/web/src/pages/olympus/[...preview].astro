@@ -1,4 +1,5 @@
 ---
+import MotionMark from "../../rhea/MotionMark.astro";
 import OperationsCenter from "../../rhea/operations/OperationsCenter.astro";
 import ActivityLog from "../../rhea/activity/ActivityLog.astro";
 import '../../styles/fonts.css';
@@ -66,7 +67,7 @@ Astro.csp?.insertDirective("media-src 'self' blob:");
       <main id="conteudo" tabindex="-1">
         <header class="intro">
           <div class="intro-copy">
-            <img class="intro-mark" src="/rhea-ui/olympus-mark-animated.svg" width="96" height="96" alt="" />
+            <MotionMark src="/rhea-ui/olympus-mark-animated.svg" still="/rhea-ui/olympus-icon.svg" width={96} class="intro-mark" />
             <h1 id="rhea-title">{host.name}</h1>
             <p>{host.intro}</p>
             <OperationsCenter inline />

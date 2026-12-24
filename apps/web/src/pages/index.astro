@@ -1,4 +1,5 @@
 ---
+import MotionMark from "../rhea/MotionMark.astro";
 // Olympus home. A public welcome page that holds no account data: the tools
 // under /olympus and the API stay behind the host's access control.
 import '../styles/fonts.css';
@@ -19,16 +20,24 @@ import HomeModules from '../rhea/HomeModules.astro';
   <meta name="referrer" content="no-referrer">
   <title>Olympus</title>
   <link rel="icon" href="/rhea-ui/olympus-icon.svg">
+  <script>
+    import '../rhea/language.ts';
+  </script>
 </head>
 <body>
   <main class="welcome" id="conteudo">
     <header class="intro">
       <div class="intro-copy">
-        <img class="home-mark home-mark-olympus" src="/rhea-ui/olympus-mark-animated.svg" width="96" height="96" alt="" aria-hidden="true">
+        <MotionMark class="home-mark home-mark-olympus" src="/rhea-ui/olympus-mark-animated.svg" still="/rhea-ui/olympus-icon.svg" width={96} />
         <h1>Olympus</h1>
+        <ul class="home-marks" aria-label="RHEA, Íris, Scrinium, Arca e Nuvem">
+          {[['rhea', 'RHEA'], ['iris', 'Íris'], ['scrinium', 'Scrinium'], ['arca', 'Arca'], ['cloud', 'Nuvem']].map(([file, label]) => (
+            <li><MotionMark src={`/rhea-ui/brands/${file}-animated.svg`} still={file === "rhea" ? "/rhea-ui/rhea-icon.svg" : `/rhea-ui/brands/${file}.svg`} width={72} /><span aria-hidden="true">{label}</span></li>
+          ))}
+        </ul>
         <p>Suas bibliotecas digitais em um só lugar.</p>
         <p class="home-lede">Olympus é um workspace autohospedado para organizar bibliotecas privadas. Ele reúne arquivos do Google Drive e do MEGA, descobertas da Íris, publicações e armazenamento no Telegram e backups cifrados do Scrinium, além da Arca para guardar senhas e arquivos pequenos, com um servidor MCP para assistentes que você autoriza.</p>
-        <p class="home-actions"><a class="editorial-action rhea-primary" href="/olympus/">Entrar</a> <a class="editorial-action" href="/olympus/rhea">Conhecer a RHEA</a></p>
+        <p class="home-actions"><a class="editorial-action rhea-primary" href="/olympus/">Entrar</a> <a class="editorial-action" href="/olympus/rhea">Conhecer a RHEA</a> <a class="editorial-action" href="https://github.com/indiolibanes/Olympus/releases" rel="noreferrer">Baixar APK para Android (alpha)</a></p>
         <p class="meta">As ferramentas exigem login e autorização do responsável.</p>
       </div>
     </header>

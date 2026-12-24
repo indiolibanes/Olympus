@@ -1,6 +1,7 @@
 package org.rhea.workspace
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
@@ -17,13 +18,19 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
 internal data class DriveItem(val id: String, val name: String, val mime: String, val version: String?, val size: Long?,
-    val md5: String? = null, val modified: String = "", val preview: Boolean = false) {
+    val md5: String? = null, val modified: String = "", val preview: Boolean = false,
+    val width: Int? = null, val height: Int? = null) {
     val folder get() = mime == "application/vnd.google-apps.folder"
 }
 internal data class DriveListing(
@@ -49,6 +56,7 @@ internal data class CloudWorkState(
     val plan: CloudPlan? = null,
     val notice: String = "",
     val sync: SyncPlan? = null,
+    val cross: CrossPlan? = null,
 )
 
 internal class NativeDrive(context: Context, val workspace: AlphaWorkspace) {
@@ -85,7 +93,8 @@ internal class NativeDrive(context: Context, val workspace: AlphaWorkspace) {
         value.getString("mimeType"), value.optString("version").takeUnless { it == "null" || it.isBlank() },
         if (value.isNull("size")) null else value.optLong("size", -1).takeIf { it >= 0 },
         value.optString("md5").takeIf { it.length == 32 },
-        value.optString("modifiedAt").takeUnless { it == "null" }.orEmpty(), value.optBoolean("preview"))
+        value.optString("modifiedAt").takeUnless { it == "null" }.orEmpty(), value.optBoolean("preview"),
+        value.optInt("width").takeIf { it > 0 }, value.optInt("height").takeIf { it > 0 })
 }
 
 internal object CloudLibraryWork {
@@ -272,6 +281,18 @@ internal object CloudLibraryWork {
         return roots.account to shaft
     }
 
+    private fun folderNamed(listing: DriveListing, name: String): DriveItem? {
+        val matches = listing.files.filter { it.folder && it.name.trim().equals(name, ignoreCase = true) }
+        if (matches.size > 1) throw IOException("Há mais de uma pasta $name no mesmo lugar do Drive.")
+        return matches.singleOrNull()
+    }
+
+    private suspend fun createIn(drive: NativeDrive, account: String, parent: String, name: String): DriveItem {
+        val id = drive.access.request("/api/rhea/mobile-drive-folder",
+            JSONObject().put("account", account).put("parent", parent).put("name", name)).getString("id")
+        return DriveItem(id, name, "application/vnd.google-apps.folder", null, null)
+    }
+
     private class Branch(val root: DriveItem, val artists: Map<String?, List<DriveItem>>, val loose: List<DriveItem>)
 
     private suspend fun branch(drive: NativeDrive, account: String, root: DriveItem): Branch {
@@ -300,9 +321,13 @@ internal object CloudLibraryWork {
             for (key in local.map(::syncKey).distinct()) {
                 val (animation, artist) = key
                 val name = if (animation) "Ugoira" else "Illusts"
-                val branch = branches[animation] ?: branch(drive, account,
-                    child(shaft, name) ?: throw IOException("Não encontrei Illusts/Shaft/$name no Drive."))
-                    .also { branches[animation] = it }
+                // No Ugoira (or Illusts) folder yet only means Drive has nothing of that kind.
+                val branch = branches[animation] ?: folderNamed(shaft, name)?.let { branch(drive, account, it) }
+                    ?.also { branches[animation] = it }
+                if (branch == null) {
+                    remote[key] = emptyList()
+                    continue
+                }
                 mutable.update { it.copy(progress = "Comparando ${remote.size + 1} artistas") }
                 remote[key] = branch.loose.map { RemoteImage(branch.root.id, it) } +
                     branch.artists[artist].orEmpty().flatMap { folder ->
@@ -317,6 +342,126 @@ internal object CloudLibraryWork {
                 }
             }
             mutable.update { it.copy(sync = plan) }
+        }
+    }
+
+    /** Same file in Illusts/Shaft (Pixiv) and Illusts/Danbooru. Reads names, sizes and checksums only. */
+    fun cross(context: Context, drive: NativeDrive) {
+        val app = context.applicationContext
+        run(app, drive, ShaftStage.CHECKING) {
+            mutable.update { it.copy(progress = "Procurando as coleções") }
+            val roots = everything(drive, null, search = "Illusts")
+            val account = roots.account
+            val found = roots.files.filter { it.folder && it.name.trim().equals("Illusts", ignoreCase = true) }
+                .map { it to everything(drive, account, it.id) }
+                .filter { (_, listing) -> folderNamed(listing, "Shaft") != null && folderNamed(listing, "Danbooru") != null }
+            if (found.size > 1) throw IOException("Mais de uma pasta Illusts tem Shaft e Danbooru.")
+            val (root, listing) = found.singleOrNull()
+                ?: throw IOException("Preciso das pastas Illusts/Shaft e Illusts/Danbooru no Drive.")
+            val shaft = everything(drive, account, folderNamed(listing, "Shaft")!!.id)
+            var read = 0
+            val gate = Semaphore(4)
+            suspend fun collect(folder: DriveItem, depth: Int): List<CloudImage> = coroutineScope {
+                val inside = gate.withPermit { everything(drive, account, folder.id).files }
+                mutable.update { it.copy(progress = "${++read} pastas lidas") }
+                inside.filter { !it.folder && it.mime in crossTypes }.map { CloudImage(it, folder.id, folder.name) } +
+                    if (depth == 0) emptyList()
+                    else inside.filter { it.folder }.map { async { collect(it, depth - 1) } }.awaitAll().flatten()
+            }
+            val pixiv = listOfNotNull(folderNamed(shaft, "Illusts"), folderNamed(shaft, "Ugoira"))
+                .flatMap { collect(it, 2) }
+            val booru = collect(folderNamed(listing, "Danbooru")!!, 2)
+            val (identical, candidates) = planCross(pixiv, booru)
+            mutable.update {
+                it.copy(cross = CrossPlan(account, root.id, pixiv.size, booru.size, identical, candidates, false))
+            }
+        }
+    }
+
+    /** Looks at the picture itself for copies that were saved differently but keep the same pixel size. */
+    fun crossVisual(context: Context, drive: NativeDrive, plan: CrossPlan) {
+        val app = context.applicationContext
+        run(app, drive, ShaftStage.CHECKING, cross = plan) {
+            val files = plan.candidates.flatMap { it.others + it.booru }.distinctBy { it.item.id }
+            var done = 0
+            var unreadable = 0
+            val gate = Semaphore(4)
+            val pictures = coroutineScope {
+                files.map { file ->
+                    async {
+                        gate.withPermit {
+                            if (pause.get()) throw IOException("Comparação pausada.")
+                            val pixels = try {
+                                pixelsOf(drive.access.bytes("/api/rhea/mobile-drive-image?id=${Uri.encode(file.item.id)}",
+                                    limit = 12 * 1024 * 1024).bytes)
+                            } catch (error: IOException) {
+                                if (error is NativeApiError && error.status == 401) throw error
+                                null
+                            }
+                            if (pixels == null) unreadable++
+                            mutable.update { it.copy(progress = "${++done} de ${files.size} imagens olhadas") }
+                            file.item.id to pixels
+                        }
+                    }
+                }.awaitAll().toMap()
+            }
+            val visual = plan.candidates.mapNotNull { candidate ->
+                val copy = pictures[candidate.booru.item.id] ?: return@mapNotNull null
+                candidate.others.firstOrNull { other -> pictures[other.item.id]?.let { samePicture(it, copy) } == true }
+                    ?.let { CrossMatch(it, candidate.booru, identical = false) }
+            }
+            mutable.update {
+                it.copy(cross = plan.copy(matches = plan.matches + visual, candidates = emptyList(), looked = true),
+                    notice = if (unreadable == 0) "" else
+                        counted(unreadable, "imagem não pôde ser olhada.", "imagens não puderam ser olhadas."))
+            }
+        }
+    }
+
+    private suspend fun pixelsOf(bytes: ByteArray): IntArray? = withContext(Dispatchers.Default) {
+        val bitmap = Thumbnails.decode(bytes, COMPARED_SIDE) ?: return@withContext null
+        val small = Bitmap.createScaledBitmap(bitmap, COMPARED_SIDE, COMPARED_SIDE, true)
+        IntArray(COMPARED_SIDE * COMPARED_SIDE).also { small.getPixels(it, 0, COMPARED_SIDE, 0, 0, COMPARED_SIDE, COMPARED_SIDE) }
+    }
+
+    /** The Danbooru copy goes to the Drive trash; the server keeps its source links on the Pixiv file. */
+    fun trashCopies(context: Context, drive: NativeDrive, plan: CrossPlan, chosen: Set<String>) {
+        val app = context.applicationContext
+        run(app, drive, ShaftStage.MOVING, cross = plan) {
+            val rows = plan.matches.filter { it.booru.item.id in chosen }
+            val versions = mutableMapOf<String, String>()
+            val trashed = mutableSetOf<String>()
+            var done = 0
+            var refused = ""
+            try {
+                for (row in rows) {
+                    if (pause.get()) break
+                    val keeper = row.pixiv.item
+                    try {
+                        val answer = drive.access.request("/api/rhea/mobile-drive-trash", JSONObject()
+                            .put("account", plan.account).put("fileId", row.booru.item.id)
+                            .put("version", row.booru.item.version)
+                            .put("duplicate", JSONObject().put("rootId", plan.rootId).put("parent", row.booru.folderId)
+                                .put("keeperId", keeper.id).put("keeperVersion", versions[keeper.id] ?: keeper.version)
+                                .put("keeperParent", row.pixiv.folderId)))
+                        // Keeping the source links changes the Pixiv file's revision.
+                        answer.optJSONObject("keeper")?.optString("version")?.takeIf { it.isNotBlank() && it != "null" }
+                            ?.let { versions[keeper.id] = it }
+                        trashed.add(row.booru.item.id)
+                    } catch (error: NativeApiError) {
+                        if (error.status == 401 || error.status == 429) throw error
+                        refused = error.message.orEmpty()
+                    }
+                    mutable.update { it.copy(progress = "${++done} de ${rows.size} conferidas") }
+                }
+            } finally {
+                mutable.update { state ->
+                    state.copy(cross = plan.copy(matches = plan.matches.filterNot { it.booru.item.id in trashed }),
+                        notice = listOf(counted(trashed.size, "cópia do Danbooru foi para a lixeira do Drive.",
+                            "cópias do Danbooru foram para a lixeira do Drive."), refused)
+                            .filter { it.isNotBlank() }.joinToString(" "))
+                }
+            }
         }
     }
 
@@ -335,9 +480,10 @@ internal object CloudLibraryWork {
                     val key = syncKey(file)
                     val folder = folders[key] ?: run {
                         val animation = key.first
+                        val name = if (animation) "Ugoira" else "Illusts"
                         val branch = branches[animation] ?: branch(drive, account,
-                            child(shaft, if (animation) "Ugoira" else "Illusts")
-                                ?: throw IOException("A pasta de destino não está mais no Drive."))
+                            folderNamed(shaft, name) ?: createIn(drive, account, shaft.folder?.id
+                                ?: throw IOException("A pasta Illusts/Shaft não está mais no Drive."), name))
                             .also { branches[animation] = it }
                         val existing = branch.artists[key.second].orEmpty()
                         if (existing.size > 1) throw IOException("Há duas pastas no Drive para ${file.folder}.")
@@ -427,18 +573,19 @@ internal object CloudLibraryWork {
     }
 
     private fun run(context: Context, drive: NativeDrive, stage: ShaftStage, plan: CloudPlan? = null,
-        sync: SyncPlan? = null, execute: suspend () -> Unit) {
+        sync: SyncPlan? = null, cross: CrossPlan? = null, execute: suspend () -> Unit) {
         if (mutable.value.stage != null) return
         val origin = drive.workspace.connectionKey
         val operation = LibraryWork.start(context, "Organizar biblioteca · Drive", NativeDriveActivity::class.java) {
             pause.set(true)
         }
         if (operation == null) {
-            mutable.value = CloudWorkState(origin, plan = plan, sync = sync, notice = "Aguarde a operação em andamento ou volte ao app.")
+            mutable.value = CloudWorkState(origin, plan = plan, sync = sync, cross = cross,
+                notice = "Aguarde a operação em andamento ou volte ao app.")
             return
         }
         pause.set(false)
-        mutable.value = CloudWorkState(origin, stage, plan = plan, sync = sync)
+        mutable.value = CloudWorkState(origin, stage, plan = plan, sync = sync, cross = cross)
         scope.launch {
             try {
                 execute()

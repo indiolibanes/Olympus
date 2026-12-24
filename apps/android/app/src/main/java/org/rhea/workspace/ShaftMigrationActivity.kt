@@ -48,8 +48,8 @@ class ShaftMigrationActivity : Activity() {
     private lateinit var notificationLabel: TextView
     private lateinit var notificationAction: TextView
     private lateinit var status: TextView
-    private lateinit var progressLabel: TextView
-    private lateinit var progressBar: ProgressBar
+    private lateinit var progress: LibraryProgress
+    private lateinit var duplicates: TextView
     private lateinit var primary: TextView
     private lateinit var preview: TextView
     private lateinit var rename: TextView
@@ -75,22 +75,20 @@ class ShaftMigrationActivity : Activity() {
         }
         val content = alphaRoot()
         alphaBack(content, ::leave)
-        content.alphaAdd(alphaTitle("Organizar ilustrações"), 16)
-        content.alphaAdd(alphaText("Selecione a pasta com imagens do Shaft, Pixiv ou Íris. A prévia agrupa os arquivos reconhecidos por artista, sem excluir arquivos.", 15, alphaSkin().muted), 8)
+        val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        heading.addView(BrandMarkView(this, BrandMark.PIXIV), LinearLayout.LayoutParams(alphaDp(52), alphaDp(52)).apply {
+            marginEnd = alphaDp(14)
+        })
+        heading.addView(alphaTitle("Biblioteca local").apply { setTextSize(30f) })
+        content.alphaAdd(heading, 14)
+        content.alphaAdd(alphaText("Selecione a pasta com imagens do Shaft, Pixiv ou Íris. Primeiro resolva as cópias repetidas, depois organize por artista e compare com o Drive. Nada é excluído sem você escolher.", 15, alphaSkin().muted), 8)
         content.alphaAdd(accessCard(), 16)
-        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 1000
-            minimumHeight = alphaDp(12)
-            progressTintList = ColorStateList.valueOf(alphaSkin().accent)
-            indeterminateTintList = ColorStateList.valueOf(alphaSkin().accent)
-        }
-        content.alphaAdd(progressBar, 12)
-        progressLabel = alphaText("", 14, alphaSkin().muted).apply {
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        }
-        content.alphaAdd(progressLabel, 6)
+        progress = LibraryProgress(this)
+        content.alphaAdd(progress.view, 12)
         status = alphaText("", 16).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         content.alphaAdd(status, 18)
+        duplicates = alphaButton("", action = ::showDuplicates)
+        content.alphaAdd(duplicates, 16)
         primary = alphaButton("", primary = true) {}
         content.alphaAdd(primary, 16)
         preview = alphaButton("Ver prévia por artista", action = ::showPreview)
@@ -101,9 +99,7 @@ class ShaftMigrationActivity : Activity() {
         content.alphaAdd(secondary, 8)
         alternate = alphaButton("") {}
         content.alphaAdd(alternate, 8)
-        content.alphaAdd(alphaButton("Comparar com o Drive") {
-            startActivity(Intent(this, NativeDriveActivity::class.java))
-        }, 8)
+        content.alphaAdd(alphaButton("Comparar com o Drive", action = ::compareWithDrive), 8)
         notificationLabel = alphaText("", 13, alphaSkin().muted).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
@@ -138,7 +134,7 @@ class ShaftMigrationActivity : Activity() {
     }
 
     private fun leave() {
-        if (session.state.value.stage !in setOf(ShaftStage.MOVING, ShaftStage.RENAMING)) {
+        if (session.state.value.stage !in setOf(ShaftStage.MOVING, ShaftStage.RENAMING, ShaftStage.DELETING)) {
             finish()
             return
         }
@@ -153,6 +149,22 @@ class ShaftMigrationActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
         leave()
+    }
+
+    private fun showDuplicates() {
+        startActivity(Intent(this, ShaftDuplicatesActivity::class.java))
+    }
+
+    /** Copies are best settled on the phone first, so the Drive only sees what stays. */
+    private fun compareWithDrive() {
+        val compare = { startActivity(Intent(this, NativeDriveActivity::class.java)) }
+        val sets = session.state.value.scan?.duplicates?.size ?: 0
+        if (sets == 0) return compare()
+        AlertDialog.Builder(this).setTitle("Resolver as cópias antes?")
+            .setMessage("Ainda há ${counted(sets, "imagem repetida", "imagens repetidas")} neste aparelho.")
+            .setPositiveButton("Ver duplicados") { _, _ -> showDuplicates() }
+            .setNegativeButton("Comparar mesmo assim") { _, _ -> compare() }
+            .show()
     }
 
     private fun showPreview() {
@@ -402,24 +414,21 @@ class ShaftMigrationActivity : Activity() {
         val valid = folderAuthorized && !state.permissionLost
         val waiting = verifyingAccess || selecting
         renderAccess(state, valid, waiting)
-        progressBar.visibility = if (busy || verifyingAccess) View.VISIBLE else View.GONE
-        progressLabel.visibility = progressBar.visibility
         if (busy || verifyingAccess) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            progressBar.isIndeterminate = verifyingAccess || state.total <= 0
-            if (!verifyingAccess && state.total > 0) progressBar.setProgress((1000L * state.done / state.total).toInt(), android.animation.ValueAnimator.areAnimatorsEnabled())
-            progressLabel.text = if (verifyingAccess) "Verificando permissões da pasta…" else progressMessage(state)
+            renderProgress(state)
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            progress.hide()
         }
         val result = state.scan?.takeIf { valid && !waiting && it.treeUri == tree?.toString() }
         val ready = result?.ready?.size ?: 0
         val pending = result?.entries?.count { it.disposition == ShaftDisposition.PENDING } ?: 0
         val renames = result?.ready?.count { it.name != it.targetName } ?: 0
         val uncertainPages = result?.entries?.count { it.disposition == ShaftDisposition.PAGE_UNCERTAIN } ?: 0
-        val duplicates = result?.entries?.count { it.disposition == ShaftDisposition.DUPLICATE } ?: 0
+        val redundant = result?.entries?.count { it.disposition == ShaftDisposition.DUPLICATE } ?: 0
         val unknownPages = result?.ready?.count { it.pageUnknown } ?: 0
-        val remaining = (result?.entries?.size ?: 0) - ready - pending - uncertainPages - duplicates
+        val remaining = (result?.entries?.size ?: 0) - ready - pending - uncertainPages - redundant
         status.text = listOfNotNull(
             if (!valid && !waiting && !busy) "Escolha qualquer pasta disponível no seletor do Android. Somente os IDs das obras são consultados no Pixiv." else null,
             result?.let { if (it.entries.isEmpty()) "Leitura concluída. Nenhuma imagem compatível foi encontrada na pasta." else if (it.pause != null) "Prévia parcial. Nenhum arquivo foi movido ou renomeado nesta leitura." else "Prévia concluída. Nenhum arquivo foi movido ou renomeado nesta leitura." },
@@ -448,7 +457,7 @@ class ShaftMigrationActivity : Activity() {
                 )).joinToString("\n")
             } else null,
             if (unknownPages > 0) "${images(unknownPages)} sem página identificada vão para a pasta do artista com o nome original." else null,
-            if (duplicates > 0) "${counted(duplicates, "cópia idêntica", "cópias idênticas")} na origem. Nada é excluído." else null,
+            if (redundant > 0) "${counted(redundant, "cópia idêntica", "cópias idênticas")} fora das pastas de artista. Compare antes de mover." else null,
             result?.pause,
             state.notice.takeIf(String::isNotBlank),
         ).joinToString("\n\n")
@@ -458,6 +467,7 @@ class ShaftMigrationActivity : Activity() {
             state.stage == ShaftStage.CHECKING -> action(primary, "Pausar consulta") { session.pause() }
             state.stage == ShaftStage.MOVING -> action(primary, "Pausar movimentação") { session.pause() }
             state.stage == ShaftStage.RENAMING -> action(primary, "Pausar renomeação") { session.pause() }
+            state.stage == ShaftStage.DELETING -> action(primary, "Pausar exclusão") { session.pause() }
             waiting -> action(primary, if (selecting) "Aguardando seleção…" else "Verificando acesso…") {}
             !valid -> action(primary, "Selecionar pasta", ::selectFolder)
             ready > 0 -> action(primary, "Mover ${images(ready)}", ::confirmMove)
@@ -465,6 +475,8 @@ class ShaftMigrationActivity : Activity() {
             else -> action(primary, "Verificar a pasta") { tree?.let(session::check) }
         }
         primary.alphaEnabled(!state.pausing && !waiting)
+        val sets = result?.duplicates?.size ?: 0
+        action(duplicates, if (!busy && !waiting && sets > 0) "Comparar e apagar duplicados ($sets)" else null, ::showDuplicates)
         preview.visibility = if (!busy && !waiting && ready > 0) View.VISIBLE else View.GONE
         action(rename, if (!busy && !waiting && renames > 0) "Renomear ${images(renames)} no local" else null, ::confirmRename)
         action(secondary, if (!busy && !waiting && ready > 0 && pending > 0) "Retomar consultas" else null) {
@@ -473,10 +485,36 @@ class ShaftMigrationActivity : Activity() {
         action(alternate, if (!busy && !waiting && valid) "Trocar pasta" else null, ::selectFolder)
     }
 
+    private fun renderProgress(state: ShaftScreenState) {
+        if (verifyingAccess) {
+            progress.show("Conferindo o acesso", "Verificando permissões da pasta…", null)
+            return
+        }
+        val scanning = state.stage == ShaftStage.CHECKING
+        val name = if (!scanning) when (state.stage) {
+            ShaftStage.RENAMING -> "Renomeando"
+            ShaftStage.DELETING -> "Excluindo cópias"
+            else -> "Movendo para os artistas"
+        } else when (state.phase) {
+            ShaftScanPhase.READING -> "Lendo a pasta"
+            ShaftScanPhase.INDEXING -> "Mapeando artistas"
+            ShaftScanPhase.METADATA -> "Consultando o Pixiv"
+            ShaftScanPhase.COMPARING -> "Comparando arquivos"
+            ShaftScanPhase.PAGES -> "Identificando páginas"
+            ShaftScanPhase.PLANNING -> "Montando a prévia"
+        }
+        progress.show(name, progressMessage(state),
+            if (state.total > 0) state.done.toFloat() / state.total else null,
+            if (scanning) state.phase.ordinal else 0, if (scanning) ShaftScanPhase.entries.size else 0)
+    }
+
     private fun progressMessage(state: ShaftScreenState): String {
         val checking = state.stage == ShaftStage.CHECKING
         if (state.pausing) {
             return if (checking) "Pausando após a consulta atual…" else "Pausando após o arquivo atual…"
+        }
+        if (state.stage == ShaftStage.DELETING && state.total > 0) {
+            return "Cópias conferidas e excluídas: ${numbers.format(state.done)} de ${numbers.format(state.total)}"
         }
         if (checking) {
             val found = state.found?.let { "${images(it)} encontradas. " }.orEmpty()
@@ -493,6 +531,7 @@ class ShaftMigrationActivity : Activity() {
             return when (state.stage) {
                 ShaftStage.CHECKING -> "Lendo a pasta selecionada…"
                 ShaftStage.RENAMING -> "Preparando a renomeação…"
+                ShaftStage.DELETING -> "Conferindo as cópias que ficam…"
                 else -> "Preparando a movimentação…"
             }
         }

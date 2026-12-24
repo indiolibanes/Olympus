@@ -132,6 +132,20 @@
         <item name="android:textColorPrimary">#fbf5ec</item>
         <item name="android:textColorSecondary">#e2d0b8</item>
     </style>
+    <style name="RheaAlphaPixiv" parent="RheaAlpha">
+        <item name="android:windowBackground">#071a2e</item>
+        <item name="android:statusBarColor">#071a2e</item>
+        <item name="android:navigationBarColor">#071a2e</item>
+        <item name="android:colorAccent">#5ab4ff</item>
+        <item name="android:alertDialogTheme">@style/RheaAlphaPixivDialog</item>
+    </style>
+    <style name="RheaAlphaPixivDialog" parent="RheaAlphaDialog">
+        <item name="android:colorBackground">#0c2c4d</item>
+        <item name="android:colorBackgroundFloating">#0c2c4d</item>
+        <item name="android:colorAccent">#5ab4ff</item>
+        <item name="android:textColorPrimary">#f2f9ff</item>
+        <item name="android:textColorSecondary">#c3def5</item>
+    </style>
     <!-- Module screens open as windows that grow out of the home screen and fold back into it. -->
     <style name="OlympusWindowMotion" parent="android:style/Animation.Activity">
         <item name="android:activityOpenEnterAnimation">@anim/olympus_window_open</item>

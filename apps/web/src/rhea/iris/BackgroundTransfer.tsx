@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
+import { Lines } from './Feedback';
 
 interface BackgroundFeedback {
   active: boolean;
@@ -21,9 +22,9 @@ export function mountBackgroundTransfer(container: HTMLElement, onCancel: () => 
           <p className="meta">{previous}</p>
         </details>
         <p id="iris-background-status" className="meta iris-transfer-status" role="status" aria-atomic="true"
-          hidden={!active}>{message}</p>
+          data-state="working" hidden={!active}><Lines text={message} /></p>
         <button id="iris-background-cancel" type="button" className="editorial-action"
-          hidden={!active} disabled={cancelDisabled} onClick={onCancel}>Interromper envio ao Drive</button>
+          data-tone="danger" data-icon="stop" hidden={!active} disabled={cancelDisabled} onClick={onCancel}>Interromper envio ao Drive</button>
       </>
     ));
     if (previous === null && details) details.open = false;

@@ -9,6 +9,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.PersistableBundle
 import android.os.SystemClock
 import android.provider.OpenableColumns
@@ -24,6 +25,7 @@ import android.widget.TextView
 import java.io.IOException
 import java.util.UUID
 import javax.crypto.SecretKey
+import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -52,6 +54,8 @@ class ArcaActivity : ModuleScreen() {
     private lateinit var lockArea: LinearLayout
     private lateinit var content: LinearLayout
     private var padlock: PadlockView? = null
+    private var biometric: CancellationSignal? = null
+    private var biometricOffered = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -77,6 +81,8 @@ class ArcaActivity : ModuleScreen() {
 
     override fun onStop() {
         super.onStop()
+        biometric?.cancel()
+        biometric = null
         // Leaving the app locks the Arca; choosing a file to add or a place to save does not.
         if (!picking && !isChangingConfigurations) lock("")
     }
@@ -236,6 +242,63 @@ class ArcaActivity : ModuleScreen() {
             val typed = secret.text.toString()
             if (typed.isEmpty()) say("Digite a senha ou o código de recuperação.") else unlock(typed)
         }, 10)
+        val binding = biometricBinding() ?: return
+        if (!ArcaBiometrics.saved(this, binding)) return
+        content.alphaAdd(alphaButton("Abrir com biometria") { biometricUnlock() }, 8)
+        // Offered once when the screen opens; locking it again waits for a tap.
+        if (!biometricOffered) {
+            biometricOffered = true
+            content.post { if (stage == Stage.LOCKED) biometricUnlock() }
+        }
+    }
+
+    private fun biometricBinding(): String? = listing?.let { data ->
+        data.header?.let { ArcaBiometrics.binding(data.account, it.password.salt) }
+    }
+
+    private fun biometricUnlock() {
+        if (Build.VERSION.SDK_INT < 30 || busy) return
+        val binding = biometricBinding() ?: return
+        biometric?.cancel()
+        val signal = CancellationSignal().also { biometric = it }
+        ArcaBiometrics.unlock(this, binding, signal, failed = { say(it) }) { raw ->
+            work("Abrindo com biometria…") {
+                val data = fetch()
+                if (biometricBinding() != binding) {
+                    raw.fill(0)
+                    ArcaBiometrics.forget(this)
+                    render()
+                    say("A senha ou a conta mudou. Digite a senha.")
+                    return@work
+                }
+                val vault: SecretKey = SecretKeySpec(raw, "AES")
+                raw.fill(0)
+                reveal(vault, data)
+            }
+        }
+    }
+
+    /** Seals the open vault key behind the phone's biometric, after the system confirms it is them. */
+    private fun rememberWithBiometrics() {
+        if (Build.VERSION.SDK_INT < 30) return
+        val vault = key ?: return
+        val binding = biometricBinding() ?: return
+        biometric?.cancel()
+        val signal = CancellationSignal().also { biometric = it }
+        ArcaBiometrics.enroll(this, vault.encoded, binding, signal) { problem ->
+            say(problem ?: "Biometria ativada neste aparelho.")
+            if (stage == Stage.OPEN && key != null) render()
+        }
+    }
+
+    private fun offerBiometrics() {
+        val binding = biometricBinding() ?: return
+        if (!ArcaBiometrics.available(this) || ArcaBiometrics.saved(this, binding) ||
+            ArcaBiometrics.declined(this, binding)) return
+        show(AlertDialog.Builder(this).setTitle("Abrir com biometria?")
+            .setMessage("Da próxima vez, a digital ou o rosto abre a Arca neste aparelho. A senha não é guardada.")
+            .setPositiveButton("Ativar") { _, _ -> rememberWithBiometrics() }
+            .setNegativeButton("Agora não") { _, _ -> ArcaBiometrics.decline(this, binding) })
     }
 
     private fun unlock(secret: String) = work("Conferindo a senha…") {
@@ -252,6 +315,11 @@ class ArcaActivity : ModuleScreen() {
             say(error.message.orEmpty())
             return@work
         }
+        reveal(vault, data)
+        offerBiometrics()
+    }
+
+    private suspend fun reveal(vault: SecretKey, data: Listing) {
         val list = read(vault, data)
         content.removeAllViews()
         say("Destrancando…")
@@ -276,10 +344,7 @@ class ArcaActivity : ModuleScreen() {
             alphaChip("Trancar", false) { lock("") },
             alphaChip("Trocar senha", false, ::changePassword),
             alphaChip("Novo código", false, ::renewCode),
-        )))
-        val draft = noteField("Escreva uma nota…", "")
-        content.alphaAdd(draft, 12)
-        content.alphaAdd(alphaButton("Guardar nota", primary = true) { saveNote(draft.text.toString(), null) }, 8)
+        ) + biometricChip()))
         if (entries.isEmpty()) {
             content.alphaAdd(alphaPanel(22).apply {
                 addView(note("A Arca está vazia.").apply { gravity = Gravity.CENTER })
@@ -312,55 +377,15 @@ class ArcaActivity : ModuleScreen() {
         alphaCascade(rows)
     }
 
-    private fun noteField(hint: String, value: String) = alphaField(hint).apply {
-        isSingleLine = false
-        minLines = 2
-        gravity = Gravity.TOP
-        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
-            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        setText(value)
-    }
-
-    private fun noteTitle(text: String) = text.trim().lineSequence().first().take(60)
-
-    /** The same shape the web Arca uses, so notes show up on both. */
-    private fun saveNote(text: String, replaces: String?) {
-        val bytes = text.toByteArray(Charsets.UTF_8)
-        when {
-            text.isBlank() -> say("Escreva a nota.")
-            bytes.size > 200_000 -> say("A nota está longa demais. Guarde como arquivo.")
-            else -> store(JSONObject().put("kind", "text").put("title", noteTitle(text)).put("size", bytes.size)
-                .put("note", true), bytes, replaces)
-        }
-    }
-
-    /** Items never change in place: the edit is stored as a new one and the old one goes to the trash. */
-    private fun editEntry(entry: Entry, bytes: ByteArray) {
-        val editable = entry.kind == "text" && bytes.size <= 200_000
-        val title = alphaField("Nome").apply { setText(entry.title) }
-        val text = noteField("Conteúdo", if (editable) String(bytes, Charsets.UTF_8) else "")
-        val fields = listOfNotNull(title.takeUnless { entry.note }, text.takeIf { editable })
-        val built = show(AlertDialog.Builder(this).setTitle(if (editable) "Editar" else "Renomear")
-            .setView(form(*fields.toTypedArray()))
-            .setNegativeButton("Cancelar", null).setPositiveButton("Salvar", null))
-        built.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val name = title.text.toString().trim().take(120)
-            val value = text.text.toString()
-            when {
-                entry.note && value.isBlank() -> text.error = "Escreva a nota."
-                !entry.note && name.isEmpty() -> title.error = "Dê um nome ao item."
-                editable && value.isEmpty() -> text.error = "Escreva o conteúdo."
-                else -> {
-                    built.dismiss()
-                    if (entry.note) saveNote(value, entry.item.id) else {
-                        val next = if (editable) value.toByteArray(Charsets.UTF_8) else bytes
-                        val meta = JSONObject().put("kind", entry.kind).put("title", name).put("size", next.size)
-                        if (entry.kind == "file") meta.put("name", entry.name).put("type", entry.type)
-                        store(meta, next, entry.item.id)
-                    }
-                }
-            }
-        }
+    private fun biometricChip(): List<View> {
+        val binding = biometricBinding() ?: return emptyList()
+        if (!ArcaBiometrics.available(this)) return emptyList()
+        return listOf(if (ArcaBiometrics.saved(this, binding)) alphaChip("Desativar biometria", false) {
+            ArcaBiometrics.forget(this)
+            ArcaBiometrics.decline(this, binding)
+            render()
+            say("Biometria desativada neste aparelho.")
+        } else alphaChip("Ativar biometria", false, ::rememberWithBiometrics))
     }
 
     private fun addText() {

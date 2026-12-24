@@ -17,3 +17,6 @@ export function updateShaft(options: {
   signal: AbortSignal;
   onProgress: (step: ShaftProgress) => void;
 }): Promise<ShaftStatus & { read: number; pixivPaused: boolean }>;
+export function shaftLabelled(): Promise<Map<string, unknown>>;
+export function walk(client: unknown, start: { id: string; name: string }[], folders: Map<string, string>, signal: AbortSignal,
+  onFolder?: (name: string, found: number) => void, pick?: (file: any, folder: string) => any): Promise<any[]>;

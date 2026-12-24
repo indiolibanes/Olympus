@@ -89,6 +89,9 @@ jobs:
           (cd ../scrinium && node --test --test-force-exit edge/*.test.* tests/*.test.*)
       - id: build
         run: npm run build
+        env:
+          # The MEGA explorer is hidden from people; the suites below still exercise it.
+          RHEA_MEGA_EXPLORER: '1'
       - id: typecheck
         run: |
           npm run typecheck:iris
