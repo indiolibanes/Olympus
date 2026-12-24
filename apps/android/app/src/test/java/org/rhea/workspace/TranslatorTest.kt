@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TranslatorTest {
-    private val translator = File("src/main/assets/en.tsv").useLines(Translator::parse)
+    private val translator = File("src/main/assets/en.tsv").useLines { Translator.parse(it) }
 
     @Test fun translatesFixedTextAndFilledValues() {
         assertEquals("Local library", translator.translate("Biblioteca local"))
