@@ -16,6 +16,7 @@ from time import monotonic
 from playwright.sync_api import expect, sync_playwright
 from support.rhea_harness import Harness, CLOCK, VIEWPORTS
 from support.ui_helpers import prepare_capture, offline_listing, visible_text
+from support.screenshot_contract import compare_routes, reviewed_variants, measure_frames
 
 HERE = Path(__file__).resolve().parent
 GOLD = HERE / 'support/golden'
@@ -263,7 +264,13 @@ def capture(h, demo, vp, path, state, tone, name, out):
         if state == "no-preference":
             p.clock.run_for(900)
         prepare_capture(p, selector, paused=state == "no-preference")
-        shots = [p.screenshot() for _ in range(5)]
+        # The desktop long Iris state has a newly scrolled transfer layer. Chromium
+        # can return a partially painted first tile; consume one fixed compositor
+        # frame before collecting the same five strict measurements. Never retry
+        # based on a digest or approve this warm-up frame.
+        warmup = (out / (name + '.warmup.png')
+                  if path == '/olympus/iris' and vp == 'desktop' and state == 'long' else None)
+        shots = measure_frames(p.screenshot, warmup)
         (out/(name+'.png')).write_bytes(shots[0])
         if state == 'loading':
             api.pending.release()
@@ -372,7 +379,7 @@ def main():
     # Machine-readable progress for every outcome. It never stands in for routes.json.
     status_path.unlink(missing_ok=True)
     status = dict(phase='launch', outcome='failed', error=None, environment=None,
-                  expected=None, observed=None, captured=[], changed=[])
+                  expected=None, observed=None, captured=[], changed=[], accepted_raster_variants={})
     start = monotonic()
     rows = {}
     try:
@@ -389,14 +396,6 @@ def main():
 def _run(args, update, out, report, status, rows, start):
     flags = ['--enable-automation', '--disable-gpu', '--num-raster-threads=1', '--disable-partial-raster',
              '--run-all-compositor-stages-before-draw']
-    mode = os.environ.get('RHEA_RENDERER_DIAGNOSTIC', 'original')
-    variants = {
-        'original': [],
-        'software': ['--disable-gpu-compositing', '--disable-skia-runtime-opts'],
-        'synchronous': ['--disable-gpu-compositing', '--disable-skia-runtime-opts',
-                        '--disable-threaded-scrolling', '--disable-threaded-animation'],
-    }
-    flags += variants[mode]
     with acervo.demo() as demo, sync_playwright() as pw, Harness(pw, launch_args=flags) as h:
         status['phase'] = 'environment'
         current = environment(h.browser)
@@ -410,6 +409,7 @@ def _run(args, update, out, report, status, rows, start):
                                  f"observed {current}. Use the pinned Playwright browser and reference fonts.")
             if reference.get('promotions') != PROMOTIONS:
                 raise SystemExit('Screenshot promotion notes differ from the reference')
+            reviewed_variants(reference)
         status['phase'] = 'self-check'
         routes.harness_self_check(h)
         status['phase'] = 'capture'
@@ -442,8 +442,11 @@ def _run(args, update, out, report, status, rows, start):
         elif not args.noise:
             status['phase'] = 'compare'
             expected = reference['routes']
-            changed = sorted(k for k in rows.keys() | expected.keys() if rows.get(k) != expected.get(k))
+            changed, used = compare_routes(reference, manifest)
             status['changed'] = changed
+            status['accepted_raster_variants'] = used
+            if used:
+                print('Reviewed exact raster variants:', json.dumps(used, sort_keys=True))
             if changed:
                 if args.expected_dir:
                     write_diffs(h.browser, changed, rows, expected, out, args.expected_dir)

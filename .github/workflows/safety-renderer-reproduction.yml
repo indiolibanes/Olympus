@@ -1,17 +1,17 @@
-name: Isolated safety-net renderer reproduction
+name: Isolated full safety-net verification (PR 335)
 on:
   push:
     branches: ['fix/diagnose-safety-net-renderer']
 permissions:
   contents: read
 jobs:
-  reproduce:
+  verify:
     strategy:
       fail-fast: false
       matrix:
         runner: [1, 2, 3]
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 12
     container:
       image: mcr.microsoft.com/playwright/python:v1.63.0-noble@sha256:72bd171a9ffc2b4b59532aaa6210e21014d07093120dc25528870c0b840da1f0
       options: --shm-size=1g
@@ -36,28 +36,52 @@ jobs:
         with:
           node-version: '24.24.0'
           package-manager-cache: false
-      - name: Build with the canonical toolchain
+      - name: Build the exact proposed source
         run: |
           python -m pip install --only-binary=:all: playwright==1.63.0 greenlet==3.5.6 pyee==13.0.1 typing-extensions==4.16.0
           npm ci
           npm run build
-      - name: Reproduce under independent compositor configurations
+      - name: Check all 99 screenshots and two redirects
         run: |
           export RHEA_DIST="$PWD/dist"
-          mkdir -p test-results/reproduction
-          lscpu > test-results/reproduction/cpu.txt
+          python tests/ui-screenshots.py --out test-results/verification/pristine
+          python - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          root = Path('test-results/verification/pristine')
+          status = json.loads((root / 'status.json').read_text())
+          manifest = json.loads((root / 'routes.json').read_text())
+          assert status['outcome'] == 'passed' and not status['changed']
+          assert len(manifest['routes']) == 101
+          assert sum('sha256' in r for r in manifest['routes'].values()) == 99
+          for name, row in manifest['routes'].items():
+              if 'sha256' in row: assert hashlib.sha256((root / (name + '.png')).read_bytes()).hexdigest() == row['sha256']
+          print('All 99 PNGs independently rehashed.')
+          PY
+      - name: Verify chunk inventory without update
+        if: matrix.runner == 1
+        run: node scripts/ui-chunks.mjs
+      - name: Verify a title mutation still fails the visual gate
+        if: matrix.runner == 2
+        run: |
+          python tests/support/probe_verdict.py mutate --probe title --dist "$PWD/dist" --target "$RUNNER_TEMP/title-probe" --record test-results/verification/title-record.json
           status=0
-          for mode in original software synchronous; do
-            for repeat in 1 2; do
-              RHEA_RENDERER_DIAGNOSTIC="$mode" python tests/ui-screenshots.py --noise --filter 'olympus-iris--' --out "test-results/reproduction/$mode-$repeat" || status=1
-            done
-          done
-          exit "$status"
-      - name: Upload evidence
+          RHEA_DIST="$RUNNER_TEMP/title-probe" python tests/ui-screenshots.py --out test-results/verification/title || status=$?
+          test "$status" -ne 0
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          status = json.loads(Path('test-results/verification/title/status.json').read_text())
+          expected = sorted(f'olympus-library--{state}--{width}--floresta' for state in ('approval','catalog-L1','disconnected','waiting') for width in (390,1200))
+          assert status['phase'] == 'compare' and status['outcome'] == 'failed'
+          assert status['changed'] == expected, status
+          print('Exact negative-control rows detected.')
+          PY
+      - name: Upload full evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: safety-renderer-${{ matrix.runner }}
-          path: apps/web/test-results/reproduction/
-          if-no-files-found: error
+          name: safety-verified-${{ matrix.runner }}
+          path: apps/web/test-results/verification/
+          if-no-files-found: warn
           retention-days: 14

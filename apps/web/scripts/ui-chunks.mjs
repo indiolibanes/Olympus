@@ -10,7 +10,10 @@ import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 const { values } = parseArgs({ options: {
   inventory: { type: 'boolean' },
   reference: { type: 'string' },
+  candidate: { type: 'string' },
 } });
+assert(!values.candidate || (!values.inventory && process.env.RHEA_UPDATE_CHUNKS !== '1'),
+  'A review candidate cannot be generated in inventory/update mode');
 const dist = resolve(process.env.RHEA_DIST || fileURLToPath(new URL('../dist/', import.meta.url)));
 const files = readdirSync(dist, { recursive: true, withFileTypes: true })
   .filter(entry => entry.isFile())
@@ -64,6 +67,14 @@ if (process.env.RHEA_UPDATE_CHUNKS === '1') {
 } else {
   const reference = values.reference ?? golden;
   const expected = JSON.parse(readFileSync(reference, 'utf8'));
+  if (values.candidate) {
+    const candidate = resolve(values.candidate);
+    assert(candidate !== resolve(golden) && candidate !== resolve(reference),
+      'Keep the observed candidate separate from the reference');
+    // Never replace a file, even via a symlink. Emit only after all structural checks passed.
+    writeFileSync(candidate, JSON.stringify(inventory, null, 2) + '\n', { flag: 'wx' });
+    console.log('Review-only chunk candidate:', candidate);
+  }
   const changed = [];
   for (const section of Object.keys(inventory)) {
     const before = expected[section];
