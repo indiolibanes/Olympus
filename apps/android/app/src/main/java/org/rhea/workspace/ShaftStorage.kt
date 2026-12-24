@@ -2,6 +2,7 @@ package org.rhea.workspace
 
 import android.content.ContentResolver
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
@@ -70,6 +71,7 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
         val folders = mutableMapOf<String, MutableList<String>>()
         val titles = mutableMapOf<String, Set<String>>()
         val authors = mutableMapOf<String, MutableSet<String>>()
+        val organized = mutableListOf<ShaftDocument>()
         for (folder in destinationChildren) {
             currentCoroutineContext().ensureActive()
             val owner = artistId(folder.name) ?: continue
@@ -82,6 +84,7 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
             val contents = children(folder.id)
             titles[folder.name] = contents.map { it.name.lowercase(Locale.ROOT) }.toSet()
             for (item in contents) {
+                if (!item.directory && isShaftImage(item.name)) organized.add(item)
                 val work = if (item.directory) null else artworkId(item.name)
                 if (work != null && work in wanted) authors.getOrPut(work) { mutableSetOf() }.add(owner)
             }
@@ -89,15 +92,36 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
         val metadataWanted = files.mapNotNull { manualPixivName(it.name)?.work }.toSet()
         onPhase(ShaftScanPhase.METADATA, files.size)
         val lookup = resolveShaftAuthors(context, (wanted - authors.keys) + metadataWanted, shouldPause, metadataWanted, onProgress)
+        onPhase(ShaftScanPhase.COMPARING, files.size)
+        val copies = redundantCopies(files, organized, ShaftDocument::name, ShaftDocument::size) { file ->
+            currentCoroutineContext().ensureActive()
+            runCatching { resolver.openInputStream(document(file.id))?.use(::contentHash) }.getOrNull()
+        }
+        onPhase(ShaftScanPhase.PAGES, files.size)
+        val unnamed = files.mapNotNull { file ->
+            val manual = manualPixivName(file.name)
+            val pages = manual?.let { lookup.authors[it.work]?.pageCount } ?: 0
+            if (manual == null || manual.page != null || pages < 2 || file.name in copies) return@mapNotNull null
+            val bounds = imageBounds(file) ?: return@mapNotNull null
+            LocalImage(file.name, manual.work, bounds.first, bounds.second, file.size)
+        }
+        val pages = resolveShaftPages(context, unnamed, shouldPause, onProgress)
         onPhase(ShaftScanPhase.PLANNING, files.size)
         val index = ShaftIndex(folders, titles, authors)
         val duplicates = files.groupingBy { it.name.lowercase(Locale.ROOT) }.eachCount()
-        val entries = planShaftFiles(files.map(ShaftDocument::name).sorted(), index, lookup.authors, lookup.unavailable, normalizeManual = true)
+        val entries = planShaftFiles(files.map(ShaftDocument::name).sorted(), index, lookup.authors, lookup.unavailable, normalizeManual = true,
+            pages = pages, duplicates = copies, keepUncertainName = true)
             .map { entry -> if (duplicates.getValue(entry.name.lowercase(Locale.ROOT)) > 1)
                 entry.copy(disposition = ShaftDisposition.COLLISION) else entry }
         ShaftScan(files.associateBy(ShaftDocument::name), entries, lookup.pause, tree.toString(),
             layout.sourceId, layout.legacy, layout.sourceLabel, layout.destinationLabel)
     }
+
+    private fun imageBounds(file: ShaftDocument): Pair<Int, Int>? = runCatching {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(document(file.id))?.use { BitmapFactory.decodeStream(it, null, options) }
+        (options.outWidth to options.outHeight).takeIf { it.first > 0 && it.second > 0 }
+    }.getOrNull()
 
     suspend fun apply(
         scan: ShaftScan,

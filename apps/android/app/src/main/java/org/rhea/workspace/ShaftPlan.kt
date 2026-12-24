@@ -46,11 +46,11 @@ internal data class PixivArtist(
 }
 
 /** Only verified metadata and an unambiguous page can yield a new local name. */
-internal fun normalizedShaftName(name: String, metadata: PixivArtist): String? {
+internal fun normalizedShaftName(name: String, metadata: PixivArtist, knownPage: Int? = null): String? {
     val manual = manualPixivName(name) ?: return null
     if (!metadata.hasWorkMetadata) return null
     val pages = requireNotNull(metadata.pageCount)
-    val page = manual.page ?: if (pages == 1) 0 else return null
+    val page = manual.page ?: if (pages == 1) 0 else knownPage ?: return null
     if (page !in 0 until pages) return null
     val raw = requireNotNull(metadata.title).replace(Regex("[<>:\"|?*]"), "_").trim(' ', '.')
     if (raw.isBlank()) return null
@@ -66,13 +66,14 @@ internal fun normalizedShaftName(name: String, metadata: PixivArtist): String? {
     return shortened + suffix
 }
 
-internal enum class ShaftDisposition { READY, NO_ID, UNAVAILABLE, PENDING, AMBIGUOUS, COLLISION, PAGE_UNCERTAIN }
+internal enum class ShaftDisposition { READY, NO_ID, UNAVAILABLE, PENDING, AMBIGUOUS, COLLISION, PAGE_UNCERTAIN, DUPLICATE }
 
 internal data class ShaftEntry(
     val name: String,
     val folder: String?,
     val disposition: ShaftDisposition,
     val targetName: String = name,
+    val pageUnknown: Boolean = false,
 )
 
 internal data class ShaftIndex(
@@ -87,10 +88,14 @@ internal fun planShaftFiles(
     remote: Map<String, PixivArtist>,
     unavailable: Set<String>,
     normalizeManual: Boolean = false,
+    pages: Map<String, Int> = emptyMap(),
+    duplicates: Set<String> = emptySet(),
+    keepUncertainName: Boolean = false,
 ): List<ShaftEntry> {
     val newFolders = remote.values.distinctBy(PixivArtist::id).associate { it.id to it.folder() }
     val sourceNames = names.map { it.lowercase(Locale.ROOT) }.toSet()
     val rows = names.filter(::isShaftImage).map { name ->
+        if (name in duplicates) return@map ShaftEntry(name, null, ShaftDisposition.DUPLICATE)
         val work = artworkId(name)
         if (work == null) return@map ShaftEntry(name, null, ShaftDisposition.NO_ID)
         val metadata = remote[work]
@@ -106,15 +111,20 @@ internal fun planShaftFiles(
         val folders = index.folders[owner] ?: listOf(newFolders.getValue(owner))
         val folder = folders.singleOrNull() ?: return@map ShaftEntry(name, null, ShaftDisposition.AMBIGUOUS)
         val manual = if (normalizeManual) manualPixivName(name) else null
+        var pageUnknown = false
         val target = if (manual != null) {
             if (work in unavailable) return@map ShaftEntry(name, folder, ShaftDisposition.UNAVAILABLE)
             if (metadata == null || !metadata.hasWorkMetadata) return@map ShaftEntry(name, folder, ShaftDisposition.PENDING)
-            normalizedShaftName(name, metadata) ?: return@map ShaftEntry(name, folder, ShaftDisposition.PAGE_UNCERTAIN)
+            normalizedShaftName(name, metadata, pages[name]) ?: run {
+                if (!keepUncertainName) return@map ShaftEntry(name, folder, ShaftDisposition.PAGE_UNCERTAIN)
+                pageUnknown = true
+                name
+            }
         } else name
         val folded = target.lowercase(Locale.ROOT)
         val occupied = folded in index.titles[folder].orEmpty() ||
             (target != name && folded in sourceNames)
-        ShaftEntry(name, folder, if (occupied) ShaftDisposition.COLLISION else ShaftDisposition.READY, target)
+        ShaftEntry(name, folder, if (occupied) ShaftDisposition.COLLISION else ShaftDisposition.READY, target, pageUnknown)
     }
     val counts = rows.filter { it.disposition == ShaftDisposition.READY }
         .groupingBy { it.folder to it.targetName.lowercase(Locale.ROOT) }.eachCount()

@@ -349,7 +349,9 @@ class ShaftMigrationActivity : Activity() {
         val pending = result?.entries?.count { it.disposition == ShaftDisposition.PENDING } ?: 0
         val renames = result?.ready?.count { it.name != it.targetName } ?: 0
         val uncertainPages = result?.entries?.count { it.disposition == ShaftDisposition.PAGE_UNCERTAIN } ?: 0
-        val remaining = (result?.entries?.size ?: 0) - ready - pending - uncertainPages
+        val duplicates = result?.entries?.count { it.disposition == ShaftDisposition.DUPLICATE } ?: 0
+        val unknownPages = result?.ready?.count { it.pageUnknown } ?: 0
+        val remaining = (result?.entries?.size ?: 0) - ready - pending - uncertainPages - duplicates
         status.text = listOfNotNull(
             if (!valid && !waiting && !busy) "Escolha qualquer pasta disponível no seletor do Android. Somente os IDs das obras são consultados no Pixiv." else null,
             result?.let { if (it.entries.isEmpty()) "Leitura concluída. Nenhuma imagem compatível foi encontrada na pasta." else if (it.pause != null) "Prévia parcial. Nenhum arquivo foi movido ou renomeado nesta leitura." else "Prévia concluída. Nenhum arquivo foi movido ou renomeado nesta leitura." },
@@ -371,6 +373,8 @@ class ShaftMigrationActivity : Activity() {
                 "${images(remaining)} ${if (remaining == 1) "fica" else "ficam"} na origem por falta de ID, " +
                     "autoria incerta ou conflito."
             } else null,
+            if (unknownPages > 0) "${images(unknownPages)} sem página identificada vão para a pasta do artista com o nome original." else null,
+            if (duplicates > 0) "${counted(duplicates, "cópia idêntica", "cópias idênticas")} na origem. Nada é excluído." else null,
             result?.pause,
             state.notice.takeIf(String::isNotBlank),
         ).joinToString("\n\n")
@@ -406,6 +410,8 @@ class ShaftMigrationActivity : Activity() {
                 ShaftScanPhase.READING -> "Lendo os arquivos da pasta selecionada…"
                 ShaftScanPhase.INDEXING -> "Verificando pastas de artistas e nomes existentes…"
                 ShaftScanPhase.METADATA -> if (state.total > 0) "Consultando obras no Pixiv: ${numbers.format(state.done)} de ${numbers.format(state.total)}" else "Preparando a consulta de autoria e metadados…"
+                ShaftScanPhase.COMPARING -> "Comparando arquivos iguais…"
+                ShaftScanPhase.PAGES -> if (state.total > 0) "Identificando páginas: ${numbers.format(state.done)} de ${numbers.format(state.total)} obras" else "Identificando as páginas das obras…"
                 ShaftScanPhase.PLANNING -> "Montando a prévia por artista…"
             }
         }
