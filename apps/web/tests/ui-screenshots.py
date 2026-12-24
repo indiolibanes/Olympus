@@ -260,6 +260,18 @@ def capture(h, demo, vp, path, state, tone, name, out):
                 css.replaceSync("#library-flow .library-flow-num{will-change:transform}")
                 document.adoptedStyleSheets = [...document.adoptedStyleSheets, css]
             }""")
+        if path == '/olympus/iris' and vp == 'mobile':
+            p.evaluate("""() => {
+                const css = new CSSStyleSheet()
+                css.replaceSync('.iris-filter[for="iris-hide-adult"]{will-change:transform}')
+                document.adoptedStyleSheets = [...document.adoptedStyleSheets, css]
+            }""")
+        if path == '/olympus/iris' and vp == 'desktop' and state == 'long':
+            p.evaluate("""() => {
+                const css = new CSSStyleSheet()
+                css.replaceSync('#iris-pack,#iris-save-drive{will-change:transform}')
+                document.adoptedStyleSheets = [...document.adoptedStyleSheets, css]
+            }""")
         if state == "no-preference":
             p.clock.run_for(900)
         prepare_capture(p, selector, paused=state == "no-preference")
@@ -283,6 +295,10 @@ PROMOTIONS = {
         'will-change:transform isolates the green status dot from raster rounding jitter.',
     'desktop Library approval #library-flow .library-flow-num':
         'will-change:transform stabilizes step digit rasterization across compositor frames.',
+    'mobile Iris .iris-filter[for="iris-hide-adult"]':
+        'will-change:transform stabilizes the filter border at fractional pixel positions.',
+    'desktop Iris long #iris-pack,#iris-save-drive':
+        'will-change:transform isolates transfer-button text from raster rounding jitter.',
 }
 
 
