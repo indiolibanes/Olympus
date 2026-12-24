@@ -1,0 +1,65 @@
+---
+import '../../../styles/fonts.css';
+import '../../../rhea/tokens.css';
+import '../../../rhea/styles.css';
+import '../../../rhea/tones.css';
+import '../../../rhea/autoral.css';
+import '../../../rhea/ui.css';
+import '../../../rhea/arca/arca.css';
+import WorkspaceNav from '../../../rhea/WorkspaceNav.astro';
+import { host, pageTitle } from '../../../rhea/host.mjs';
+import { rheaPages } from '../../../rhea/host-site';
+
+export function getStaticPaths() {
+  return rheaPages && host.arca ? [{ params: { entry: undefined } }] : [];
+}
+
+const page = '/olympus/arca';
+---
+<!doctype html>
+<html lang="pt-BR" data-mode="autoral" data-tone="floresta" data-theme="dark" data-glass="on" data-rhea-page="arca">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
+  <meta name="referrer" content="no-referrer">
+  <title>{pageTitle('Arca')}</title>
+  <link rel="icon" type="image/svg+xml" href="/rhea-ui/brands/arca.svg">
+  <script is:inline src="/rhea-ui/settings.js"></script>
+</head>
+<body>
+  <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+  <div class="shell">
+    <aside class="sidebar prism-surface">
+      <a class="brand" href={host.home} aria-label={host.homeLabel}><img class="brand-mark" src="/rhea-ui/olympus-icon.svg" width="40" height="40" alt="" /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
+      <WorkspaceNav class="side-nav" page={page} />
+    </aside>
+    <div class="workspace">
+      <header class="mobile-head prism-surface">
+        <div class="mobile-masthead">
+          <a class="brand" href={host.home} aria-label={host.homeLabel}><img class="brand-mark" src="/rhea-ui/olympus-icon.svg" width="40" height="40" alt="" /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
+        </div>
+        <WorkspaceNav class="section-nav" page={page} />
+      </header>
+      <main id="conteudo" class="arca-main" tabindex="-1">
+        <header class="arca-hero">
+          <img src="/rhea-ui/brands/arca.svg" alt="" width="72" height="72">
+          <div>
+            <h1>Arca</h1>
+            <p>Senhas, chaves e arquivos pequenos, cifrados neste navegador antes de ir para o seu Drive.</p>
+          </div>
+        </header>
+        <div id="arca-app"><p role="status">Abrindo a Arca…</p></div>
+        <noscript><p>A Arca precisa de JavaScript para cifrar e decifrar.</p></noscript>
+      </main>
+    </div>
+  </div>
+  <script>
+    import { createElement } from 'react';
+    import ArcaApp from '../../../rhea/arca/ArcaApp';
+    import { mountReact } from '../../../rhea/foundation/mount';
+    const container = document.getElementById('arca-app');
+    if (container) mountReact(container, createElement(ArcaApp));
+  </script>
+</body>
+</html>

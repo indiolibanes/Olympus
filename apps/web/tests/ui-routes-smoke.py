@@ -37,7 +37,7 @@ from workspace_face import (  # noqa: E402
 
 GOLDEN = Path(__file__).resolve().parent / 'support' / 'golden' / 'csp.json'
 OUTPUTS = ['/', '/olympus', '/olympus/arquivos', '/olympus/gdrive', '/olympus/mega', '/olympus/cloud', '/olympus/acervo',
-           '/olympus/image-catalog', '/olympus/library', '/olympus/iris', '/olympus/iris/acervo', '/olympus/scrinium', '/olympus/rhea']
+           '/olympus/image-catalog', '/olympus/library', '/olympus/iris', '/olympus/iris/acervo', '/olympus/scrinium', '/olympus/arca', '/olympus/rhea']
 # Where each output must end up after load (the Python server and Pages both add the trailing slash).
 LANDS_ON = {output: (output.rstrip('/') + '/') if output != '/' else '/' for output in OUTPUTS}
 LANDS_ON['/olympus/cloud'] = '/olympus/acervo/'
@@ -134,6 +134,12 @@ def visit(harness, output, viewport):
             expect(page.get_by_role('heading', name='Scrinium', exact=True)).to_be_visible()
             expect(page.get_by_role('link', name='Abrir Obsidian')).to_have_attribute('href', 'obsidian://open')
             assert page.locator('.scrinium-hero img').evaluate("img => new URL(img.currentSrc).pathname") == '/rhea-ui/brands/scrinium.svg'
+            assert page.evaluate('document.documentElement.scrollWidth === window.innerWidth'), viewport
+        if output == '/olympus/arca':
+            rail = page.locator('nav.' + ('section-nav' if viewport == 'mobile' else 'side-nav'))
+            expect(rail.get_by_role('link', name='Arca')).to_have_attribute('aria-current', 'page')
+            expect(page.get_by_role('heading', name='Arca', exact=True)).to_be_visible()
+            expect(page.get_by_role('heading', name='Conecte o Drive')).to_be_visible()
             assert page.evaluate('document.documentElement.scrollWidth === window.innerWidth'), viewport
         scenario.assert_clean()
 

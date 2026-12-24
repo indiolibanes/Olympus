@@ -1,6 +1,7 @@
 ---
 // Module overview shared by the Olympus home and the RHEA home. It only names
 // the modules; each one stays behind the workspace's access control.
+import { host } from './host.mjs';
 ---
 <section class="home-modules" aria-labelledby="home-modules-title">
   <h2 id="home-modules-title" class="overline">Módulos</h2>
@@ -47,6 +48,15 @@
         <p>Cópias cifradas do cofre do Obsidian no Google Drive.</p>
       </div>
     </li>
+    {host.arca && (
+      <li class="home-module">
+        <img src="/rhea-ui/brands/arca.svg" width="40" height="40" alt="" aria-hidden="true">
+        <div>
+          <h3>Arca</h3>
+          <p>Senhas, chaves e arquivos pequenos, cifrados no navegador, sem instalar nada.</p>
+        </div>
+      </li>
+    )}
   </ul>
 
   <p class="home-assistants">

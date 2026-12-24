@@ -7,6 +7,7 @@
   <a href="docs/google-drive-oauth.md">Drive setup</a> ·
   <a href="docs/mcp-gateway.md">MCP gateway</a> ·
   <a href="#íris">Íris</a> ·
+  <a href="#arca">Arca</a> ·
   <a href="docs/library/13-topic-mirror-pilot.md">Telegram Library</a> ·
   <a href="docs/telegram-cloud.md">Telegram Cloud</a> ·
   <a href="apps/web/MIRROR.md">UI mirroring</a> ·
@@ -19,7 +20,7 @@
 
 **A self-hosted workspace for private digital libraries.**
 
-Olympus helps you organize private digital libraries across Google Drive, MEGA and Telegram. It combines file organization, specialized library modules, Íris for visual discovery and organization, controlled Telegram publication workflows, a dedicated Telegram storage interface, Scrinium encrypted Obsidian backups and a remote Model Context Protocol (MCP) gateway for assistants you authorize.
+Olympus helps you organize private digital libraries across Google Drive, MEGA and Telegram. It combines file organization, specialized library modules, Íris for visual discovery and organization, controlled Telegram publication workflows, a dedicated Telegram storage interface, Scrinium encrypted Obsidian backups, the Arca quick vault and a remote Model Context Protocol (MCP) gateway for assistants you authorize.
 
 Olympus is software you deploy in your own infrastructure—not a hosted service that takes custody of your files. The web workspace, remote MCP Worker and isolated Telegram reader have distinct trust boundaries. This repository is the canonical source of the interface; other hosts consume verified mirrors.
 
@@ -30,7 +31,8 @@ Olympus is software you deploy in your own infrastructure—not a hosted service
 <p align="center">
   <a href="https://indiolibanes.dev/olympus/"><img alt="RHEA" src="docs/brand/rhea-face.png" height="36"></a>&nbsp;&nbsp;
   <a href="#íris"><img alt="Íris" src="docs/brand/iris-mark.svg" height="36"></a>&nbsp;&nbsp;
-  <a href="#scrinium"><img alt="Scrinium" src="apps/web/public/rhea-ui/brands/scrinium.svg" height="36"></a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="#scrinium"><img alt="Scrinium" src="apps/web/public/rhea-ui/brands/scrinium.svg" height="36"></a>&nbsp;&nbsp;
+  <a href="#arca"><img alt="Arca" src="apps/web/public/rhea-ui/brands/arca.svg" height="36"></a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
   <a href="https://telegram.org/"><img alt="Telegram" src="apps/web/public/rhea-ui/brands/telegram.svg" height="36"></a>&nbsp;&nbsp;
   <a href="https://mega.io/"><img alt="MEGA" src="apps/web/public/rhea-ui/brands/mega.svg" height="36"></a>&nbsp;&nbsp;
   <a href="https://drive.google.com/"><img alt="Google Drive" src="apps/web/public/rhea-ui/brands/drive.svg" height="36"></a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
@@ -39,7 +41,7 @@ Olympus is software you deploy in your own infrastructure—not a hosted service
   <a href="https://gemini.google.com/"><img alt="Gemini" src="apps/web/public/rhea-ui/brands/gemini.svg" height="36"></a>
 </p>
 
-RHEA is the face of the workspace, Íris is its visual discovery and organization module, and Scrinium covers encrypted Obsidian backups. Google Drive, MEGA and Telegram are storage and library integrations. ChatGPT, Claude and Gemini can connect through MCP when the client supports the configured endpoint and OAuth flow.
+RHEA is the face of the workspace, Íris is its visual discovery and organization module, Scrinium covers encrypted Obsidian backups, and Arca keeps passwords, keys and small files within reach. Google Drive, MEGA and Telegram are storage and library integrations. ChatGPT, Claude and Gemini can connect through MCP when the client supports the configured endpoint and OAuth flow.
 
 ## Capabilities at a glance
 
@@ -48,6 +50,7 @@ RHEA is the face of the workspace, Íris is its visual discovery and organizatio
 | **Google Drive** | Browse, search, preview, download, upload and organize files. | The app workspace and MCP stay within the authorized RHEA tree. Meu Drive uses separate full-Drive consent. |
 | **[Íris](#íris)** | Discover public illustrations, suggest character names, compare against an authorized Drive collection, learn from owner corrections and prepare resumable ZIP archives organized by artist. | Source permissions and browser storage limits apply; lessons stay in the teaching browser. |
 | **Scrinium** | Workspace page for encrypted (`.zip.age`) Obsidian vault backups and restores through Google Drive. | Transfers are run by the Scrinium plugin inside Obsidian, not by the web page. |
+| **[Arca](#arca)** | Keep text blocks and files up to 10 MB, encrypted in the browser, and copy or download them from any computer. | Not a password manager: no autofill or sharing. Uses the workspace's Drive connection. |
 | **MEGA** | Browse and search a shared folder, navigate subfolders and open files in the official client. | Read-only; share link and decrypted names are handled in the browser. |
 | **Telegram Library** | Private forum inventory, A–Z catalog, episode grouping, duplicates, local corrections and Markdown reference imports. | Authorized reader only; incomplete inventories must be identified and resolved before publication. |
 | **Telegram Cloud** | Browse, search and filter private forum topics as folders; download or queue uploads where explicitly enabled. | Dedicated private forum for writes; optional view-only mode and separate reconstruction permissions. |
@@ -83,6 +86,28 @@ See the [Íris implementation](apps/web/src/rhea/iris), [ZIP checkpoint implemen
 </p>
 
 Scrinium, at `/olympus/scrinium`, explains how encrypted copies of an Obsidian vault travel to Google Drive. The Scrinium plugin prepares or restores each `.zip.age` copy on the device and manages the Drive authorization.
+
+## Arca
+
+<p align="center">
+  <img src="apps/web/public/rhea-ui/brands/arca.svg" alt="Arca mark: a chest with a keyhole inside a gold ring" width="96" height="96">
+</p>
+
+Arca, at `/olympus/arca`, is a small vault for the things you need quickly on a computer where you will not install anything: a password, a key file, a short note. It needs only the browser, your Cloudflare Access sign-in and the Drive connection the workspace already has. There is no new OAuth client, variable or Worker to configure.
+
+- **Encryption:** AES-256-GCM in the browser, with a random vault key wrapped by your Arca password (PBKDF2-SHA-256, 600,000 iterations) and by a recovery code shown once. The Pages Function and Drive only ever hold ciphertext, including item names.
+- **Storage:** a folder named `Olympus Arca` at the root of My Drive. It is outside the workspace tree, so the workspace explorer and the RHEA MCP tools cannot list, read or move it. A separately granted full-Drive tool can still see the folder and its opaque file names.
+- **Locking:** the key lives only in the open tab. Arca locks after 5 idle minutes and when you leave the page. Nothing decrypted is written to browser storage.
+- **Deleting:** items go to the Google Drive trash.
+
+Limits worth knowing:
+
+- Keep the recovery code, and whatever you need to sign in to Cloudflare Access and Google, **outside** Arca. It cannot help you if it is behind the same sign-in you are trying to recover.
+- Changing the password re-wraps the vault key; it does not re-encrypt items.
+- On a borrowed computer, a keylogger or a malicious extension can still capture what you type or copy. Copied text may remain in the clipboard history and downloads remain on disk.
+- Whoever can deploy the workspace can change the code that does the encryption, as with any web vault.
+
+See the [browser encryption](apps/web/src/rhea/arca/crypto.mjs), the [storage function](apps/web/functions/api/rhea/arca.js) and the [tests](apps/web/tests/arca.test.mjs).
 
 ## Telegram Library
 
@@ -249,6 +274,7 @@ See the [MCP gateway security contract](docs/mcp-gateway.md), [Library MCP propo
 | Cloudflare Pages and Google OAuth | [Web and Drive setup](docs/google-drive-oauth.md) |
 | Remote MCP endpoint, OAuth and D1 | [MCP gateway](docs/mcp-gateway.md) |
 | Assistant setup and revocable grants | [Assistant connections](docs/assistant-connections.md), [persistent connections](docs/persistent-connections.md) |
+| Arca quick vault | [Overview and limits](#arca), [tests](apps/web/tests/arca.test.mjs) |
 | Drive explorer and uploads | [Drive explorer](docs/drive-explorer.md), [upload queue](docs/upload-queue.md) |
 | Android app | [Android alpha](docs/android-alpha.md) |
 | Local Pixiv artist migration | [Shaft migration on Android](docs/shaft-migration.md) |
