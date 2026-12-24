@@ -41,12 +41,14 @@ class ArcaActivity : ModuleScreen() {
     private class Stored(val id: String, val key: String, val meta: String, val modified: String)
     private class Listing(val connected: Boolean, val account: String, val header: ArcaCrypto.Header?, val items: List<Stored>)
     private class Entry(val item: Stored, val title: String, val kind: String, val name: String, val type: String, val size: Long,
-        val note: Boolean)
+        val note: Boolean, val folder: String, val uid: String)
 
     private var stage = Stage.LOADING
     private var listing: Listing? = null
     private var key: SecretKey? = null
     private var entries = emptyList<Entry>()
+    // The folder being looked at; empty is the root. Folders are items, as in the web Arca.
+    private var folder = ""
     private var recovery = ""
     private var picking = false
     private var lastUse = SystemClock.elapsedRealtime()
@@ -108,6 +110,7 @@ class ArcaActivity : ModuleScreen() {
         val wasOpen = key != null || recovery.isNotEmpty()
         key = null
         entries = emptyList()
+        folder = ""
         recovery = ""
         pendingSave?.fill(0)
         pendingSave = null
@@ -154,7 +157,7 @@ class ArcaActivity : ModuleScreen() {
             val meta = runCatching { JSONObject(ArcaCrypto.openMeta(vault, item.key, item.meta)) }.getOrNull()
             Entry(item, meta?.optString("title").orEmpty().ifEmpty { "Item ilegível" }, meta?.optString("kind").orEmpty(),
                 meta?.optString("name").orEmpty(), meta?.optString("type").orEmpty(), meta?.optLong("size") ?: 0L,
-                meta?.optBoolean("note") == true)
+                meta?.optBoolean("note") == true, meta?.optString("folder").orEmpty(), meta?.optString("uid").orEmpty())
         }.sortedBy { it.title.lowercase() }
     }
 
@@ -341,39 +344,59 @@ class ArcaActivity : ModuleScreen() {
     private fun renderOpen() {
         content.alphaAdd(alphaChips(listOf(
             alphaChip("＋ Texto", true, ::addText),
-            alphaChip("＋ Arquivo", true, ::pickFile),
+            alphaChip("＋ Arquivos", true, ::pickFile),
+            alphaChip("＋ Pasta", true, ::addFolder),
             alphaChip("⇄ Transferir", false, ::openTransfer),
             alphaChip("Trancar", false) { lock("") },
             alphaChip("Trocar senha", false, ::changePassword),
             alphaChip("Novo código", false, ::renewCode),
         )))
         addBiometricControl()
-        val draft = noteField("Escreva uma nota…", "")
-        content.alphaAdd(draft, 12)
-        content.alphaAdd(alphaButton("Guardar nota", primary = true) { saveNote(draft.text.toString(), null) }, 8)
-        if (entries.isEmpty()) {
+        val folders = folders()
+        if (folder !in folders) folder = ""
+        folders[folder]?.let { renderTrail(it, folders) }
+        // Quick notes live at the root, as on the web.
+        if (folder.isEmpty()) {
+            val draft = noteField("Escreva uma nota…", "")
+            content.alphaAdd(draft, 12)
+            content.alphaAdd(alphaButton("Guardar nota", primary = true) { saveNote(draft.text.toString(), null) }, 8)
+        }
+        val inside = folders.values.filter { folderOf(it, folders) == folder }
+        val here = entries.filter { it.kind != "folder" && (if (it.note) folder.isEmpty() else folderOf(it, folders) == folder) }
+        if (inside.isEmpty() && here.isEmpty()) {
             content.alphaAdd(alphaPanel(22).apply {
-                addView(note("A Arca está vazia.").apply { gravity = Gravity.CENTER })
+                addView(note(if (folder.isEmpty()) "A Arca está vazia." else "Esta pasta está vazia.").apply { gravity = Gravity.CENTER })
             }, 14)
             return
         }
         val rows = mutableListOf<View>()
         var pair: LinearLayout? = null
         // Quick notes come first, newest first; blocks and files follow by name.
-        val (notes, others) = entries.partition { it.note }
-        (notes.sortedByDescending { it.item.modified } + others).forEachIndexed { index, entry ->
-            val tone = TONES[index % TONES.size]
+        val (notes, others) = here.partition { it.note }
+        (inside + notes.sortedByDescending { it.item.modified } + others).forEachIndexed { index, entry ->
+            val isFolder = entry.kind == "folder"
+            val tone = TONES[(index - inside.size).coerceAtLeast(0) % TONES.size]
             val row = alphaPanel(14).apply {
                 gravity = Gravity.TOP
-                background = alphaRipple(tone, AlphaShape.CONTROL, tone)
+                background = if (isFolder) alphaRipple(alphaSkin().card, AlphaShape.CONTROL, alphaSkin().accent)
+                    else alphaRipple(tone, AlphaShape.CONTROL, tone)
                 isFocusable = true
                 accessibilityDelegate = alphaButtonAccessibility
-                setOnClickListener { open(entry) }
+                setOnClickListener {
+                    if (isFolder) {
+                        folder = entry.uid
+                        render()
+                    } else open(entry)
+                }
             }
-            row.addView(alphaText(if (entry.note) "✎" else if (entry.kind == "text") "¶" else "⎙", 22, Color.WHITE))
+            row.addView(alphaText(if (isFolder) "📁" else if (entry.note) "✎" else if (entry.kind == "text") "¶" else "⎙", 22, Color.WHITE))
             row.addView(alphaText(entry.title, 15, Color.WHITE, weight = true))
-            row.addView(alphaText((if (entry.note) "Nota" else if (entry.kind == "text") "Texto" else "Arquivo") + " · " +
-                Formatter.formatShortFileSize(this, entry.size), 13, Color.WHITE))
+            val detail = if (isFolder) {
+                val count = entries.count { !it.note && it.folder == entry.uid }
+                "Pasta · $count " + if (count == 1) "item" else "itens"
+            } else (if (entry.note) "Nota" else if (entry.kind == "text") "Texto" else "Arquivo") + " · " +
+                Formatter.formatShortFileSize(this, entry.size)
+            row.addView(alphaText(detail, 13, Color.WHITE))
             rows += row
             // Two columns, as on the web; a lone last block keeps the width of one.
             if (index % 2 == 0) pair = LinearLayout(this).also {
@@ -386,6 +409,54 @@ class ArcaActivity : ModuleScreen() {
             })
         }
         alphaCascade(rows)
+    }
+
+    private fun folders() = entries.filter { it.kind == "folder" && it.uid.isNotEmpty() }.associateBy { it.uid }
+
+    /** Items whose folder no longer exists are shown at the root rather than hidden. */
+    private fun folderOf(entry: Entry, folders: Map<String, Entry>) = if (entry.folder in folders) entry.folder else ""
+
+    private fun renderTrail(current: Entry, folders: Map<String, Entry>) {
+        val parent = folderOf(current, folders)
+        content.alphaAdd(alphaText("📁 " + current.title, 20, weight = true).apply { alphaHeading() }, 12)
+        content.alphaAdd(alphaChips(listOf(
+            alphaChip("‹ " + (folders[parent]?.title ?: "Arca"), false) { folder = parent; render() },
+            alphaChip("Renomear pasta", false) { renameFolder(current) },
+            alphaChip("Apagar pasta", false) { removeFolder(current) },
+        )), 6)
+    }
+
+    private fun folderMeta(title: String, parent: String, uid: String) = JSONObject().put("kind", "folder").put("title", title)
+        .put("size", title.toByteArray(Charsets.UTF_8).size).put("uid", uid).put("folder", parent.ifEmpty { null })
+
+    private fun askFolderName(heading: String, value: String, done: (String) -> Unit) {
+        val name = alphaField("Nome da pasta").apply { setText(value) }
+        val built = show(AlertDialog.Builder(this).setTitle(heading).setView(form(name))
+            .setNegativeButton("Cancelar", null).setPositiveButton("Salvar", null))
+        built.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val typed = name.text.toString().trim().take(120)
+            if (typed.isEmpty()) name.error = "Dê um nome à pasta."
+            else {
+                built.dismiss()
+                done(typed)
+            }
+        }
+    }
+
+    private fun addFolder() = askFolderName("Nova pasta", "") {
+        store(folderMeta(it, folder, UUID.randomUUID().toString()), it.toByteArray(Charsets.UTF_8))
+    }
+
+    private fun renameFolder(entry: Entry) = askFolderName("Renomear pasta", entry.title) {
+        store(folderMeta(it, entry.folder, entry.uid), it.toByteArray(Charsets.UTF_8), entry.item.id)
+    }
+
+    private fun removeFolder(entry: Entry) {
+        if (entries.any { it.folder == entry.uid }) {
+            say("Esvazie a pasta antes de apagar.")
+            return
+        }
+        confirmDelete(entry)
     }
 
     /** A full-width button, not a chip at the end of a row that scrolls out of sight. */
@@ -454,6 +525,7 @@ class ArcaActivity : ModuleScreen() {
                         val next = if (editable) value.toByteArray(Charsets.UTF_8) else bytes
                         val meta = JSONObject().put("kind", entry.kind).put("title", name).put("size", next.size)
                         if (entry.kind == "file") meta.put("name", entry.name).put("type", entry.type)
+                        meta.put("folder", entry.folder.ifEmpty { null })
                         store(meta, next, entry.item.id)
                     }
                 }
@@ -482,7 +554,8 @@ class ArcaActivity : ModuleScreen() {
                 else -> {
                     built.dismiss()
                     val bytes = value.toByteArray(Charsets.UTF_8)
-                    store(JSONObject().put("kind", "text").put("title", name).put("size", bytes.size), bytes)
+                    store(JSONObject().put("kind", "text").put("title", name).put("size", bytes.size)
+                        .put("folder", folder.ifEmpty { null }), bytes)
                 }
             }
         }
@@ -506,6 +579,7 @@ class ArcaActivity : ModuleScreen() {
         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         }, ADD)
     }
 
@@ -513,51 +587,83 @@ class ArcaActivity : ModuleScreen() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         picking = false
-        val uri = data?.data?.takeIf { resultCode == RESULT_OK && it.scheme == "content" }
         if (requestCode == SAVE) {
+            val uri = data?.data?.takeIf { resultCode == RESULT_OK && it.scheme == "content" }
             val bytes = pendingSave
             pendingSave = null
             if (uri != null && bytes != null) save(uri, bytes)
             return
         }
-        if (requestCode != ADD || uri == null || key == null) return
-        val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+        if (requestCode != ADD || resultCode != RESULT_OK || key == null) return
+        val clip = data?.clipData
+        val uris = (if (clip != null) List(clip.itemCount) { clip.getItemAt(it).uri } else listOfNotNull(data?.data))
+            .filter { it.scheme == "content" }
+        if (uris.isNotEmpty()) addFiles(uris, folder)
+    }
+
+    private fun nameOf(uri: Uri): String {
         var name = "arquivo"
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) name = it.getString(0) ?: name
         }
-        scope.launch {
-            val bytes = withContext(Dispatchers.IO) {
-                runCatching {
-                    contentResolver.openInputStream(uri)?.use { input ->
-                        val output = java.io.ByteArrayOutputStream()
-                        val buffer = ByteArray(64 * 1024)
-                        while (output.size() <= ArcaCrypto.MAX_ITEM_BYTES) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            output.write(buffer, 0, count)
-                        }
-                        output.toByteArray()
-                    }
-                }.getOrNull()
-            }
-            when {
-                bytes == null -> say("Não foi possível ler o arquivo.")
-                bytes.isEmpty() -> say("O arquivo está vazio.")
-                bytes.size > ArcaCrypto.MAX_ITEM_BYTES -> say("Cada item pode ter até 10 MB.")
-                else -> store(JSONObject().put("kind", "file").put("title", name.take(120)).put("name", name.take(160))
-                    .put("type", mime).put("size", bytes.size), bytes)
-            }
-        }
+        return name
     }
 
-    private fun store(meta: JSONObject, bytes: ByteArray, replaces: String? = null) = work("Cifrando e guardando…") {
+    /** At most one byte past the limit, so an oversized file is noticed without loading all of it. */
+    private fun readBytes(uri: Uri): ByteArray? = runCatching {
+        contentResolver.openInputStream(uri)?.use { input ->
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(64 * 1024)
+            while (output.size() <= ArcaCrypto.MAX_ITEM_BYTES) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray()
+        }
+    }.getOrNull()
+
+    private fun addFiles(uris: List<Uri>, into: String) = work("Cifrando e guardando…") {
         val vault = key ?: return@work
+        var done = 0
+        val skipped = mutableListOf<String>()
+        try {
+            for ((index, uri) in uris.withIndex()) {
+                if (key !== vault) return@work
+                if (uris.size > 1) say("Guardando ${index + 1} de ${uris.size}…")
+                val (name, bytes) = withContext(Dispatchers.IO) { runCatching { nameOf(uri) }.getOrDefault("arquivo") to readBytes(uri) }
+                when {
+                    bytes == null -> skipped += "$name: não foi possível ler"
+                    bytes.isEmpty() -> skipped += "$name: está vazio"
+                    bytes.size > ArcaCrypto.MAX_ITEM_BYTES -> skipped += "$name: passa de 10 MB"
+                    else -> {
+                        send(vault, JSONObject().put("kind", "file").put("title", name.take(120)).put("name", name.takeLast(160))
+                            .put("type", contentResolver.getType(uri) ?: "application/octet-stream").put("size", bytes.size)
+                            .put("folder", into.ifEmpty { null }), bytes)
+                        done++
+                    }
+                }
+            }
+        } catch (error: Exception) {
+            // What was already stored shows up, so nobody sends it twice.
+            if (error !is kotlinx.coroutines.CancellationException && done > 0) runCatching { refresh() }
+            throw error
+        }
+        refresh()
+        val saved = if (done == 1) "Guardado na Arca." else "$done arquivos guardados."
+        say((listOf(saved).filter { done > 0 } + skipped.take(3)).joinToString(" "))
+    }
+
+    private suspend fun send(vault: SecretKey, meta: JSONObject, bytes: ByteArray) {
         val id = UUID.randomUUID().toString()
         val (sealedMeta, sealed) = withContext(Dispatchers.Default) {
             ArcaCrypto.sealMeta(vault, id, meta.toString()) to ArcaCrypto.sealBody(vault, id, bytes)
         }
         requireNotNull(access).post("/api/rhea/arca?key=$id", sealed, account() + ("X-Arca-Meta" to sealedMeta))
+    }
+
+    private fun store(meta: JSONObject, bytes: ByteArray, replaces: String? = null) = work("Cifrando e guardando…") {
+        send(key ?: return@work, meta, bytes)
         if (replaces != null) {
             try {
                 requireNotNull(access).send("DELETE", "/api/rhea/arca?item=${Uri.encode(replaces)}", extras = account())
@@ -647,6 +753,7 @@ class ArcaActivity : ModuleScreen() {
             .setNegativeButton("Cancelar", null).setPositiveButton("Excluir") { _, _ ->
                 work("Excluindo…") {
                     requireNotNull(access).send("DELETE", "/api/rhea/arca?item=${Uri.encode(entry.item.id)}", extras = account())
+                    if (entry.kind == "folder" && folder == entry.uid) folder = entry.folder
                     refresh()
                 }
             })
