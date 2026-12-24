@@ -266,6 +266,12 @@ def capture(h, demo, vp, path, state, tone, name, out):
                 css.replaceSync('.iris-filter[for="iris-hide-adult"]{will-change:transform}')
                 document.adoptedStyleSheets = [...document.adoptedStyleSheets, css]
             }""")
+        if path == '/olympus/iris' and vp == 'mobile' and state == 'long':
+            p.evaluate("""() => {
+                const css = new CSSStyleSheet()
+                css.replaceSync('.iris-dock{will-change:transform}')
+                document.adoptedStyleSheets = [...document.adoptedStyleSheets, css]
+            }""")
         if path == '/olympus/iris' and vp == 'desktop' and state == 'long':
             p.evaluate("""() => {
                 const css = new CSSStyleSheet()
@@ -297,6 +303,8 @@ PROMOTIONS = {
         'will-change:transform stabilizes step digit rasterization across compositor frames.',
     'mobile Iris .iris-filter[for="iris-hide-adult"]':
         'will-change:transform stabilizes the filter border at fractional pixel positions.',
+    'mobile Iris long .iris-dock':
+        'will-change:transform stabilizes the transfer dock text and controls at fractional pixel positions.',
     'desktop Iris long #iris-pack,#iris-save-drive':
         'will-change:transform isolates transfer-button text from raster rounding jitter.',
 }

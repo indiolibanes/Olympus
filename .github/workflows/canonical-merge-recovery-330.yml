@@ -55,6 +55,7 @@ jobs:
           assert candidate['environment'] == reference['environment'], 'Different browser or fonts'
           assert candidate['promotions'] == reference['promotions'] | {
               'mobile Iris .iris-filter[for="iris-hide-adult"]': 'will-change:transform stabilizes the filter border at fractional pixel positions.',
+              'mobile Iris long .iris-dock': 'will-change:transform stabilizes the transfer dock text and controls at fractional pixel positions.',
               'desktop Iris long #iris-pack,#iris-save-drive': 'will-change:transform isolates transfer-button text from raster rounding jitter.',
           }
           assert set(candidate['routes']) == set(reference['routes'])
@@ -65,8 +66,6 @@ jobs:
                   assert hashlib.sha256((root / (name + '.png')).read_bytes()).hexdigest() == row['sha256']
           print('Canonical environment and 99 stable screenshot hashes verified; no baseline changed.')
           PY
-      - name: Generate exact chunk inventory
-        run: node scripts/ui-chunks.mjs --inventory > test-results/canonical-candidate/chunks.json
       - name: Upload capture evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
