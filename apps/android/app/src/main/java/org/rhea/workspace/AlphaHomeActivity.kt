@@ -64,8 +64,8 @@ class AlphaHomeActivity : Activity() {
             },
             Module("Conexões MCP", "Assistentes e dispositivos conectados", BrandMark.RHEA, AlphaSkin.RHEA,
                 online(screen(ConnectionsActivity::class.java))),
-            Module("MEGA", "Explorar um link compartilhado", BrandMark.MEGA, AlphaSkin.MEGA,
-                screen(NativeMegaActivity::class.java)),
+            Module("MEGA", "Em desenvolvimento", BrandMark.MEGA, AlphaSkin.MEGA,
+                screen(MegaSoonActivity::class.java)),
             Module("Arquivos locais", "Abrir, compartilhar e salvar", BrandMark.FILES, AlphaSkin.FILES,
                 screen(AlphaFilesActivity::class.java)),
         ))

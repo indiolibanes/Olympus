@@ -45,6 +45,7 @@
             android:theme="@style/RheaAlphaDrive" />
         <activity android:name=".LibraryChooserActivity" android:exported="false" android:theme="@style/RheaAlpha" />
         <activity android:name=".NativeMegaActivity" android:exported="false" android:theme="@style/RheaAlphaMega" />
+        <activity android:name=".MegaSoonActivity" android:exported="false" android:theme="@style/RheaAlphaMega" />
         <activity android:name=".IrisActivity" android:exported="true" android:launchMode="singleTop"
             android:theme="@style/RheaAlphaIris">
             <intent-filter>
