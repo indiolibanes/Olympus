@@ -401,3 +401,29 @@ test('a declared original name takes precedence over a Danbooru storage hash', a
     assert.deepEqual(new Uint8Array(await unnamed.arrayBuffer()), bytes);
   } finally { globalThis.fetch = fetcher; }
 });
+
+test('name searches use the Danbooru key, and a rejected key says which part was wrong', async () => {
+  const old = globalThis.fetch;
+  const settings = { danbooruRead: JSON.stringify({ sub: 'owner', username: 'fixture', apiKey: 'test-key-1234567890' }) };
+  const calls = [];
+  try {
+    globalThis.fetch = async (href, init) => {
+      const url = new URL(href);
+      calls.push({ host: url.hostname, auth: new Headers(init.headers).get('Authorization') });
+      return Response.json(url.hostname === 'danbooru.donmai.us' ? [] : { data: [] });
+    };
+    const response = await request({ mode: 'names', term: 'test character' }, settings);
+    assert.equal(response.status, 200);
+    assert.ok(calls.some(call => call.host === 'danbooru.donmai.us'));
+    for (const call of calls) assert.equal(Boolean(call.auth), call.host === 'danbooru.donmai.us');
+
+    globalThis.fetch = async () => new Response('blocked', { status: 403, headers: { 'cf-mitigated': 'challenge' } });
+    const problem = async danbooruRead => (await (await request({ mode: 'scan',
+      url: 'https://danbooru.donmai.us/posts?tags=test_artist' }, { danbooruRead })).json()).error;
+    assert.match(await problem(undefined), /não existe nesta publicação/);
+    assert.match(await problem('test-key-1234567890'), /precisa ser um JSON/);
+    assert.match(await problem(JSON.stringify({ sub: 'other', username: 'fixture', apiKey: 'test-key-1234567890' })), /"sub"/);
+    assert.match(await problem(JSON.stringify({ sub: 'owner', username: 'fixture', apiKey: 'short' })), /formato inválido/);
+    assert.doesNotMatch(await problem('secret-looking-value-000'), /secret-looking/);
+  } finally { globalThis.fetch = old; }
+});
