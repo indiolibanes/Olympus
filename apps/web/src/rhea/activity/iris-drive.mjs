@@ -115,6 +115,19 @@ async function transfer(account, folder, entry, name, state, checkpoint, signal)
   }
 }
 
+// Each file costs three sequential round trips, so a few travel side by side.
+export const driveConcurrency = 3;
+
+// Runs tasks that share a key one after another; other keys are not delayed.
+function serial() {
+  const tails = new Map();
+  return (key, run) => {
+    const next = (tails.get(key) ?? Promise.resolve()).then(run);
+    tails.set(key, next.catch(() => {}));
+    return next;
+  };
+}
+
 const nameConflict = error => error.status === 409 && error.data?.code === 'name_conflict';
 const conflictError = message => new DriveApiError(message, 409, { code: 'name_conflict' });
 const interrupted = error => [0, 502, 503, 504].includes(error.status);
@@ -215,7 +228,7 @@ async function conflictOriginal(client, target, account, entry, names, signal) {
 
 async function existingOriginal(client, target, account, entry, source, signal, inventory) {
   if (entry.metadata.provedor_download !== 'danbooru' || !source?.md5) return null;
-  if (!inventory.has(target.id)) {
+  const list = async () => {
     const files = [];
     let page;
     const pages = new Set();
@@ -228,9 +241,15 @@ async function existingOriginal(client, target, account, entry, source, signal, 
       files.push(...existing.files);
       page = existing.next;
     } while (page);
-    inventory.set(target.id, files);
+    return files;
+  };
+  if (!inventory.has(target.id)) {
+    inventory.set(target.id, list().catch(error => {
+      inventory.delete(target.id);
+      throw error;
+    }));
   }
-  const matches = inventory.get(target.id).filter(file => file.parent === target.id &&
+  const matches = (await inventory.get(target.id)).filter(file => file.parent === target.id &&
     file.md5 === source.md5 && file.size === entry.blob.size && file.mimeType === entry.mime);
   if (matches.length > 1) throw conflictError('O Drive já contém mais de uma cópia deste original. Confira o arquivo em conflito.');
   return matches[0] ?? null;
@@ -251,8 +270,10 @@ export async function saveIrisArchive(job, files, { signal, progress, onConfirme
     const transfers = irisTransfers(account, job.id);
     const action = { id: job.id, type: 'iris-drive', at: Date.now(), label: job.label, scheduledAt: job.scheduledAt };
     const summary = { confirmed: 0, prior: 0, failed: 0, conflicts: [] };
-    for (const [index, entry] of files.entries()) {
-      signal.throwIfAborted();
+    const queue = serial();
+    let started = 0;
+    let stopped = false;
+    const upload = async entry => {
       let path;
       const stored = entry.originalFilename ?? safeName(entry.metadata.arquivo_pixiv ?? entry.metadata.nome_original, 160);
       const key = String(entry.index);
@@ -268,15 +289,11 @@ export async function saveIrisArchive(job, files, { signal, progress, onConfirme
         await recordActivity('iris', account, action, { key: state.file.id, at: state.at,
           name: state.file.name, to: state.path, result: 'confirmed' });
         summary.prior++;
-        continue;
+        return;
       }
 
       let file;
-      try {
-        const route = archiveArtist(job, entry, artists, Boolean(state?.reservation && !state.target));
-        const target = await destination(route, state);
-        path = target.path;
-        progress(index + 1, files.length, path, summary.confirmed + summary.prior);
+      const send = async target => {
         if (reconcile && !state?.reservation) {
           file = await existingOriginal(client, target, account, entry, job.rows[job.indices[entry.index]]?.item, signal, inventory);
         }
@@ -313,28 +330,52 @@ export async function saveIrisArchive(job, files, { signal, progress, onConfirme
               throw error;
             }
           }, name);
-          inventory.get(target.id)?.push(file);
+          (await inventory.get(target.id))?.push(file);
         }
+      };
+      try {
+        const route = archiveArtist(job, entry, artists, Boolean(state?.reservation && !state.target));
+        // One folder lookup at a time: two files of a new artist must not create two folders.
+        const target = await queue('folders', () => destination(route, state));
+        path = target.path;
+        progress(++started + summary.prior, files.length, path, summary.confirmed + summary.prior);
+        await queue(target.id + '/' + name, () => send(target));
       } catch (error) {
         signal.throwIfAborted();
         await recordActivity('iris', account, action, { key: 'failed:' + key + ':' + Date.now(), at: Date.now(),
           name, to: path, result: 'failed', note: error.message });
         if (nameConflict(error)) {
           summary.conflicts.push({ indices: entry.indices, name, issue: error.message });
-          continue;
+          return;
         }
         summary.failed++;
         const status = error.status && !error.message.includes('HTTP ' + error.status) ? ' (HTTP ' + error.status + ')' : '';
         summary.issue ??= 'Arquivo ' + ordinal + ' · ' + name + ' · ' + error.message + status;
-        if (!job.fromFollowing || interrupted(error) || [401, 403, 429].includes(error.status)) break;
-        continue;
+        // No new file starts after this; the ones already on their way still finish.
+        stopped ||= !job.fromFollowing || interrupted(error) || [401, 403, 429].includes(error.status);
+        return;
       }
       const at = Date.now();
       await transfers.save(key, { file, at, path });
       onConfirmed?.(entry);
       await recordActivity('iris', account, action, { key: file.id, at, name: file.name, to: path, result: 'confirmed' });
       summary.confirmed++;
-    }
+    };
+    let next = 0;
+    const worker = async () => {
+      while (!stopped && next < files.length) {
+        signal.throwIfAborted();
+        await upload(files[next++]);
+      }
+    };
+    // Let every upload settle before reporting, so no file is still in flight when the caller resumes.
+    const results = await Promise.allSettled(
+      Array.from({ length: Math.min(driveConcurrency, files.length) }, () => worker().catch(error => {
+        stopped = true;
+        throw error;
+      })));
+    const rejected = results.find(result => result.status === 'rejected');
+    if (rejected) throw rejected.reason;
     return { ...summary, pending: files.length - summary.confirmed - summary.prior - summary.failed - summary.conflicts.length };
   };
   return navigator.locks?.request

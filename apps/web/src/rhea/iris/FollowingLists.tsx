@@ -9,7 +9,6 @@ type RecentIllustration = {
   page: string;
   tag: string;
   title: string;
-  preview?: string | null;
 };
 
 type Actions = {
@@ -40,9 +39,10 @@ export function mountFollowingLists(tagList: HTMLElement, gallery: HTMLElement, 
             <strong>{row.tag}</strong>
           </div>
           <div className="iris-follow-card-actions">
-            <button type="button" className="editorial-action" aria-label={`Abrir busca de ${row.tag}`}
+            <button type="button" className="editorial-action" data-icon="open" aria-label={`Abrir busca de ${row.tag}`}
               onClick={() => open(row.url)}>Abrir busca</button>
-            <button type="button" className="editorial-action" aria-label={`Deixar de acompanhar ${row.tag}`}
+            <button type="button" className="editorial-action" data-tone="danger" data-icon="trash"
+              aria-label={`Deixar de acompanhar ${row.tag}`}
               onClick={() => unfollow(row)}>Deixar de acompanhar</button>
           </div>
         </li>
@@ -55,11 +55,8 @@ export function mountFollowingLists(tagList: HTMLElement, gallery: HTMLElement, 
       galleryRoot ??= createRoot(gallery);
       galleryRoot.render(items.map(item => (
         <li key={item.historyKey}>
-          {typeof item.preview === 'string' && /^https:\/\/cdn\.donmai\.us\//.test(item.preview) && (
-            <img src={item.preview} loading="lazy" referrerPolicy="no-referrer" alt="" />
-          )}
           <span>{`${item.title} · ${item.tag}`}</span>
-          <button type="button" className="editorial-action" aria-label={`Abrir publicação #${item.postId} na Íris`}
+          <button type="button" className="editorial-action" data-icon="open" aria-label={`Abrir publicação #${item.postId} na Íris`}
             onClick={() => open(item.page)}>Abrir na Íris</button>
         </li>
       )));

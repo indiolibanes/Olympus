@@ -60,6 +60,8 @@ const renderActiveTransfer = mountActiveTransfer(find('active-transfer'), {
 });
 const transferProgress = { hidden: true, label: 'Preparação do ZIP', value: undefined, max: undefined };
 const transferStatus = { message: '', state: null };
+// Counts behind the step, number and bar of a running batch; the status sentence stays alongside.
+let stage = null;
 const download = find('download');
 const downloadMissing = find('download-missing');
 const batchPanel = find('batch');
@@ -80,6 +82,7 @@ const driveStallMs = 45_000;
 let driveRun;
 let diagnosisRequest;
 let recoveryStatus = '';
+let recoveryNote = '';
 let recoveryProgress = '';
 let recoveryDiagnosis;
 
@@ -184,6 +187,7 @@ function renderTransfer() {
   const busy = Boolean(active);
   const ready = readyForDrive();
   renderActiveTransfer({
+    stage: resuming ? null : stage,
     packDisabled: busy || Boolean(reading) || !selected.size || !rights.checked,
     drive: {
       available: driveSource(collection?.platform) || Boolean(ready),
@@ -197,6 +201,21 @@ function renderTransfer() {
     progress: transferProgress,
     status: transferStatus,
   });
+}
+
+function setStage(next) {
+  stage = next;
+  if (phase === 'following-drive') following.reportStage(next);
+  else if (resuming) updateRecoveryControls();
+  else renderTransfer();
+}
+
+// The scan line: its state decides the title, the colour and the moving bar around the sentence.
+function say(message, state, title) {
+  status.textContent = message;
+  status.dataset.state = state;
+  if (title) status.dataset.title = title;
+  else delete status.dataset.title;
 }
 
 function setTransferStatus(message, state = transferStatus.state) {
@@ -225,6 +244,8 @@ function updateControls() {
 }
 
 const api = irisApi;
+const readAheadCount = 2;
+const readAheadBytes = 12 * 1024 ** 2;
 
 // Gallery keys are long UUIDs: keep the start and the ending (size and extension).
 const shortName = name => name.length > 30 ? name.slice(0, 10) + '…' + name.slice(-16) : name;
@@ -267,7 +288,7 @@ async function saveHistory(keys, changes) {
 function changeMediaSelection(token, checked) {
   if (reading || restoring || !selectable.has(token)) return;
   if (checked && selected.size >= maxZipItems) {
-    status.textContent = 'Você pode selecionar até 500 imagens por ZIP. Prepare outro ZIP para as demais.';
+    say('Você pode selecionar até 500 imagens por ZIP. Prepare outro ZIP para as demais.', 'partial');
     return;
   }
   if (checked) selected.add(token);
@@ -322,9 +343,9 @@ function showCollection(value, append = false) {
   find('prefer-pixiv-label').hidden = collection.platform !== 'danbooru';
   for (const item of incoming) {
     const title = item.title || publicationFilename(item.name, null, item);
-    const { token, historyKey, page, preview, credit, sourceDeleted, ai } = item;
+    const { token, historyKey, page, credit, sourceDeleted, ai } = item;
     if (token) selectable.add(token);
-    mediaCards.push({ key: ++nextMediaKey, title, label: shortName(title), token, historyKey, page, preview, credit, sourceDeleted, ai });
+    mediaCards.push({ key: ++nextMediaKey, title, label: shortName(title), token, historyKey, page, credit, sourceDeleted, ai });
   }
   mediaView.show(mediaCards);
   const heading = find('source');
@@ -364,6 +385,7 @@ async function scan(url, before, selection = null) {
   const controller = new AbortController();
   reading = controller;
   updateControls();
+  const host = URL.canParse(url) ? new URL(url).hostname.replace(/^www\./, '') : '';
   try {
     let value;
     let filtered = 0;
@@ -372,8 +394,8 @@ async function scan(url, before, selection = null) {
     let pages = 0;
     const cursors = new Set();
     do {
-      status.textContent = selection ? 'Carregando seleção… ' + selected.size + ' de até ' + maxZipItems + ' imagens.'
-        : 'Consultando a fonte…';
+      say(selection ? 'Carregando seleção… ' + selected.size + ' de até ' + maxZipItems + ' imagens.'
+        : 'Consultando a fonte…', 'working', ['Verificando', host, pages ? 'página ' + (pages + 1) : ''].filter(Boolean).join(' · '));
       cursors.add(before);
       value = await readScanPage(url, before, controller.signal);
       if (value.next && cursors.has(value.next)) {
@@ -391,8 +413,8 @@ async function scan(url, before, selection = null) {
 
     autoPage = true;
     const total = collection.items.length;
-    status.textContent = total ? count(total, 'mídia encontrada', 'mídias encontradas') + '.'
-      : 'Nenhuma imagem ou GIF identificável neste lote.';
+    say(total ? count(total, 'mídia encontrada', 'mídias encontradas') + '.'
+      : 'Nenhuma imagem ou GIF identificável neste lote.', value.limited || skipped ? 'partial' : 'success');
     if (selection && selected.size === maxZipItems) status.textContent += ' Limite de 500 imagens por ZIP atingido.';
     else if (selection && value.next) status.textContent += ' Clique novamente para continuar a seleção.';
     else if (value.next && moreDanbooru()) status.textContent += ' Role para carregar mais ou use a seleção em lote.';
@@ -404,7 +426,7 @@ async function scan(url, before, selection = null) {
     if (!total && !value.next) field.focus();
   } catch (error) {
     autoPage = false;
-    status.textContent = controller.signal.aborted ? 'Busca cancelada.' : error.message;
+    say(controller.signal.aborted ? 'Busca cancelada.' : error.message, controller.signal.aborted ? 'paused' : 'error');
   } finally {
     reading = null;
     updateControls();
@@ -611,7 +633,18 @@ function updateRecoveryControls() {
   const resumeLabel = stalled || pendingDriveRecovery(savedZip) ? 'Diagnosticar e retomar'
     : savedZip?.fromFollowing ? 'Retomar envio das novidades' : savedZip?.driveOnly ? 'Retomar envio ao Drive'
       : savedZip?.done ? 'Abrir ZIP guardado' : 'Retomar ZIP';
+  const total = savedZip ? savedZip.total ?? savedZip.indices.length : 0;
   recoveryView.render({
+    tone: running && resuming && !stalled ? 'running'
+      : stalled || savedZip?.driveIssue || savedZip?.driveConflicts ? 'attention' : running ? 'running'
+        : pendingDriveRecovery(savedZip) ? 'paused' : 'saved',
+    note: recoveryNote,
+    stats: savedZip ? [
+      { value: savedZip.next + '/' + total, label: savedZip.driveOnly ? 'originais processados' : 'arquivos verificados' },
+      ...(savedZip.driveSaved ? [{ value: String(savedZip.driveSaved), label: 'no Drive', tone: 'drive' }] : []),
+      ...(savedZip.driveConflicts ? [{ value: String(savedZip.driveConflicts), label: 'para revisar', tone: 'warn' }] : []),
+    ] : [],
+    stage: resuming && running ? stage : null,
     status: recoveryStatus,
     progress: recoveryProgress,
     diagnosis: recoveryDiagnosis,
@@ -636,6 +669,7 @@ function showSavedZip(job, message = '') {
   const received = job?.driveSaved && !pendingDriveRecovery(job)
     ? count(job.driveSaved, 'arquivo confirmado no Drive', 'arquivos confirmados no Drive') + '.' : '';
   const conflicts = job?.driveConflicts ? count(job.driveConflicts, 'conflito de nome para revisar', 'conflitos de nome para revisar') + '.' : '';
+  recoveryNote = message;
   recoveryStatus = [message, checkpoint, received, conflicts].filter(Boolean).join(' ');
   updateRecoveryControls();
   following.syncControls();
@@ -808,6 +842,7 @@ async function loadNews(items, signal) {
   const rows = [];
   let issue = '';
   for (const [index, item] of items.entries()) {
+    setStage({ step: 'check', done: index, total: items.length, drive: true });
     reportUpload('Conferindo novidade ' + (index + 1) + ' de ' + items.length + '…', 'working', true);
     try {
       const page = await readScanPage(item.page, null, signal);
@@ -862,6 +897,7 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
   recoveryProgress = resuming ? 'Abrindo o ponto salvo…' : '';
   const controller = new AbortController();
   const { signal } = controller;
+  const lookahead = new AbortController();
   active = controller;
   if (uploading) driveRun = { controller, id: resumeId };
   phase = fromFollowing ? 'following-drive' : uploading ? 'drive' : 'pack';
@@ -916,6 +952,24 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
         const { entries } = await loadZipJob(job.id, true);
         cached = new Set(entries.filter(entry => entry.index >= job.next).map(entry => entry.index));
       }
+      // The next originals are read while the current one is checked and saved.
+      const reads = new Map();
+      const readSignal = AbortSignal.any([signal, lookahead.signal]);
+      const read = index => {
+        let request = reads.get(index);
+        if (!request) {
+          request = fetchImage(rows[index].item, maxFileBytes, readSignal, true);
+          request.catch(() => {});
+          reads.set(index, request);
+        }
+        return request;
+      };
+      const readAhead = from => {
+        for (let index = from + 1; index <= from + readAheadCount && index < rows.length; index++) {
+          // Large originals are read one at a time, so a phone never holds several of them at once.
+          if (!cached.has(index) && (rows[index].item.size || 0) <= readAheadBytes) read(index);
+        }
+      };
       for (;;) {
         let size = job.bytes ?? 0;
         for (let index = job.next; index < rows.length && !job.blocked && !job.driveStageReady && !job.done; index++) {
@@ -926,6 +980,7 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
             continue;
           }
           const preparing = 'Preparando arquivo ' + (index + 1) + ' de ' + rows.length + '…';
+          setStage({ step: 'read', done: index, total: rows.length, drive: uploading });
           if (uploading) reportUpload(preparing, 'working', fromFollowing);
           else {
             setTransferStatus(preparing);
@@ -955,7 +1010,10 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
                 if ([401, 403, 429].includes(error.status)) sourceFavorites = false;
               }
             }
-            const original = await fetchImage(item, limit, signal, true);
+            const request = read(index);
+            readAhead(index);
+            const original = await request.finally(() => reads.delete(index));
+            if (original.blob.size > limit) throw new BodySizeError(original.blob.size);
             const media = job.preferPixiv === true ? await preferredMedia(item, original, {
               resolve: resolvePixiv,
               download: uploading ? (candidate, bytes, requestSignal) => fetchImage(candidate, bytes, requestSignal, true, { optional: true })
@@ -1010,7 +1068,10 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
           setTransferProgress({ value: job.next });
           showSavedZip(job);
         }
-        if (!job.driveOnly) setTransferStatus('Finalizando o ZIP…');
+        if (!job.driveOnly) {
+          setStage({ step: 'zip', done: rows.length, total: rows.length, drive: false });
+          setTransferStatus('Finalizando o ZIP…');
+        }
         if (job.driveOnly && !job.done && !job.driveStageReady) {
           job = await saveZipStep(job, job.next, null, { driveStageReady: true });
         }
@@ -1076,6 +1137,8 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
     if (uploading) reportUpload(recoveryStatus, signal.aborted ? 'paused' : 'error', fromFollowing);
     else setTransferStatus(recoveryStatus);
   } finally {
+    lookahead.abort();
+    setStage(null);
     const restart = driveRun?.restart && driveRun.id === savedZip?.id;
     clearTimeout(driveRun?.timer);
     driveRun = undefined;
@@ -1127,7 +1190,7 @@ selectDeleted.addEventListener('click', () => selectPages('deleted'));
 function selectPages(mode) {
   applySelectionMode(mode);
   if (moreDanbooru() && selected.size < maxZipItems) void scan(sourceUrl, collection.next, mode);
-  else if (selected.size === maxZipItems) status.textContent = 'Limite de 500 imagens por ZIP atingido.';
+  else if (selected.size === maxZipItems) say('Limite de 500 imagens por ZIP atingido.', 'partial');
 }
 function applySelectionMode(mode) {
   if (mode === 'all') {
@@ -1266,19 +1329,25 @@ async function sendArchive(job, files, signal, reconcile = false) {
   const priorSaved = job.driveSaved ?? 0;
   setTransferProgress({ hidden: fromFollowing, value: priorSaved,
     max: Math.max(1, files.length + priorSaved), label: 'Arquivos salvos no Drive' });
+  const total = files.length + priorSaved;
+  setStage({ step: 'send', done: priorSaved, total, drive: true });
   reportUpload('Localizando as pastas dos artistas no Meu Drive…', 'working', fromFollowing);
+  let folder;
   let summary;
   try {
     summary = await saveIrisArchive(job, files, { signal, reconcile,
       onAccount: job.driveOnly ? account => pinDriveStage(job, account) : undefined,
       onRetry: message => reportUpload(message, 'working', fromFollowing),
       progress: (index, total, path, saved) => {
+        folder = path;
         transferProgress.value = saved + priorSaved;
+        setStage({ step: 'send', done: transferProgress.value, total: files.length + priorSaved, drive: true, folder });
         reportUpload('Arquivos salvos no Drive: ' + transferProgress.value + ' · Enviando arquivo ' + index + ' de ' + total +
           ' desta parte · ' + path, 'working', fromFollowing);
       },
       onConfirmed: entry => {
         setTransferProgress({ value: transferProgress.value + 1 });
+        setStage({ step: 'send', done: transferProgress.value, total, drive: true, folder });
         for (const index of entry.indices) confirmedKeys.add(job.rows[job.indices[index]].item.historyKey);
       },
     });
@@ -1293,6 +1362,7 @@ async function sendArchive(job, files, signal, reconcile = false) {
     + (summary.failed ? ' ' + count(summary.failed, 'falha', 'falhas') + '. ' + (summary.issue || 'Confira o histórico.') : '')
     + (summary.conflicts.length ? ' ' + count(summary.conflicts.length, 'conflito de nome', 'conflitos de nome') + '.' : '')
     + (summary.pending ? ' ' + count(summary.pending, 'arquivo pendente nesta parte', 'arquivos pendentes nesta parte') + '.' : '');
+  setStage(null);
   const state = summary.failed || summary.pending || summary.conflicts.length ? (summary.confirmed || summary.prior ? 'partial' : 'error') : 'success';
   reportUpload(message, state, fromFollowing);
   return summary;
@@ -1344,6 +1414,7 @@ async function saveSelectedToDrive() {
     reportUpload(signal.aborted ? 'Envio pausado. Os arquivos confirmados continuam no histórico.' : error.message,
       signal.aborted ? 'paused' : 'error');
   } finally {
+    setStage(null);
     active = null;
     phase = '';
     transferProgress.hidden = true;
