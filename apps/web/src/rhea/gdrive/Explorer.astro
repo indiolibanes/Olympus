@@ -51,7 +51,7 @@ if (collection) {
     <aside class="sidebar prism-surface">
       <a class="brand" href="/olympus" aria-label="Voltar ao Olympus"><img class="brand-mark" src="/rhea-ui/olympus-icon.svg" width="40" height="40" alt="" /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
       <nav class="side-nav" aria-label="Navegação do Olympus">
-        {links.map(([href, label]) => <a href={href} aria-current={label === currentPage ? 'page' : undefined}>{label === 'RHEA' ? (<span class="rhea-brand-stack" aria-hidden="true"><BrandIcon provider="gpt" /><BrandIcon provider="claude" /><BrandIcon provider="gemini" /></span>) : <BrandIcon provider={label === 'Scrinium' ? 'scrinium' : label === 'Arca' ? 'arca' : label === 'MEGA' ? 'mega' : label === 'Íris' ? 'iris' : label === 'Telegram' || label === 'Nuvem' ? 'telegram' : 'drive'} />}{label}</a>)}
+        {links.map(([href, label]) => <a href={href} aria-current={label === currentPage ? 'page' : undefined}>{label === 'RHEA' ? (<span class="rhea-brand-stack" aria-hidden="true"><BrandIcon provider="gpt" /><BrandIcon provider="claude" /><BrandIcon provider="gemini" /></span>) : <BrandIcon provider={label === 'Scrinium' ? 'scrinium' : label === 'Arca' ? 'arca' : label === 'MEGA' ? 'mega' : label === 'Íris' ? 'iris' : label === 'Telegram' ? 'telegram' : label === 'Nuvem' ? 'cloud' : 'drive'} />}{label}</a>)}
       </nav>
     </aside>
     <div class="workspace">
@@ -60,7 +60,7 @@ if (collection) {
           <a class="brand" href="/olympus" aria-label="Voltar ao Olympus"><img class="brand-mark" src="/rhea-ui/olympus-icon.svg" width="40" height="40" alt="" /><span><strong>{host.name}</strong>{host.context && <small>{host.context}</small>}</span></a>
         </div>
         <nav class="section-nav" aria-label="Navegação do Olympus">
-          {links.map(([href, label]) => <a href={href} aria-current={label === currentPage ? 'page' : undefined}>{label === 'RHEA' ? (<span class="rhea-brand-stack" aria-hidden="true"><BrandIcon provider="gpt" /><BrandIcon provider="claude" /><BrandIcon provider="gemini" /></span>) : <BrandIcon provider={label === 'Scrinium' ? 'scrinium' : label === 'Arca' ? 'arca' : label === 'MEGA' ? 'mega' : label === 'Íris' ? 'iris' : label === 'Telegram' || label === 'Nuvem' ? 'telegram' : 'drive'} />}{label}</a>)}
+          {links.map(([href, label]) => <a href={href} aria-current={label === currentPage ? 'page' : undefined}>{label === 'RHEA' ? (<span class="rhea-brand-stack" aria-hidden="true"><BrandIcon provider="gpt" /><BrandIcon provider="claude" /><BrandIcon provider="gemini" /></span>) : <BrandIcon provider={label === 'Scrinium' ? 'scrinium' : label === 'Arca' ? 'arca' : label === 'MEGA' ? 'mega' : label === 'Íris' ? 'iris' : label === 'Telegram' ? 'telegram' : label === 'Nuvem' ? 'cloud' : 'drive'} />}{label}</a>)}
         </nav>
       </header>
       <main class="gd-main" id="conteudo" tabindex="-1">

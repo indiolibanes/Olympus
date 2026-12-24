@@ -3,6 +3,10 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/indiolibanes/Olympus/releases"><img alt="Download the Android APK (alpha)" src="docs/brand/download-apk.svg" height="44"></a>
+</p>
+
+<p align="center">
   <a href="https://indiolibanes.dev/olympus/">Project page</a> ·
   <a href="docs/google-drive-oauth.md">Drive setup</a> ·
   <a href="docs/mcp-gateway.md">MCP gateway</a> ·
@@ -32,7 +36,8 @@ Olympus is software you deploy in your own infrastructure—not a hosted service
   <a href="https://indiolibanes.dev/olympus/"><img alt="RHEA" src="docs/brand/rhea-icon-animated.svg" height="36"></a>&nbsp;&nbsp;
   <a href="#íris"><img alt="Íris" src="apps/web/public/rhea-ui/brands/iris-animated.svg" height="36"></a>&nbsp;&nbsp;
   <a href="#scrinium"><img alt="Scrinium" src="apps/web/public/rhea-ui/brands/scrinium-animated.svg" height="36"></a>&nbsp;&nbsp;
-  <a href="#arca"><img alt="Arca" src="apps/web/public/rhea-ui/brands/arca-animated.svg" height="36"></a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="#arca"><img alt="Arca" src="apps/web/public/rhea-ui/brands/arca-animated.svg" height="36"></a>&nbsp;&nbsp;
+  <a href="https://indiolibanes.dev/olympus/"><img alt="Nuvem" src="apps/web/public/rhea-ui/brands/cloud-animated.svg" height="36"></a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
   <a href="https://telegram.org/"><img alt="Telegram" src="apps/web/public/rhea-ui/brands/telegram.svg" height="36"></a>&nbsp;&nbsp;
   <a href="https://mega.io/"><img alt="MEGA" src="apps/web/public/rhea-ui/brands/mega.svg" height="36"></a>&nbsp;&nbsp;
   <a href="https://drive.google.com/"><img alt="Google Drive" src="apps/web/public/rhea-ui/brands/drive.svg" height="36"></a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
