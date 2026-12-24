@@ -46,6 +46,8 @@ export default function ArcaApp() {
   const [adding, setAdding] = useState<'text' | 'file'>('text');
   const [confirming, setConfirming] = useState('');
   const [copied, setCopied] = useState(false);
+  const [picked, setPicked] = useState<File | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
   const key = useRef<CryptoKey | null>(null);
   // Locking bumps the generation, so work started before it cannot show anything afterwards.
@@ -84,6 +86,7 @@ export default function ArcaApp() {
     noteTexts.current.clear();
     setRecovery('');
     setFilter('');
+    setPicked(null);
     setConfirming('');
     setUnlocking(false);
     setBusy(false);
@@ -275,7 +278,7 @@ export default function ArcaApp() {
         : { kind: 'text', title: title.slice(0, 120), size: length };
       if (current !== generation.current) return;
       await store(vault, meta, bytes, null);
-      if (current === generation.current) form.reset();
+      if (current === generation.current) { form.reset(); setPicked(null); }
       await refresh();
       return 'Guardado.';
     });
@@ -400,7 +403,7 @@ export default function ArcaApp() {
 
   return (
     <>
-      <p className="arca-status" role="status" aria-live="polite">{status}</p>
+      <p className="arca-status" data-busy={busy} role="status" aria-live="polite">{status}</p>
 
       {stage === 'loading' && <p>Abrindo a Arca…</p>}
       {stage === 'offline' && <button type="button" className="arca-button" onClick={() => void start()}>Tentar novamente</button>}
@@ -495,13 +498,29 @@ export default function ArcaApp() {
           <form className="arca-card" onSubmit={add}>
             <h2>Guardar</h2>
             <div className="arca-tabs" role="group" aria-label="Tipo de item">
-              <button type="button" className="arca-button" aria-pressed={adding === 'text'} onClick={() => setAdding('text')}>Bloco de texto</button>
+              <button type="button" className="arca-button" aria-pressed={adding === 'text'} onClick={() => { setAdding('text'); setPicked(null); }}>Bloco de texto</button>
               <button type="button" className="arca-button" aria-pressed={adding === 'file'} onClick={() => setAdding('file')}>Arquivo</button>
             </div>
             <label>{adding === 'file' ? 'Nome (opcional)' : 'Nome'}<input type="text" name="title" maxLength={120} {...secretProps} /></label>
             {adding === 'text'
               ? <label key="text">Conteúdo<textarea name="text" rows={4} {...secretProps} /></label>
-              : <label key="file">Arquivo de até 10 MB<input type="file" name="file" /></label>}
+              : <label key="file" className="arca-drop" data-over={dragging}
+                  onDragOver={event => { event.preventDefault(); setDragging(true); }}
+                  onDragLeave={() => setDragging(false)}
+                  onDrop={event => {
+                    event.preventDefault();
+                    setDragging(false);
+                    const input = event.currentTarget.querySelector('input');
+                    if (!input || !event.dataTransfer.files.length) return;
+                    input.files = event.dataTransfer.files;
+                    setPicked(input.files[0] ?? null);
+                  }}>
+                  Arraste um arquivo para cá ou escolha (até 10 MB)
+                  <input type="file" name="file" onChange={event => setPicked(event.target.files?.[0] ?? null)} />
+                  {picked && <small role="status" data-large={picked.size > maxItemBytes}>
+                    {picked.name} · {size(picked.size)}{picked.size > maxItemBytes && ' · passa do limite de 10 MB'}
+                  </small>}
+                </label>}
             <button type="submit" className="arca-button arca-primary" disabled={busy}>Guardar na Arca</button>
           </form>
 
