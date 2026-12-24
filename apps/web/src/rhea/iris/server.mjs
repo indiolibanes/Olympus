@@ -149,7 +149,7 @@ async function scanBooru(url, before, signal, filters, account, accountId, after
   const userId = /^\/users\/(\d+)\/?$/.exec(url.pathname)?.[1];
   if (followPreview && postId) throw new IrisError(400, 'Use um perfil ou uma busca do Danbooru para acompanhar tags.');
   // Following without sending only needs the newest post id.
-  const limit = followPreview ? (latestOnly ? 1 : Math.min(maxFollowRecent, pageSize)) : pageSize;
+  const limit = followPreview ? (latestOnly ? 1 : maxFollowRecent) : pageSize;
   const query = (url.searchParams.get('tags') ?? '').trim().split(/\s+/).filter(Boolean);
   const generalOnly = query.includes('rating:g') || (filters.hideAdult && after !== null);
   const search = query.filter(tag => tag !== 'rating:g');
