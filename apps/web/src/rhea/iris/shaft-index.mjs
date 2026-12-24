@@ -123,7 +123,7 @@ export async function walk(client, start, folders, signal, onFolder, pick = brie
     let page = '';
     do {
       signal?.throwIfAborted();
-      const listing = await retrying(() => client.list({ folder: current.id, ...(page && { page }) }, signal), signal);
+      const listing = await retrying(() => client.list({ folder: current.id, bulk: '1', ...(page && { page }) }, signal), signal);
       for (const file of listing.files ?? []) {
         if (file.mimeType === folderType) {
           if (!seen.has(file.id)) { seen.add(file.id); queue.push({ id: file.id, name: file.name, path: (current.path || current.name) + '/' + file.name }); }
@@ -151,7 +151,7 @@ async function changesSince(client, since, folders, signal, onFolder) {
   let page = '';
   do {
     signal?.throwIfAborted();
-    const listing = await client.list({ since, ...(page && { page }) }, signal);
+    const listing = await client.list({ since, bulk: '1', ...(page && { page }) }, signal);
     for (const file of listing.files ?? []) {
       if (!folders.has(file.parent)) continue;
       if (file.mimeType === folderType) { if (!folders.has(file.id)) newFolders.push({ id: file.id, name: file.name }); }
