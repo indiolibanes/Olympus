@@ -6,7 +6,7 @@ import { danbooruTitle, identifyOnline, otherNames, tagList } from './identify.m
 import { artistCredits, contentMetadata, imageContent, mergeContent, visibleContent } from './content.mjs';
 import { pixivOriginal, pixivSource, scanPixiv } from './pixiv-source.mjs';
 import { pixivId } from '../pixiv.mjs';
-import { characterName, pickWallpapers, rankCharacters } from './wallpapers.mjs';
+import { characterName, rankCharacters } from './wallpapers.mjs';
 import { workTag } from './wallpaper-request.mjs';
 
 const danbooru = 'https://danbooru.donmai.us';
@@ -518,24 +518,14 @@ async function wallpaperCharacters(work, account, accountId, signal) {
   const known = new Set(liked.map(entry => entry.name));
   const others = rankCharacters(popular).map(entry => ({ ...entry, name: characterName(entry.tag), favorite: false }))
     .filter(entry => !known.has(entry.name));
-  return [...liked, ...others].slice(0, 80);
+  return { characters: [...liked, ...others], liked: favorites.map(post => String(post.id)), personal: Boolean(account) };
 }
 
-async function wallpaperImages(tag, key, sub, account, accountId, signal) {
-  const [favorites, popular] = await wallpaperRead(
-    [account && 'fav:' + account.username + ' ' + tag + ' rating:g', tag + ' order:score rating:g'], account, accountId, signal);
-  const picked = pickWallpapers(favorites, popular, tag, maxFileBytes);
-  const entry = async chosen => {
-    if (!chosen) return null;
-    const [post, favorite] = chosen;
-    const file = mediaUrl(post.file_url);
-    if (!file) return null;
-    const page = danbooru + '/posts/' + post.id;
-    return { page, favorite, name: sourceFilename(file), width: post.image_width, height: post.image_height,
-      artist: tagList(post.tag_string_artist).join(', '), preview: mediaUrl(post.preview_file_url)?.href ?? null,
-      token: await sign(key, sub, { file: file.href, page, danbooru: true }) };
-  };
-  return { phone: await entry(picked.phone), tablet: await entry(picked.tablet) };
+// Describes files the owner already has, by the post number in their names.
+async function wallpaperPosts(ids, account, accountId, signal) {
+  const [posts] = await wallpaperRead(['id:' + ids.join(',')], account, accountId, signal);
+  return posts.filter(post => validId(post?.id)).map(({ id, rating, tag_string, tag_string_general, tag_string_character }) =>
+    ({ id, rating, tag_string, tag_string_general, tag_string_character }));
 }
 
 async function saveBooruFavorite(account, postId, signal) {
@@ -665,16 +655,15 @@ export async function irisRequest(request, {
       }
       return json({ ready: true });
     }
-    if (data?.mode === 'wallpaper-characters' || data?.mode === 'wallpaper-images') {
+    if (data?.mode === 'wallpaper-characters' || data?.mode === 'wallpaper-posts') {
       const reader = danbooruAccount(danbooruRead, sub);
       if (data.mode === 'wallpaper-characters') {
-        return json({ characters: await wallpaperCharacters(workTag(data.work), reader, danbooruUserId, request.signal),
-          personal: Boolean(reader) });
+        return json(await wallpaperCharacters(workTag(data.work), reader, danbooruUserId, request.signal));
       }
-      if (typeof data.tag !== 'string' || data.tag.startsWith('user:') || !tagPattern.test(data.tag)) {
-        throw new IrisError(400, 'Personagem inválida.');
+      if (!Array.isArray(data.ids) || !data.ids.length || data.ids.length > 100 || !data.ids.every(id => /^[1-9]\d{0,11}$/.test(id))) {
+        throw new IrisError(400, 'Lista de publicações inválida.');
       }
-      return json(await wallpaperImages(data.tag, key, sub, reader, danbooruUserId, request.signal));
+      return json({ posts: await wallpaperPosts(data.ids, reader, danbooruUserId, request.signal) });
     }
     if (data?.mode === 'file') {
       const item = await verify(key, sub, data.token, 'rhea-iris', data.resume === true);

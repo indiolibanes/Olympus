@@ -18,7 +18,7 @@ export function getStaticPaths() {
 }
 
 const links = [['/olympus/arquivos', 'Google Drive'], ['/olympus#assistente', 'RHEA'], ['/olympus/gdrive', 'Meu Drive'], ...(host.arca ? [['/olympus/arca', 'Arca']] : []), ['/olympus/scrinium', 'Scrinium'], ['/olympus/iris', 'Íris'], ['/olympus/library', 'Telegram'], ['/olympus/acervo', 'Nuvem'], ['/olympus/mega', 'MEGA']];
-Astro.csp?.insertDirective("img-src 'self' data: blob: https://cdn.donmai.us");
+Astro.csp?.insertDirective("img-src 'self' data: blob:");
 
 ---
 <!doctype html>
@@ -53,7 +53,7 @@ Astro.csp?.insertDirective("img-src 'self' data: blob: https://cdn.donmai.us");
       <main class="iris-main" id="conteudo" tabindex="-1">
         <header class="iris-hero">
           <h1 class="rhea-branded-heading"><img class="rhea-brand-icon" src="/rhea-ui/brands/iris-animated.svg" alt="" width="24" height="24" />Wallpapers</h1>
-          <p>A Íris escolhe uma imagem por personagem, para o celular e para o tablet, e entrega tudo em um ZIP.</p>
+          <p>A Íris escolhe no seu Drive uma imagem por personagem, para o celular e para o tablet, e entrega tudo em um ZIP.</p>
           <div class="iris-view-links"><a class="editorial-action" href="/olympus/iris">Voltar à Íris</a></div>
         </header>
         <div id="wallpaper-app"><p role="status">Abrindo…</p></div>

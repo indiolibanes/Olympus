@@ -482,8 +482,7 @@
     "img-src": [
       "'self'",
       "blob:",
-      "data:",
-      "https://cdn.donmai.us"
+      "data:"
     ],
     "manifest-src": [
       "'self'"

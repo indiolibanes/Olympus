@@ -34,6 +34,9 @@ async function transact(store, mode, action) {
 let cachedEntries = null;
 const allEntries = () => irisStorageLifetime.aborted ? Promise.reject(irisStorageLifetime.reason) : cachedEntries ??= transact('entries', 'readonly', store => store.getAll())
   .catch(error => { cachedEntries = null; throw error; });
+// What the index already knows about each file: its labels and, when Pixiv was asked, its tags.
+export const shaftLabelled = async () => new Map((await allEntries().catch(() => [])).map(entry => [entry.id, entry]));
+
 export async function shaftFingerprints(files) {
   const known = new Map((await allEntries().catch(() => [])).map(entry => [entry.id, entry]));
   const samples = new Map();
@@ -110,7 +113,7 @@ export async function retrying(task, signal, delays = retryDelays) {
 }
 
 // Lists folders below `start`, a few at a time, and returns their images. `folders` collects every folder id met.
-export async function walk(client, start, folders, signal, onFolder) {
+export async function walk(client, start, folders, signal, onFolder, pick = brief) {
   const images = [];
   const queue = [...start];
   const seen = new Set([...folders.keys(), ...start.map(folder => folder.id)]);
@@ -124,7 +127,7 @@ export async function walk(client, start, folders, signal, onFolder) {
       for (const file of listing.files ?? []) {
         if (file.mimeType === folderType) {
           if (!seen.has(file.id)) { seen.add(file.id); queue.push({ id: file.id, name: file.name }); }
-        } else if (file.image && file.preview) images.push(brief(file, current.name));
+        } else if (file.image && file.preview) images.push(pick(file, current.name));
       }
       page = listing.next ?? '';
     } while (page && images.length < maxEntries);

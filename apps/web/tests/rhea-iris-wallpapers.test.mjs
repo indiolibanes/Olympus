@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseRequest, wallpaperLink } from '../src/rhea/iris/wallpaper-request.mjs';
-import { pickWallpapers, rankCharacters, soloCharacter, characterName } from '../src/rhea/iris/wallpapers.mjs';
+import { candidates, characterOrder, identify, rankCharacters, soloCharacter, characterName } from '../src/rhea/iris/wallpapers.mjs';
 import { irisRequest } from '../src/rhea/iris/server.mjs';
 
 const post = (id, character, width, height, extra = {}) => ({ id, rating: 'g', score: id, file_size: 1000,
@@ -24,19 +24,36 @@ test('only one safe woman per image, ranked by how often she is favorited', () =
   assert.equal(characterName('shorekeeper_(wuthering_waves)'), 'Shorekeeper');
 });
 
-test('each device gets its own shape, favorites first, never a non-general post', () => {
-  const picked = pickWallpapers([post(1, 'a', 1080, 2340)],
-    [post(9, 'a', 1080, 2340), post(8, 'a', 2560, 1600), post(20, 'a', 2560, 1600, { rating: 's' })], 'a', 5000);
-  assert.deepEqual([picked.phone[0].id, picked.phone[1], picked.tablet[0].id, picked.tablet[1]], [1, true, 8, false]);
+const characters = [{ tag: 'a_(wuthering_waves)', name: 'Shorekeeper', favorite: true, total: 1 },
+  { tag: 'phrolova_(wuthering_waves)', name: 'Phrolova', favorite: false, total: 9 }];
+const file = (id, name, width, height) => ({ id, name, folder: 'Shaft', width, height });
+
+test('a Drive file is named by its Danbooru post, or else by exactly one name in its labels', () => {
+  assert.equal(identify(file('1', 'Shorekeeper (Wuthering Waves).png'), characters).name, 'Shorekeeper');
+  assert.equal(identify(file('1', 'Shorekeeper e Phrolova.png'), characters), null);
+  assert.equal(identify(file('1', '1_p0.png'), characters, { entry: { labels: [{ text: 'Phrolova (Wuthering Waves)' }], tags: [] } }).name, 'Phrolova');
+  assert.equal(identify(file('1', 'Phrolova.png'), characters, { entry: { tags: [{ tag: 'R-18' }] } }), null);
+  assert.equal(identify(file('1', 'Phrolova.png'), characters, { post: post(5, 'phrolova_(wuthering_waves)', 1, 1, { rating: 'e' }) }), null);
 });
 
-test('the page lists characters and signs one file per device', async t => {
+test('each device gets its own shape, the Danbooru favorite first, and favorites lead the order', () => {
+  const { groups, unnamed } = candidates([
+    file('a', 'Phrolova.png', 1080, 2340), file('b', 'Phrolova 2.png', 2560, 1600), file('c', 'Phrolova 3.png', 3840, 2400),
+    file('d', 'danbooru-7.jpg', 1080, 2340), file('e', 'sem nome.png', 1080, 2340), file('f', 'Phrolova.png', 800, 800),
+  ], characters, { posts: new Map([['7', post(7, 'a_(wuthering_waves)', 1, 1)]]), liked: new Set(['7']) });
+  assert.deepEqual(groups.phone.get('Shorekeeper').map(item => [item.id, item.favorite]), [['d', true]]);
+  assert.deepEqual(groups.tablet.get('Phrolova').map(item => item.id), ['c', 'b']);
+  assert.equal(unnamed, 1);
+  assert.deepEqual(characterOrder(characters, groups).map(item => item.name), ['Shorekeeper', 'Phrolova']);
+});
+
+test('the server lists characters and describes posts, and refuses anything else as an id', async t => {
   const original = globalThis.fetch;
   t.after(() => { globalThis.fetch = original; });
   const asked = [];
   globalThis.fetch = async url => {
     asked.push(new URL(url).searchParams.get('tags'));
-    return new Response(JSON.stringify([post(5, 'a_(wuthering_waves)', 1080, 2340)]), { headers: { 'Content-Type': 'application/json' } });
+    return new Response(JSON.stringify([post(5, 'a_(wuthering_waves)', 1, 1)]), { headers: { 'Content-Type': 'application/json' } });
   };
   const run = body => irisRequest(new Request('https://olympus.test/api/rhea/iris', { method: 'POST',
     headers: { Origin: 'https://olympus.test', 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
@@ -44,9 +61,8 @@ test('the page lists characters and signs one file per device', async t => {
   const list = await (await run({ mode: 'wallpaper-characters', work: 'wuthering_waves' })).json();
   assert.equal(list.characters[0].name, 'A');
   assert.equal(list.personal, false);
-  const images = await (await run({ mode: 'wallpaper-images', tag: 'a_(wuthering_waves)' })).json();
-  assert.match(images.phone.token, /^[\w-]+\.[\w-]{43}$/);
-  assert.equal(images.tablet, null);
-  assert.ok(asked.every(tags => tags.includes('rating:g')));
-  assert.equal((await run({ mode: 'wallpaper-images', tag: 'user:someone' })).status, 400);
+  const described = await (await run({ mode: 'wallpaper-posts', ids: ['5'] })).json();
+  assert.equal(described.posts[0].rating, 'g');
+  assert.equal(asked.at(-1), 'id:5');
+  assert.equal((await run({ mode: 'wallpaper-posts', ids: ['5 rating:e'] })).status, 400);
 });
