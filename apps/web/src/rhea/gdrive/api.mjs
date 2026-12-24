@@ -35,8 +35,9 @@ async function data(response, fallback) {
 export function driveClient() {
   let account = null;
   const write = (action, body) => send(action, { body: { ...body, account } }).then(r => data(r, 'A alteração não foi concluída.'));
-  const blob = async (action, query, signal) => {
-    const response = await send(action, { query, signal, headers: { Accept: 'image/*' } });
+  const blob = async (action, query, signal, expectedAccount) => {
+    const response = await send(action, { query, signal, headers: { Accept: 'image/*',
+      ...(expectedAccount ? { [headerName('Account')]: expectedAccount } : {}) } });
     if (!response.ok) await data(response, 'A imagem não está disponível.');
     return response.blob();
   };
@@ -69,7 +70,7 @@ export function driveClient() {
     copy: (file, name) => write('-copy', { fileId: file.id, version: file.version, ...(name && { name }) }),
     createFolder: (parent, name) => write('-folder', { parent, name }),
     organize: (folder, items) => write('-organize', { folder, items }),
-    image: (id, analysis = false, signal) => blob('-image', { id, ...(analysis && { quality: 'analysis' }) }, signal),
+    image: (id, analysis = false, signal, expectedAccount) => blob('-image', { id, ...(analysis && { quality: 'analysis' }) }, signal, expectedAccount),
     reference: ({ provider, id, community }, signal) => blob('-reference', { provider, id, ...(community && { community }) }, signal),
     characters: (q, mode = 'name', signal) => send('-characters', { query: { q, mode }, signal }).then(r => data(r, 'As fontes públicas estão indisponíveis.')),
     // One Pixiv lookup by artwork id; the server pauses on 429/503 and says when to retry.
@@ -80,8 +81,8 @@ export function driveClient() {
       if (!response.ok || !payload) throw new DriveApiError(payload?.error || 'A consulta ao Pixiv falhou.', response.status, payload);
       return payload;
     },
-    async download(file) {
-      const response = await send('-download', { query: { id: file.id }, headers: { [headerName('Account')]: account, Accept: '*/*' } });
+    async download(file, signal, expectedAccount = account) {
+      const response = await send('-download', { query: { id: file.id }, signal, headers: { [headerName('Account')]: expectedAccount, Accept: '*/*' } });
       if (!response.ok) await data(response, 'O download não foi concluído.');
       return response.blob();
     },

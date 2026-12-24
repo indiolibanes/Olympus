@@ -97,11 +97,11 @@ jobs:
           npm run typecheck:iris
           npm run typecheck:ui
           python tests/ui-foundation.py
-      - name: Exercise ten synthetic UI suites
+      - name: Exercise eleven synthetic UI suites
         id: suites
         run: |
           status=0
-          for suite in routes states mega acervo catalog flows iris upload identity; do
+          for suite in routes states mega acervo catalog flows iris wallpapers upload identity; do
             time python "tests/ui-$suite-smoke.py" || status=1
           done
           time python tests/ui-storage-inventory.py || status=1

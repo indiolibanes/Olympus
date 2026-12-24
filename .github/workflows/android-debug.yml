@@ -5,6 +5,11 @@ on:
     paths:
       - 'apps/android/**'
       - '.github/workflows/android-debug.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/android/**'
+      - '.github/workflows/android-debug.yml'
   workflow_dispatch:
 
 permissions:
