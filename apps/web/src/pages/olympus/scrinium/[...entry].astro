@@ -50,9 +50,10 @@ const page = '/olympus/scrinium';
             <p>Cópias cifradas do seu cofre do Obsidian no Google Drive.</p>
             <div class="scrinium-actions">
               <a class="scrinium-open" href="/rhea/scrinium/web/">Abrir Scriptorium</a>
-              <a class="scrinium-open scrinium-secondary" href="obsidian://open">Abrir Obsidian</a>
+              <a class="scrinium-open scrinium-secondary" href="obsidian://open" data-obsidian>Abrir Obsidian</a>
               <a class="scrinium-open scrinium-secondary" href="https://github.com/indiolibanes/Olympus/releases/tag/scrinium-0.5.2" target="_blank" rel="noopener noreferrer">Baixar plugin ↓</a>
             </div>
+            <p class="scrinium-get" role="status" hidden>O Obsidian não abriu? <a href="https://obsidian.md/download" target="_blank" rel="noopener noreferrer">Baixar o Obsidian</a></p>
           </div>
           <picture>
             <source media="(prefers-reduced-motion: reduce)" srcset="/rhea-ui/brands/scrinium.svg">
@@ -71,6 +72,25 @@ const page = '/olympus/scrinium';
       </main>
     </div>
   </div>
+  <script>
+    // A page cannot ask whether an app is installed. If nothing takes the focus after
+    // obsidian://, assume it is missing, open the download page and keep a link in view.
+    const link = document.querySelector('a[data-obsidian]');
+    link?.addEventListener('click', () => {
+      let left = false;
+      const gone = () => { left = true; };
+      addEventListener('blur', gone, { once: true });
+      document.addEventListener('visibilitychange', gone, { once: true });
+      setTimeout(() => {
+        removeEventListener('blur', gone);
+        document.removeEventListener('visibilitychange', gone);
+        if (left) return;
+        document.querySelector('.scrinium-get')?.removeAttribute('hidden');
+        const tab = window.open('https://obsidian.md/download', '_blank');
+        if (tab) tab.opener = null;
+      }, 2000);
+    });
+  </script>
 </body>
 </html>
 <style>
@@ -130,6 +150,8 @@ const page = '/olympus/scrinium';
     font-weight: 750;
     text-decoration: none;
   }
+  .scrinium-get a { color: inherit; }
+  .scrinium-hero .scrinium-get { margin-block: .75rem 0; }
   .scrinium-open:hover { background: #f9e3be; }
   .scrinium-actions { display: flex; flex-wrap: wrap; gap: .65rem; }
   .scrinium-secondary { border: 1px solid #705a3a; background: transparent; color: #f2e6d1; }

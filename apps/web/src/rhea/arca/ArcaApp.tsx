@@ -19,11 +19,15 @@ interface Listing { connected: boolean; account?: string; name?: string; vault?:
 interface Entry { id: string; key: string; meta: ItemMeta | null; modified: string }
 type Stage = 'loading' | 'offline' | 'disconnected' | 'create' | 'recovery' | 'locked' | 'open';
 
+const expired = 'A sessão do Olympus expirou. Toque em Reconectar ao Drive e tente de novo.';
+// Messages that signing in again solves.
+const reconnectable = /expirou|Reconecte|Conecte a sua conta/;
+
 async function request(query: string, init: RequestInit = {}): Promise<Response> {
-  const response = await fetch(apiPath('arca') + query, { credentials: 'same-origin', ...init });
+  const response = await fetch(apiPath('arca') + query, { credentials: 'same-origin', redirect: 'manual', ...init });
   // An expired Access session answers with a redirect or an HTML sign-in page.
-  if (response.redirected || (response.headers.get('Content-Type') ?? '').startsWith('text/html'))
-    throw new Error('A sessão do Olympus expirou. Recarregue a página e entre novamente.');
+  if (response.type === 'opaqueredirect' || response.redirected || (response.headers.get('Content-Type') ?? '').startsWith('text/html'))
+    throw new Error(expired);
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { error?: string } | null;
     throw new Error(body?.error ?? 'A operação não foi concluída.');
@@ -184,7 +188,8 @@ export default function ArcaApp() {
     const bytes = new TextEncoder().encode(text);
     if (bytes.length > copyLimit) throw new Error('A nota está longa demais. Guarde como arquivo.');
     const title = (text.trim().split('\n')[0] ?? '').slice(0, 60);
-    await store(vault, { kind: 'text', title, size: bytes.length, note: true }, bytes, replaces);
+    await store(vault, { kind: 'text', title, size: bytes.length, note: true }, bytes, replaces)
+      .catch(error => { setStatus(message(error)); throw error; });
     await refresh();
   }
 
@@ -403,7 +408,11 @@ export default function ArcaApp() {
 
   return (
     <>
-      <p className="arca-status" data-busy={busy} role="status" aria-live="polite">{status}</p>
+      <p className="arca-status" data-busy={busy} role="status" aria-live="polite">
+        {status}
+        {/* A new tab keeps this one, and whatever is typed in it, as it is. */}
+        {reconnectable.test(status) && <a className="arca-button arca-primary arca-reconnect" href={apiPath('connect')} target="_blank" rel="noopener">Reconectar ao Drive</a>}
+      </p>
 
       {stage === 'loading' && <p>Abrindo a Arca…</p>}
       {stage === 'offline' && <button type="button" className="arca-button" onClick={() => void start()}>Tentar novamente</button>}
