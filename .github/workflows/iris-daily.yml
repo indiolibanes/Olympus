@@ -1,0 +1,77 @@
+name: Iris daily archive
+
+on:
+  schedule:
+    - cron: '0 22 * * *' # 18:00 America/Campo_Grande
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iris-daily
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      HAS_SECRETS: ${{ secrets.HYPERION_CLIENT_ID != '' && secrets.HYPERION_CLIENT_SECRET != '' && secrets.HYPERION_REFRESH_TOKEN != '' && secrets.IRIS_SUB != '' && secrets.SHAFT_ROOT != '' && (secrets.SHAFT_TAGS != '' || secrets.SHAFT_ARTISTS != '' || secrets.SHAFT_SAVED_SEARCH_LABEL != '') }}
+    steps:
+      - name: Report missing secrets
+        if: env.HAS_SECRETS != 'true'
+        run: echo "::notice::Iris daily archive is not configured yet; see apps/web/scripts/iris-daily/README.md."
+      - uses: actions/checkout@v7
+        if: env.HAS_SECRETS == 'true'
+      - uses: actions/setup-node@v6
+        if: env.HAS_SECRETS == 'true'
+        with:
+          node-version: '24'
+      - name: Install dependencies
+        if: env.HAS_SECRETS == 'true'
+        working-directory: apps/web
+        run: npm ci --omit=dev --ignore-scripts
+      - name: Restore the encrypted ledger
+        if: env.HAS_SECRETS == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: iris-ledger.enc
+          key: iris-ledger-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: iris-ledger-
+      - name: Archive new illustrations
+        if: env.HAS_SECRETS == 'true'
+        env:
+          HYPERION_CLIENT_ID: ${{ secrets.HYPERION_CLIENT_ID }}
+          HYPERION_CLIENT_SECRET: ${{ secrets.HYPERION_CLIENT_SECRET }}
+          HYPERION_REFRESH_TOKEN: ${{ secrets.HYPERION_REFRESH_TOKEN }}
+          IRIS_SUB: ${{ secrets.IRIS_SUB }}
+          SHAFT_ROOT: ${{ secrets.SHAFT_ROOT }}
+          SHAFT_TAGS: ${{ secrets.SHAFT_TAGS }}
+          SHAFT_ARTISTS: ${{ secrets.SHAFT_ARTISTS }}
+          SHAFT_SAVED_SEARCH_LABEL: ${{ secrets.SHAFT_SAVED_SEARCH_LABEL }}
+          DANBOORU_READ: ${{ secrets.DANBOORU_READ }}
+          DANBOORU_USER_ID: ${{ secrets.DANBOORU_USER_ID }}
+          DANBOORU_FAVORITES: ${{ secrets.DANBOORU_FAVORITES }}
+          SHAFT_DB: ${{ runner.temp }}/iris-ledger.sqlite
+        run: |
+          set -euo pipefail
+          export LEDGER_KEY="$HYPERION_CLIENT_SECRET:$IRIS_SUB"
+          if [ -f iris-ledger.enc ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -pass env:LEDGER_KEY -in iris-ledger.enc -out "$SHAFT_DB" 2>/dev/null ||
+              { echo "::warning::The stored ledger could not be read; starting a new one."; rm -f "$SHAFT_DB"; }
+          fi
+          status=0
+          node apps/web/scripts/iris-daily.mjs || status=$?
+          if [ -f "$SHAFT_DB" ]; then
+            openssl enc -aes-256-cbc -pbkdf2 -pass env:LEDGER_KEY -in "$SHAFT_DB" -out iris-ledger.enc
+            rm -f "$SHAFT_DB"
+          fi
+          exit "$status"
+      - name: Keep the encrypted ledger
+        if: always() && env.HAS_SECRETS == 'true' && hashFiles('iris-ledger.enc') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: iris-ledger.enc
+          key: iris-ledger-${{ github.run_id }}-${{ github.run_attempt }}
