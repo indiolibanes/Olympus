@@ -148,7 +148,11 @@ export default function ArcaApp() {
   // Another device may have written a note meanwhile.
   useEffect(() => {
     if (stage !== 'open') return;
-    const back = () => { if (document.visibilityState === 'visible') void refresh().catch(() => {}); };
+    const back = () => {
+      if (document.visibilityState === 'visible') void refresh().catch(() => {});
+      // Leaving the app does not move the focus; this does, so the note being written is saved.
+      else if (document.activeElement instanceof HTMLTextAreaElement && document.activeElement.closest('.arca-notes')) document.activeElement.blur();
+    };
     document.addEventListener('visibilitychange', back);
     return () => document.removeEventListener('visibilitychange', back);
   }, [stage, listing?.account]);
