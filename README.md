@@ -59,7 +59,7 @@ RHEA is the face of the workspace, Íris is its visual discovery and organizatio
 | **Execution monitoring** | Per-destination verified progress, active stage, estimated remaining time when available, read/write request counts, wait countdown and cancellation controls. | Counts are operations, not media throughput; cancellation does not undo published messages. |
 | **Remote MCP gateway** | Streamable HTTP, OAuth discovery, revocable read/propose/organize grants and scoped Drive tools. | No Telegram sessions or Google credentials exposed to assistants. |
 | **Local MCP server** | Allowlisted project documentation over stdio. | Separate from remote integrations. |
-| **Android alpha** | Olympus 0.0.1 alpha: direct access to hosted Drive, MEGA, Íris, Telegram, Cloud, Scrinium and MCP modules, plus native local files, Shaft migration and transfer/query tools. | Complete hosted modules use the browser session and deployment permissions; companion features depend on the host. |
+| **Android alpha** | Olympus 0.0.1 alpha: direct access to hosted Drive, MEGA, Íris, Telegram, Cloud, Scrinium, Arca and MCP modules, plus native local files, Shaft migration and transfer/query tools. | Complete hosted modules use the browser session and deployment permissions; companion features depend on the host. |
 
 ## Íris
 

@@ -18,8 +18,8 @@ export function getStaticPaths() {
   return rheaPages ? [{ params: { entry: undefined } }] : [];
 }
 
-const links = [['/olympus/arquivos', 'Drive'], ['/olympus#assistente', 'RHEA'], ['/olympus/mega', 'MEGA'], ['/olympus/iris', 'Íris'], ['/olympus/library', 'Telegram'], ['/olympus/acervo', 'Nuvem'], ['/olympus/gdrive', 'Meu Drive'], ['/olympus/scrinium', 'Scrinium']];
-const provider = label => label === 'Scrinium' ? 'scrinium' : label === 'MEGA' ? 'mega' : label === 'Íris' ? 'iris' : label === 'Telegram' || label === 'Nuvem' ? 'telegram' : 'drive';
+const links = [['/olympus/arquivos', 'Drive'], ['/olympus#assistente', 'RHEA'], ['/olympus/mega', 'MEGA'], ['/olympus/iris', 'Íris'], ['/olympus/library', 'Telegram'], ['/olympus/acervo', 'Nuvem'], ['/olympus/gdrive', 'Meu Drive'], ['/olympus/scrinium', 'Scrinium'], ...(host.arca ? [['/olympus/arca', 'Arca']] : [])];
+const provider = label => label === 'Arca' ? 'arca' : label === 'Scrinium' ? 'scrinium' : label === 'MEGA' ? 'mega' : label === 'Íris' ? 'iris' : label === 'Telegram' || label === 'Nuvem' ? 'telegram' : 'drive';
 ---
 <!doctype html>
 <html lang="pt-BR" data-rhea-page="nuvem" data-mode="autoral" data-tone="floresta" data-theme="dark" data-glass="on">

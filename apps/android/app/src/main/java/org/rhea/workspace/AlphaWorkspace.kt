@@ -57,4 +57,5 @@ internal enum class AlphaDestination(val path: String) {
     TELEGRAM("/library"),
     CLOUD("/acervo"),
     SCRINIUM("/scrinium"),
+    ARCA("/arca"),
 }
