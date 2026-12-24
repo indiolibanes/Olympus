@@ -1,4 +1,5 @@
 import { admission } from './admission.mjs';
+import { assetTool, assetTools, receiveUpload, uploadTickets } from './asset-upload.mjs';
 import { externalRead } from './external-read.mjs';
 import { DriveError } from '../drive-files.mjs';
 import { driveLinks, durableId } from './drive-link.mjs';
@@ -19,13 +20,17 @@ const oauthError = (error, status = 400) => json({ error }, status, { Pragma: 'n
 const rpc = (id, result) => json({ jsonrpc: '2.0', id, result });
 const rpcError = (id, code, message, status = 200) => json({ jsonrpc: '2.0', id, error: { code, message } }, status);
 const safeId = id => typeof id === 'string' && id.length <= 160 || Number.isSafeInteger(id);
-const scopes = cfg => [cfg.names.scope.read, cfg.names.scope.propose, ...(cfg.google ? [cfg.names.scope.organize] : [])];
+const scopes = cfg => [cfg.names.scope.read, cfg.names.scope.propose,
+  ...(cfg.google ? [cfg.names.scope.organize, ...(cfg.upload ? [cfg.names.scope.upload] : [])] : [])];
 function normalizeScope(scope, client, cfg) {
-  const { read, propose, organize } = cfg.names.scope;
+  const { read, propose, organize, upload } = cfg.names.scope;
   if (scope == null) return read;
   const requested = new Set(scope.split(/\s+/).filter(Boolean));
   if (!requested.has(read)) return null;
   if (requested.size === 1) return read;
+  if (requested.size === 3) {
+    return cfg.google && client?.upload && requested.has(organize) && requested.has(upload) ? cfg.names.organizeUpload : null;
+  }
   if (requested.size !== 2) return null;
   if (client?.propose && requested.has(propose)) return cfg.names.readPropose;
   if (cfg.google && client?.organize && requested.has(organize)) return cfg.names.readOrganize;
@@ -34,9 +39,11 @@ function normalizeScope(scope, client, cfg) {
 // Some clients ask for every advertised scope at once, a combination no grant can hold. Only the connection
 // request is narrowed, to what the client may hold; the user still picks the permission on the consent screen.
 function connectionScope(requested, client, cfg) {
-  const all = Object.values(cfg.names.scope);
+  const { read, propose, organize, upload } = cfg.names.scope;
   const asked = new Set((requested ?? '').split(/\s+/).filter(Boolean));
-  if (asked.size !== all.length || !all.every(value => asked.has(value))) return normalizeScope(requested, client, cfg);
+  const askedAll = [[read, propose, organize], [read, propose, organize, upload]]
+    .some(all => asked.size === all.length && all.every(value => asked.has(value)));
+  if (!askedAll) return normalizeScope(requested, client, cfg);
   return client?.propose ? cfg.names.readPropose : cfg.google && client?.organize ? cfg.names.readOrganize : cfg.names.scope.read;
 }
 const hasScope = (grant, scope) => grant.scope?.split(' ').includes(scope);
@@ -153,7 +160,7 @@ async function mcp(request, cfg, db, fetcher, env) {
     if (typeof requested !== 'string') return rpcError(call.id, -32602, 'Invalid initialization');
     return rpc(call.id, { protocolVersion: versions.includes(requested) ? requested : versions[0],
       capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: 'olympus', title: 'Olympus', version: '0.9.3', icons: [{ src: pngIconUrl(cfg), mimeType: 'image/png', sizes: ['192x192'] },
+      serverInfo: { name: 'olympus', title: 'Olympus', version: '0.10.0', icons: [{ src: pngIconUrl(cfg), mimeType: 'image/png', sizes: ['192x192'] },
         { src: iconUrl(cfg), mimeType: 'image/svg+xml', sizes: ['any'] }] } });
   }
   if (call.method === 'ping') return rpc(call.id, {});
@@ -162,8 +169,10 @@ async function mcp(request, cfg, db, fetcher, env) {
   const linkId = durableId(grant.google);
   const mayOrganize = Boolean(linkId && cfg.google && client.organize);
   const canOrganize = mayOrganize && hasScope(grant, cfg.names.scope.organize);
+  const canUpload = canOrganize && client.upload && hasScope(grant, cfg.names.scope.upload);
+  const uploads = canUpload ? assetTools(client) : [];
   const extension = externalRead(env, cfg, grant, fetcher);
-  const scopedTools = canOrganize ? [...readTools, ...organizationTools] : canPropose ? [...readTools, ...writeTools] : readTools;
+  const scopedTools = canOrganize ? [...readTools, ...organizationTools, ...uploads] : canPropose ? [...readTools, ...writeTools] : readTools;
   const tools = [...scopedTools, ...(extension?.tools ?? [])];
   if (call.method === 'tools/list') return rpc(call.id, { tools: tools.map(item => ({ ...item, name: cfg.names.publicTool(item.name) })) });
   if (call.method !== 'tools/call') return rpcError(call.id, -32601, 'Method not found');
@@ -171,9 +180,10 @@ async function mcp(request, cfg, db, fetcher, env) {
   const tool = tools.find(tool => tool.name === internalName);
   const args = call.params?.arguments ?? {};
   if (!tool && admission(cfg).listed(grant.actor)) {
+    const requiresUpload = mayOrganize && client.upload && assetTools(client).some(item => item.name === internalName);
     const requiresOrganize = mayOrganize && organizationTools.some(item => item.name === internalName);
     const requiresPropose = client.propose && writeTools.some(item => item.name === internalName);
-    const needed = requiresOrganize ? cfg.names.readOrganize : requiresPropose ? cfg.names.readPropose : null;
+    const needed = requiresUpload ? cfg.names.organizeUpload : requiresOrganize ? cfg.names.readOrganize : requiresPropose ? cfg.names.readPropose : null;
     if (needed) return json({ error: 'insufficient_scope' }, 403, { 'WWW-Authenticate': challenge(needed, 'insufficient_scope') });
   }
   if (!tool || !validate(tool, args)) return rpcError(call.id, -32602, 'Unknown tool or invalid arguments');
@@ -185,15 +195,20 @@ async function mcp(request, cfg, db, fetcher, env) {
     const token = external ? null : linkId ? (await driveLinks(cfg, fetcher)?.session(grant.actor, grant.account, linkId))?.session?.token :
       await decryptGoogle(cfg.secret, grant.google, grant.actor, grant.account);
     if (!external && !token) throw new DriveError(401, 'Reconnect the Google Drive account.');
+    const upload = uploads.some(item => item.name === tool.name);
     const permit = async () => {
       const active = await db.access(auth[1]);
-      if (!active || !hasScope(active, cfg.names.scope.organize)) throw new DriveError(403, 'The grant was revoked.');
+      if (!active || !hasScope(active, upload ? cfg.names.scope.upload : cfg.names.scope.organize)) {
+        throw new DriveError(403, 'The grant was revoked.');
+      }
     };
-    const result = external ? await extension.call(tool.name, args) : tool.name === 'rhea_wallpaper_pack' ?
+    const result = external ? await extension.call(tool.name, args) :
+      upload ? await assetTool(tool.name, args, { cfg, grant, token, fetcher, permit }) : tool.name === 'rhea_wallpaper_pack' ?
       { url: wallpaperLink(cfg.approval, args), next: 'Open the link, check the choices and download the ZIP.' } : tool.annotations.readOnlyHint ? await readTool(tool.name, args, token, fetcher) : canOrganize ?
       await organizeTool(tool.name, args, token, fetcher, permit) : await proposals(cfg).create(grant, tool.name, args, token, fetcher);
     const output = tool.annotations.readOnlyHint || canOrganize ? shield(result) : result;
     if (canOrganize && tool.name === 'rhea_connection_status') output.permissions.push('organize');
+    if (canUpload && tool.name === 'rhea_connection_status') output.permissions.push('upload');
     if (!await db.access(auth[1])) throw new DriveError(403, 'The grant was revoked.');
     const serialized = JSON.stringify(output);
     if (new TextEncoder().encode(serialized).length > 48 * 1024) throw new Error('Response too large');
@@ -201,7 +216,8 @@ async function mcp(request, cfg, db, fetcher, env) {
     return rpc(call.id, { structuredContent: output, content: [{ type: 'text', text: serialized }] });
   } catch (error) {
     const status = error?.status;
-    const publicError = hyperion && status === 401 ? 'Reconnect the separately approved Hyperion read-only Google Drive connection.' :
+    const publicError = error?.code === 'asset_refused' ? error.message :
+      hyperion && status === 401 ? 'Reconnect the separately approved Hyperion read-only Google Drive connection.' :
       hyperion && (status === 403 || status === 404) ? 'The resource is unavailable to the separately authorized Hyperion account.' :
       hyperion && status === 429 ? 'Google Drive rate limit. Retry the Hyperion request shortly.' :
       status === 401 ? 'Check the Google Drive connection in Olympus and reauthorize if requested.' :
@@ -237,6 +253,9 @@ export async function fetchGateway(request, env, fetcher = fetch) {
       return await credentials(request, cfg, db, url.pathname.slice(1));
     }
     if (url.pathname === '/mcp') return await mcp(request, cfg, db, fetcher, env);
+    if (request.method === 'PUT' && cfg.upload && cfg.google && url.pathname.startsWith('/upload/')) {
+      return await receiveUpload(request, url.pathname.slice('/upload/'.length), cfg, db, fetcher);
+    }
     return json({ error: 'not_found' }, 404);
   } catch {
     return json({ error: 'service_unavailable' }, 503);
@@ -245,5 +264,8 @@ export async function fetchGateway(request, env, fetcher = fetch) {
 
 export default {
   fetch(request, env) { return fetchGateway(request, env); },
-  async scheduled(_event, env) { const cfg = configuration(env); if (cfg) await Promise.all([storage(cfg).cleanup(), proposals(cfg).cleanup()]); },
+  async scheduled(_event, env) {
+    const cfg = configuration(env);
+    if (cfg) await Promise.all([storage(cfg).cleanup(), proposals(cfg).cleanup(), ...(cfg.upload ? [uploadTickets(cfg).cleanup()] : [])]);
+  },
 };

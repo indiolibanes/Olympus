@@ -13,7 +13,7 @@ PROOF = 'B' * 43
 RENEWED_PROOF = 'C' * 43
 DISCARDED_REQUEST = ('O pedido do assistente chegou sem uma conexão preparada e foi descartado. '
                      'Toque em Conectar no assistente desejado e só depois inicie a conexão nele, neste navegador.')
-DECISIONS = ('#mcp-approve', '#mcp-allow-propose', '#mcp-allow-organize', '#mcp-deny')
+DECISIONS = ('#mcp-approve', '#mcp-allow-propose', '#mcp-allow-organize', '#mcp-allow-upload', '#mcp-deny')
 
 
 class Assistant:
@@ -59,7 +59,7 @@ class Assistant:
                 return True
             result = dict(id=REQUEST, client='ChatGPT', label='Conexão sintética', account=self.review_account,
                           redirectOrigin='https://assistant.example.test', redirectPath='/callback',
-                          canOrganize=True, canPropose=True, proof=self.review_proof)
+                          canOrganize=True, canPropose=True, canUpload=True, proof=self.review_proof)
             if self.hold_review:
                 self.hold_review = False
                 return self.pending.hold(route, json=result)

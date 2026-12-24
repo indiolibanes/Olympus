@@ -27,6 +27,10 @@ Set the connector display name to **Olympus MCP**. RHEA and Hyperion are modules
 | Assistant OAuth authorization | Check the grant, exact gateway URL, registered client and deployed Worker version. Test a second read after the five-minute MCP access token has expired before removing the app. |
 | Approval for a particular tool or action | Check the assistant's own action controls and workspace policy. Server-side OAuth renewal is independent of these prompts. |
 
+## Generated files
+
+A connection with the separate upload permission can save files the assistant generates into `Assets`. See [asset uploads](asset-uploads.md).
+
 ## Reviewed changes
 
 Apply the second D1 migration before enabling proposals. An MCP client may create a pending proposal for folder creation, rename, move, reversible trash or upload preparation. Open **Assistente → Propostas de alteração**, refresh, review the displayed operation, then separately confirm it. The workspace server checks the same user, Google account and active client grant, consumes approval once, checks source and destination metadata again and verifies the result in Drive. The database records the operation ID and state changes without copying the file contents. Upload preparation approves the destination. Uploading starts only when the user selects the bytes in the explorer.

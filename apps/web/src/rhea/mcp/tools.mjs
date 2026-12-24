@@ -46,6 +46,10 @@ function matchesSchema(value, rule) {
     return Array.isArray(value) && value.length >= rule.minItems && value.length <= rule.maxItems &&
       (!rule.uniqueItems || new Set(value).size === value.length) && value.every(item => matchesSchema(item, rule.items));
   }
+  if (rule.type === 'object') {
+    return value !== null && typeof value === 'object' && !Array.isArray(value) && rule.required.every(key => Object.hasOwn(value, key)) &&
+      Object.entries(rule.properties).every(([key, item]) => !Object.hasOwn(value, key) || matchesSchema(value[key], item));
+  }
   if (rule.type === 'integer') return Number.isInteger(value) && value >= rule.minimum && value <= rule.maximum;
   return typeof value === 'string' && value.length >= (rule.minLength ?? 0) && value.length <= (rule.maxLength ?? 200) &&
     (!rule.pattern || new RegExp(rule.pattern).test(value));
