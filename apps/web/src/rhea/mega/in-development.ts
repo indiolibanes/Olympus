@@ -12,7 +12,7 @@ const log = document.getElementById('mega-soon-log');
 let next = 0;
 
 sophia?.addEventListener('click', () => {
-  if (log) log.textContent = lines[next++ % lines.length];
+  if (log) log.textContent = lines[next++ % lines.length] ?? '';
   const stage = sophia.parentElement;
   if (!stage) return;
   stage.classList.remove('is-cheering');
