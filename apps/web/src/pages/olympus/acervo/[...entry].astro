@@ -19,7 +19,7 @@ export function getStaticPaths() {
 }
 
 const links = [['/olympus/arquivos', 'Drive'], ['/olympus#assistente', 'RHEA'], ['/olympus/mega', 'MEGA'], ['/olympus/iris', 'Íris'], ['/olympus/library', 'Telegram'], ['/olympus/acervo', 'Nuvem'], ['/olympus/gdrive', 'Meu Drive'], ['/olympus/scrinium', 'Scrinium'], ...(host.arca ? [['/olympus/arca', 'Arca']] : [])];
-const provider = label => label === 'Arca' ? 'arca' : label === 'Scrinium' ? 'scrinium' : label === 'MEGA' ? 'mega' : label === 'Íris' ? 'iris' : label === 'Telegram' || label === 'Nuvem' ? 'telegram' : 'drive';
+const provider = label => label === 'Arca' ? 'arca' : label === 'Scrinium' ? 'scrinium' : label === 'MEGA' ? 'mega' : label === 'Íris' ? 'iris' : label === 'Telegram' ? 'telegram' : label === 'Nuvem' ? 'cloud' : 'drive';
 ---
 <!doctype html>
 <html lang="pt-BR" data-rhea-page="nuvem" data-mode="autoral" data-tone="floresta" data-theme="dark" data-glass="on">
@@ -29,7 +29,7 @@ const provider = label => label === 'Arca' ? 'arca' : label === 'Scrinium' ? 'sc
   <meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
   <meta name="referrer" content="no-referrer">
   <title>{pageTitle('Nuvem')}</title>
-  <link rel="icon" href="/rhea-ui/olympus-icon.svg">
+  <link rel="icon" href="/rhea-ui/brands/cloud.svg">
   <script is:inline src="/rhea-ui/settings.js"></script>
   <link rel="stylesheet" href="/rhea-ui/combo.css" />
   <script defer src="/rhea-ui/combo.js"></script>
@@ -64,7 +64,7 @@ const provider = label => label === 'Arca' ? 'arca' : label === 'Scrinium' ? 'sc
       <main class="tc-main" id="conteudo" tabindex="-1">
         <header class="tc-hero">
           <p class="overline" data-cloud-overline>Acervo de animes</p>
-          <h1 class="rhea-branded-heading" data-cloud-label><BrandIcon provider="telegram" />Nuvem</h1>
+          <h1 class="rhea-branded-heading" data-cloud-label><BrandIcon provider="cloud" />Nuvem</h1>
           <p data-cloud-intro>Busque séries e episódios nos tópicos organizados e abra os arquivos no Telegram.</p>
         </header>
 

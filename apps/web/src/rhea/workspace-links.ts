@@ -1,6 +1,6 @@
 import { host } from './host.mjs';
 
-type Brand = 'drive' | 'gpt' | 'claude' | 'gemini' | 'mega' | 'iris' | 'telegram' | 'scrinium' | 'arca';
+type Brand = 'drive' | 'gpt' | 'claude' | 'gemini' | 'mega' | 'iris' | 'telegram' | 'scrinium' | 'arca' | 'cloud';
 type WorkspaceLink = readonly [href: string, label: string, icon: Brand | readonly Brand[]];
 
 const links = [
@@ -11,7 +11,7 @@ const links = [
   ['/olympus/scrinium', 'Scrinium', 'scrinium'],
   ['/olympus/iris', 'Íris', 'iris'],
   ['/olympus/library', 'Telegram', 'telegram'],
-  ['/olympus/acervo', 'Nuvem', 'telegram'],
+  ['/olympus/acervo', 'Nuvem', 'cloud'],
   ['/olympus/mega', 'MEGA', 'mega'],
 ] as const satisfies readonly WorkspaceLink[];
 
