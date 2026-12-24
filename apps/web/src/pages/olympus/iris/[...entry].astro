@@ -20,7 +20,7 @@ export function getStaticPaths() {
   return rheaPages ? [{ params: { entry: undefined } }] : [];
 }
 
-const links = [['/olympus/arquivos', 'Google Drive'], ['/olympus/gdrive', 'Meu Drive'], ['/olympus#assistente', 'RHEA'], ...(host.arca ? [['/olympus/arca', 'Arca']] : []), ['/olympus/scrinium', 'Scrinium'], ['/olympus/iris', 'Íris'], ['/olympus/library', 'Telegram'], ['/olympus/acervo', 'Nuvem'], ['/olympus/mega', 'MEGA']];
+const links = [['/olympus/arquivos', 'Google Drive'], ['/olympus#assistente', 'RHEA'], ['/olympus/gdrive', 'Meu Drive'], ...(host.arca ? [['/olympus/arca', 'Arca']] : []), ['/olympus/scrinium', 'Scrinium'], ['/olympus/iris', 'Íris'], ['/olympus/library', 'Telegram'], ['/olympus/acervo', 'Nuvem'], ['/olympus/mega', 'MEGA']];
 Astro.csp?.insertDirective("img-src 'self' data: blob: https://cdn.donmai.us https://images.squarespace-cdn.com");
 Astro.csp?.insertScriptResource("'wasm-unsafe-eval'");
 // The visual model for the Shaft comparison is the only cross-origin download; images stay on the device.
