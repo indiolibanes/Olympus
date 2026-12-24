@@ -169,7 +169,7 @@ class NativeDriveActivity : Activity() {
                 api.access.complete(uri)
                 authenticating = false
                 val preferences = getSharedPreferences("alpha-workspace", MODE_PRIVATE)
-                if (workspaceOnly || preferences.getBoolean(RETURN_HOME, false)) {
+                if (preferences.getBoolean(RETURN_HOME, false)) {
                     preferences.edit().remove(RETURN_HOME).apply()
                     // Signing in from the home card ends on that card, now showing the connection.
                     startActivity(Intent(this@NativeDriveActivity, AlphaHomeActivity::class.java)
@@ -254,7 +254,7 @@ class NativeDriveActivity : Activity() {
         lookingUp = false
         load = scope.launch {
             authenticating = true
-            getSharedPreferences("alpha-workspace", MODE_PRIVATE).edit().putBoolean(RETURN_HOME, workspaceOnly).apply()
+            getSharedPreferences("alpha-workspace", MODE_PRIVATE).edit().putBoolean(RETURN_HOME, intent.getBooleanExtra("from-home", false)).apply()
             notifyStatus("Preparando o acesso ao workspace…")
             try {
                 notice = if (openExternalBrowser(api.access.loginUrl())) "Conclua o login no navegador; você retornará ao Olympus."

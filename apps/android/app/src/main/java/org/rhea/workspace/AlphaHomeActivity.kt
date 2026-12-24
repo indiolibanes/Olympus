@@ -277,7 +277,8 @@ class AlphaHomeActivity : Activity() {
             configure(::connectWorkspace)
             return
         }
-        startActivity(Intent(this, NativeDriveActivity::class.java).putExtra("workspace-only", true))
+        startActivity(Intent(this, NativeDriveActivity::class.java).putExtra("workspace-only", true)
+            .putExtra("from-home", true))
     }
 
     companion object {
