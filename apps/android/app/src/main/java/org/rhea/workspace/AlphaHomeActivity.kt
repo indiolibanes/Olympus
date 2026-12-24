@@ -1,9 +1,11 @@
 package org.rhea.workspace
 
 import android.app.Activity
+import android.app.ActivityOptions
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -14,6 +16,7 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 
 class AlphaHomeActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("alpha-workspace", Context.MODE_PRIVATE) }
@@ -21,6 +24,8 @@ class AlphaHomeActivity : Activity() {
     private lateinit var hostLabel: TextView
     private lateinit var hostAction: TextView
     private lateinit var changeHost: TextView
+    private val tiles = mutableListOf<View>()
+    private var returning = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,32 +34,43 @@ class AlphaHomeActivity : Activity() {
         addHeading(body)
         addWorkspace(body)
         addSection(body, "Bibliotecas", listOf(
-            Module("Biblioteca local", "Organizar imagens de qualquer pasta do aparelho", R.drawable.ic_alpha_shaft) {
-                startActivity(Intent(this, ShaftMigrationActivity::class.java))
-            },
-            nativeRoute("Biblioteca na nuvem", "Organizar por artista no Google Drive", R.drawable.ic_alpha_drive, AlphaDestination.FULL_DRIVE, organize = true),
+            Module("Biblioteca local", "Organizar as imagens do aparelho", BrandMark.SHAFT, AlphaSkin.FILES,
+                screen(ShaftMigrationActivity::class.java)),
+            Module("Google Drive", "Navegar, enviar e organizar", BrandMark.DRIVE, AlphaSkin.DRIVE,
+                online(screen(NativeDriveActivity::class.java))),
         ))
         addSection(body, "Módulos", listOf(
-            nativeRoute("Meu Drive", "Navegar, buscar, enviar e baixar", R.drawable.ic_alpha_drive, AlphaDestination.FULL_DRIVE),
-            nativeRoute("Íris", "Descobrir ilustrações e organizar imagens locais", R.drawable.iris_original, AlphaDestination.IRIS),
-            nativeRoute("MEGA", "Explorar um link compartilhado", R.drawable.ic_alpha_mega, AlphaDestination.MEGA),
-            nativeRoute("Telegram", "Consultar status e tópicos", R.drawable.ic_alpha_telegram, AlphaDestination.TELEGRAM),
-            nativeRoute("Catálogo do Drive", "Consultar coleções", R.drawable.ic_alpha_catalog, AlphaDestination.CATALOG),
-            nativeRoute("RHEA · MCP", "Consultar conexões e permissões", R.drawable.ic_alpha_assistant, AlphaDestination.ASSISTANTS),
-            Module("Arquivos locais", "Abrir, receber, compartilhar e salvar arquivos", R.drawable.ic_alpha_files) {
-                startActivity(Intent(this, AlphaFilesActivity::class.java))
+            Module("Íris", "Descobrir e guardar ilustrações", BrandMark.IRIS, AlphaSkin.IRIS,
+                screen(IrisActivity::class.java)),
+            Module("Arca", "Senhas e arquivos cifrados", BrandMark.ARCA, AlphaSkin.ARCA,
+                online(screen(ArcaActivity::class.java))),
+            Module("Nuvem", "Seus arquivos no Olympus", BrandMark.CLOUD, AlphaSkin.CLOUD,
+                online(screen(CloudActivity::class.java))),
+            Module("Catálogo do Drive", "Todas as imagens do seu Drive", BrandMark.CATALOG, AlphaSkin.DRIVE,
+                online(screen(NativeDriveActivity::class.java) { putExtra("catalog", true) })),
+            Module("Scrinium", "Abre o cofre no Obsidian", BrandMark.SCRINIUM, AlphaSkin.SCRINIUM) {
+                openInstalled(listOf("md.obsidian"), "md.obsidian", "Obsidian")
             },
+            Module("Telegram", "Abre o aplicativo oficial", BrandMark.TELEGRAM, AlphaSkin.TELEGRAM) {
+                openInstalled(telegramApps, telegramApps.first(), "Telegram")
+            },
+            Module("Conexões MCP", "Assistentes e dispositivos conectados", BrandMark.RHEA, AlphaSkin.RHEA,
+                online(screen(ConnectionsActivity::class.java))),
+            Module("MEGA", "Explorar um link compartilhado", BrandMark.MEGA, AlphaSkin.MEGA,
+                screen(NativeMegaActivity::class.java)),
+            Module("Arquivos locais", "Abrir, compartilhar e salvar", BrandMark.FILES, AlphaSkin.FILES,
+                screen(AlphaFilesActivity::class.java)),
         ))
-        addSection(body, "Recursos disponíveis na web", listOf(
-            route("Pasta Olympus · RHEA", "Pasta de trabalho autorizada", R.drawable.ic_alpha_drive, AlphaDestination.DRIVE),
-            route("Envios", "Fila de transferências do workspace", R.drawable.ic_alpha_upload, AlphaDestination.UPLOAD),
-            route("Nuvem", "Acervo via Telegram", R.drawable.ic_alpha_telegram, AlphaDestination.CLOUD),
-            route("Acervo Íris", "Comparações e transferências avançadas", R.drawable.ic_alpha_catalog, AlphaDestination.IRIS_COLLECTION),
-            route("Scrinium", "Cópias cifradas e acesso ao Obsidian", R.drawable.ic_alpha_files, AlphaDestination.SCRINIUM),
-            route("Arca", "Senhas e arquivos pequenos cifrados", R.drawable.ic_alpha_files, AlphaDestination.ARCA),
-            route("Contas e serviços", "Conexões e consentimentos", R.drawable.ic_alpha_link, AlphaDestination.DRIVE_SETTINGS),
-            route("Workspace web", "Interface completa no navegador", R.drawable.ic_alpha_link, AlphaDestination.HOME),
-        ))
+        body.alphaAdd(alphaText("No navegador", 20, weight = true).apply { alphaHeading() }, 24)
+        body.alphaAdd(alphaButton("Fila de envios") { open(AlphaDestination.UPLOAD) }, 8)
+        body.alphaAdd(alphaButton("Workspace completo") { open(AlphaDestination.HOME) }, 8)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Windows come back one after another when a module is closed.
+        if (returning) alphaCascade(tiles)
+        returning = true
     }
 
     private fun addHeading(body: LinearLayout) {
@@ -105,48 +121,67 @@ class AlphaHomeActivity : Activity() {
         changeHost.text = if (workspace == null) "Configurar endereço" else "Alterar endereço"
     }
 
-    private data class Module(val label: String, val description: String, val icon: Int, val open: () -> Unit)
+    private class Module(
+        val label: String, val description: String, val mark: BrandMark, val skin: AlphaSkin,
+        val open: (View?) -> Unit,
+    )
 
-    private fun route(label: String, description: String, icon: Int, destination: AlphaDestination): Module =
-        Module(label, description, icon) { open(destination) }
+    /** Opens a module as a window growing out of its card. */
+    private fun screen(target: Class<out Activity>, extras: Intent.() -> Unit = {}): (View?) -> Unit = { from ->
+        val intent = Intent(this, target).apply(extras)
+        val options = from?.let { ActivityOptions.makeClipRevealAnimation(it, 0, 0, it.width, it.height).toBundle() }
+        startActivity(intent, options)
+    }
 
-    private fun nativeRoute(label: String, description: String, icon: Int, destination: AlphaDestination, organize: Boolean = false): Module =
-        Module(label, description, icon) { openNative(destination, organize) }
+    /** Same, after asking for the workspace address when there is none yet. */
+    private fun online(open: (View?) -> Unit): (View?) -> Unit = { from ->
+        if (workspace == null) configure { open(null) } else open(from)
+    }
+
+    private fun openInstalled(packages: List<String>, store: String, name: String) {
+        val launch = packages.firstNotNullOfOrNull(packageManager::getLaunchIntentForPackage)
+        if (launch != null) {
+            startActivity(launch)
+        } else if (!openExternalBrowser(Uri.parse("https://play.google.com/store/apps/details?id=$store"))) {
+            Toast.makeText(this, "Instale o $name para abrir por aqui.", Toast.LENGTH_LONG).show()
+        }
+    }
 
     private fun addSection(body: LinearLayout, name: String, modules: List<Module>) {
         val label = alphaText(name, 20, weight = true).apply { alphaHeading() }
         body.alphaAdd(label, 24)
-        val twoColumns = resources.configuration.screenWidthDp >= 360 && resources.configuration.fontScale <= 1.2f
-        for (items in modules.chunked(if (twoColumns) 2 else 1)) {
+        val width = resources.configuration.screenWidthDp
+        val columns = when {
+            resources.configuration.fontScale > 1.2f || width < 340 -> 1
+            width >= 720 -> 3
+            else -> 2
+        }
+        for (items in modules.chunked(columns)) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             for (item in items) {
-                val skin = when (item.icon) {
-                    R.drawable.iris_original -> AlphaSkin.IRIS
-                    R.drawable.ic_alpha_mega -> AlphaSkin.MEGA
-                    else -> AlphaSkin.RHEA
-                }
                 val tile = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    minimumHeight = alphaDp(116)
-                    setPadding(alphaDp(12), alphaDp(12), alphaDp(12), alphaDp(12))
-                    background = if (skin == AlphaSkin.RHEA) alphaRipple(skin.card, AlphaShape.SURFACE, skin.rule) else moduleRipple(skin)
+                    minimumHeight = alphaDp(148)
+                    setPadding(alphaDp(14), alphaDp(14), alphaDp(14), alphaDp(14))
+                    background = moduleRipple(item.skin)
                     isFocusable = true
                     contentDescription = "${item.label}. ${item.description}"
                     accessibilityDelegate = alphaButtonAccessibility
-                    setOnClickListener { item.open() }
-                    addView(ImageView(this@AlphaHomeActivity).apply {
-                        setImageResource(item.icon)
-                        if (item.icon != R.drawable.iris_original) setColorFilter(skin.accent)
-                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    }, LinearLayout.LayoutParams(alphaDp(24), alphaDp(24)))
-                    alphaAdd(alphaText(item.label, 16, skin.text, weight = true), 8)
-                    alphaAdd(alphaText(item.description, 13, skin.muted), 4)
+                    setOnClickListener { item.open(this) }
+                    addView(BrandMarkView(this@AlphaHomeActivity, item.mark),
+                        LinearLayout.LayoutParams(alphaDp(52), alphaDp(52)))
+                    alphaAdd(alphaText(item.label, 16, item.skin.text, weight = true), 10)
+                    alphaAdd(alphaText(item.description, 13, item.skin.muted), 4)
                 }
+                tiles += tile
                 row.addView(tile, LinearLayout.LayoutParams(0, -1, 1f).apply {
-                    if (row.childCount > 0) marginStart = alphaDp(8)
+                    if (row.childCount > 0) marginStart = alphaDp(10)
                 })
             }
-            body.alphaAdd(row, 8)
+            repeat(columns - items.size) {
+                row.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f).apply { marginStart = alphaDp(10) })
+            }
+            body.alphaAdd(row, 10)
         }
     }
 
@@ -211,24 +246,7 @@ class AlphaHomeActivity : Activity() {
         startActivity(Intent(this, NativeDriveActivity::class.java).putExtra("workspace-only", true))
     }
 
-    private fun openNative(destination: AlphaDestination, organize: Boolean = false) {
-        if (destination == AlphaDestination.MEGA) {
-            startActivity(Intent(this, NativeMegaActivity::class.java))
-            return
-        }
-        if (destination == AlphaDestination.IRIS) {
-            startActivity(Intent(this, NativeModuleActivity::class.java).putExtra("module", destination.name))
-            return
-        }
-        if (workspace == null) {
-            configure { openNative(destination, organize) }
-            return
-        }
-        when (destination) {
-            AlphaDestination.FULL_DRIVE -> startActivity(Intent(this, NativeDriveActivity::class.java).putExtra("organize", organize))
-            in NativeModuleActivity.supported -> startActivity(
-                Intent(this, NativeModuleActivity::class.java).putExtra("module", destination.name))
-            else -> open(destination)
-        }
+    private companion object {
+        val telegramApps = listOf("org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram")
     }
 }

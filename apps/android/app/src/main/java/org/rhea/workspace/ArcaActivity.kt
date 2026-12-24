@@ -1,0 +1,550 @@
+package org.rhea.workspace
+
+import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.PersistableBundle
+import android.os.SystemClock
+import android.provider.OpenableColumns
+import android.text.InputType
+import android.text.format.Formatter
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import java.io.IOException
+import java.util.UUID
+import javax.crypto.SecretKey
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+/**
+ * The Arca on the phone: everything is encrypted and decrypted here, and the workspace only
+ * relays sealed bytes to the "Olympus Arca" folder in the account's Drive.
+ */
+class ArcaActivity : ModuleScreen() {
+    private enum class Stage { LOADING, DISCONNECTED, CREATE, RECOVERY, LOCKED, OPEN }
+    private class Stored(val id: String, val key: String, val meta: String)
+    private class Listing(val connected: Boolean, val account: String, val header: ArcaCrypto.Header?, val items: List<Stored>)
+    private class Entry(val item: Stored, val title: String, val kind: String, val name: String, val type: String, val size: Long)
+
+    private var stage = Stage.LOADING
+    private var listing: Listing? = null
+    private var key: SecretKey? = null
+    private var entries = emptyList<Entry>()
+    private var recovery = ""
+    private var picking = false
+    private var lastUse = SystemClock.elapsedRealtime()
+    private var pendingSave: ByteArray? = null
+    private var dialog: AlertDialog? = null
+    private lateinit var lockArea: LinearLayout
+    private lateinit var content: LinearLayout
+    private var padlock: PadlockView? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setUpModule(BrandMark.ARCA, "Arca", "Cifrada neste aparelho, guardada no seu Drive")
+        lockArea = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+        body.alphaAdd(lockArea, 8)
+        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.alphaAdd(content, 10)
+        load()
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        lastUse = SystemClock.elapsedRealtime()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (key != null && SystemClock.elapsedRealtime() - lastUse >= IDLE) lock("A Arca foi trancada depois de 10 minutos sem uso.")
+        else if (stage == Stage.DISCONNECTED || (stage == Stage.LOADING && !busy)) load()
+        picking = false
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Leaving the app locks the Arca; choosing a file to add or a place to save does not.
+        if (!picking && !isChangingConfigurations) lock("")
+    }
+
+    private fun secure(on: Boolean) {
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    private fun show(builder: AlertDialog.Builder): AlertDialog {
+        val built = builder.create()
+        if (key != null) built.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        dialog?.dismiss()
+        dialog = built
+        built.show()
+        return built
+    }
+
+    private fun lock(reason: String) {
+        dialog?.dismiss()
+        dialog = null
+        val wasOpen = key != null || recovery.isNotEmpty()
+        key = null
+        entries = emptyList()
+        recovery = ""
+        pendingSave?.fill(0)
+        pendingSave = null
+        if (!wasOpen) return
+        secure(false)
+        stage = Stage.LOCKED
+        render()
+        padlock?.showOpen()
+        padlock?.post { padlock?.close() }
+        say(reason)
+    }
+
+    private fun load() = work("Abrindo a Arca…") {
+        val data = fetch()
+        stage = when {
+            !data.connected -> Stage.DISCONNECTED
+            data.header == null -> Stage.CREATE
+            else -> Stage.LOCKED
+        }
+        render()
+    }
+
+    private suspend fun fetch(): Listing {
+        val raw = requireNotNull(access).bytes("/api/rhea/arca", limit = 4 * 1024 * 1024)
+        val data = JSONObject(String(raw.bytes, Charsets.UTF_8))
+        val header = data.optJSONObject("vault")?.let { vault ->
+            fun slot(name: String) = vault.getJSONObject(name).let { ArcaCrypto.Slot(it.getString("salt"), it.getString("data")) }
+            ArcaCrypto.Header(vault.getInt("revision"), vault.getInt("iterations"), slot("password"), slot("recovery"))
+        }
+        val items = data.objects("items").map { Stored(it.getString("id"), it.getString("key"), it.optString("meta")) }
+        return Listing(data.optBoolean("connected"), data.optString("account"), header, items).also { listing = it }
+    }
+
+    private fun json(header: ArcaCrypto.Header): JSONObject {
+        fun slot(value: ArcaCrypto.Slot) = JSONObject().put("salt", value.salt).put("data", value.data)
+        return JSONObject().put("v", 1).put("revision", header.revision).put("iterations", header.iterations)
+            .put("password", slot(header.password)).put("recovery", slot(header.recovery))
+    }
+
+    private fun account() = mapOf("X-Rhea-Account" to listing?.account.orEmpty())
+
+    private suspend fun read(vault: SecretKey, data: Listing): List<Entry> = withContext(Dispatchers.Default) {
+        data.items.map { item ->
+            val meta = runCatching { JSONObject(ArcaCrypto.openMeta(vault, item.key, item.meta)) }.getOrNull()
+            Entry(item, meta?.optString("title").orEmpty().ifEmpty { "Item ilegível" }, meta?.optString("kind").orEmpty(),
+                meta?.optString("name").orEmpty(), meta?.optString("type").orEmpty(), meta?.optLong("size") ?: 0L)
+        }.sortedBy { it.title.lowercase() }
+    }
+
+    private fun password(hint: String) = alphaField(hint).apply {
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+    }
+
+    private fun note(text: String) = alphaText(text, 14, alphaSkin().muted)
+
+    private fun render() {
+        content.removeAllViews()
+        val lockVisible = stage == Stage.LOCKED || stage == Stage.CREATE || stage == Stage.DISCONNECTED || stage == Stage.LOADING
+        if (lockVisible && padlock == null) {
+            padlock = PadlockView(this).also {
+                lockArea.addView(it, LinearLayout.LayoutParams(-1, alphaDp(230)))
+            }
+        } else if (!lockVisible) {
+            lockArea.removeAllViews()
+            padlock = null
+        }
+        when (stage) {
+            Stage.LOADING -> Unit
+            Stage.DISCONNECTED -> renderDisconnected()
+            Stage.CREATE -> renderCreate()
+            Stage.RECOVERY -> renderRecovery()
+            Stage.LOCKED -> renderLocked()
+            Stage.OPEN -> renderOpen()
+        }
+    }
+
+    private fun renderDisconnected() {
+        content.alphaAdd(note("A Arca guarda os arquivos cifrados numa pasta do seu Drive. Conecte a conta Google ao Olympus uma vez."))
+        content.alphaAdd(alphaButton("Conectar a conta Google", primary = true) {
+            workspace?.let { openWorkspacePage(it, AlphaDestination.ARCA) }
+        }, 12)
+        content.alphaAdd(alphaButton("Já conectei") { load() }, 8)
+    }
+
+    private fun renderCreate() {
+        content.alphaAdd(note("Crie a senha da Arca. Ela não é enviada a lugar nenhum: sem ela e sem o código de recuperação, ninguém abre os itens."))
+        val first = password("Senha (mínimo de 12 caracteres)")
+        val again = password("Repita a senha")
+        content.alphaAdd(first, 12)
+        content.alphaAdd(again, 8)
+        content.alphaAdd(alphaButton("Criar a Arca", primary = true) {
+            val secret = first.text.toString()
+            val problem = ArcaCrypto.passwordProblem(secret, again.text.toString())
+            if (problem != null) say(problem) else create(secret)
+        }, 12)
+    }
+
+    private fun create(secret: String) = work("Criando a Arca…") {
+        val vault = withContext(Dispatchers.Default) { ArcaCrypto.create(secret) }
+        requireNotNull(access).send("POST", "/api/rhea/arca?vault", json(vault.header), account())
+        fetch()
+        key = vault.key
+        entries = emptyList()
+        recovery = vault.recovery
+        stage = Stage.RECOVERY
+        secure(true)
+        render()
+    }
+
+    private fun renderRecovery() {
+        content.alphaAdd(alphaText("Anote o código de recuperação", 20, weight = true).apply { alphaHeading() })
+        content.alphaAdd(note("É o único jeito de abrir a Arca se a senha for esquecida, e só aparece agora."), 6)
+        content.alphaAdd(alphaPanel(18).apply {
+            addView(alphaText(recovery.split('-').chunked(2).joinToString("\n") { it.joinToString("  ") }, 20).apply {
+                typeface = resources.getFont(R.font.plex_mono)
+                gravity = Gravity.CENTER
+                setTextIsSelectable(true)
+            })
+        }, 12)
+        content.alphaAdd(alphaButton("Copiar código") { copy(recovery) }, 10)
+        content.alphaAdd(alphaButton("Já anotei", primary = true) {
+            recovery = ""
+            stage = Stage.OPEN
+            render()
+        }, 8)
+    }
+
+    private fun renderLocked() {
+        val secret = password("Senha ou código de recuperação")
+        content.alphaAdd(secret)
+        content.alphaAdd(alphaButton("Destrancar", primary = true) {
+            val typed = secret.text.toString()
+            if (typed.isEmpty()) say("Digite a senha ou o código de recuperação.") else unlock(typed)
+        }, 10)
+    }
+
+    private fun unlock(secret: String) = work("Conferindo a senha…") {
+        val data = fetch()
+        val header = data.header
+        if (header == null) {
+            stage = if (data.connected) Stage.CREATE else Stage.DISCONNECTED
+            render()
+            return@work
+        }
+        val vault = try {
+            withContext(Dispatchers.Default) { ArcaCrypto.unlock(header, secret) }
+        } catch (error: IllegalArgumentException) {
+            say(error.message.orEmpty())
+            return@work
+        }
+        val list = read(vault, data)
+        content.removeAllViews()
+        say("Destrancando…")
+        getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            ?.hideSoftInputFromWindow(window.decorView.windowToken, 0)
+        val opened = kotlinx.coroutines.CompletableDeferred<Unit>()
+        padlock?.open { opened.complete(Unit) } ?: opened.complete(Unit)
+        opened.await()
+        key = vault
+        entries = list
+        stage = Stage.OPEN
+        lastUse = SystemClock.elapsedRealtime()
+        secure(true)
+        say("")
+        render()
+    }
+
+    private fun renderOpen() {
+        content.alphaAdd(alphaChips(listOf(
+            alphaChip("＋ Texto", true, ::addText),
+            alphaChip("＋ Arquivo", true, ::pickFile),
+            alphaChip("Trancar", false) { lock("") },
+            alphaChip("Trocar senha", false, ::changePassword),
+            alphaChip("Novo código", false, ::renewCode),
+        )))
+        if (entries.isEmpty()) {
+            content.alphaAdd(alphaPanel(22).apply {
+                addView(note("A Arca está vazia.").apply { gravity = Gravity.CENTER })
+            }, 14)
+            return
+        }
+        val rows = mutableListOf<View>()
+        for (entry in entries) {
+            val row = alphaPanel(14).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = alphaRipple(alphaSkin().card, AlphaShape.CONTROL, alphaSkin().rule)
+                isFocusable = true
+                accessibilityDelegate = alphaButtonAccessibility
+                setOnClickListener { open(entry) }
+            }
+            row.addView(alphaText(if (entry.kind == "text") "¶" else "⎙", 22, alphaSkin().accent),
+                LinearLayout.LayoutParams(alphaDp(34), -2))
+            row.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(alphaText(entry.title, 15, weight = true))
+                addView(note((if (entry.kind == "text") "Texto" else "Arquivo") + " · " +
+                    Formatter.formatShortFileSize(this@ArcaActivity, entry.size)))
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            rows += row
+            content.alphaAdd(row, 8)
+        }
+        alphaCascade(rows)
+    }
+
+    private fun addText() {
+        val title = alphaField("Nome do bloco")
+        val text = alphaField("Conteúdo").apply {
+            isSingleLine = false
+            minLines = 5
+            gravity = Gravity.TOP
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        val form = form(title, text)
+        val built = show(AlertDialog.Builder(this).setTitle("Guardar texto").setView(form)
+            .setNegativeButton("Cancelar", null).setPositiveButton("Guardar", null))
+        built.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val name = title.text.toString().trim().take(120)
+            val value = text.text.toString()
+            when {
+                name.isEmpty() -> title.error = "Dê um nome ao bloco."
+                value.isEmpty() -> text.error = "Escreva o conteúdo."
+                else -> {
+                    built.dismiss()
+                    val bytes = value.toByteArray(Charsets.UTF_8)
+                    store(JSONObject().put("kind", "text").put("title", name).put("size", bytes.size), bytes)
+                }
+            }
+        }
+    }
+
+    private fun form(vararg views: View) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(alphaDp(22), alphaDp(8), alphaDp(22), 0)
+        views.forEachIndexed { index, view -> alphaAdd(view, if (index == 0) 0 else 8) }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun pickFile() {
+        picking = true
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }, ADD)
+    }
+
+    @Deprecated("Result from the system document picker.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        picking = false
+        val uri = data?.data?.takeIf { resultCode == RESULT_OK && it.scheme == "content" }
+        if (requestCode == SAVE) {
+            val bytes = pendingSave
+            pendingSave = null
+            if (uri != null && bytes != null) save(uri, bytes)
+            return
+        }
+        if (requestCode != ADD || uri == null || key == null) return
+        val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+        var name = "arquivo"
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) name = it.getString(0) ?: name
+        }
+        scope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        val output = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(64 * 1024)
+                        while (output.size() <= ArcaCrypto.MAX_ITEM_BYTES) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                        }
+                        output.toByteArray()
+                    }
+                }.getOrNull()
+            }
+            when {
+                bytes == null -> say("Não foi possível ler o arquivo.")
+                bytes.isEmpty() -> say("O arquivo está vazio.")
+                bytes.size > ArcaCrypto.MAX_ITEM_BYTES -> say("Cada item pode ter até 10 MB.")
+                else -> store(JSONObject().put("kind", "file").put("title", name.take(120)).put("name", name.take(160))
+                    .put("type", mime).put("size", bytes.size), bytes)
+            }
+        }
+    }
+
+    private fun store(meta: JSONObject, bytes: ByteArray) = work("Cifrando e guardando…") {
+        val vault = key ?: return@work
+        val id = UUID.randomUUID().toString()
+        val (sealedMeta, sealed) = withContext(Dispatchers.Default) {
+            ArcaCrypto.sealMeta(vault, id, meta.toString()) to ArcaCrypto.sealBody(vault, id, bytes)
+        }
+        requireNotNull(access).post("/api/rhea/arca?key=$id", sealed, account() + ("X-Arca-Meta" to sealedMeta))
+        refresh()
+        say("Guardado na Arca.")
+    }
+
+    private suspend fun refresh() {
+        val vault = key ?: return
+        val list = read(vault, fetch())
+        if (key !== vault) return
+        entries = list
+        render()
+    }
+
+    private fun open(entry: Entry) = work("Decifrando…") {
+        val vault = key ?: return@work
+        val raw = requireNotNull(access).bytes("/api/rhea/arca?item=${Uri.encode(entry.item.id)}",
+            limit = ArcaCrypto.MAX_ITEM_BYTES + 64)
+        val bytes = withContext(Dispatchers.Default) {
+            try {
+                ArcaCrypto.openBody(vault, entry.item.key, raw.bytes)
+            } catch (error: java.security.GeneralSecurityException) {
+                throw IOException("Este item não pôde ser decifrado.")
+            }
+        }
+        if (key === vault) present(entry, bytes)
+    }
+
+    private fun present(entry: Entry, bytes: ByteArray) {
+        val readable = bytes.size <= 200_000 && (entry.kind == "text" || TEXT_NAME.containsMatchIn(entry.name))
+        val builder = AlertDialog.Builder(this).setTitle(entry.title)
+        if (readable) {
+            builder.setView(ScrollView(this).apply {
+                addView(alphaText(String(bytes, Charsets.UTF_8), 15).apply {
+                    typeface = resources.getFont(R.font.plex_mono)
+                    setPadding(alphaDp(22), alphaDp(8), alphaDp(22), 0)
+                })
+            })
+            builder.setPositiveButton("Copiar") { _, _ -> copy(String(bytes, Charsets.UTF_8)) }
+        } else {
+            builder.setMessage("Arquivo decifrado neste aparelho.")
+            builder.setPositiveButton("Salvar cópia") { _, _ -> pickSave(entry, bytes) }
+        }
+        builder.setNegativeButton("Fechar", null).setNeutralButton("Excluir") { _, _ -> confirmDelete(entry) }
+        show(builder)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun pickSave(entry: Entry, bytes: ByteArray) {
+        pendingSave = bytes
+        picking = true
+        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = entry.type.ifEmpty { "application/octet-stream" }
+            putExtra(Intent.EXTRA_TITLE, cleanDocumentName(entry.name.ifEmpty { entry.title + ".txt" }))
+        }, SAVE)
+    }
+
+    private fun save(uri: Uri, bytes: ByteArray) {
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) } }.isSuccess
+            }
+            say(if (saved) "Cópia salva, sem cifra, no local escolhido." else "Não foi possível salvar a cópia.")
+        }
+    }
+
+    private fun copy(value: String) {
+        val clip = ClipData.newPlainText("Arca", value)
+        if (Build.VERSION.SDK_INT >= 33) {
+            clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+        }
+        (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
+        say("Copiado.")
+    }
+
+    private fun confirmDelete(entry: Entry) {
+        show(AlertDialog.Builder(this).setTitle("Excluir “${entry.title}”?")
+            .setMessage("O item cifrado vai para a lixeira do Drive.")
+            .setNegativeButton("Cancelar", null).setPositiveButton("Excluir") { _, _ ->
+                work("Excluindo…") {
+                    requireNotNull(access).send("DELETE", "/api/rhea/arca?item=${Uri.encode(entry.item.id)}", extras = account())
+                    refresh()
+                }
+            })
+    }
+
+    private fun changePassword() {
+        val current = password("Senha atual ou código")
+        val first = password("Nova senha")
+        val again = password("Repita a nova senha")
+        val built = show(AlertDialog.Builder(this).setTitle("Trocar a senha").setView(form(current, first, again))
+            .setNegativeButton("Cancelar", null).setPositiveButton("Trocar", null))
+        built.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val problem = ArcaCrypto.passwordProblem(first.text.toString(), again.text.toString())
+            if (problem != null) {
+                first.error = problem
+                return@setOnClickListener
+            }
+            val secret = current.text.toString()
+            val replacement = first.text.toString()
+            built.dismiss()
+            rewrite("Trocando a senha…") { header ->
+                ArcaCrypto.changePassword(header, secret, replacement) to "Senha trocada."
+            }
+        }
+    }
+
+    private fun renewCode() {
+        val current: EditText = password("Senha atual")
+        val built = show(AlertDialog.Builder(this).setTitle("Gerar novo código de recuperação")
+            .setMessage("O código anterior deixa de funcionar.").setView(form(current))
+            .setNegativeButton("Cancelar", null).setPositiveButton("Gerar", null))
+        built.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val secret = current.text.toString()
+            built.dismiss()
+            rewrite("Gerando o código…") { header ->
+                val (next, code) = ArcaCrypto.renewRecovery(header, secret)
+                recovery = code
+                next to ""
+            }
+        }
+    }
+
+    /** Replaces one slot of the vault header, against the revision currently on Drive. */
+    private fun rewrite(label: String, change: (ArcaCrypto.Header) -> Pair<ArcaCrypto.Header, String>) = work(label) {
+        val header = fetch().header ?: return@work
+        val (next, done) = try {
+            withContext(Dispatchers.Default) { change(header) }
+        } catch (error: RuntimeException) {
+            say(error.message ?: "A operação não foi concluída.")
+            return@work
+        }
+        try {
+            requireNotNull(access).send("PUT", "/api/rhea/arca?vault", json(next), account())
+        } catch (error: IOException) {
+            recovery = ""
+            throw error
+        }
+        fetch()
+        if (recovery.isNotEmpty()) {
+            stage = Stage.RECOVERY
+            render()
+        }
+        say(done)
+    }
+
+    private companion object {
+        const val IDLE = 10 * 60_000L
+        const val ADD = 301
+        const val SAVE = 302
+        val TEXT_NAME = Regex("\\.(txt|md|key|pem|pub|asc|json|env|ini|conf|yaml|yml|csv|log)$", RegexOption.IGNORE_CASE)
+    }
+}

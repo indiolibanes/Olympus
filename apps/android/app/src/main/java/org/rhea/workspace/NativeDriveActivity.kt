@@ -3,12 +3,20 @@ package org.rhea.workspace
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.text.TextUtils
+import android.text.format.Formatter
+import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -31,8 +39,8 @@ class NativeDriveActivity : Activity() {
     private var connected = false
     private var authenticating = false
     private var needsAccess = true
-    private var organizing = false
     private var workspaceOnly = false
+    private var catalog = false
     private var transferAccount: String? = null
     private var transferFolder: DriveItem? = null
     private var transferFile: DriveItem? = null
@@ -41,16 +49,22 @@ class NativeDriveActivity : Activity() {
     private val trail = mutableListOf<String>()
     private lateinit var status: TextView
     private lateinit var controls: LinearLayout
+    private lateinit var tabs: LinearLayout
+    private lateinit var location: LinearLayout
+    private lateinit var actions: LinearLayout
     private lateinit var rows: LinearLayout
     private lateinit var work: LinearLayout
     private lateinit var find: EditText
+    private lateinit var progress: ProgressBar
+    private val thumbnails = mutableListOf<Job>()
+    private var animateRows = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val workspace = configuredWorkspace(this)
         drive = workspace?.let { NativeDrive(applicationContext, it) }
-        organizing = intent.getBooleanExtra("organize", false) || savedInstanceState?.getBoolean("organize") == true
         workspaceOnly = intent.getBooleanExtra("workspace-only", false) || savedInstanceState?.getBoolean("workspace-only") == true
+        catalog = savedInstanceState?.getBoolean("catalog") ?: intent.getBooleanExtra("catalog", false)
         folder = savedInstanceState?.getString("folder") ?: "root"
         search = savedInstanceState?.getString("search").orEmpty()
         view = savedInstanceState?.getString("view").orEmpty()
@@ -65,21 +79,29 @@ class NativeDriveActivity : Activity() {
         }
 
         val body = alphaRoot()
-        alphaBack(body)
-        body.alphaAdd(alphaTitle(if (workspaceOnly) "Conectar workspace" else if (organizing) "Biblioteca na nuvem" else "Google Drive"), 16)
-        status = alphaText("", 15, AlphaPalette.muted).apply {
+        alphaModuleHeader(body,
+            if (workspaceOnly) BrandMark.RHEA else if (catalog) BrandMark.CATALOG else BrandMark.DRIVE,
+            if (workspaceOnly) "Conectar" else if (catalog) "Catálogo do Drive" else "Google Drive",
+            if (workspaceOnly) "Este aparelho e o seu workspace" else if (catalog) "Todas as imagens da sua conta" else "")
+        status = alphaText("", 14, alphaSkin().muted).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        body.alphaAdd(status, 8)
-        controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        body.alphaAdd(controls, 12)
-        work = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        body.alphaAdd(work, 10)
-        find = EditText(this).apply {
-            hint = "Buscar no Drive"
-            isSingleLine = true
+        body.alphaAdd(status, 14)
+        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+            indeterminateTintList = ColorStateList.valueOf(alphaSkin().accent)
+            visibility = View.GONE
+        }
+        body.alphaAdd(progress, 4)
+        fun section() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        controls = section()
+        body.alphaAdd(controls, 4)
+        tabs = section()
+        body.alphaAdd(tabs, 10)
+        find = alphaField(if (catalog) "Buscar imagens" else "Buscar no Drive").apply {
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             setText(search)
+            visibility = View.GONE
             setOnEditorActionListener { _, actionId, _ ->
                 if (actionId != EditorInfo.IME_ACTION_SEARCH) return@setOnEditorActionListener false
                 search = text.toString().trim()
@@ -89,11 +111,14 @@ class NativeDriveActivity : Activity() {
             }
         }
         body.alphaAdd(find, 10)
-        rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        body.alphaAdd(rows, 12)
-        if (!workspaceOnly) workspace?.let { configured ->
-            body.alphaAdd(alphaButton("Explorador avançado · web") { openWorkspacePage(configured, AlphaDestination.FULL_DRIVE) }, 12)
-        }
+        location = section()
+        body.alphaAdd(location, 12)
+        actions = section()
+        body.alphaAdd(actions, 8)
+        work = section()
+        body.alphaAdd(work, 8)
+        rows = section()
+        body.alphaAdd(rows, 8)
         scope.launch {
             var previous: ShaftStage? = null
             CloudLibraryWork.state.collect {
@@ -111,8 +136,8 @@ class NativeDriveActivity : Activity() {
 
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
-        out.putBoolean("organize", organizing)
         out.putBoolean("workspace-only", workspaceOnly)
+        out.putBoolean("catalog", catalog)
         out.putString("folder", folder)
         out.putString("search", search)
         out.putString("view", view)
@@ -179,7 +204,9 @@ class NativeDriveActivity : Activity() {
                     notice = "Workspace conectado. Volte aos módulos nativos do Olympus."
                     return@launch
                 }
-                val listing = api.listing(parent, term, mode, cursor)
+                val listing = if (!catalog) api.listing(parent, term, mode, cursor)
+                    else if (term.isNotEmpty()) api.listing(search = term, page = cursor, kind = "image", order = "modified")
+                    else api.listing(page = cursor, kind = "image", since = "1970-01-01T00:00:00Z", order = "modified")
                 connected = listing.connected
                 if (append && current?.account != listing.account) {
                     files = emptyList()
@@ -190,7 +217,8 @@ class NativeDriveActivity : Activity() {
                     current = listing
                     files = if (append) (files + listing.files).distinctBy(DriveItem::id) else listing.files
                     next = listing.next
-                    notice = if (connected) "Conta Google: ${listing.name}" else "Autorize sua conta Google para acessar o Drive."
+                    if (!append) animateRows = true
+                    notice = if (connected) listing.name else "Autorize sua conta Google para acessar o Drive."
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -274,104 +302,346 @@ class NativeDriveActivity : Activity() {
         transferFile = null
     }
 
-    private fun render() {
-        status.text = notice
-        controls.removeAllViews()
-        find.visibility = if (connected) View.VISIBLE else View.GONE
-        if (drive == null) return
-        if (lookingUp || authenticating) return
-        if (needsAccess) controls.alphaAdd(alphaButton("Entrar no workspace", primary = true, action = ::login))
-        else if (workspaceOnly) {
-            controls.alphaAdd(alphaButton("Voltar aos módulos", primary = true) { finish() })
-            controls.alphaAdd(alphaButton("Entrar novamente", action = ::login), 7)
+    private fun go(target: String = "root", mode: String = "", asCatalog: Boolean = false) {
+        if (asCatalog != catalog) {
+            // The catalogue has its own header, so it is a screen of its own.
+            startActivity(Intent(this, NativeDriveActivity::class.java).putExtra("catalog", asCatalog))
+            finish()
             return
-        } else if (!connected) {
-            controls.alphaAdd(alphaButton("Autorizar Drive completo", primary = true) {
-                AlertDialog.Builder(this).setTitle("Autorizar Drive completo")
-                    .setMessage("O Google vai pedir permissão para ler e organizar os arquivos da sua conta. A escolha da pasta para organizar é feita depois, na RHEA.")
-                    .setNegativeButton("Cancelar", null).setPositiveButton("Continuar") { _, _ ->
-                        if (!openExternalBrowser(Uri.parse(drive!!.workspace.origin.toASCIIString() + drive!!.workspace.apiPath("/api/rhea/mobile-drive-connect")))) {
-                            notifyStatus("Nenhum navegador disponível para autorizar o Drive.")
-                        }
-                    }.show()
-            })
         }
-        controls.alphaAdd(alphaButton("Atualizar") { refresh() }, 7)
-        if (connected) {
-            controls.alphaAdd(alphaButton("Comparar e enviar a biblioteca do celular", primary = true) {
-                drive?.let { CloudLibraryWork.compare(this, it) }
-            }, 7)
-            controls.alphaAdd(alphaButton("Compartilhados comigo") {
-                search = ""
-                find.setText("")
-                view = "shared"
-                refresh()
-            }, 7)
-            controls.alphaAdd(alphaButton("Drives compartilhados") {
-                search = ""
-                find.setText("")
-                view = "drives"
-                refresh()
-            }, 7)
-            if (folder != "root" || search.isNotBlank() || view.isNotBlank()) controls.alphaAdd(alphaButton("Meu Drive") {
-                trail.clear()
-                folder = "root"
-                search = ""
-                find.setText("")
-                view = ""
-                refresh()
-            }, 7)
-            if (search.isBlank() && view.isBlank() && trail.isNotEmpty()) controls.alphaAdd(alphaButton("Pasta anterior") {
-                folder = trail.removeAt(trail.lastIndex)
-                refresh()
-            }, 7)
+        trail.clear()
+        folder = target
+        search = ""
+        find.setText("")
+        view = mode
+        files = emptyList()
+        refresh()
+    }
+
+    /** The trail keeps "view|folder" entries, so going up returns to the tab the walk started from. */
+    private fun up() {
+        val (mode, parent) = trail.removeAt(trail.lastIndex).split('|', limit = 2)
+        view = mode
+        folder = parent
+        files = emptyList()
+        refresh()
+    }
+
+    private fun open(item: DriveItem) {
+        trail.add("$view|$folder")
+        folder = item.id
+        search = ""
+        find.setText("")
+        view = ""
+        files = emptyList()
+        refresh()
+    }
+
+    @Deprecated("Back walks up the Drive folders before leaving the screen.")
+    override fun onBackPressed() {
+        if (!catalog && connected && trail.isNotEmpty() && search.isEmpty()) up()
+        else {
+            @Suppress("DEPRECATION")
+            super.onBackPressed()
         }
-        rows.removeAllViews()
-        if (!connected) return
-        current?.folder?.let { location ->
-            rows.alphaAdd(alphaText(location.name, 20, weight = true).apply { alphaHeading() })
-            if (organizing) rows.alphaAdd(alphaButton("Preparar prévia desta pasta", primary = true) {
-                drive?.let { CloudLibraryWork.scan(this, it, location) }
-            }, 8)
-            else rows.alphaAdd(alphaButton("Enviar arquivo para esta pasta", primary = true) { pickUpload(location) }, 8)
-        }
-        if (files.isEmpty()) rows.alphaAdd(alphaText("Nenhum arquivo nesta visualização.", 14, AlphaPalette.muted), 8)
-        for (item in files) {
-            rows.alphaAdd(alphaButton(if (item.folder) "Pasta · ${item.name}" else item.name) {
-                if (item.folder) {
-                    trail.add(folder)
-                    folder = item.id
-                    search = ""
-                    find.setText("")
-                    view = ""
-                    refresh()
-                } else {
-                    val dialog = AlertDialog.Builder(this).setTitle(item.name).setMessage(item.mime)
-                        .setNegativeButton("Fechar", null)
-                    if (item.size != null) dialog.setPositiveButton("Salvar cópia") { _, _ -> pickDownload(item) }
-                    val parent = current?.folder
-                    val account = current?.account
-                    if (parent != null && account != null && item.version != null) {
-                        dialog.setNeutralButton("Renomear") { _, _ ->
-                            val input = EditText(this).apply { setText(item.name); selectAll() }
-                            AlertDialog.Builder(this).setTitle("Renomear no Drive").setView(input)
-                                .setNegativeButton("Cancelar", null).setPositiveButton("Salvar") { _, _ ->
-                                    scope.launch {
-                                        try {
-                                            drive?.access?.request("/api/rhea/mobile-drive-rename", org.json.JSONObject()
-                                                .put("account", account).put("folder", parent.id).put("fileId", item.id)
-                                                .put("version", item.version).put("name", input.text.toString()))
-                                            refresh()
-                                        } catch (e: java.io.IOException) { notifyStatus(e.message.orEmpty()) }
-                                    }
-                                }.show()
-                        }
-                    }
-                    dialog.show()
+    }
+
+    private fun authorizeDrive() {
+        AlertDialog.Builder(this).setTitle("Autorizar o Google Drive")
+            .setMessage("O Google vai pedir permissão para ler e organizar os arquivos da sua conta. A pasta a organizar é escolhida depois, por aqui.")
+            .setNegativeButton("Cancelar", null).setPositiveButton("Continuar") { _, _ ->
+                if (!openExternalBrowser(Uri.parse(drive!!.workspace.origin.toASCIIString() + drive!!.workspace.apiPath("/api/rhea/mobile-drive-connect")))) {
+                    notifyStatus("Nenhum navegador disponível para autorizar o Drive.")
                 }
-            }, 7)
+            }.show()
+    }
+
+    private fun render() {
+        status.text = if (connected && !lookingUp && notice.isNotBlank() && notice == current?.name) "Conta Google · $notice" else notice
+        status.visibility = if (status.text.isEmpty()) View.GONE else View.VISIBLE
+        progress.visibility = if (lookingUp || authenticating) View.VISIBLE else View.GONE
+        controls.removeAllViews()
+        val browsing = connected && !workspaceOnly
+        tabs.visibility = if (browsing) View.VISIBLE else View.GONE
+        find.visibility = if (browsing) View.VISIBLE else View.GONE
+        if (!browsing) {
+            location.removeAllViews()
+            actions.removeAllViews()
+            rows.removeAllViews()
         }
-        if (next.isNotEmpty()) rows.alphaAdd(alphaButton("Carregar mais") { refresh(append = true) }, 8)
+        if (drive == null || lookingUp || authenticating) {
+            if (browsing) {
+                renderTabs()
+                if (files.isEmpty()) {
+                    location.removeAllViews()
+                    actions.removeAllViews()
+                    rows.removeAllViews()
+                }
+            }
+            return
+        }
+        if (needsAccess) controls.alphaAdd(alphaButton("Entrar no workspace", primary = true, action = ::login), 8)
+        else if (workspaceOnly) {
+            controls.alphaAdd(alphaButton("Voltar aos módulos", primary = true) { finish() }, 8)
+            controls.alphaAdd(alphaButton("Entrar novamente", action = ::login), 8)
+        } else if (!connected) {
+            controls.alphaAdd(alphaButton("Autorizar o Google Drive", primary = true, action = ::authorizeDrive), 8)
+            controls.alphaAdd(alphaButton("Atualizar") { refresh() }, 8)
+        }
+        if (!browsing) return
+        renderTabs()
+        renderLocation()
+        renderActions()
+        renderRows()
+    }
+
+    private fun renderTabs() {
+        tabs.removeAllViews()
+        val options = listOf("Arquivos" to "", "Recentes" to "recent", "Com estrela" to "starred",
+            "Compartilhados" to "shared", "Drives" to "drives")
+        val tab = trail.firstOrNull()?.substringBefore('|') ?: view
+        val chips = options.map { (label, mode) ->
+            alphaChip(label, !catalog && search.isEmpty() && tab == mode) { go(mode = mode) }
+        }
+        tabs.alphaAdd(alphaChips(chips + alphaChip("Catálogo", catalog) { go(asCatalog = true) }))
+    }
+
+    private fun renderLocation() {
+        location.removeAllViews()
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        if (!catalog && trail.isNotEmpty() && search.isEmpty()) {
+            bar.addView(alphaChip("‹", false, ::up).apply { contentDescription = "Pasta anterior"; minimumWidth = alphaDp(44) },
+                LinearLayout.LayoutParams(-2, -2).apply { marginEnd = alphaDp(10) })
+        }
+        val title = when {
+            search.isNotEmpty() -> "Resultados de “$search”"
+            catalog -> counted(files.size, "imagem", "imagens") + if (next.isNotEmpty()) " até aqui" else ""
+            else -> current?.folder?.name ?: when (view) {
+                "shared" -> "Compartilhados comigo"
+                "starred" -> "Com estrela"
+                "recent" -> "Abertos recentemente"
+                "drives" -> "Drives compartilhados"
+                else -> "Meu Drive"
+            }
+        }
+        bar.addView(alphaText(title, 19, weight = true).apply { alphaHeading() }, LinearLayout.LayoutParams(0, -2, 1f))
+        bar.addView(alphaChip("↻", false) { files = emptyList(); refresh() }.apply {
+            contentDescription = "Atualizar"
+            minimumWidth = alphaDp(44)
+        })
+        location.alphaAdd(bar)
+    }
+
+    private fun renderActions() {
+        actions.removeAllViews()
+        val here = current?.folder
+        if (catalog || here == null || search.isNotEmpty()) return
+        actions.alphaAdd(alphaChips(listOf(
+            alphaChip("＋ Enviar arquivo", true) { pickUpload(here) },
+            alphaChip("Organizar por artista", false) { drive?.let { CloudLibraryWork.scan(this, it, here) } },
+            alphaChip("Comparar com o celular", false) { drive?.let { CloudLibraryWork.compare(this, it) } },
+        )))
+    }
+
+    private fun renderRows() {
+        thumbnails.forEach(Job::cancel)
+        thumbnails.clear()
+        rows.removeAllViews()
+        if (files.isEmpty()) {
+            rows.alphaAdd(alphaPanel(22).apply {
+                addView(alphaText(if (search.isNotEmpty()) "Nada encontrado." else "Nada por aqui ainda.", 15, alphaSkin().muted)
+                    .apply { gravity = Gravity.CENTER })
+            }, 6)
+            return
+        }
+        val shown = mutableListOf<View>()
+        if (catalog) renderGrid(shown) else {
+            val folders = files.filter(DriveItem::folder)
+            val others = files.filterNot(DriveItem::folder)
+            if (folders.isNotEmpty()) renderFolders(folders, shown)
+            if (others.isNotEmpty()) renderFiles(others, shown)
+        }
+        if (next.isNotEmpty()) rows.alphaAdd(alphaButton("Carregar mais") { refresh(append = true) }, 12)
+        if (animateRows) alphaCascade(shown, 30L)
+        animateRows = false
+    }
+
+    private fun label(text: String) = alphaText(text, 13, alphaSkin().muted, weight = true).apply { alphaHeading() }
+
+    private fun renderFolders(folders: List<DriveItem>, shown: MutableList<View>) {
+        rows.alphaAdd(label("Pastas · ${folders.size}"), 6)
+        val columns = if (resources.configuration.fontScale > 1.2f) 1 else if (resources.configuration.screenWidthDp >= 600) 3 else 2
+        for (group in folders.chunked(columns)) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (item in group) {
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = alphaDp(60)
+                    setPadding(alphaDp(12), alphaDp(10), alphaDp(10), alphaDp(10))
+                    background = alphaRipple(alphaSkin().card, AlphaShape.CONTROL)
+                    isFocusable = true
+                    contentDescription = "Pasta ${item.name}"
+                    accessibilityDelegate = alphaButtonAccessibility
+                    setOnClickListener { open(item) }
+                    addView(ImageView(this@NativeDriveActivity).apply {
+                        setImageResource(R.drawable.ic_folder)
+                        setColorFilter(alphaSkin().accent)
+                    }, LinearLayout.LayoutParams(alphaDp(30), alphaDp(30)).apply { marginEnd = alphaDp(10) })
+                    addView(alphaText(item.name, 14, weight = true).apply {
+                        maxLines = 2
+                        ellipsize = TextUtils.TruncateAt.END
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
+                }
+                shown += card
+                row.addView(card, LinearLayout.LayoutParams(0, -1, 1f).apply {
+                    if (row.childCount > 0) marginStart = alphaDp(8)
+                })
+            }
+            repeat(columns - group.size) {
+                row.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f).apply { marginStart = alphaDp(8) })
+            }
+            rows.alphaAdd(row, 8)
+        }
+    }
+
+    private fun renderFiles(items: List<DriveItem>, shown: MutableList<View>) {
+        rows.alphaAdd(label("Arquivos · ${items.size}"), 16)
+        for ((index, item) in items.withIndex()) {
+            if (index > 0) rows.addView(View(this).apply { setBackgroundColor(alphaSkin().rule and 0x55FFFFFF) },
+                LinearLayout.LayoutParams(-1, alphaDp(1)))
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = alphaDp(64)
+                setPadding(alphaDp(4), alphaDp(8), alphaDp(4), alphaDp(8))
+                background = alphaRipple(Color.TRANSPARENT, AlphaShape.TAG)
+                isFocusable = true
+                contentDescription = "${item.name}, ${describe(item)}"
+                accessibilityDelegate = alphaButtonAccessibility
+                setOnClickListener { details(item) }
+            }
+            row.addView(preview(item, 48), LinearLayout.LayoutParams(alphaDp(48), alphaDp(48)).apply { marginEnd = alphaDp(12) })
+            row.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(alphaText(item.name, 15).apply {
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.MIDDLE
+                })
+                addView(alphaText(describe(item), 12, alphaSkin().muted))
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            shown += row
+            rows.alphaAdd(row, 0)
+        }
+    }
+
+    private fun renderGrid(shown: MutableList<View>) {
+        val columns = (resources.configuration.screenWidthDp / 120).coerceIn(3, 6)
+        for (group in files.filterNot(DriveItem::folder).chunked(columns)) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (item in group) {
+                val tile = preview(item, 130, square = true).apply {
+                    contentDescription = item.name
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                    isFocusable = true
+                    setOnClickListener { details(item) }
+                }
+                shown += tile
+                row.addView(tile, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    if (row.childCount > 0) marginStart = alphaDp(6)
+                })
+            }
+            repeat(columns - group.size) {
+                row.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f).apply { marginStart = alphaDp(6) })
+            }
+            rows.alphaAdd(row, 6)
+        }
+    }
+
+    /** A thumbnail when Drive has one, otherwise a badge with the file type. */
+    private fun preview(item: DriveItem, sizeDp: Int, square: Boolean = false): FrameLayout {
+        val skin = alphaSkin()
+        val frame = object : FrameLayout(this) {
+            override fun onMeasure(widthSpec: Int, heightSpec: Int) =
+                super.onMeasure(widthSpec, if (square) widthSpec else heightSpec)
+        }
+        frame.background = alphaBackground(skin.card, AlphaShape.CONTROL)
+        frame.clipToOutline = true
+        val kind = item.name.substringAfterLast('.', "").uppercase().take(4)
+            .ifEmpty { item.mime.substringAfterLast('.').substringAfterLast('/').uppercase().take(4) }
+        val tint = when {
+            item.mime.startsWith("image/") -> skin.accent
+            item.mime.startsWith("video/") -> 0xFFFF9BA8.toInt()
+            item.mime.startsWith("audio/") -> 0xFFC9A6FF.toInt()
+            item.mime == "application/pdf" -> 0xFFFF8A75.toInt()
+            item.mime.startsWith("application/vnd.google-apps") -> 0xFF8FE3B0.toInt()
+            else -> skin.muted
+        }
+        frame.addView(alphaText(kind, 11, tint, weight = true).apply { gravity = Gravity.CENTER },
+            FrameLayout.LayoutParams(-1, -1))
+        val api = drive
+        if (item.preview && api != null) {
+            val image = ImageView(this)
+            frame.addView(image, FrameLayout.LayoutParams(-1, -1))
+            Thumbnails.load(scope, image, "drive:${item.id}:${item.version}", alphaDp(sizeDp)) {
+                api.access.bytes("/api/rhea/mobile-drive-image?id=${Uri.encode(item.id)}", limit = 12 * 1024 * 1024).bytes
+            }?.let(thumbnails::add)
+        }
+        return frame
+    }
+
+    private fun describe(item: DriveItem): String {
+        val kind = when {
+            item.mime.startsWith("image/") -> "Imagem"
+            item.mime.startsWith("video/") -> "Vídeo"
+            item.mime.startsWith("audio/") -> "Áudio"
+            item.mime == "application/pdf" -> "PDF"
+            item.mime.endsWith("google-apps.document") -> "Documento Google"
+            item.mime.endsWith("google-apps.spreadsheet") -> "Planilha Google"
+            item.mime.endsWith("google-apps.presentation") -> "Apresentação Google"
+            else -> "Arquivo"
+        }
+        val date = item.modified.take(10).split('-').takeIf { it.size == 3 }?.reversed()?.joinToString("/")
+        return listOfNotNull(kind, item.size?.let { Formatter.formatShortFileSize(this, it) }, date).joinToString(" · ")
+    }
+
+    private fun details(item: DriveItem) {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(alphaDp(22), alphaDp(4), alphaDp(22), 0)
+        }
+        if (item.preview) content.alphaAdd(preview(item, 320, square = true))
+        content.alphaAdd(alphaText(describe(item), 13, alphaSkin().muted), 10)
+        val dialog = AlertDialog.Builder(this).setTitle(item.name).setView(content)
+            .setNegativeButton("Fechar", null)
+        if (item.size != null) dialog.setPositiveButton("Salvar cópia") { _, _ -> pickDownload(item) }
+        val parent = current?.folder
+        val account = current?.account
+        if (parent != null && account != null && item.version != null) {
+            dialog.setNeutralButton("Renomear") { _, _ -> rename(item, parent, account) }
+        }
+        dialog.show()
+    }
+
+    private fun rename(item: DriveItem, parent: DriveItem, account: String) {
+        val input = EditText(this).apply { setText(item.name); selectAll() }
+        AlertDialog.Builder(this).setTitle("Renomear no Drive").setView(input)
+            .setNegativeButton("Cancelar", null).setPositiveButton("Salvar") { _, _ ->
+                scope.launch {
+                    try {
+                        drive?.access?.request("/api/rhea/mobile-drive-rename", org.json.JSONObject()
+                            .put("account", account).put("folder", parent.id).put("fileId", item.id)
+                            .put("version", item.version).put("name", input.text.toString()))
+                        files = emptyList()
+                        refresh()
+                    } catch (e: java.io.IOException) {
+                        notifyStatus(e.message.orEmpty())
+                    }
+                }
+            }.show()
     }
 
     private fun renderWork(state: CloudWorkState) {

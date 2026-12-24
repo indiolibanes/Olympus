@@ -3,6 +3,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Apps the module cards open directly. -->
+    <queries>
+        <package android:name="md.obsidian" />
+        <package android:name="org.telegram.messenger" />
+        <package android:name="org.telegram.messenger.web" />
+        <package android:name="org.thunderdog.challegram" />
+    </queries>
     <application android:label="Olympus" android:theme="@style/RheaWindow" android:icon="@drawable/olympus_original"
         android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction" android:usesCleartextTraffic="false">
         <activity android:name=".AlphaHomeActivity" android:exported="true"
@@ -13,7 +20,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".AlphaFilesActivity" android:exported="true" android:launchMode="singleTop"
-            android:theme="@style/RheaAlpha">
+            android:theme="@style/RheaAlphaFiles">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
@@ -29,12 +36,23 @@
         <activity android:name=".MainActivity" android:exported="false" />
         <activity android:name=".ShaftMigrationActivity" android:exported="false"
             android:enableOnBackInvokedCallback="true"
-            android:theme="@style/RheaAlpha" />
+            android:theme="@style/RheaAlphaFiles" />
         <activity android:name=".LibraryChooserActivity" android:exported="false" android:theme="@style/RheaAlpha" />
         <activity android:name=".NativeMegaActivity" android:exported="false" android:theme="@style/RheaAlphaMega" />
-        <activity android:name=".NativeModuleActivity" android:exported="false" android:theme="@style/RheaAlpha" />
+        <activity android:name=".IrisActivity" android:exported="true" android:launchMode="singleTop"
+            android:theme="@style/RheaAlphaIris">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".ArcaActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode" android:theme="@style/RheaAlphaArca" />
+        <activity android:name=".CloudActivity" android:exported="false" android:theme="@style/RheaAlphaCloud" />
+        <activity android:name=".ConnectionsActivity" android:exported="false" android:theme="@style/RheaAlpha" />
         <activity android:name=".NativeDriveActivity" android:exported="true"
-            android:launchMode="singleTop" android:theme="@style/RheaAlpha">
+            android:launchMode="singleTop" android:theme="@style/RheaAlphaDrive">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

@@ -6,6 +6,10 @@ import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
 import android.content.Context
+import android.widget.LinearLayout
+import android.widget.FrameLayout
+import android.view.Gravity
+import android.content.res.ColorStateList
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -37,6 +41,10 @@ class ShaftMigrationActivity : Activity() {
     private val grants = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
     private lateinit var accessLabel: TextView
+    private lateinit var accessTitle: TextView
+    private lateinit var accessMark: TextView
+    private lateinit var accessSpinner: ProgressBar
+    private lateinit var accessPanel: LinearLayout
     private lateinit var notificationLabel: TextView
     private lateinit var notificationAction: TextView
     private lateinit var status: TextView
@@ -52,7 +60,7 @@ class ShaftMigrationActivity : Activity() {
     private var folderAuthorized = false
     private var selecting = false
     private var verifyingAccess = false
-    private var accessMessage = "Nenhuma pasta autorizada."
+    private var accessMessage = NO_FOLDER
     private var notificationsAsked = false
     override fun onCreate(savedInstanceState: Bundle?) {
         if (intent.getBooleanExtra("iris-theme", false)) setTheme(R.style.RheaAlphaIris)
@@ -69,23 +77,20 @@ class ShaftMigrationActivity : Activity() {
         alphaBack(content, ::leave)
         content.alphaAdd(alphaTitle("Organizar ilustrações"), 16)
         content.alphaAdd(alphaText("Selecione a pasta com imagens do Shaft, Pixiv ou Íris. A prévia agrupa os arquivos reconhecidos por artista, sem excluir arquivos.", 15, alphaSkin().muted), 8)
-        accessLabel = alphaText(accessMessage, 15, alphaSkin().text, weight = true).apply {
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-            background = alphaBackground(alphaSkin().card, AlphaShape.SURFACE, alphaSkin().rule)
-            setPadding(alphaDp(12), alphaDp(12), alphaDp(12), alphaDp(12))
-        }
-        content.alphaAdd(accessLabel, 16)
-        status = alphaText("", 16).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
-        content.alphaAdd(status, 24)
+        content.alphaAdd(accessCard(), 16)
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 1000
             minimumHeight = alphaDp(12)
+            progressTintList = ColorStateList.valueOf(alphaSkin().accent)
+            indeterminateTintList = ColorStateList.valueOf(alphaSkin().accent)
         }
-        content.alphaAdd(progressBar, 16)
+        content.alphaAdd(progressBar, 12)
         progressLabel = alphaText("", 14, alphaSkin().muted).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        content.alphaAdd(progressLabel, 8)
+        content.alphaAdd(progressLabel, 6)
+        status = alphaText("", 16).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        content.alphaAdd(status, 18)
         primary = alphaButton("", primary = true) {}
         content.alphaAdd(primary, 16)
         preview = alphaButton("Ver prévia por artista", action = ::showPreview)
@@ -186,6 +191,64 @@ class ShaftMigrationActivity : Activity() {
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Mover") { _, _ -> tree?.let(session::move) }
             .show()
+    }
+
+    /** The answer to "did it work?": a spinner while it is checked, then a clear yes or no. */
+    private fun accessCard(): View {
+        accessMark = alphaText("", 22, weight = true).apply {
+            gravity = Gravity.CENTER
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        accessSpinner = ProgressBar(this).apply { indeterminateTintList = ColorStateList.valueOf(alphaSkin().accent) }
+        accessTitle = alphaText("", 17, weight = true)
+        accessLabel = alphaText(accessMessage, 13, alphaSkin().muted)
+        accessPanel = alphaPanel(14).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            addView(FrameLayout(this@ShaftMigrationActivity).apply {
+                addView(accessMark, FrameLayout.LayoutParams(-1, -1))
+                addView(accessSpinner, FrameLayout.LayoutParams(-1, -1))
+            }, LinearLayout.LayoutParams(alphaDp(44), alphaDp(44)).apply { marginEnd = alphaDp(14) })
+            addView(LinearLayout(this@ShaftMigrationActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(accessTitle)
+                alphaAdd(accessLabel, 3)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        return accessPanel
+    }
+
+    private fun renderAccess(state: ShaftScreenState, valid: Boolean, waiting: Boolean) {
+        val refused = state.permissionLost || (!valid && !waiting && accessMessage != NO_FOLDER)
+        val color = when {
+            waiting -> alphaSkin().accent
+            refused -> FAILURE
+            valid -> SUCCESS
+            else -> alphaSkin().muted
+        }
+        accessTitle.text = when {
+            waiting -> if (selecting) "Aguardando a sua escolha" else "Conferindo a pasta…"
+            refused -> "Pasta não autorizada"
+            !valid -> "Nenhuma pasta escolhida"
+            state.stage != null -> "Pasta autorizada · lendo"
+            state.scan != null -> "Pasta lida: ${images(state.scan.entries.size)}"
+            else -> "Pasta autorizada"
+        }
+        accessTitle.setTextColor(color)
+        val folder = tree?.takeIf { valid }?.let {
+            runCatching { DocumentsContract.getTreeDocumentId(it).substringAfter(':') }.getOrNull()
+        }?.takeIf { it.isNotEmpty() }
+        accessLabel.text = when {
+            state.permissionLost && folderAuthorized && !waiting -> "Acesso recusado ou revogado. Selecione a pasta novamente."
+            folder != null && accessMessage == FolderAccess.SAVED.message -> "$folder\n$accessMessage"
+            else -> accessMessage
+        }
+        accessSpinner.visibility = if (waiting || (valid && state.stage != null)) View.VISIBLE else View.GONE
+        accessMark.visibility = if (accessSpinner.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        accessMark.text = if (refused) "✕" else if (valid) "✓" else "＋"
+        accessMark.setTextColor(color)
+        accessPanel.background = alphaBackground(alphaSkin().card, AlphaShape.SURFACE, color)
     }
 
     private fun hasSavedGrant(uri: Uri): Boolean =
@@ -290,6 +353,7 @@ class ShaftMigrationActivity : Activity() {
                 folderAuthorized = true
                 accessMessage = result.message
                 session.resetSelection()
+                Toast.makeText(this@ShaftMigrationActivity, "✓ Pasta autorizada. Lendo as imagens…", Toast.LENGTH_SHORT).show()
                 render(session.state.value)
                 session.check(uri)
             } else {
@@ -298,6 +362,7 @@ class ShaftMigrationActivity : Activity() {
                 }
                 verifyingAccess = false
                 accessMessage = result.message + if (folderAuthorized) " A pasta anterior continua autorizada e salva." else ""
+                Toast.makeText(this@ShaftMigrationActivity, "✕ A pasta não foi autorizada.", Toast.LENGTH_LONG).show()
             }
             render(session.state.value)
         }
@@ -336,7 +401,7 @@ class ShaftMigrationActivity : Activity() {
         val busy = state.stage != null
         val valid = folderAuthorized && !state.permissionLost
         val waiting = verifyingAccess || selecting
-        accessLabel.text = if (state.permissionLost && folderAuthorized && !waiting) "Acesso recusado ou revogado. Selecione a pasta novamente." else accessMessage
+        renderAccess(state, valid, waiting)
         progressBar.visibility = if (busy || verifyingAccess) View.VISIBLE else View.GONE
         progressLabel.visibility = progressBar.visibility
         if (busy || verifyingAccess) {
@@ -442,5 +507,11 @@ class ShaftMigrationActivity : Activity() {
         }
         uiScope.cancel()
         super.onDestroy()
+    }
+
+    private companion object {
+        const val NO_FOLDER = "Toque em Selecionar pasta para começar."
+        val SUCCESS = 0xFF5FD49A.toInt()
+        val FAILURE = 0xFFFF8A80.toInt()
     }
 }

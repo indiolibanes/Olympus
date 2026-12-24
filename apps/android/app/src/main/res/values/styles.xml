@@ -10,6 +10,7 @@
         <item name="android:navigationBarColor">#091c17</item>
         <item name="android:colorAccent">#9eecae</item>
         <item name="android:alertDialogTheme">@style/RheaAlphaDialog</item>
+        <item name="android:windowAnimationStyle">@style/OlympusWindowMotion</item>
     </style>
     <style name="RheaAlphaDialog" parent="android:style/Theme.Material.Dialog.Alert">
         <item name="android:colorBackground">#143328</item>
@@ -46,6 +47,97 @@
         <item name="android:colorAccent">#ffb4c4</item>
         <item name="android:textColorPrimary">#fff4f6</item>
         <item name="android:textColorSecondary">#f4cdd6</item>
+    </style>
+    <style name="RheaAlphaDrive" parent="RheaAlpha">
+        <item name="android:windowBackground">#0b1626</item>
+        <item name="android:statusBarColor">#0b1626</item>
+        <item name="android:navigationBarColor">#0b1626</item>
+        <item name="android:colorAccent">#8fb8ff</item>
+        <item name="android:alertDialogTheme">@style/RheaAlphaDriveDialog</item>
+    </style>
+    <style name="RheaAlphaDriveDialog" parent="RheaAlphaDialog">
+        <item name="android:colorBackground">#15294a</item>
+        <item name="android:colorBackgroundFloating">#15294a</item>
+        <item name="android:colorAccent">#8fb8ff</item>
+        <item name="android:textColorPrimary">#f3f7ff</item>
+        <item name="android:textColorSecondary">#c3d4f0</item>
+    </style>
+    <style name="RheaAlphaArca" parent="RheaAlpha">
+        <item name="android:windowBackground">#062527</item>
+        <item name="android:statusBarColor">#062527</item>
+        <item name="android:navigationBarColor">#062527</item>
+        <item name="android:colorAccent">#5fd4c8</item>
+        <item name="android:alertDialogTheme">@style/RheaAlphaArcaDialog</item>
+    </style>
+    <style name="RheaAlphaArcaDialog" parent="RheaAlphaDialog">
+        <item name="android:colorBackground">#0a3a3d</item>
+        <item name="android:colorBackgroundFloating">#0a3a3d</item>
+        <item name="android:colorAccent">#5fd4c8</item>
+        <item name="android:textColorPrimary">#eafffb</item>
+        <item name="android:textColorSecondary">#bce6df</item>
+    </style>
+    <style name="RheaAlphaScrinium" parent="RheaAlpha">
+        <item name="android:windowBackground">#14110e</item>
+        <item name="android:statusBarColor">#14110e</item>
+        <item name="android:navigationBarColor">#14110e</item>
+        <item name="android:colorAccent">#ff8a3d</item>
+        <item name="android:alertDialogTheme">@style/RheaAlphaScriniumDialog</item>
+    </style>
+    <style name="RheaAlphaScriniumDialog" parent="RheaAlphaDialog">
+        <item name="android:colorBackground">#2a231b</item>
+        <item name="android:colorBackgroundFloating">#2a231b</item>
+        <item name="android:colorAccent">#ff8a3d</item>
+        <item name="android:textColorPrimary">#f6f0e2</item>
+        <item name="android:textColorSecondary">#d9ccb0</item>
+    </style>
+    <style name="RheaAlphaTelegram" parent="RheaAlpha">
+        <item name="android:windowBackground">#071e2c</item>
+        <item name="android:statusBarColor">#071e2c</item>
+        <item name="android:navigationBarColor">#071e2c</item>
+        <item name="android:colorAccent">#6cc8f5</item>
+        <item name="android:alertDialogTheme">@style/RheaAlphaTelegramDialog</item>
+    </style>
+    <style name="RheaAlphaTelegramDialog" parent="RheaAlphaDialog">
+        <item name="android:colorBackground">#0e3449</item>
+        <item name="android:colorBackgroundFloating">#0e3449</item>
+        <item name="android:colorAccent">#6cc8f5</item>
+        <item name="android:textColorPrimary">#f1faff</item>
+        <item name="android:textColorSecondary">#c2e1f2</item>
+    </style>
+    <style name="RheaAlphaCloud" parent="RheaAlpha">
+        <item name="android:windowBackground">#0a1b2a</item>
+        <item name="android:statusBarColor">#0a1b2a</item>
+        <item name="android:navigationBarColor">#0a1b2a</item>
+        <item name="android:colorAccent">#7fe0ee</item>
+        <item name="android:alertDialogTheme">@style/RheaAlphaCloudDialog</item>
+    </style>
+    <style name="RheaAlphaCloudDialog" parent="RheaAlphaDialog">
+        <item name="android:colorBackground">#112f44</item>
+        <item name="android:colorBackgroundFloating">#112f44</item>
+        <item name="android:colorAccent">#7fe0ee</item>
+        <item name="android:textColorPrimary">#f0fcff</item>
+        <item name="android:textColorSecondary">#c0e3ec</item>
+    </style>
+    <style name="RheaAlphaFiles" parent="RheaAlpha">
+        <item name="android:windowBackground">#1a130d</item>
+        <item name="android:statusBarColor">#1a130d</item>
+        <item name="android:navigationBarColor">#1a130d</item>
+        <item name="android:colorAccent">#e9b77a</item>
+        <item name="android:alertDialogTheme">@style/RheaAlphaFilesDialog</item>
+    </style>
+    <style name="RheaAlphaFilesDialog" parent="RheaAlphaDialog">
+        <item name="android:colorBackground">#332518</item>
+        <item name="android:colorBackgroundFloating">#332518</item>
+        <item name="android:colorAccent">#e9b77a</item>
+        <item name="android:textColorPrimary">#fbf5ec</item>
+        <item name="android:textColorSecondary">#e2d0b8</item>
+    </style>
+    <!-- Module screens open as windows that grow out of the home screen and fold back into it. -->
+    <style name="OlympusWindowMotion" parent="android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/olympus_window_open</item>
+        <item name="android:activityOpenExitAnimation">@anim/olympus_window_behind_out</item>
+        <item name="android:activityCloseEnterAnimation">@anim/olympus_window_behind_in</item>
+        <item name="android:activityCloseExitAnimation">@anim/olympus_window_close</item>
     </style>
     <style name="OlympusDialogMotion" parent="android:style/Animation.Dialog">
         <item name="android:windowEnterAnimation">@anim/olympus_dialog_enter</item>

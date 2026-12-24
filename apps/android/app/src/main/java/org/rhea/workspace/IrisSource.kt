@@ -1,0 +1,371 @@
+package org.rhea.workspace
+
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.webkit.MimeTypeMap
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URLDecoder
+import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+private fun JSONObject.text(name: String) = if (isNull(name)) "" else optString(name)
+
+/** One illustration offered by the source, with the signed selection the workspace issued for it. */
+internal class IrisItem(value: JSONObject) {
+    class Artist(val name: String, val id: String)
+
+    val token = value.text("token")
+    val historyKey = value.text("historyKey")
+    val title = value.text("title")
+    val name = value.text("name")
+    val page = value.text("page")
+    val preview = value.text("preview")
+    val size = value.optLong("size")
+    val postId = value.optLong("postId")
+    val platform = value.text("platform")
+    val adult = value.opt("adult") == true
+    val ai = value.opt("ai") == true
+    val artists = value.objects("artists").map { Artist(it.text("name"), it.text("id")) }
+    val label get() = title.ifEmpty { artists.firstOrNull()?.name?.replace('_', ' ').orEmpty() }.ifEmpty { name }
+        .ifEmpty { "Ilustração" }
+    /** Only originals from Danbooru and Pixiv have a place in the Drive collection. */
+    val archivable get() = token.isNotEmpty() && (platform == "danbooru" || platform == "pixiv") && artists.size == 1
+}
+
+internal class IrisPage(val label: String, val items: List<IrisItem>, val next: Any?, val omitted: Int,
+    val canFavorite: Boolean)
+
+internal class IrisDownload(val name: String, val mime: String, val bytes: ByteArray)
+
+/** The Íris endpoint the web page uses, called with this device's workspace session. */
+internal class IrisSource(private val access: NativeAccess) {
+    suspend fun scan(url: String, before: Any?, hideAdult: Boolean, hideAi: Boolean, deleted: Boolean): IrisPage {
+        val data = JSONObject().put("mode", "scan").put("url", url).put("hideAdult", hideAdult).put("hideAi", hideAi)
+            .put("includeDeleted", deleted)
+        if (before != null) data.put("before", before)
+        val result = access.request(PATH, data)
+        return IrisPage(result.text("label"), result.objects("items").map(::IrisItem),
+            if (result.isNull("next")) null else result.get("next"),
+            result.optJSONArray("omissions")?.length() ?: 0, result.optBoolean("canFavoriteAtSource"))
+    }
+
+    suspend fun original(item: IrisItem): IrisDownload {
+        val response = access.bytes(PATH, limit = MAX_FILE,
+            data = JSONObject().put("mode", "file").put("token", item.token))
+        val mime = response.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        if (!mime.startsWith("image/")) throw IOException("A fonte não retornou uma imagem.")
+        return IrisDownload(fileName(item, response.header("Content-Disposition"), mime), mime, response.bytes)
+    }
+
+    suspend fun identify(item: IrisItem): String {
+        val result = access.request(PATH, JSONObject().put("mode", "identify").put("token", item.token))
+        val match = result.optJSONObject("match")
+        val notes = result.optJSONArray("notes")?.let { list -> (0 until list.length()).joinToString("\n") { list.optString(it) } }
+        return if (match == null) "Nenhum personagem reconhecido." + (notes?.takeIf { it.isNotEmpty() }?.let { "\n\n$it" } ?: "")
+            else "${match.text("name")}\n${match.text("kind")} · ${(match.optDouble("score", 0.0) * 100).toInt()}% de semelhança"
+    }
+
+    suspend fun favorite(item: IrisItem) {
+        access.request(PATH, JSONObject().put("mode", "favorite").put("token", item.token))
+    }
+
+    private fun fileName(item: IrisItem, disposition: String?, mime: String): String {
+        val declared = disposition?.substringAfter("filename*=UTF-8''", "")?.substringBefore(';')
+            ?.takeIf { it.isNotBlank() }?.let { runCatching { URLDecoder.decode(it.replace("+", "%2B"), "UTF-8") }.getOrNull() }
+        val original = declared ?: item.name.ifEmpty { "iris-${item.historyKey.take(12)}" }
+        val extension = original.substringAfterLast('.', "").lowercase(Locale.ROOT).takeIf { it.length in 3..4 }
+            ?: MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: "jpg"
+        // Danbooru names are hashes; the post number is what later links the file back to its source.
+        if (item.platform == "danbooru" && item.postId > 0) {
+            val who = item.title.ifEmpty { item.artists.firstOrNull()?.name.orEmpty() }.take(80)
+            return cleanDocumentName("$who danbooru-${item.postId}.$extension".trim())
+        }
+        return cleanDocumentName(if (original.contains('.')) original else "$original.$extension")
+    }
+
+    private companion object {
+        const val PATH = "/api/rhea/iris"
+        const val MAX_FILE = 60_000_000
+    }
+}
+
+/** Public thumbnails from the source's own CDN; no workspace credential goes with them. */
+internal suspend fun publicImage(url: String): ByteArray = withContext(Dispatchers.IO) {
+    val target = URI(url)
+    require(target.scheme == "https" && target.rawUserInfo == null)
+    val connection = target.toURL().openConnection() as HttpURLConnection
+    try {
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 20_000
+        connection.setRequestProperty("User-Agent", "Olympus-Android/0.0.3")
+        if (connection.responseCode != 200) throw IOException("Miniatura indisponível.")
+        connection.inputStream.use { input ->
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(16 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                if (output.size() + count > 3 * 1024 * 1024) throw IOException("Miniatura extensa demais.")
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray()
+        }
+    } finally {
+        connection.disconnect()
+    }
+}
+
+/**
+ * Sends originals to the same artist folders the web Íris uses: Illusts/Danbooru or Illusts/Shaft,
+ * through the Íris upload routes, which only accept images inside that collection.
+ */
+internal class IrisDrive(private val drive: NativeDrive) {
+    private var account = ""
+    private var branches: Map<String, DriveItem>? = null
+    private var mappings: List<JSONObject>? = null
+    private val folders = mutableMapOf<String, String>()
+
+    private suspend fun folderPages(folder: String = "root", search: String = ""): List<DriveItem> {
+        val found = mutableListOf<DriveItem>()
+        val pages = mutableSetOf<String>()
+        var page = ""
+        do {
+            if (!pages.add(page) || pages.size > 200) throw IOException("A listagem do Drive ficou incompleta.")
+            val listing = drive.listing(folder, search, page = page, kind = "folder")
+            if (!listing.connected) throw IOException("Conecte sua conta Google no módulo Google Drive.")
+            if (account.isNotEmpty() && account != listing.account) throw IOException("A conta do Drive mudou.")
+            account = listing.account
+            found += listing.files.filter { it.folder }
+            page = listing.next
+        } while (page.isNotEmpty())
+        return found
+    }
+
+    private fun List<DriveItem>.only(name: String, where: String): DriveItem? {
+        val matches = filter { it.name.trim().equals(name, ignoreCase = true) }.distinctBy { it.id }
+        if (matches.size > 1) throw IOException("Há mais de uma pasta $name em $where.")
+        return matches.singleOrNull()
+    }
+
+    private suspend fun library(): Map<String, DriveItem> {
+        branches?.let { return it }
+        val found = mutableListOf<Pair<DriveItem, List<DriveItem>>>()
+        for (root in folderPages(search = "Illusts").filter { it.name.trim().equals("Illusts", ignoreCase = true) }) {
+            val children = folderPages(root.id)
+            if (children.any { it.name.trim().lowercase(Locale.ROOT) in listOf("portfolio", "shaft", "danbooru") }) {
+                found += root to children
+            }
+        }
+        if (found.size > 1) throw IOException("Mais de uma pasta Illusts contém coleções de ilustrações.")
+        val (_, children) = found.singleOrNull() ?: throw IOException("A pasta Illusts precisa existir no Meu Drive.")
+        val result = mutableMapOf<String, DriveItem>()
+        children.only("Danbooru", "Illusts")?.let { result["Danbooru"] = it }
+        children.only("Shaft", "Illusts")?.let { shaft ->
+            val inner = folderPages(shaft.id)
+            inner.only("Illusts", "Illusts/Shaft")?.let { result["Shaft/Illusts"] = it }
+            inner.only("Ugoira", "Illusts/Shaft")?.let { result["Shaft/Ugoira"] = it }
+        }
+        return result.also { branches = it }
+    }
+
+    private fun headers() = mapOf("X-Rhea-Account" to account)
+
+    /** The artist folder an item belongs to, created when the artist is new. */
+    private suspend fun destination(item: IrisItem, mime: String): String {
+        val artist = item.artists.singleOrNull() ?: throw IOException("Confirme a autoria antes de enviar ao Drive.")
+        val pixiv = artist.id.takeIf { item.platform == "pixiv" && it.matches(Regex("[1-9][0-9]{0,19}")) }
+        if (item.platform == "pixiv" && pixiv == null) throw IOException("O Pixiv não informou o ID do artista.")
+        val branch = when {
+            item.platform == "danbooru" -> "Danbooru"
+            mime == "image/gif" -> "Shaft/Ugoira"
+            else -> "Shaft/Illusts"
+        }
+        val root = library()[branch] ?: throw IOException("A pasta Illusts/$branch precisa existir no Meu Drive.")
+        val key = branch + "|" + (pixiv ?: artist.name.trim().lowercase(Locale.ROOT))
+        folders[key]?.let { return it }
+        val known = mappings ?: access.request("/api/rhea/mobile-drive-iris-targets", JSONObject(), headers())
+            .objects("artists").also { mappings = it }
+        val mapped = known.filter { pixiv != null && it.text("pixiv") == pixiv }
+            .ifEmpty { known.filter { item.platform == "danbooru" && it.text("tag") == artist.name } }
+            .map { it.text("folder") }.distinct().singleOrNull()
+        if (mapped != null) {
+            val accepted = runCatching { target(mapped) }.getOrElse { error ->
+                if (error is NativeApiError && error.status in listOf(403, 404)) null else throw error
+            }
+            if (accepted == branch) return mapped.also { folders[key] = it }
+        }
+        val name = if (pixiv != null) PixivArtist(pixiv, artist.name).folder()
+            else cleanDocumentName(artist.name.replace(Regex("[<>:\"|?*]"), "_").trim(' ', '.')).take(100)
+        val existing = folderPages(root.id).filter {
+            if (pixiv != null) artistId(it.name) == pixiv else it.name.trim().equals(name, ignoreCase = true)
+        }.distinctBy { it.id }
+        if (existing.size > 1) throw IOException("Há mais de uma pasta para ${artist.name}.")
+        val id = existing.singleOrNull()?.id ?: access.request("/api/rhea/mobile-drive-folder",
+            JSONObject().put("account", account).put("parent", root.id).put("name", name)).getString("id")
+        if (target(id) != branch) throw IOException("A pasta do artista saiu da coleção.")
+        return id.also { folders[key] = it }
+    }
+
+    private val access get() = drive.access
+
+    private suspend fun target(id: String): String =
+        access.request("/api/rhea/mobile-drive-iris-target", JSONObject().put("id", id), headers()).getString("branch")
+
+    /** False when a file with this name is already in the artist folder. */
+    suspend fun send(item: IrisItem, file: IrisDownload): Boolean {
+        val parent = destination(item, file.mime)
+        val reservation = access.request("/api/rhea/mobile-drive-iris-reserve", JSONObject().put("parent", parent)
+            .put("name", file.name).put("size", file.bytes.size).put("mimeType", file.mime)
+            .put("origins", org.json.JSONArray().apply { if (item.page.startsWith("https://")) put(item.page) }),
+            headers()).getString("reservation")
+        val start = try {
+            access.request("/api/rhea/mobile-drive-iris-start", JSONObject(),
+                headers() + ("X-Rhea-Reservation" to reservation))
+        } catch (error: NativeApiError) {
+            if (error.status == 409) return false
+            throw error
+        }
+        if (start.has("file")) return true
+        val ticket = start.getString("ticket")
+        val chunk = start.getInt("chunkSize")
+        if (chunk !in 262_144..8_388_608 || chunk % 262_144 != 0) throw IOException("Tamanho de trecho inválido.")
+        var offset = 0
+        while (offset < file.bytes.size) {
+            val end = minOf(offset + chunk, file.bytes.size)
+            val result = access.uploadChunk("/api/rhea/mobile-drive-iris-chunk", file.bytes.copyOfRange(offset, end),
+                headers() + mapOf("X-Rhea-Upload" to ticket, "Content-Range" to "bytes $offset-${end - 1}/${file.bytes.size}"))
+            if (result.has("file")) return end == file.bytes.size
+            if (result.optLong("offset", -1) != end.toLong()) throw IOException("O Drive retornou um progresso inesperado.")
+            offset = end
+        }
+        throw IOException("O envio terminou antes da confirmação do arquivo.")
+    }
+}
+
+/** Batches keep running, with a notification, when the screen is left. */
+internal object IrisTransfers {
+    data class State(val running: Boolean = false, val label: String = "", val done: Int = 0, val total: Int = 0,
+        val notice: String = "", val finished: Int = 0)
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val mutable = MutableStateFlow(State())
+    val state = mutable.asStateFlow()
+    private var job: Job? = null
+
+    fun cancel() { job?.cancel() }
+
+    private fun history(context: Context) = context.getSharedPreferences("iris-history", Context.MODE_PRIVATE)
+    fun saved(context: Context, item: IrisItem) = history(context).contains("phone:" + item.historyKey)
+    fun sent(context: Context, item: IrisItem) = history(context).contains("drive:" + item.historyKey)
+    private fun mark(context: Context, kind: String, item: IrisItem) =
+        history(context).edit().putBoolean("$kind:${item.historyKey}", true).apply()
+
+    /** Writes each original into [tree], by default the library folder, where it can be organized. */
+    fun save(context: Context, source: IrisSource, items: List<IrisItem>, tree: Uri) {
+        val app = context.applicationContext
+        var present = 0
+        batch(context, "Salvando no aparelho", items, { saved ->
+            "${images(saved)} no aparelho" + if (present > 0) " · $present já estavam na pasta" else ""
+        }) { item ->
+            val file = source.original(item)
+            val written = withContext(Dispatchers.IO) { write(app, tree, file) }
+            if (!written) present++
+            mark(app, "phone", item)
+            written
+        }
+    }
+
+    fun send(context: Context, source: IrisSource, drive: NativeDrive, items: List<IrisItem>) {
+        val app = context.applicationContext
+        val target = IrisDrive(drive)
+        var present = 0
+        batch(context, "Enviando ao Drive", items, { sent ->
+            "${images(sent)} no Drive" + if (present > 0) " · $present já estavam lá" else ""
+        }) { item ->
+            val sent = target.send(item, source.original(item))
+            if (!sent) present++
+            mark(app, "drive", item)
+            sent
+        }
+    }
+
+    private fun write(context: Context, tree: Uri, file: IrisDownload): Boolean {
+        val resolver = context.contentResolver
+        val root = DocumentsContract.getTreeDocumentId(tree)
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, root)
+        resolver.query(children, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use {
+            while (it.moveToNext()) if (it.getString(0).equals(file.name, ignoreCase = true)) return false
+        } ?: throw IOException("Não foi possível ler a pasta de destino. Escolha-a novamente.")
+        val parent = DocumentsContract.buildDocumentUriUsingTree(tree, root)
+        val created = DocumentsContract.createDocument(resolver, parent, file.mime, file.name)
+            ?: throw IOException("O Android não criou o arquivo na pasta escolhida.")
+        var complete = false
+        try {
+            resolver.openOutputStream(created, "wt")?.use { it.write(file.bytes) }
+                ?: throw IOException("Não foi possível gravar na pasta escolhida.")
+            complete = true
+        } finally {
+            if (!complete) runCatching { DocumentsContract.deleteDocument(resolver, created) }
+        }
+        return true
+    }
+
+    private fun batch(context: Context, label: String, items: List<IrisItem>, summary: (Int) -> String,
+        step: suspend (IrisItem) -> Boolean) {
+        if (mutable.value.running || items.isEmpty()) return
+        val operation = LibraryWork.start(context, "Íris · $label", IrisActivity::class.java, ::cancel)
+        if (operation == null) {
+            mutable.update { it.copy(notice = "Aguarde a operação em andamento.") }
+            return
+        }
+        mutable.update { State(running = true, label = label, total = items.size, finished = it.finished) }
+        job = scope.launch {
+            var completed = 0
+            var failed = 0
+            var reason = ""
+            var cancelled = true
+            try {
+                for ((index, item) in items.withIndex()) {
+                    ensureActive()
+                    try {
+                        if (step(item)) completed++
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: NativeApiError) {
+                        failed++
+                        reason = error.message.orEmpty()
+                        // An expired session or a requested pause would fail every item after this one.
+                        if (error.status == 401 || error.status == 429) break
+                    } catch (error: Exception) {
+                        failed++
+                        reason = error.message ?: "Não foi possível concluir um item."
+                    }
+                    mutable.update { it.copy(done = index + 1) }
+                }
+                cancelled = false
+            } finally {
+                val notice = buildString {
+                    if (cancelled) append("Pausado. ")
+                    append(summary(completed))
+                    if (failed > 0) append(" · ").append(counted(failed, "falha", "falhas")).append(": ").append(reason)
+                }
+                mutable.update { it.copy(running = false, notice = notice, finished = it.finished + 1) }
+                LibraryWork.finish(operation)
+            }
+        }
+    }
+}

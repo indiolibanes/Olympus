@@ -23,7 +23,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal data class DriveItem(val id: String, val name: String, val mime: String, val version: String?, val size: Long?,
-    val md5: String? = null) {
+    val md5: String? = null, val modified: String = "", val preview: Boolean = false) {
     val folder get() = mime == "application/vnd.google-apps.folder"
 }
 internal data class DriveListing(
@@ -54,10 +54,16 @@ internal data class CloudWorkState(
 internal class NativeDrive(context: Context, val workspace: AlphaWorkspace) {
     val access = NativeAccess(context, workspace)
 
-    suspend fun listing(folder: String = "root", search: String = "", view: String = "", page: String = ""): DriveListing {
+    /** [kind] filters by type and [since] lists everything changed after a date, anywhere in the Drive. */
+    suspend fun listing(folder: String = "root", search: String = "", view: String = "", page: String = "",
+        kind: String = "", since: String = "", order: String = ""): DriveListing {
         val query = Uri.Builder().appendQueryParameter("list", "1").appendQueryParameter("folder", folder)
             .appendQueryParameter("search", search).appendQueryParameter("page", page)
-            .appendQueryParameter("view", view).build().encodedQuery
+            .appendQueryParameter("view", view).apply {
+                if (kind.isNotEmpty()) appendQueryParameter("kind", kind)
+                if (since.isNotEmpty()) appendQueryParameter("since", since)
+                if (order.isNotEmpty()) appendQueryParameter("order", order)
+            }.build().encodedQuery
         val data = access.request("/api/rhea/mobile-drive?$query")
         val files = data.optJSONArray("files") ?: JSONArray()
         return DriveListing(data.optBoolean("connected"), data.optString("account"), data.optString("name"),
@@ -78,7 +84,8 @@ internal class NativeDrive(context: Context, val workspace: AlphaWorkspace) {
     private fun item(value: JSONObject) = DriveItem(value.getString("id"), value.getString("name"),
         value.getString("mimeType"), value.optString("version").takeUnless { it == "null" || it.isBlank() },
         if (value.isNull("size")) null else value.optLong("size", -1).takeIf { it >= 0 },
-        value.optString("md5").takeIf { it.length == 32 })
+        value.optString("md5").takeIf { it.length == 32 },
+        value.optString("modifiedAt").takeUnless { it == "null" }.orEmpty(), value.optBoolean("preview"))
 }
 
 internal object CloudLibraryWork {

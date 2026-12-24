@@ -12,6 +12,11 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 internal data class ShaftDocument(
@@ -73,8 +78,15 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
         val titles = mutableMapOf<String, Set<String>>()
         val authors = mutableMapOf<String, MutableSet<String>>()
         val organized = mutableListOf<ShaftDocument>()
-        for (folder in destinationChildren) {
-            currentCoroutineContext().ensureActive()
+        // Each artist folder is one provider query; reading a few at a time is what makes large libraries open fast.
+        val artistFolders = destinationChildren.filter { artistId(it.name) != null }
+        val gate = Semaphore(6)
+        val listed = coroutineScope {
+            artistFolders.filter { it.directory }
+                .map { folder -> async { folder.id to gate.withPermit { children(folder.id) } } }
+                .awaitAll().toMap()
+        }
+        for (folder in artistFolders) {
             val owner = artistId(folder.name) ?: continue
             // A file with the advertised folder's name also occupies this destination.
             folders.getOrPut(owner) { mutableListOf() }.add(folder.name)
@@ -82,7 +94,7 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
                 titles[folder.name] = files.map { it.name.lowercase(Locale.ROOT) }.toSet()
                 continue
             }
-            val contents = children(folder.id)
+            val contents = listed.getValue(folder.id)
             titles[folder.name] = contents.map { it.name.lowercase(Locale.ROOT) }.toSet()
             for (item in contents) {
                 if (!item.directory && isShaftImage(item.name)) organized.add(item)
