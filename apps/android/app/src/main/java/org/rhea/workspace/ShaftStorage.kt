@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import java.io.IOException
+import java.io.InputStream
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -123,6 +124,25 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
         resolver.openInputStream(document(file.id))?.use { BitmapFactory.decodeStream(it, null, options) }
         (options.outWidth to options.outHeight).takeIf { it.first > 0 && it.second > 0 }
     }.getOrNull()
+
+    /** Images already inside artist folders: the organized library. */
+    suspend fun organized(): List<LocalArtwork> = withContext(Dispatchers.IO) {
+        val layout = layout()
+        val destination = if (layout.legacy) {
+            directory(layout.rootChildren, "Shaft")?.let { directory(children(it.id), "Illusts") }
+                ?.let { children(it.id) }.orEmpty()
+        } else layout.sourceChildren
+        destination.filter { it.directory && artistId(it.name) != null }.flatMap { folder ->
+            currentCoroutineContext().ensureActive()
+            children(folder.id).filter { !it.directory && isShaftImage(it.name) && (it.size ?: 0) > 0 }
+                .map { LocalArtwork(it.id, folder.name, it.name, requireNotNull(it.size)) }
+        }
+    }
+
+    fun open(id: String): InputStream? = resolver.openInputStream(document(id))
+
+    fun delete(id: String): Boolean = runCatching { DocumentsContract.deleteDocument(resolver, document(id)) }
+        .getOrDefault(false)
 
     suspend fun apply(
         scan: ShaftScan,
