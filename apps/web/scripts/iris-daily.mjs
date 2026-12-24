@@ -108,7 +108,7 @@ function processor(artist, state, api, drive, now, phase) {
       }
       // A manual archive is acknowledged without further writes to either provider.
       const favoriteKey = 'favorite:' + item.historyKey;
-      if (receipt.origin === 'iris' && !state.get(favoriteKey)) {
+      if (artist.favorite !== false && receipt.origin === 'iris' && !state.get(favoriteKey)) {
         const favorite = await api({ mode: 'favorite', token: item.token });
         if (!favorite.saved) throw new Error('Unconfirmed favorite');
         state.set(favoriteKey, true);
@@ -176,16 +176,28 @@ export async function synchronize(artist, state, api, drive, now = Date.now(), l
     manualOnly: summary.manual > 0 && !summary.iris && !summary.unavailable && !dailyPending };
 }
 
+/** Danbooru artist tags listed directly, separated by spaces or line breaks. */
+export function listedTags(value = '') {
+  const tags = String(value).split(/\s+/).filter(Boolean);
+  if (tags.some(tag => !/^[^\s:~*-][^\s:*]*$/u.test(tag))) throw new Error('Invalid artist tag list');
+  return [...new Set(tags)];
+}
+
 async function run(env) {
-  for (const key of ['SHAFT_DB','SHAFT_ROOT','IRIS_SUB','DANBOORU_FAVORITES',
+  for (const key of ['SHAFT_DB','SHAFT_ROOT','IRIS_SUB',
     'HYPERION_CLIENT_ID','HYPERION_CLIENT_SECRET','HYPERION_REFRESH_TOKEN']) {
     if (!env[key]) throw new Error('Missing ' + key);
   }
-  if (!validId(env.SHAFT_ROOT) || JSON.parse(env.DANBOORU_FAVORITES).sub !== env.IRIS_SUB) throw new Error('Invalid scope');
+  // The favourites account is optional; without it nothing is written back to Danbooru.
+  const favorites = env.DANBOORU_FAVORITES || undefined;
+  if (!validId(env.SHAFT_ROOT) || (favorites && JSON.parse(favorites).sub !== env.IRIS_SUB)) throw new Error('Invalid scope');
   const historyPages = Number(env.SHAFT_HISTORY_PAGES ?? 2);
   if (!Number.isInteger(historyPages) || historyPages < 1 || historyPages > 10) throw new Error('Invalid history budget');
   const artists = JSON.parse(env.SHAFT_ARTISTS || '[]');
-  if (!Array.isArray(artists) || (!artists.length && !env.SHAFT_SAVED_SEARCH_LABEL)) throw new Error('Missing artist mappings');
+  const listed = listedTags(env.SHAFT_TAGS);
+  if (!Array.isArray(artists) || (!artists.length && !listed.length && !env.SHAFT_SAVED_SEARCH_LABEL)) {
+    throw new Error('Missing artist mappings');
+  }
   const db = new DatabaseSync(env.SHAFT_DB);
   db.exec('CREATE TABLE IF NOT EXISTS ledger (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
   const scope = digest(JSON.stringify([env.IRIS_SUB, env.SHAFT_ROOT]));
@@ -195,7 +207,7 @@ async function run(env) {
   };
   const drive = hyperion(env, state);
   const config = { sub: env.IRIS_SUB, secret: randomBytes(32).toString('hex'),
-    danbooruRead: env.DANBOORU_READ, danbooruUserId: env.DANBOORU_USER_ID, danbooruFavorites: env.DANBOORU_FAVORITES,
+    danbooruRead: env.DANBOORU_READ, danbooruUserId: env.DANBOORU_USER_ID, danbooruFavorites: favorites,
     // No Workers CPU limit here: keep full pages so the daily page budget still covers the same posts.
     scanPageSize: maxItems };
   const apiFor = artist => async (data, { catalog } = {}) => {
@@ -210,22 +222,25 @@ async function run(env) {
     return data.mode === 'file' ? response : response.json();
   };
   try {
-    if (env.SHAFT_SAVED_SEARCH_LABEL) {
-      const tags = await savedArtistTags(env);
-      const configured = new Set(artists.map(a => a.tag));
-      for (const tag of tags) {
-        if (configured.has(tag)) continue;
-        try {
-          const folder = await drive.folderFor(tag);
-          artists.push({ tag, folder, backfill: true });
-        } catch {
-          process.exitCode = 1;
-          console.error('Could not bind an imported artist folder');
-        }
+    const configured = new Set(artists.map(a => a.tag));
+    async function bind(tag, backfill) {
+      if (configured.has(tag)) return;
+      configured.add(tag);
+      try {
+        artists.push({ tag, folder: await drive.folderFor(tag), backfill });
+      } catch {
+        process.exitCode = 1;
+        console.error('Could not bind an imported artist folder');
       }
+    }
+    // Listed tags keep only what is published from the first run on.
+    for (const tag of listed) await bind(tag, false);
+    if (env.SHAFT_SAVED_SEARCH_LABEL) {
+      for (const tag of await savedArtistTags(env)) await bind(tag, true);
     }
     for (const [index, artist] of artists.entries()) {
       try {
+        artist.favorite = Boolean(favorites);
         const result = await synchronize(artist, state, apiFor(artist), drive, Date.now(), { daily: 8, history: historyPages });
         console.info('Artist', index, result);
       } catch (error) {
@@ -237,4 +252,11 @@ async function run(env) {
   } finally { db.close(); }
 }
 
-if (import.meta.main) await run(process.env);
+if (import.meta.main) {
+  // Logs can be public: report the kind of failure, never a message that might quote private input.
+  await run(process.env).catch(error => {
+    console.error('Iris daily failed:', /^(Missing [A-Z_]+|Invalid [a-z ]+|HTTP \d{3}|OAuth)$/.test(error.message)
+      ? error.message : error.name);
+    process.exitCode = 1;
+  });
+}
