@@ -2,11 +2,81 @@
    Tokens are semantic: components read roles (surface, text, accent, state), never raw colours.
    Gold is a hierarchy signal (primary action, current place, caret, links), not decoration. */
 
+@font-face {
+	font-family: 'Atkinson Hyperlegible';
+	src: url('fonts/atkinson-regular.woff') format('woff');
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'Atkinson Hyperlegible';
+	src: url('fonts/atkinson-bold.woff') format('woff');
+	font-weight: 700;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'EB Garamond';
+	src: url('fonts/eb-garamond-latin-ext-400-normal.woff2') format('woff2');
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+	unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+@font-face {
+	font-family: 'EB Garamond';
+	src: url('fonts/eb-garamond-latin-400-normal.woff2') format('woff2');
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+	unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+@font-face {
+	font-family: 'EB Garamond';
+	src: url('fonts/eb-garamond-latin-ext-400-italic.woff2') format('woff2');
+	font-weight: 400;
+	font-style: italic;
+	font-display: swap;
+	unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+@font-face {
+	font-family: 'EB Garamond';
+	src: url('fonts/eb-garamond-latin-400-italic.woff2') format('woff2');
+	font-weight: 400;
+	font-style: italic;
+	font-display: swap;
+	unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+@font-face {
+	font-family: 'IBM Plex Mono';
+	src: url('fonts/ibm-plex-mono-latin-ext-400-normal.woff2') format('woff2');
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+	unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+@font-face {
+	font-family: 'IBM Plex Mono';
+	src: url('fonts/ibm-plex-mono-latin-400-normal.woff2') format('woff2');
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+	unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
 :root {
   /* Type */
-  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
-  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --font-serif: 'EB Garamond', Georgia, serif;
+  --font-ui: 'Atkinson Hyperlegible', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   --text-xs: .75rem; --text-sm: .875rem; --text-md: 1rem; --text-lg: 1.125rem;
   --text-page: 1.0625rem; --lh-page: 1.72;
   /* Space (4px scale) */
@@ -45,7 +115,6 @@
   --focus: #1f5fd0; --ember: #c2551a;
   --ok: #1f6b35; --busy: #76530a; --warn: #7a4b00; --error: #a32b22; --conflict: #66369b;
   --scrim: rgb(20 20 24 / .28); --shadow: 0 8px 28px rgb(20 20 30 / .12);
-  --font-serif: var(--font-ui);
 }
 /* Papyrus · cream paper, editorial contrast, soft light */
 :root[data-theme="papyrus"] {
@@ -522,3 +591,10 @@ button.node:hover { background: var(--state-hover); }
 .app[data-view="home"] .workspace { --right-w: 0px; }
 .app[data-view="home"] .sidebar [aria-current="page"] { background: transparent; color: var(--text-2); }
 .app[data-view="home"] .sidebar [aria-current="page"]::before { content: none; }
+
+/* Plugin download on the entrance: a card with its own colour, apart from the Drive connection. */
+.plugin-card { display: flex; align-items: center; gap: var(--sp-3); width: 100%; margin-bottom: var(--sp-3); padding: var(--sp-3) var(--sp-4); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: var(--r-panel); background: var(--accent-soft); color: var(--text); text-align: left; text-decoration: none; }
+.plugin-card:hover { border-color: var(--accent); }
+.plugin-card .ic { width: 1.75rem; height: 1.75rem; color: var(--accent); }
+.plugin-card strong { display: block; font: 600 var(--text-lg)/1.25 var(--font-serif); }
+.plugin-card small { display: block; color: var(--text-2); font-size: var(--text-xs); }

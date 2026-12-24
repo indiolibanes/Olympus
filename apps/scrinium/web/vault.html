@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; connect-src https://www.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; connect-src https://www.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="color-scheme" content="dark light">
 <title>Scrinium Scriptorium</title>
@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="scriptorium.css?v=0600">
 <body>
 <svg class="sprite" aria-hidden="true" focusable="false" width="0" height="0">
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/></symbol>
 <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-6.5 8 6.5v8a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></symbol>
 <symbol id="i-sidebar-left" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/></symbol>
 <symbol id="i-sidebar-right" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M14.5 4.5v15"/></symbol>
@@ -77,7 +78,7 @@
 <svg class="seal big" aria-hidden="true"><use href="#i-seal"/></svg>
 <h1>Scrinium Scriptorium</h1>
 <p class="intro">Seu cofre do Obsidian, aberto com a mesma chave e o mesmo perfil cifrado. Nada sai do navegador sem estar cifrado.</p>
-<p class="intro"><a class="btn" href="https://github.com/indiolibanes/Olympus/releases/tag/scrinium-0.5.2" target="_blank" rel="noopener noreferrer">Baixar o plugin para Obsidian ↓</a></p>
+<a class="plugin-card" href="https://github.com/indiolibanes/Olympus/releases/tag/scrinium-0.5.2" target="_blank" rel="noopener noreferrer"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg><span><strong>Plugin para Obsidian</strong><small>Versão 0.5.2 · baixar no GitHub</small></span></a>
 <div id="connection-slot" class="connection-slot">
 <section id="connection" class="connection" aria-label="Conexão com o Google Drive">
 <div id="conn" class="state" data-state="off" role="group" aria-label="Estado da conexão"><span class="mark" aria-hidden="true"></span><div><strong id="conn-label">Drive desconectado</strong><span id="conn-detail">Syncing/Scrinium</span></div></div>

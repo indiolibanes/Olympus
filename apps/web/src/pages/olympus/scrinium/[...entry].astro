@@ -50,8 +50,8 @@ const page = '/olympus/scrinium';
             <p>Cópias cifradas do seu cofre do Obsidian no Google Drive.</p>
             <div class="scrinium-actions">
               <a class="scrinium-open" href="/rhea/scrinium/web/">Abrir Scriptorium</a>
-              <a class="scrinium-open scrinium-secondary" href="obsidian://open" data-obsidian>Abrir Obsidian</a>
-              <a class="scrinium-open scrinium-secondary" href="https://github.com/indiolibanes/Olympus/releases/tag/scrinium-0.5.2" target="_blank" rel="noopener noreferrer">Baixar plugin ↓</a>
+              <a class="scrinium-open scrinium-obsidian" href="obsidian://open" data-obsidian>Abrir Obsidian</a>
+              <a class="scrinium-open scrinium-plugin" href="https://github.com/indiolibanes/Olympus/releases/tag/scrinium-0.5.2" target="_blank" rel="noopener noreferrer">Baixar plugin ↓</a>
             </div>
             <p class="scrinium-get" role="status" hidden>O Obsidian não abriu? <a href="https://obsidian.md/download" target="_blank" rel="noopener noreferrer">Baixar o Obsidian</a></p>
           </div>
@@ -113,10 +113,11 @@ const page = '/olympus/scrinium';
   .scrinium-hero h1 {
     margin: 0;
     color: inherit;
-    font-family: var(--font-heading);
-    font-size: clamp(2.75rem, 5.5vw, 5.5rem);
-    font-weight: 650;
-    letter-spacing: -.045em;
+    font-family: var(--font-literary), Georgia, serif;
+    font-size: clamp(3rem, 6vw, 6rem);
+    font-style: italic;
+    font-weight: 400;
+    letter-spacing: -.01em;
     line-height: 1;
   }
   .scrinium-hero p {
@@ -153,9 +154,11 @@ const page = '/olympus/scrinium';
   .scrinium-get a { color: inherit; }
   .scrinium-hero .scrinium-get { margin-block: .75rem 0; }
   .scrinium-open:hover { background: #f9e3be; }
-  .scrinium-actions { display: flex; flex-wrap: wrap; gap: .65rem; }
-  .scrinium-secondary { border: 1px solid #705a3a; background: transparent; color: #f2e6d1; }
-  .scrinium-secondary:hover { background: #34251a; }
+  .scrinium-actions { display: flex; flex-wrap: wrap; gap: 1.1rem; }
+  .scrinium-obsidian { background: #6f55c9; color: #fff; }
+  .scrinium-obsidian:hover { background: #5d44b4; }
+  .scrinium-plugin { border: 1px solid #4fa89a; background: #123029; color: #bdeee3; }
+  .scrinium-plugin:hover { background: #1b443b; }
   .scrinium-open:focus-visible { outline: 2px solid #f9e3be; outline-offset: 4px; }
   .scrinium-flow { margin-block-start: clamp(1.65rem, 4vw, 3rem); }
   .scrinium-flow h2 { margin-block-end: .85rem; }

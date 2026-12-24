@@ -22,6 +22,7 @@ files = ("theme.js", "scriptorium.css", "runtime.js", "session.js", "blocks.js",
 for name in files:
     shutil.copyfile(SOURCE / name, web / name)
 shutil.copytree(SOURCE / "licenses", web / "licenses")
+shutil.copytree(SOURCE / "fonts", web / "fonts")
 
 def once(text, old, new):
     assert text.count(old) == 1, f"Build adapter changed: {old}"
