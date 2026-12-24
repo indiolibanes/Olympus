@@ -19,7 +19,7 @@ export function getStaticPaths() {
 }
 
 const links = [['/olympus/arquivos', 'Google Drive'], ['/olympus#assistente', 'RHEA'], ['/olympus/gdrive', 'Meu Drive'], ...(host.arca ? [['/olympus/arca', 'Arca']] : []), ['/olympus/scrinium', 'Scrinium'], ['/olympus/iris', 'Íris'], ['/olympus/library', 'Telegram'], ['/olympus/acervo', 'Nuvem'], ['/olympus/mega', 'MEGA']];
-Astro.csp?.insertDirective("img-src 'self' data: blob: https://cdn.donmai.us");
+Astro.csp?.insertDirective("img-src 'self' data: blob:");
 
 ---
 <!doctype html>
