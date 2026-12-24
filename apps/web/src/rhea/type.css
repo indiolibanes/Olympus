@@ -1,0 +1,10 @@
+/*
+ * Type hierarchy, loaded last so every page reads the same way:
+ * page title in EB Garamond italic, sections in Source Serif, subsections and
+ * controls in Atkinson, data and code in IBM Plex Mono.
+ */
+h1 { font-family: var(--font-literary), Georgia, serif; font-style: italic; font-weight: 400; letter-spacing: -.01em; }
+h2 { font-family: 'Source Serif Rhea', Georgia, serif; font-weight: 650; }
+h3, h4 { font-family: var(--font-ui); font-weight: 700; letter-spacing: -.01em; }
+code, kbd, pre, samp { font-family: var(--font-technical); }
+button, input, select, textarea, dd, dt { font-family: var(--font-ui); }
