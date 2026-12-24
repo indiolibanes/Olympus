@@ -389,6 +389,14 @@ def main():
 def _run(args, update, out, report, status, rows, start):
     flags = ['--enable-automation', '--disable-gpu', '--num-raster-threads=1', '--disable-partial-raster',
              '--run-all-compositor-stages-before-draw']
+    mode = os.environ.get('RHEA_RENDERER_DIAGNOSTIC', 'original')
+    variants = {
+        'original': [],
+        'software': ['--disable-gpu-compositing', '--disable-skia-runtime-opts'],
+        'synchronous': ['--disable-gpu-compositing', '--disable-skia-runtime-opts',
+                        '--disable-threaded-scrolling', '--disable-threaded-animation'],
+    }
+    flags += variants[mode]
     with acervo.demo() as demo, sync_playwright() as pw, Harness(pw, launch_args=flags) as h:
         status['phase'] = 'environment'
         current = environment(h.browser)

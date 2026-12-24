@@ -1,0 +1,63 @@
+name: Isolated safety-net renderer reproduction
+on:
+  push:
+    branches: ['fix/diagnose-safety-net-renderer']
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [1, 2, 3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.63.0-noble@sha256:72bd171a9ffc2b4b59532aaa6210e21014d07093120dc25528870c0b840da1f0
+      options: --shm-size=1g
+    defaults:
+      run:
+        working-directory: apps/web
+        shell: bash
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+      DO_NOT_TRACK: '1'
+      npm_config_audit: 'false'
+      npm_config_fund: 'false'
+      npm_config_update_notifier: 'false'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+      PYTHONUNBUFFERED: '1'
+      RHEA_MEGA_EXPLORER: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Build with the canonical toolchain
+        run: |
+          python -m pip install --only-binary=:all: playwright==1.63.0 greenlet==3.5.6 pyee==13.0.1 typing-extensions==4.16.0
+          npm ci
+          npm run build
+      - name: Reproduce under independent compositor configurations
+        run: |
+          export RHEA_DIST="$PWD/dist"
+          mkdir -p test-results/reproduction
+          lscpu > test-results/reproduction/cpu.txt
+          status=0
+          for mode in original software synchronous; do
+            for repeat in 1 2; do
+              RHEA_RENDERER_DIAGNOSTIC="$mode" python tests/ui-screenshots.py --noise --filter 'olympus-iris--' --out "test-results/reproduction/$mode-$repeat" || status=1
+            done
+          done
+          exit "$status"
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: safety-renderer-${{ matrix.runner }}
+          path: apps/web/test-results/reproduction/
+          if-no-files-found: error
+          retention-days: 14
