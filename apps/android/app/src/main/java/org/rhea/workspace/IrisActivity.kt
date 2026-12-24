@@ -20,6 +20,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.graphics.Color
 import android.widget.TextView
+import java.io.IOException
 import kotlinx.coroutines.launch
 
 /** Íris on the phone: read a gallery, choose illustrations, keep them on the device or in the Drive. */
