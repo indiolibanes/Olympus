@@ -432,7 +432,12 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
           const value = input.value.trim();
           save.disabled = true;
           try {
-            await saveName(value);
+            try { await saveName(value); }
+            catch (error) {
+              if (!value) throw error;
+              localStorage.setItem(labelKey(grant.id), value);
+              notice.textContent = 'O nome ficou salvo neste navegador e será enviado aos outros aparelhos depois.';
+            }
             chosen = value;
             heading.textContent = displayName();
             rename.setAttribute('aria-label', 'Renomear ' + displayName());
