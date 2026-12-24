@@ -18,7 +18,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-internal enum class BrandMark { RHEA, IRIS, ARCA, SCRINIUM, DRIVE, MEGA, TELEGRAM, CLOUD, SHAFT, FILES, CATALOG }
+internal enum class BrandMark { OLYMPUS, RHEA, IRIS, ARCA, SCRINIUM, DRIVE, MEGA, TELEGRAM, CLOUD, PIXIV, FILES, CATALOG }
 
 /**
  * The module marks, drawn on a 100 × 100 canvas and animated on a shared 4.8 s cycle, like the
@@ -39,7 +39,12 @@ internal class BrandMarkView(context: Context, private val mark: BrandMark) : Vi
     private val mega = if (mark == BrandMark.MEGA) context.getDrawable(R.drawable.brand_mega) else null
     private val disc = if (mark == BrandMark.TELEGRAM) context.getDrawable(R.drawable.brand_telegram_disc) else null
     private val plane = if (mark == BrandMark.TELEGRAM) context.getDrawable(R.drawable.brand_telegram_plane) else null
-    private val face = if (mark == BrandMark.RHEA) BitmapFactory.decodeResource(resources, R.drawable.rhea_original) else null
+    private val pixiv = if (mark == BrandMark.PIXIV) context.getDrawable(R.drawable.brand_pixiv) else null
+    private val face = when (mark) {
+        BrandMark.RHEA -> BitmapFactory.decodeResource(resources, R.drawable.rhea_original)
+        BrandMark.OLYMPUS -> BitmapFactory.decodeResource(resources, R.drawable.olympus_original)
+        else -> null
+    }
     private val faceDim = if (mark == BrandMark.RHEA) BitmapFactory.decodeResource(resources, R.drawable.rhea_original_dim) else null
 
     init {
@@ -94,6 +99,7 @@ internal class BrandMarkView(context: Context, private val mark: BrandMark) : Vi
         paint.strokeCap = Paint.Cap.ROUND
         paint.strokeJoin = Paint.Join.ROUND
         when (mark) {
+            BrandMark.OLYMPUS -> olympus(canvas)
             BrandMark.RHEA -> rhea(canvas)
             BrandMark.IRIS -> iris(canvas)
             BrandMark.ARCA -> arca(canvas)
@@ -102,7 +108,7 @@ internal class BrandMarkView(context: Context, private val mark: BrandMark) : Vi
             BrandMark.MEGA -> mega(canvas)
             BrandMark.TELEGRAM -> telegram(canvas)
             BrandMark.CLOUD -> cloud(canvas)
-            BrandMark.SHAFT -> shaft(canvas)
+            BrandMark.PIXIV -> pixiv(canvas)
             BrandMark.FILES -> files(canvas)
             BrandMark.CATALOG -> catalog(canvas)
         }
@@ -177,6 +183,47 @@ internal class BrandMarkView(context: Context, private val mark: BrandMark) : Vi
         faceDim?.let { canvas.drawBitmap(it, null, box, paint) }
         alpha(key(0f, 1f, .5f, 0f, 1f, 1f))
         face?.let { canvas.drawBitmap(it, null, box, paint) }
+        paint.alpha = 255
+        antenna(canvas, 11.3f, 16.3f, 21.3f)
+        glow(canvas, 50f, 61f, 16f, 0xFFFFF3C4.toInt(), key(.45f, 0f, .60f, .55f, .80f, 0f))
+        satellite(canvas, 52.3f, 32.3f, .18f, .72f)
+    }
+
+    /** The mountain of dots lights up from the left slope to the summit and down the other side. */
+    private fun olympus(canvas: Canvas) {
+        box.set(0f, 0f, 100f, 100f)
+        face?.let { canvas.drawBitmap(it, null, box, paint) }
+        antenna(canvas, 14.3f, 19.3f, 24f)
+        if (cycle != null && time in .08f..0.62f) {
+            val at = (time - .08f) / .54f * (RIDGE.size / 2 - 1)
+            val index = at.toInt().coerceAtMost(RIDGE.size / 2 - 2)
+            val step = at - index
+            val x = RIDGE[index * 2] + (RIDGE[index * 2 + 2] - RIDGE[index * 2]) * step
+            val y = RIDGE[index * 2 + 1] + (RIDGE[index * 2 + 3] - RIDGE[index * 2 + 1]) * step
+            glow(canvas, x, y, 11f, 0xFFFFF6CF.toInt(), 1f)
+        }
+        glow(canvas, 50f, 38f, 20f, 0xFFFFE9A6.toInt(), key(.62f, 0f, .70f, .85f, .90f, 0f))
+        satellite(canvas, 54.3f, 31.5f, .20f, .80f)
+    }
+
+    /** The three antenna dots pulse one after the other, from the ring outwards. */
+    private fun antenna(canvas: Canvas, top: Float, middle: Float, bottom: Float) {
+        if (cycle == null) return
+        for ((index, y) in listOf(bottom, middle, top).withIndex()) {
+            val phase = (time * 2f - index * .14f + 1f) % 1f
+            glow(canvas, 50f, y, 6f, 0xFFFFEFB0.toInt(), if (phase < .5f) sin(phase * 2f * PI.toFloat()) else 0f)
+        }
+    }
+
+    /** A point of light that goes once around the golden ring, starting at the antenna. */
+    private fun satellite(canvas: Canvas, centre: Float, radius: Float, from: Float, to: Float) {
+        if (cycle == null || time < from || time > to) return
+        canvas.save()
+        canvas.rotate(key(from, 0f, to, 360f), 50f, centre)
+        glow(canvas, 50f, centre - radius, 9f, 0xFFFFD166.toInt(), 1f)
+        fill(0xFFFFF6CF.toInt())
+        canvas.drawCircle(50f, centre - radius, 2.6f, paint)
+        canvas.restore()
     }
 
     private fun arca(canvas: Canvas) {
@@ -388,27 +435,30 @@ internal class BrandMarkView(context: Context, private val mark: BrandMark) : Vi
         }
     }
 
-    private fun shaft(canvas: Canvas) {
-        tile(canvas, 0xFF332518.toInt(), null)
-        fill(0xFF7A5A3C.toInt())
-        canvas.drawRoundRect(16f, 27f, 50f, 45f, 6f, 6f, paint)
-        canvas.drawRoundRect(16f, 34f, 84f, 78f, 7f, 7f, paint)
-        // A picture drops into the folder.
-        val y = key(.10f, 14f, .34f, 42f, .80f, 42f, .90f, 14f)
-        fill(0xFFFBF5EC.toInt())
-        canvas.drawRoundRect(31f, y, 69f, y + 28f, 4f, 4f, paint)
-        fill(0xFFE9B77A.toInt())
+    /** The Pixiv glyph: it settles in, then a band of light crosses the tile like a turned page. */
+    private fun pixiv(canvas: Canvas) {
+        tile(canvas, 0xFF0096FA.toInt(), null)
+        val pop = (.6f + .4f * intro) * key(.56f, 1f, .64f, 1.09f, .74f, 1f)
+        canvas.save()
+        canvas.scale(pop, pop, 50f, 50f)
+        // The 24 × 24 glyph spans 6.35–18.4 by 5.45–20.5; centre it on the tile.
+        pixiv?.setBounds(0, 0, 96, 96)
+        canvas.translate(50f - 12.35f * 4f, 50f - 12.95f * 4f)
+        pixiv?.draw(canvas)
+        canvas.restore()
+        if (cycle == null || time !in .10f..0.46f) return
+        canvas.save()
         path.rewind()
-        path.moveTo(35f, y + 23f)
-        path.lineTo(46f, y + 11f)
-        path.lineTo(53f, y + 18f)
-        path.lineTo(58f, y + 14f)
-        path.lineTo(65f, y + 23f)
-        path.close()
-        canvas.drawPath(path, paint)
-        canvas.drawCircle(60f, y + 8f, 3.5f, paint)
-        fill(0xFFB98B60.toInt())
-        canvas.drawRoundRect(14f, 60f, 86f, 80f, 7f, 7f, paint)
+        path.addRoundRect(0f, 0f, 100f, 100f, 23f, 23f, Path.Direction.CW)
+        canvas.clipPath(path)
+        canvas.rotate(20f, 50f, 50f)
+        val x = -40f + (time - .10f) / .36f * 180f
+        paint.style = Paint.Style.FILL
+        paint.shader = LinearGradient(x - 16f, 0f, x + 16f, 0f,
+            intArrayOf(0x00FFFFFF, 0x66FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP)
+        canvas.drawRect(x - 16f, -30f, x + 16f, 130f, paint)
+        paint.shader = null
+        canvas.restore()
     }
 
     private fun files(canvas: Canvas) {
@@ -442,6 +492,10 @@ internal class BrandMarkView(context: Context, private val mark: BrandMark) : Vi
     }
 
     private companion object {
+        /** Summit line of the Olympus artwork, as x/y pairs on the 100 × 100 canvas. */
+        val RIDGE = floatArrayOf(26f, 62.3f, 31f, 57.3f, 34.3f, 52.3f, 36.7f, 56.7f, 40.7f, 57.3f, 43.3f, 50f,
+            46.7f, 44f, 50f, 37.7f, 52.7f, 43.7f, 56.7f, 49.3f, 60f, 53.3f, 63.3f, 50f, 68.3f, 56f, 74f, 62.3f)
+
         const val CYCLE = 4800L
         const val INTRO = 1100f
     }

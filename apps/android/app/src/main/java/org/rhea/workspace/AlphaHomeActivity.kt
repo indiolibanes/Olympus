@@ -34,7 +34,7 @@ class AlphaHomeActivity : Activity() {
         addHeading(body)
         addWorkspace(body)
         addSection(body, "Bibliotecas", listOf(
-            Module("Biblioteca local", "Organizar as imagens do aparelho", BrandMark.SHAFT, AlphaSkin.FILES,
+            Module("Biblioteca local", "Organizar as imagens do aparelho", BrandMark.PIXIV, AlphaSkin.PIXIV,
                 screen(ShaftMigrationActivity::class.java)),
             Module("Google Drive", "Navegar, enviar e organizar", BrandMark.DRIVE, AlphaSkin.DRIVE,
                 online(screen(NativeDriveActivity::class.java))),

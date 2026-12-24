@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-internal enum class ShaftStage { CHECKING, MOVING, RENAMING }
+internal enum class ShaftStage { CHECKING, MOVING, RENAMING, DELETING }
 internal enum class ShaftScanPhase { READING, INDEXING, METADATA, COMPARING, PAGES, PLANNING }
 
 internal data class ShaftScreenState(
@@ -70,6 +70,24 @@ internal class ShaftSession private constructor(private val app: Context) {
                 if (result.failed > 0) append(" ").append(images(result.failed)).append(" não foram renomeadas.")
                 if (result.paused) append(" Renomeação pausada. Verifique novamente para retomar.")
             })
+        }
+    }
+
+    /** Deletes the chosen identical copies and then reads the folder again. */
+    fun deleteCopies(uri: Uri, chosen: Set<String>) {
+        val scan = mutable.value.scan?.takeIf { it.duplicates.isNotEmpty() && chosen.isNotEmpty() } ?: return
+        run(ShaftStage.DELETING) {
+            val storage = ShaftStorage(app, uri)
+            val result = storage.deleteCopies(scan.duplicates, chosen, pause::get, ::progress)
+            notice(buildString {
+                append(counted(result.moved, "cópia excluída do aparelho.", "cópias excluídas do aparelho."))
+                if (result.failed > 0) append(" ").append(counted(result.failed, "não pôde ser excluída.", "não puderam ser excluídas."))
+                if (result.paused) append(" Exclusão pausada.")
+            })
+            if (result.paused) return@run
+            mutable.update { it.copy(stage = ShaftStage.CHECKING, done = 0, total = 0) }
+            val fresh = storage.scan(pause::get, ::scanPhase, ::progress)
+            mutable.update { it.copy(scan = fresh) }
         }
     }
 

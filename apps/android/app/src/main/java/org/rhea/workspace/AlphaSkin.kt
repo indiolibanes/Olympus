@@ -31,7 +31,10 @@ internal enum class AlphaSkin(
         0xCC185066.toInt(), 0x99112F44.toInt()),
     FILES(0xFF1A130D.toInt(), 0xFF332518.toInt(), 0xFF7A5A3C.toInt(),
         0xFFFBF5EC.toInt(), 0xFFE2D0B8.toInt(), 0xFFE9B77A.toInt(), 0xFF2B1705.toInt(),
-        0xCC4A3520.toInt(), 0x99332518.toInt());
+        0xCC4A3520.toInt(), 0x99332518.toInt()),
+    PIXIV(0xFF071A2E.toInt(), 0xFF0C2C4D.toInt(), 0xFF1F6AA5.toInt(),
+        0xFFF2F9FF.toInt(), 0xFFC3DEF5.toInt(), 0xFF5AB4FF.toInt(), 0xFF04223B.toInt(),
+        0xCC0D5A94.toInt(), 0x990C2C4D.toInt());
 
     companion object {
         fun fromAccent(accent: Int): AlphaSkin = entries.firstOrNull { it.accent == accent } ?: RHEA

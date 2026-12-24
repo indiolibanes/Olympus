@@ -36,7 +36,9 @@
         <activity android:name=".MainActivity" android:exported="false" />
         <activity android:name=".ShaftMigrationActivity" android:exported="false"
             android:enableOnBackInvokedCallback="true"
-            android:theme="@style/RheaAlphaFiles" />
+            android:theme="@style/RheaAlphaPixiv" />
+        <activity android:name=".ShaftDuplicatesActivity" android:exported="false"
+            android:theme="@style/RheaAlphaPixiv" />
         <activity android:name=".LibraryChooserActivity" android:exported="false" android:theme="@style/RheaAlpha" />
         <activity android:name=".NativeMegaActivity" android:exported="false" android:theme="@style/RheaAlphaMega" />
         <activity android:name=".IrisActivity" android:exported="true" android:launchMode="singleTop"

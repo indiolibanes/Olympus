@@ -36,27 +36,36 @@ internal fun contentHash(input: InputStream): String {
     return digest.digest().joinToString("") { "%02x".format(it) }
 }
 
+/** One file of a set of identical ones; [organized] marks a file already in an artist folder. */
+internal data class Identical<T>(val item: T, val organized: Boolean)
+
+/**
+ * Every set of files with exactly the same bytes, the one worth keeping first: an organized file,
+ * then a descriptive name ahead of a manual download name. Only equal sizes are hashed.
+ */
+internal fun <T> identicalGroups(source: List<T>, organized: List<T>, name: (T) -> String,
+    size: (T) -> Long?, hash: (T) -> String?): List<List<Identical<T>>> {
+    val order = compareBy<Identical<T>> { !it.organized }
+        .thenBy { manualPixivName(name(it.item)) != null }.thenBy { name(it.item) }
+    return (organized.map { Identical(it, true) } + source.map { Identical(it, false) })
+        .groupBy { size(it.item) }
+        .flatMap { (bytes, sameSize) ->
+            if (bytes == null || bytes <= 0 || sameSize.size < 2) emptyList()
+            else sameSize.mapNotNull { file -> hash(file.item)?.let { it to file } }
+                .groupBy({ it.first }, { it.second }).values.filter { it.size > 1 }.map { it.sortedWith(order) }
+        }
+}
+
 /**
  * Names of source files whose bytes already exist: in an artist folder, or in an earlier
- * source file. Only equal sizes are hashed. Nothing is deleted.
+ * source file. Nothing is deleted.
  */
 internal fun <T> redundantCopies(source: List<T>, organized: List<T>, name: (T) -> String,
-    size: (T) -> Long?, hash: (T) -> String?): Set<String> {
-    val organizedBySize = organized.groupBy(size)
-    val result = mutableSetOf<String>()
-    for ((bytes, group) in source.groupBy(size)) {
-        if (bytes == null || bytes <= 0) continue
-        val others = organizedBySize[bytes].orEmpty()
-        if (group.size + others.size < 2) continue
-        val seen = others.mapNotNullTo(mutableSetOf(), hash)
-        // Keep an already descriptive name ahead of a manual download name.
-        for (item in group.sortedWith(compareBy<T> { manualPixivName(name(it)) != null }.thenBy { name(it) })) {
-            val value = hash(item) ?: continue
-            if (!seen.add(value)) result.add(name(item))
-        }
-    }
-    return result
-}
+    size: (T) -> Long?, hash: (T) -> String?): Set<String> =
+    redundantNames(identicalGroups(source, organized, name, size, hash), name)
+
+internal fun <T> redundantNames(groups: List<List<Identical<T>>>, name: (T) -> String): Set<String> =
+    groups.flatMap { group -> group.drop(1).filterNot { it.organized }.map { name(it.item) } }.toSet()
 
 /** Looks up pages at one request per second and remembers each identified file. */
 internal suspend fun resolveShaftPages(context: Context, images: List<LocalImage>, shouldPause: () -> Boolean,
