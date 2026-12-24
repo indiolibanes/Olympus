@@ -1,5 +1,5 @@
 import { declaredFilename, sourceFilename } from './archive.mjs';
-import { maxFileBytes, maxFollowRecent, maxItems, readBytes } from './limits.mjs';
+import { booruPageSize, maxFileBytes, maxFollowRecent, maxItems, readBytes } from './limits.mjs';
 import { IrisError, publicNetwork, webUrl } from './public-network.mjs';
 import { discoverPublic, pageEvidence } from './discovery.mjs';
 import { danbooruTitle, identifyOnline, otherNames, tagList } from './identify.mjs';
@@ -139,7 +139,8 @@ function booruTitle(post) {
   return null;
 }
 
-async function scanBooru(url, before, signal, filters, account, accountId, after = null, followPreview = false) {
+async function scanBooru(url, before, signal, filters, account, accountId, after = null, followPreview = false,
+  pageSize = booruPageSize) {
   const headers = url.origin === danbooru && account ? danbooruAuth(account) : undefined;
   if (headers) headers['User-Agent'] = danbooruAgent(accountId);
   const read = path => providerJson(url.origin + path, signal, undefined, headers);
@@ -147,7 +148,7 @@ async function scanBooru(url, before, signal, filters, account, accountId, after
   const artistId = /^\/artists\/(\d+)\/?$/.exec(url.pathname)?.[1];
   const userId = /^\/users\/(\d+)\/?$/.exec(url.pathname)?.[1];
   if (followPreview && postId) throw new IrisError(400, 'Use um perfil ou uma busca do Danbooru para acompanhar tags.');
-  const limit = followPreview ? maxFollowRecent : maxItems;
+  const limit = followPreview ? maxFollowRecent : pageSize;
   const query = (url.searchParams.get('tags') ?? '').trim().split(/\s+/).filter(Boolean);
   const generalOnly = query.includes('rating:g') || (filters.hideAdult && after !== null);
   const search = query.filter(tag => tag !== 'rating:g');
@@ -232,12 +233,14 @@ async function scanBooru(url, before, signal, filters, account, accountId, after
       parentId: validId(post.parent_id) ? post.parent_id : null,
     });
   }
-  const lastId = posts[maxItems - 1]?.id;
+  const lastId = posts[limit - 1]?.id;
   return {
     label: tag ? 'Danbooru · ' + tag : 'Danbooru · #' + postId,
     platform: 'danbooru',
     follow: !postId ? { tag, url: url.origin + '/posts?' + new URLSearchParams({ tags: tag }), latestId } : null,
-    items, omissions, next: !followPreview && after === null && !postId && posts.length === maxItems && validId(lastId) ? lastId : null,
+    items, omissions, next: !followPreview && after === null && !postId && posts.length === limit && validId(lastId) ? lastId : null,
+    // Danbooru refuses a wrong key, so a result read with it shows that the key was accepted.
+    signedIn: Boolean(headers),
   };
 }
 
@@ -619,7 +622,7 @@ async function pixivItem(sub, item) {
 }
 
 export async function irisRequest(request, {
-  sub, secret, galleries, protectedDomains = '', sauceKey = '', danbooruRead, danbooruUserId = '', danbooruFavorites, pixivCatalog,
+  sub, secret, galleries, protectedDomains = '', sauceKey = '', danbooruRead, danbooruUserId = '', danbooruFavorites, pixivCatalog, scanPageSize,
 } = {}) {
   if (!sub) return json({ error: 'Entre no Olympus para usar a Íris.' }, 401);
   if (request.method !== 'POST') return json({ error: 'Método não permitido.' }, 405);
@@ -770,7 +773,7 @@ export async function irisRequest(request, {
     } else {
       result = gallery ? await scanGallery(gallery, data.before, request.signal)
         : await scanBooru(page, data.before, request.signal, { ...filters, includeDeleted: data.includeDeleted === true },
-          danbooruAccount(danbooruRead, sub), danbooruUserId, after, followPreview);
+          danbooruAccount(danbooruRead, sub), danbooruUserId, after, followPreview, scanPageSize);
     }
     const entries = await Promise.all(result.items.map(async item => {
       const { file, mediaKey, unavailable, ...metadata } = item;

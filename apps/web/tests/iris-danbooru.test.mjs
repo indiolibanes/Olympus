@@ -427,3 +427,25 @@ test('name searches use the Danbooru key, and a rejected key says which part was
     assert.doesNotMatch(await problem('secret-looking-value-000'), /secret-looking/);
   } finally { globalThis.fetch = old; }
 });
+
+test('a tag is read in small pages that stay within the Workers CPU budget', async () => {
+  const old = globalThis.fetch;
+  const limits = [];
+  globalThis.fetch = async href => {
+    const limit = Number(new URL(href).searchParams.get('limit'));
+    limits.push(limit);
+    return Response.json(Array.from({ length: limit }, (_, i) => makePost(1000 - i, 'g')));
+  };
+  try {
+    let body = await (await scan()).json();
+    assert.equal(body.items.length, 40);
+    assert.equal(body.next, 961);
+    assert.equal(body.signedIn, false);
+    const account = JSON.stringify({ sub: 'owner', username: 'fixture', apiKey: 'test-key-1234567890' });
+    body = await (await request({ mode: 'scan', url: 'https://danbooru.donmai.us/posts?tags=test_artist' },
+      { danbooruRead: account, scanPageSize: 200 })).json();
+    assert.equal(body.signedIn, true);
+    assert.equal(body.next, 801);
+    assert.deepEqual(limits, [40, 200]);
+  } finally { globalThis.fetch = old; }
+});

@@ -6,6 +6,7 @@ import { irisRequest } from '../src/rhea/iris/server.mjs';
 import { pixivSource } from '../src/rhea/iris/pixiv-source.mjs';
 import { digest, hyperion, validId } from './iris-daily/drive.mjs';
 import { savedArtistTags } from './iris-daily/danbooru.mjs';
+import { maxItems } from '../src/rhea/iris/limits.mjs';
 
 const origin = 'https://iris.invalid';
 const danbooru = 'https://danbooru.donmai.us';
@@ -194,7 +195,9 @@ async function run(env) {
   };
   const drive = hyperion(env, state);
   const config = { sub: env.IRIS_SUB, secret: randomBytes(32).toString('hex'),
-    danbooruRead: env.DANBOORU_READ, danbooruUserId: env.DANBOORU_USER_ID, danbooruFavorites: env.DANBOORU_FAVORITES };
+    danbooruRead: env.DANBOORU_READ, danbooruUserId: env.DANBOORU_USER_ID, danbooruFavorites: env.DANBOORU_FAVORITES,
+    // No Workers CPU limit here: keep full pages so the daily page budget still covers the same posts.
+    scanPageSize: maxItems };
   const apiFor = artist => async (data, { catalog } = {}) => {
     await pause(1100);
     const booru = data.url?.startsWith(danbooru + '/');
