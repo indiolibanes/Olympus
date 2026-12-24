@@ -128,7 +128,12 @@ jobs:
       - name: Check chunks
         id: chunks
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: time node scripts/ui-chunks.mjs 2>&1 | tee test-results/chunks.log
+        run: |
+          args=()
+          if [[ "$PROBE" == none ]]; then
+            args+=(--candidate test-results/chunks-candidate.json)
+          fi
+          time node scripts/ui-chunks.mjs "${args[@]}" 2>&1 | tee test-results/chunks.log
       - name: Check lazy loading
         id: lazy
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
