@@ -4,8 +4,11 @@ import {
   changePassword, createVault, maxItemBytes, minPassword, openBody, openMeta, passwordProblem, renewRecovery, sealItem, unlockVault,
   type VaultHeader, type ItemMeta,
 } from './crypto.mjs';
+import Padlock3D from './Padlock3D';
 
-const idleLimit = 5 * 60_000;
+const idleLimit = 10 * 60_000;
+// Length of the unlock animation in arca.css.
+const unlockTime = 1_800;
 // Small text files (keys, notes) can be copied as well as downloaded.
 const textName = /\.(txt|md|key|pem|pub|asc|json|env|ini|conf|yaml|yml|csv|log)$/i;
 const copyLimit = 200_000;
@@ -42,6 +45,7 @@ export default function ArcaApp() {
   const [adding, setAdding] = useState<'text' | 'file'>('text');
   const [confirming, setConfirming] = useState('');
   const [copied, setCopied] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
   const key = useRef<CryptoKey | null>(null);
   // Locking bumps the generation, so work started before it cannot show anything afterwards.
   const generation = useRef(0);
@@ -73,6 +77,7 @@ export default function ArcaApp() {
     setRecovery('');
     setFilter('');
     setConfirming('');
+    setUnlocking(false);
     setBusy(false);
   }, []);
   const lock = useCallback((reason: string) => {
@@ -86,7 +91,7 @@ export default function ArcaApp() {
     lastUse.current = Date.now();
     const used = () => { lastUse.current = Date.now(); };
     // Timestamps, not one long timer: background tabs and sleeping laptops delay timers.
-    const check = () => { if (Date.now() - lastUse.current >= idleLimit) lock('A Arca foi trancada depois de 5 minutos sem uso.'); };
+    const check = () => { if (Date.now() - lastUse.current >= idleLimit) lock('A Arca foi trancada depois de 10 minutos sem uso.'); };
     const leave = () => lock('');
     const events = ['pointerdown', 'keydown'] as const;
     for (const name of events) addEventListener(name, used, true);
@@ -164,6 +169,14 @@ export default function ArcaApp() {
       const vault = await unlockVault(data.vault, secret);
       const list = await readEntries(data, vault);
       if (current !== generation.current) return;
+      // The key and the items are kept only after the animation, if nothing locked the Arca meanwhile.
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        setUnlocking(true);
+        setStatus('Destrancando…');
+        await new Promise(done => setTimeout(done, unlockTime));
+        if (current !== generation.current) return;
+        setUnlocking(false);
+      }
       key.current = vault;
       setEntries(list);
       setStage('open');
@@ -321,6 +334,7 @@ export default function ArcaApp() {
       {stage === 'locked' && (
         <form className="arca-card" onSubmit={unlock}>
           <h2>Arca trancada</h2>
+          <Padlock3D open={unlocking} />
           <label>Senha ou código de recuperação<input type="password" name="password" required {...secretProps} /></label>
           <button type="submit" className="arca-button arca-primary" disabled={busy}>Destrancar</button>
           <p className="arca-note">Se o navegador oferecer salvar a senha, recuse.</p>
