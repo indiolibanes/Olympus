@@ -40,7 +40,7 @@ class TransferActivity : ModuleScreen() {
 
     private fun headers(vararg extra: Pair<String, String>) = mapOf("X-Rhea-Account" to account, *extra)
 
-    private suspend fun api() = requireNotNull(access)
+    private fun api() = requireNotNull(access)
 
     private fun load() = work("Abrindo as transferências…") { refresh() }
 
