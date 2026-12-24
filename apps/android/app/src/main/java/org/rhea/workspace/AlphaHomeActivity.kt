@@ -13,23 +13,31 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.CheckBox
 import android.widget.EditText
-import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class AlphaHomeActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("alpha-workspace", Context.MODE_PRIVATE) }
     private var workspace: AlphaWorkspace? = null
-    private lateinit var hostLabel: TextView
-    private lateinit var hostAction: TextView
-    private lateinit var changeHost: TextView
+    private lateinit var card: WorkspaceCard
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var checking: Job? = null
+    private var link = Link.CHECKING
+    private var justConnected = false
     private val tiles = mutableListOf<View>()
     private var returning = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         workspace = configuredWorkspace(this)
+        justConnected = savedInstanceState == null && intent.getBooleanExtra(EXTRA_CONNECTED, false)
         val body = alphaRoot()
         addHeading(body)
         addWorkspace(body)
@@ -71,6 +79,7 @@ class AlphaHomeActivity : Activity() {
         // Windows come back one after another when a module is closed.
         if (returning) alphaCascade(tiles)
         returning = true
+        checkWorkspace()
     }
 
     private fun addHeading(body: LinearLayout) {
@@ -78,47 +87,71 @@ class AlphaHomeActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        heading.addView(ImageView(this).apply {
-            setImageResource(R.drawable.olympus_original)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LinearLayout.LayoutParams(alphaDp(62), alphaDp(62)).apply { marginEnd = alphaDp(12) })
+        heading.addView(BrandMarkView(this, BrandMark.OLYMPUS), LinearLayout.LayoutParams(alphaDp(64), alphaDp(64)).apply {
+            marginEnd = alphaDp(14)
+        })
         heading.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(alphaTitle("Olympus").apply { setTextSize(30f) })
             alphaAdd(alphaText("Alpha · ${BuildConfig.VERSION_NAME.removeSuffix("-alpha")}", 13, AlphaPalette.mint), 2)
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        heading.addView(alphaText("α ${BuildConfig.VERSION_NAME.removeSuffix("-alpha")}", 13, AlphaPalette.mint, weight = true).apply {
-            background = alphaBackground(AlphaPalette.card, AlphaShape.TAG, AlphaPalette.rule)
-            setPadding(alphaDp(12), alphaDp(4), alphaDp(12), alphaDp(4))
-        })
         body.alphaAdd(heading)
     }
 
     private fun addWorkspace(body: LinearLayout) {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = alphaBackground(AlphaPalette.card, AlphaShape.SURFACE, AlphaPalette.rule)
-            setPadding(alphaDp(16), alphaDp(16), alphaDp(16), alphaDp(16))
-        }
-        card.alphaAdd(alphaText("Workspace", 16, weight = true))
-        hostLabel = alphaText("", 14, AlphaPalette.muted)
-        card.alphaAdd(hostLabel, 4)
-        hostAction = alphaButton("", primary = true) {
-            connectWorkspace()
-        }
-        card.alphaAdd(hostAction, 12)
-        changeHost = alphaButton("Alterar endereço") { configure(null) }
-        card.alphaAdd(changeHost, 8)
-        card.alphaAdd(alphaText("A biblioteca local não precisa de uma conta. Conecte o workspace para usar os serviços online.", 13, AlphaPalette.muted), 10)
-        body.alphaAdd(card, 16)
-        refreshHost()
+        card = WorkspaceCard(this,
+            signIn = ::connectWorkspace,
+            configure = { configure(null) },
+            connections = { startActivity(Intent(this, ConnectionsActivity::class.java)) },
+            retry = { checkWorkspace() })
+        body.alphaAdd(card.view, 16)
     }
 
-    private fun refreshHost() {
-        hostLabel.text = workspace?.label ?: "Informe o endereço da sua instalação."
-        hostAction.text = "Entrar no workspace"
-        changeHost.text = if (workspace == null) "Configurar endereço" else "Alterar endereço"
+    /** Asks the stored session whether this phone is still connected, and says so on the card. */
+    private fun checkWorkspace() {
+        checking?.cancel()
+        val target = workspace
+        if (target == null) {
+            show(Link.UNSET)
+            return
+        }
+        if (link != Link.CONNECTED) show(Link.CHECKING)
+        checking = scope.launch {
+            val access = NativeAccess(applicationContext, target)
+            show(try {
+                if (!access.isConnected()) Link.SIGNED_OUT
+                else {
+                    access.verifySession()
+                    Link.CONNECTED
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: NativeApiError) {
+                if (error.status == 401) Link.EXPIRED else Link.OFFLINE
+            } catch (_: Exception) {
+                Link.OFFLINE
+            })
+        }
+    }
+
+    private fun show(next: Link) {
+        link = next
+        card.show(next, workspace?.label)
+        if (next == Link.CONNECTED && justConnected) {
+            justConnected = false
+            card.celebrate()
+            Toast.makeText(this, "✓ Conectado ao workspace.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_CONNECTED, false)) justConnected = true
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 
     private class Module(
@@ -215,7 +248,8 @@ class AlphaHomeActivity : Activity() {
                 } else {
                     workspace = parsed
                     prefs.edit().putString("origin", parsed.address).putBoolean("mirror", parsed.mirror).apply()
-                    refreshHost()
+                    link = Link.CHECKING
+                    checkWorkspace()
                     dialog.dismiss()
                     pending?.invoke()
                 }
@@ -246,7 +280,8 @@ class AlphaHomeActivity : Activity() {
         startActivity(Intent(this, NativeDriveActivity::class.java).putExtra("workspace-only", true))
     }
 
-    private companion object {
-        val telegramApps = listOf("org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram")
+    companion object {
+        const val EXTRA_CONNECTED = "connected"
+        private val telegramApps = listOf("org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram")
     }
 }

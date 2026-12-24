@@ -168,7 +168,15 @@ class NativeDriveActivity : Activity() {
             try {
                 api.access.complete(uri)
                 authenticating = false
-                refresh()
+                val preferences = getSharedPreferences("alpha-workspace", MODE_PRIVATE)
+                if (workspaceOnly || preferences.getBoolean(RETURN_HOME, false)) {
+                    preferences.edit().remove(RETURN_HOME).apply()
+                    // Signing in from the home card ends on that card, now showing the connection.
+                    startActivity(Intent(this@NativeDriveActivity, AlphaHomeActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        .putExtra(AlphaHomeActivity.EXTRA_CONNECTED, true))
+                    finish()
+                } else refresh()
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -246,6 +254,7 @@ class NativeDriveActivity : Activity() {
         lookingUp = false
         load = scope.launch {
             authenticating = true
+            getSharedPreferences("alpha-workspace", MODE_PRIVATE).edit().putBoolean(RETURN_HOME, workspaceOnly).apply()
             notifyStatus("Preparando o acesso ao workspace…")
             try {
                 notice = if (openExternalBrowser(api.access.loginUrl())) "Conclua o login no navegador; você retornará ao Olympus."
@@ -714,5 +723,9 @@ class NativeDriveActivity : Activity() {
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
+    }
+
+    private companion object {
+        const val RETURN_HOME = "return-home"
     }
 }
