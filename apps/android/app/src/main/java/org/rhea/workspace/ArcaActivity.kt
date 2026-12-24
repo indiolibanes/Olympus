@@ -345,6 +345,9 @@ class ArcaActivity : ModuleScreen() {
             alphaChip("Trocar senha", false, ::changePassword),
             alphaChip("Novo código", false, ::renewCode),
         ) + biometricChip()))
+        val draft = noteField("Escreva uma nota…", "")
+        content.alphaAdd(draft, 12)
+        content.alphaAdd(alphaButton("Guardar nota", primary = true) { saveNote(draft.text.toString(), null) }, 8)
         if (entries.isEmpty()) {
             content.alphaAdd(alphaPanel(22).apply {
                 addView(note("A Arca está vazia.").apply { gravity = Gravity.CENTER })
@@ -386,6 +389,62 @@ class ArcaActivity : ModuleScreen() {
             render()
             say("Biometria desativada neste aparelho.")
         } else alphaChip("Ativar biometria", false, ::rememberWithBiometrics))
+    }
+
+    private fun noteField(hint: String, value: String) = alphaField(hint).apply {
+        isSingleLine = false
+        minLines = 2
+        gravity = Gravity.TOP
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        setText(value)
+    }
+
+    private fun noteTitle(text: String) = text.trim().lineSequence().first().take(60)
+
+    /** The same shape the web Arca uses, so notes show up on both. */
+    private fun saveNote(text: String, replaces: String?) {
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        when {
+            text.isBlank() -> say("Escreva a nota.")
+            bytes.size > 200_000 -> say("A nota está longa demais. Guarde como arquivo.")
+            else -> store(JSONObject().put("kind", "text").put("title", noteTitle(text)).put("size", bytes.size)
+                .put("note", true), bytes, replaces)
+        }
+    }
+
+    /** Items never change in place: the edit is stored as a new one and the old one goes to the trash. */
+    private fun editEntry(entry: Entry, bytes: ByteArray) {
+        val editable = entry.kind == "text" && bytes.size <= 200_000
+        if (entry.note && !editable) {
+            say("A nota está longa demais. Guarde uma cópia como arquivo.")
+            return
+        }
+        val title = alphaField("Nome").apply { setText(entry.title) }
+        val text = noteField("Conteúdo", if (editable) String(bytes, Charsets.UTF_8) else "")
+        val fields = listOfNotNull(title.takeUnless { entry.note }, text.takeIf { editable })
+        val built = show(AlertDialog.Builder(this).setTitle(if (editable) "Editar" else "Renomear")
+            .setView(form(*fields.toTypedArray()))
+            .setNegativeButton("Cancelar", null).setPositiveButton("Salvar", null))
+        built.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val name = title.text.toString().trim().take(120)
+            val value = text.text.toString()
+            when {
+                entry.note && value.isBlank() -> text.error = "Escreva a nota."
+                !entry.note && name.isEmpty() -> title.error = "Dê um nome ao item."
+                editable && value.isEmpty() -> text.error = "Escreva o conteúdo."
+                editable && value.toByteArray(Charsets.UTF_8).size > 200_000 -> text.error = "O texto está longo demais. Guarde como arquivo."
+                else -> {
+                    built.dismiss()
+                    if (entry.note) saveNote(value, entry.item.id) else {
+                        val next = if (editable) value.toByteArray(Charsets.UTF_8) else bytes
+                        val meta = JSONObject().put("kind", entry.kind).put("title", name).put("size", next.size)
+                        if (entry.kind == "file") meta.put("name", entry.name).put("type", entry.type)
+                        store(meta, next, entry.item.id)
+                    }
+                }
+            }
+        }
     }
 
     private fun addText() {

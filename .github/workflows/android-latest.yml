@@ -45,7 +45,7 @@ jobs:
           cd apps/android
           OLYMPUS_KEYSTORE="$RUNNER_TEMP/olympus.keystore" ./gradlew --no-daemon \
             -PolympusBuild="$GITHUB_RUN_NUMBER" -PrheaWorkspaceOrigin="${{ vars.ANDROID_WORKSPACE_ORIGIN }}" \
-            :app:testDebugUnitTest :app:assembleDebug
+            :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
       - name: Publish
         shell: bash
         env:
@@ -54,7 +54,12 @@ jobs:
           set -euo pipefail
           mkdir release
           cp apps/android/app/build/outputs/apk/debug/app-debug.apk release/olympus-latest.apk
-          printf '{"versionCode":%d,"sha256":"%s"}\n' "$((1000 + GITHUB_RUN_NUMBER))" \
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose release/olympus-latest.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging release/olympus-latest.apk > release/package-info.txt
+          version="$((1000 + GITHUB_RUN_NUMBER))"
+          grep -F "versionCode='$version'" release/package-info.txt
+          grep -F "name='org.rhea.workspace'" release/package-info.txt
+          printf '{"versionCode":%d,"sha256":"%s"}\n' "$version" \
             "$(sha256sum release/olympus-latest.apk | cut -d' ' -f1)" > release/update.json
           gh release view android-latest >/dev/null 2>&1 ||
             gh release create android-latest --target "$GITHUB_SHA" --prerelease \
