@@ -126,8 +126,8 @@ export async function walk(client, start, folders, signal, onFolder, pick = brie
       const listing = await retrying(() => client.list({ folder: current.id, ...(page && { page }) }, signal), signal);
       for (const file of listing.files ?? []) {
         if (file.mimeType === folderType) {
-          if (!seen.has(file.id)) { seen.add(file.id); queue.push({ id: file.id, name: file.name }); }
-        } else if (file.image && file.preview) images.push(pick(file, current.name));
+          if (!seen.has(file.id)) { seen.add(file.id); queue.push({ id: file.id, name: file.name, path: (current.path || current.name) + '/' + file.name }); }
+        } else if (file.image && file.preview) images.push(pick(file, current.name, current.path || current.name));
       }
       page = listing.next ?? '';
     } while (page && images.length < maxEntries);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseRequest, wallpaperLink } from '../src/rhea/iris/wallpaper-request.mjs';
-import { candidates, characterOrder, identify, rankCharacters, soloCharacter, characterName } from '../src/rhea/iris/wallpapers.mjs';
+import { candidates, characterOrder, identify, classification, rankCharacters, soloCharacter, characterName } from '../src/rhea/iris/wallpapers.mjs';
 import { irisRequest } from '../src/rhea/iris/server.mjs';
 
 const post = (id, character, width, height, extra = {}) => ({ id, rating: 'g', score: id, file_size: 1000,
@@ -16,7 +16,7 @@ test('a sentence in Portuguese becomes counts and a series', () => {
     'https://example.test/olympus/iris/wallpapers?obra=wuthering_waves&celular=30&tablet=0');
 });
 
-test('only one safe woman per image, ranked by how often she is favorited', () => {
+test('only one recognized woman per image, ranked by how often she is favorited', () => {
   assert.equal(soloCharacter(post(1, 'rover_(wuthering_waves) female_rover_(wuthering_waves)', 1, 1)), 'female_rover_(wuthering_waves)');
   assert.equal(soloCharacter(post(1, 'a b', 1, 1)), null);
   assert.equal(soloCharacter(post(1, 'a', 1, 1, { tag_string: 'solo 1girl comic' })), null);
@@ -32,8 +32,8 @@ test('a Drive file is named by its Danbooru post, or else by exactly one name in
   assert.equal(identify(file('1', 'Shorekeeper (Wuthering Waves).png'), characters).name, 'Shorekeeper');
   assert.equal(identify(file('1', 'Shorekeeper e Phrolova.png'), characters), null);
   assert.equal(identify(file('1', '1_p0.png'), characters, { entry: { labels: [{ text: 'Phrolova (Wuthering Waves)' }], tags: [] } }).name, 'Phrolova');
-  assert.equal(identify(file('1', 'Phrolova.png'), characters, { entry: { tags: [{ tag: 'R-18' }] } }), null);
-  assert.equal(identify(file('1', 'Phrolova.png'), characters, { post: post(5, 'phrolova_(wuthering_waves)', 1, 1, { rating: 'e' }) }), null);
+  assert.equal(identify(file('1', 'Phrolova.png'), characters, { entry: { tags: [{ tag: 'R-18' }] } }).name, 'Phrolova');
+  assert.equal(identify(file('1', 'Phrolova.png'), characters, { post: post(5, 'phrolova_(wuthering_waves)', 1, 1, { rating: 'e' }) }).name, 'Phrolova');
 });
 
 test('each device gets its own shape, the Danbooru favorite first, and favorites lead the order', () => {
@@ -65,4 +65,47 @@ test('the server lists characters and describes posts, and refuses anything else
   assert.equal(described.posts[0].rating, 'g');
   assert.equal(asked.at(-1), 'id:5');
   assert.equal((await run({ mode: 'wallpaper-posts', ids: ['5 rating:e'] })).status, 400);
+});
+
+test('owned sources with adult markers and unknown classifications remain eligible for manual curation', () => {
+  const local = new Blob(['synthetic-owned-bytes'], { type: 'image/png' });
+  const records = [
+    { ...file('1', 'Phrolova.png', 1080, 1920), folder: 'Illusts/R18+/Artist', source: 'drive', account: 'synthetic' },
+    { ...file('2', 'Phrolova danbooru-7.jpg', 1080, 1920), source: 'drive', account: 'synthetic' },
+    { ...file('3', 'Phrolova.png', 1080, 1920), source: 'local', file: local },
+    { ...file('4', '123456_p0.png', 2560, 1600), source: 'local', file: local },
+    { ...file('5', 'danbooru-8.jpg', 1080, 1920), source: 'drive', account: 'synthetic' },
+  ];
+  const pixivMetadata = new Map([['123456', { tags: [{ tag: 'Phrolova' }, { tag: 'R-18' }], rating: 'R18' }]]);
+  const posts = new Map([['8', post(8, 'phrolova_(wuthering_waves)', 1, 1, { rating: 'e', file_url: 'https://example.invalid/not-owned.png' })]]);
+  const { groups } = candidates(records, characters, { posts, pixivMetadata });
+  const phone = groups.phone.get('Phrolova');
+  assert.deepEqual(new Map(phone.map(item => [item.id, item.rating])), new Map([['1', 'adult'], ['2', 'unknown'], ['3', 'unknown'], ['5', 'adult']]));
+  assert.strictEqual(phone.find(item => item.id === '3').file, local);
+  assert.equal(groups.tablet.get('Phrolova')[0].rating, 'adult');
+  assert.ok(phone.every(item => !('file_url' in item) && !('preview_file_url' in item)));
+  assert.equal(classification(records[0], { pixiv: { rating: 'general' } }), 'adult');
+  assert.equal(classification(records[2], { pixiv: { rating: null } }), 'unknown');
+});
+
+test('Pixiv metadata endpoint needs no Drive and returns no provider image URLs or bytes', async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  const asked = [];
+  globalThis.fetch = async url => {
+    asked.push(String(url));
+    return new Response(JSON.stringify({ error: false, body: {
+      id: '123456', xRestrict: 1, tags: { tags: [{ tag: 'Phrolova' }, { tag: 'R-18' }] },
+      urls: { original: 'https://i.pximg.net/original/not-owned.png' },
+    } }), { headers: { 'Content-Type': 'application/json' } });
+  };
+  const run = body => irisRequest(new Request('https://olympus.test/api/rhea/iris', { method: 'POST',
+    headers: { Origin: 'https://olympus.test', 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  { sub: 'owner', secret: 'x'.repeat(40) });
+  const response = await run({ mode: 'wallpaper-pixiv', id: '123456' });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { id: '123456', tags: [{ tag: 'Phrolova' }, { tag: 'R-18' }], rating: 'R18' });
+  assert.deepEqual(asked, ['https://www.pixiv.net/ajax/illust/123456']);
+  assert.equal((await run({ mode: 'wallpaper-pixiv', id: 'https://example.invalid/image.png' })).status, 400);
+  assert.equal(asked.length, 1);
 });
