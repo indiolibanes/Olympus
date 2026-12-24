@@ -38,6 +38,7 @@ class IrisActivity : ModuleScreen() {
     private var deleted = false
     private var awaitingSave = emptyList<IrisItem>()
     private var finishedSeen = 0
+    private var comparison: Comparison? = null
     private val tiles = mutableMapOf<String, Pair<View, TextView>>()
     private lateinit var field: EditText
     private lateinit var options: LinearLayout
@@ -56,6 +57,7 @@ class IrisActivity : ModuleScreen() {
         hideAi = preferences.getBoolean("hide-ai", false)
 
         body.alphaAdd(alphaChips(listOf(
+            alphaChip("Comparar artista", false, ::askArtist),
             alphaChip("Biblioteca local", false) {
                 startActivity(Intent(this, ShaftMigrationActivity::class.java).putExtra("iris-theme", true))
             },
@@ -144,7 +146,210 @@ class IrisActivity : ModuleScreen() {
         }
         getSystemService(android.view.inputmethod.InputMethodManager::class.java)
             .hideSoftInputFromWindow(field.windowToken, 0)
+        comparison = null
         work("Lendo a fonte…", replace = true) { read(address, null) }
+    }
+
+    private class WorkQueue(val ids: List<String>)
+
+    /** The outcome of a comparison, kept above the list of what is missing. */
+    private class Comparison(val name: String, val query: ArtistQuery, val gap: ArtistGap, val notes: List<String>,
+        val missingPosts: List<IrisItem> = emptyList(), val newerPosts: List<IrisItem> = emptyList())
+
+    private fun askArtist() {
+        artistQuery(field.text.toString())?.let { compare(it); return }
+        val input = alphaField("Link do artista, ID do Pixiv ou tag do Danbooru").apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        AlertDialog.Builder(this).setTitle("Comparar artista")
+            .setMessage("Confiro o que você já tem no Drive e no celular e mostro só o que falta.")
+            .setView(LinearLayout(this).apply {
+                setPadding(alphaDp(20), 0, alphaDp(20), 0)
+                addView(input, LinearLayout.LayoutParams(-1, -2))
+            })
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Comparar") { _, _ ->
+                val query = artistQuery(input.text.toString())
+                if (query == null) say("Não reconheci o artista. Use o link do perfil, o ID do Pixiv ou a tag do Danbooru.")
+                else compare(query)
+            }.show()
+    }
+
+    /** Folders the person already granted: the download destination and the organized library. */
+    private fun phoneTrees(): List<Uri> {
+        val shaft = getSharedPreferences("shaft", Context.MODE_PRIVATE)
+        val readable = contentResolver.persistedUriPermissions.filter { it.isReadPermission }.map { it.uri }.toSet()
+        return listOfNotNull(preferences.getString("destination", null), shaft.getString("folder", null),
+            shaft.getString("pictures", null)).distinct().map(Uri::parse).filter { it in readable }
+    }
+
+    private fun compare(query: ArtistQuery) {
+        getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            .hideSoftInputFromWindow(field.windowToken, 0)
+        work("Comparando o artista…", replace = true) {
+            val api = source ?: return@work
+            comparison = null
+            url = ""
+            items = emptyList()
+            next = null
+            selected.clear()
+            renderResults(animate = false)
+            if (query.platform == ArtistPlatform.PIXIV) comparePixiv(api, query) else compareBooru(api, query)
+        }
+    }
+
+    private suspend fun keptOnDrive(pixiv: String?, names: Set<String>, notes: MutableList<String>): List<DriveItem> {
+        val target = drive ?: return emptyList()
+        say("Conferindo o Drive…")
+        return try {
+            IrisDrive(target).kept(pixiv, names)
+        } catch (error: IOException) {
+            notes += "O Drive não foi conferido: " + (error.message ?: "sem resposta") +
+                " A lista abaixo considera só o celular."
+            emptyList()
+        }
+    }
+
+    private suspend fun keptOnPhone(notes: MutableList<String>): List<PhoneFile> {
+        say("Conferindo o celular…")
+        val trees = phoneTrees()
+        if (trees.isEmpty()) {
+            notes += "Nenhuma pasta do celular liberada: escolha a pasta na Biblioteca local para conferi-la."
+            return emptyList()
+        }
+        val (files, unreadable) = phoneImages(this, trees)
+        if (unreadable > 0) notes += counted(unreadable, "pasta do celular não pôde ser lida.",
+            "pastas do celular não puderam ser lidas.")
+        return files
+    }
+
+    private suspend fun comparePixiv(api: IrisSource, query: ArtistQuery) {
+        say("Lendo as obras no Pixiv…")
+        val (name, works) = api.pixivWorks(query.key)
+        val notes = mutableListOf<String>()
+        val onDrive = keptOnDrive(query.key, emptySet(), notes)
+        val onPhone = keptOnPhone(notes)
+        val gap = pixivGap(works, onDrive.map { it.name }, onPhone.map { it.name })
+        notes += "Confiro pelo número da obra no nome do arquivo; basta uma página para contar. " +
+            "Obras +18 podem não aparecer na lista pública do Pixiv."
+        comparison = Comparison(name.ifEmpty { "Artista ${query.key}" }, query, gap, notes)
+        url = query.address
+        label = "Pixiv · " + (name.ifEmpty { query.key })
+        omitted = 0
+        say("")
+        renderResults(animate = false)
+    }
+
+    private suspend fun compareBooru(api: IrisSource, query: ArtistQuery) {
+        val posts = mutableListOf<IrisItem>()
+        var before: Any? = null
+        var filtered = 0
+        var pages = 0
+        var name = ""
+        do {
+            say("Lendo as obras no Danbooru… ${posts.size}")
+            val page = api.scan(query.address, before, hideAdult, hideAi, deleted)
+            posts += page.items
+            filtered += page.omitted
+            name = page.label.substringAfter("· ", name)
+            before = page.next
+            pages++
+        } while (before != null && pages < 25)
+        val notes = mutableListOf<String>()
+        val artists = posts.flatMap { post -> post.artists.map { it.name } }.groupingBy { it }.eachCount()
+        // Collaborations list other artists too; only the one present in most posts is this profile.
+        val artist = setOfNotNull(artists.maxByOrNull { it.value }?.key)
+        val onDrive = keptOnDrive(null, artist, notes)
+        val onPhone = keptOnPhone(notes)
+        say("Conferindo os arquivos…")
+        val byName = BooruOwned(onPhone.map { it.name }, emptyList())
+        val sizes = posts.filterNot { byName.has(it.postId, it.md5) }.mapNotNull { it.size.takeIf { size -> size > 0 } }.toSet()
+        val inPhone = BooruOwned(onPhone.map { it.name }, phoneHashes(this, onPhone, sizes))
+        val inDrive = BooruOwned(onDrive.map { it.name }, onDrive.mapNotNull { it.md5 })
+        val distinct = posts.distinctBy { it.historyKey }
+        val missing = distinct.filterNot { inDrive.has(it.postId, it.md5) || inPhone.has(it.postId, it.md5) }
+        val latest = distinct.filterNot { it in missing }.maxOfOrNull { it.postId }
+        val newer = if (latest == null) missing else missing.filter { it.postId > latest }
+        val gap = ArtistGap(distinct.size, distinct.count { inDrive.has(it.postId, it.md5) },
+            distinct.count { inPhone.has(it.postId, it.md5) }, missing.map { it.historyKey }, newer.map { it.historyKey })
+        notes += "Confiro pelo número do post e pelo MD5, mesmo com o arquivo renomeado."
+        if (before != null) notes += "Conferi apenas os ${distinct.size} posts mais recentes."
+        if (filtered > 0) notes += "$filtered posts ficaram fora pelos filtros ou pela fonte."
+        comparison = Comparison(name.replace('_', ' ').ifEmpty { "Artista" }, query, gap, notes, missing, newer)
+        url = query.address
+        label = "Danbooru · $name"
+        omitted = 0
+        say("")
+        renderResults(animate = false)
+    }
+
+    private fun showMissing(found: Comparison, onlyNewer: Boolean) {
+        selected.clear()
+        items = emptyList()
+        next = null
+        omitted = 0
+        if (found.query.platform == ArtistPlatform.DANBOORU) {
+            items = if (onlyNewer) found.newerPosts else found.missingPosts
+            renderResults(animate = true)
+        } else {
+            val queue = WorkQueue(if (onlyNewer) found.gap.newer else found.gap.missing)
+            work("Buscando o que falta…", replace = true) { readQueue(queue) }
+        }
+    }
+
+    /** Pixiv is read work by work, a few at a time, so the list grows only when asked. */
+    private suspend fun readQueue(queue: WorkQueue) {
+        val api = source ?: return
+        val batch = queue.ids.take(WORKS_PER_STEP)
+        var done = 0
+        val found = mutableListOf<IrisItem>()
+        try {
+            for (id in batch) {
+                say("Buscando o que falta… ${done + 1} de ${batch.size}")
+                try {
+                    val page = api.scan("https://www.pixiv.net/artworks/$id", null, hideAdult, hideAi, deleted)
+                    found += page.items
+                    if (page.items.isEmpty()) omitted++
+                } catch (error: NativeApiError) {
+                    if (error.status != 403 && error.status != 404) throw error
+                    omitted++
+                }
+                done++
+            }
+        } finally {
+            items = (items + found).distinctBy { it.historyKey }
+            val rest = queue.ids.drop(done)
+            next = if (rest.isEmpty()) null else WorkQueue(rest)
+            renderResults(animate = false)
+        }
+        say("")
+    }
+
+    private fun comparisonPanel(found: Comparison): View {
+        val panel = alphaPanel(14)
+        val gap = found.gap
+        panel.addView(alphaText(found.query.platform.label + " · " + found.name, 17, weight = true).apply { alphaHeading() })
+        val facts = listOf("Na fonte" to gap.total, "No Drive" to gap.onDrive, "No celular" to gap.onPhone,
+            "Faltam" to gap.missing.size)
+        for ((name, value) in facts) panel.alphaAdd(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(alphaText(name, 14, alphaSkin().muted), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(alphaText(value.toString(), 16, weight = true))
+        }, 4)
+        if (gap.missing.isEmpty()) {
+            panel.alphaAdd(alphaText("✓ Você já tem tudo o que a fonte mostra.", 14, DONE_TONE, weight = true), 10)
+        } else {
+            if (gap.newer.isNotEmpty() && gap.newer.size < gap.missing.size) {
+                panel.alphaAdd(alphaButton("Ver as novas (${gap.newer.size})", primary = true) { showMissing(found, true) }, 10)
+                panel.alphaAdd(alphaButton("Ver tudo que falta (${gap.missing.size})") { showMissing(found, false) }, 8)
+            } else {
+                panel.alphaAdd(alphaButton("Ver o que falta (${gap.missing.size})", primary = true) {
+                    showMissing(found, false)
+                }, 10)
+            }
+        }
+        for (note in found.notes) panel.alphaAdd(alphaText(note, 12, alphaSkin().muted), 8)
+        return panel
     }
 
     private suspend fun read(address: String, before: Any?) {
@@ -170,6 +375,8 @@ class IrisActivity : ModuleScreen() {
         results.removeAllViews()
         renderActions()
         if (url.isEmpty()) return
+        comparison?.let { results.alphaAdd(comparisonPanel(it), 8) }
+        if (comparison != null && items.isEmpty() && next == null && omitted == 0) return
         results.alphaAdd(alphaText(label, 19, weight = true).apply { alphaHeading() }, 8)
         results.alphaAdd(alphaText(images(items.size) + if (omitted > 0) " · $omitted fora pelos filtros ou pela fonte" else "",
             13, alphaSkin().muted), 2)
@@ -180,7 +387,10 @@ class IrisActivity : ModuleScreen() {
             results.alphaAdd(tile, 8)
         }
         next?.let { marker ->
-            results.alphaAdd(alphaButton("Carregar mais") { work("Lendo mais…") { read(url, marker) } }, 14)
+            val more = if (marker is WorkQueue) "Carregar mais (${marker.ids.size} obras)" else "Carregar mais"
+            results.alphaAdd(alphaButton(more) {
+                work("Lendo mais…") { if (marker is WorkQueue) readQueue(marker) else read(url, marker) }
+            }, 14)
         }
         if (animate) alphaCascade(views.take(12), 35L)
     }
@@ -355,6 +565,14 @@ class IrisActivity : ModuleScreen() {
             choices += "Salvar no celular" to { save(listOf(item)) }
             if (item.archivable) choices += "Enviar ao Drive" to { send(listOf(item)) }
             choices += "Identificar personagem" to { identify(item) }
+            item.artists.singleOrNull()?.let { artist ->
+                val query = when (item.platform) {
+                    "pixiv" -> artistQuery(artist.id)
+                    "danbooru" -> artistQuery(artist.name)
+                    else -> null
+                }
+                if (query != null) choices += "Comparar este artista" to { compare(query) }
+            }
             if (canFavorite && item.platform == "danbooru") choices += "Favoritar no Danbooru" to { favorite(item) }
         }
         if (item.page.startsWith("https://")) choices += "Abrir a página original" to { openExternalBrowser(Uri.parse(item.page)) }
@@ -460,6 +678,7 @@ class IrisActivity : ModuleScreen() {
 
     private companion object {
         const val PICK_FOLDER = 501
+        const val WORKS_PER_STEP = 8
         val DRIVE_TONE = 0xFF7FB2FF.toInt()
         val WARN_TONE = 0xFFF6CB73.toInt()
         val DONE_TONE = 0xFF8FE0A0.toInt()

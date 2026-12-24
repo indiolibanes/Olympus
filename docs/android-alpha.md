@@ -7,7 +7,7 @@ The Olympus Android alpha prioritizes native tools while keeping explicit access
 | Local library and Shaft | Android Storage Access Framework, on-device artist organization and Drive comparison |
 | Google Drive | Native browsing with folder cards and file thumbnails, views, search, upload, download and rename |
 | Drive catalog | Native thumbnail grid of every image, over the full Drive connection that exists once the Google account is linked |
-| Íris | Native gallery reading, selection, save to the device or to the artist folder in Drive, identification; ZIPs and followed lists stay hosted |
+| Íris | Native gallery reading, selection, save to the device or to the artist folder in Drive, identification; artist comparison (what the source has against Drive and phone, offering only what is missing); ZIPs and followed lists stay hosted |
 | Arca | Native vault: the same PBKDF2 and AES-256-GCM format as the web, encrypted and decrypted on the device |
 | Cloud (Nuvem) | Native folders, search, upload, download and removal through the workspace connector |
 | MCP connections | Native list per assistant and device, with local names and revocation; authorization starts in the browser |
