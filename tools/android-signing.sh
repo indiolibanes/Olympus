@@ -10,6 +10,12 @@ store="$dir/olympus.keystore"
 command -v keytool >/dev/null || { echo "Install a JDK first (keytool is missing)."; exit 1; }
 command -v gh >/dev/null || { echo "Install the GitHub CLI first (gh is missing)."; exit 1; }
 
+# A Codespace's built-in token cannot write secrets; sign in with your own account there.
+if [ -n "${CODESPACES:-}" ]; then
+  unset GITHUB_TOKEN GH_TOKEN
+  gh auth status >/dev/null 2>&1 || gh auth login --hostname github.com --web --scopes repo
+fi
+
 mkdir -p "$dir" && chmod 700 "$dir"
 if [ -f "$store" ]; then
   echo "Reusing the existing key at $store."
