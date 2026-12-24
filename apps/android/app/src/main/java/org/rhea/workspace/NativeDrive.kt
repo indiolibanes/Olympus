@@ -247,7 +247,8 @@ internal object CloudLibraryWork {
         return confirmed
     }
 
-    private suspend fun everything(drive: NativeDrive, account: String?, folder: String = "root", search: String = ""): DriveListing {
+    private suspend fun everything(drive: NativeDrive, account: String?, folder: String = "root", search: String = "",
+        kind: String = ""): DriveListing {
         val files = mutableListOf<DriveItem>()
         val pages = mutableSetOf<String>()
         var page = ""
@@ -256,7 +257,7 @@ internal object CloudLibraryWork {
         do {
             if (pause.get()) throw IOException("Comparação pausada.")
             if (!pages.add(page)) throw IOException("O Drive repetiu uma página.")
-            checked = drive.listing(folder, search, page = page)
+            checked = drive.listing(folder, search, page = page, kind = kind)
             if (!checked.connected) throw IOException("Reconecte sua conta Google.")
             if (expected != null && expected != checked.account) throw IOException("A conta mudou durante a leitura.")
             expected = checked.account
@@ -269,17 +270,37 @@ internal object CloudLibraryWork {
     private fun child(listing: DriveListing, name: String): DriveItem? =
         listing.files.filter { it.folder && it.name.equals(name, ignoreCase = true) }.singleOrNull()
 
-    /** The single Illusts/Shaft folder of this account, as organized by the RHEA. */
+    /**
+     * The Illusts/Shaft folder of this account. It walks down from My Drive first and only searches when
+     * the collection lives somewhere else; the error says what was seen, so a different layout is visible.
+     */
     private suspend fun shaftFolder(drive: NativeDrive): Pair<String, DriveListing> {
-        val roots = everything(drive, null, search = "Illusts")
-        val found = roots.files.filter { it.folder && it.name.equals("Illusts", ignoreCase = true) }.mapNotNull { root ->
-            child(everything(drive, roots.account, root.id), "Shaft")
-        }.map { everything(drive, roots.account, it.id) }.filter { child(it, "Illusts") != null }
-        val shaft = found.singleOrNull()
-            ?: throw IOException(if (found.isEmpty()) "Não encontrei Illusts/Shaft/Illusts no Drive."
-                else "Há mais de uma pasta Illusts/Shaft/Illusts no Drive.")
-        return roots.account to shaft
+        var account: String? = null
+        val seen = linkedSetOf<String>()
+        suspend fun folders(folder: String = "root", search: String = "") =
+            everything(drive, account, folder, search, kind = "folder").also { account = it.account }
+        suspend fun shaftIn(illusts: DriveItem): DriveListing? {
+            val inside = folders(illusts.id)
+            seen += inside.files.map { it.name }
+            return folderNamed(inside, "Shaft")?.let { everything(drive, account, it.id) }
+        }
+        val top = folderNamed(folders(), "Illusts")
+        val found = listOfNotNull(top?.let { shaftIn(it) }).ifEmpty {
+            folders(search = "Illusts").files
+                .filter { it.folder && it.id != top?.id && it.name.trim().equals("Illusts", ignoreCase = true) }
+                .mapNotNull { shaftIn(it) }
+        }
+        if (found.size > 1) throw IOException("Há mais de uma pasta Illusts/Shaft no Drive.")
+        val shaft = found.singleOrNull() ?: throw IOException(
+            if (seen.isEmpty()) "Não achei a pasta Illusts no Drive desta conta."
+            else "Não achei Shaft dentro de Illusts. Pastas vistas: ${seen.take(8).joinToString()}.")
+        return requireNotNull(account) to shaft
     }
+
+    /** Artist folders may sit in Shaft/Illusts or straight in Shaft; animations keep their own folder. */
+    private fun shaftBranch(shaft: DriveListing, animation: Boolean): DriveItem? =
+        folderNamed(shaft, if (animation) "Ugoira" else "Illusts")
+            ?: shaft.folder?.takeIf { !animation && shaft.files.any { it.folder && artistId(it.name) != null } }
 
     private fun folderNamed(listing: DriveListing, name: String): DriveItem? {
         val matches = listing.files.filter { it.folder && it.name.trim().equals(name, ignoreCase = true) }
@@ -314,15 +335,15 @@ internal object CloudLibraryWork {
             mutable.update { it.copy(progress = "Lendo a biblioteca do celular") }
             val storage = localStorage(app)
             val local = storage.organized()
-            if (local.isEmpty()) throw IOException("Não há imagens em pastas de artista. Organize e mova antes de comparar.")
+            if (local.isEmpty()) throw IOException("Não achei pastas de artista \"Nome (ID)\" em ${storage.label()}. " +
+                "Organize e mova antes de comparar.")
             val (account, shaft) = shaftFolder(drive)
             val remote = mutableMapOf<Pair<Boolean, String?>, List<RemoteImage>>()
             val branches = mutableMapOf<Boolean, Branch>()
             for (key in local.map(::syncKey).distinct()) {
                 val (animation, artist) = key
-                val name = if (animation) "Ugoira" else "Illusts"
                 // No Ugoira (or Illusts) folder yet only means Drive has nothing of that kind.
-                val branch = branches[animation] ?: folderNamed(shaft, name)?.let { branch(drive, account, it) }
+                val branch = branches[animation] ?: shaftBranch(shaft, animation)?.let { branch(drive, account, it) }
                     ?.also { branches[animation] = it }
                 if (branch == null) {
                     remote[key] = emptyList()
@@ -482,7 +503,7 @@ internal object CloudLibraryWork {
                         val animation = key.first
                         val name = if (animation) "Ugoira" else "Illusts"
                         val branch = branches[animation] ?: branch(drive, account,
-                            folderNamed(shaft, name) ?: createIn(drive, account, shaft.folder?.id
+                            shaftBranch(shaft, animation) ?: createIn(drive, account, shaft.folder?.id
                                 ?: throw IOException("A pasta Illusts/Shaft não está mais no Drive."), name))
                             .also { branches[animation] = it }
                         val existing = branch.artists[key.second].orEmpty()
