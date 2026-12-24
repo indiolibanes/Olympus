@@ -64,8 +64,16 @@ export function names(namespace = 'rhea') {
   const validScope = value => value === scope.read || value === readPropose || value === readOrganize;
   return { namespace, scope, readPropose, readOrganize, validScope,
     withinScope: (value, granted) => validScope(granted) && (value === granted || value === scope.read),
-    publicTool: name => namespace + name.slice(4),
-    internalTool: name => typeof name === 'string' && name.startsWith(namespace + '_') ? 'rhea' + name.slice(namespace.length) : null };
+    publicTool: name => name.startsWith('hyperion_') ? name : namespace + name.slice(4),
+    internalTool: name => {
+      if (typeof name !== 'string') return null;
+      if (name.startsWith('hyperion_')) return name;
+      // Older deployments exposed these two pilot names; keep existing calls working
+      // without advertising redundant tools or changing the OAuth namespace.
+      if (name === namespace + '_full_drive_list') return 'hyperion_list_folder';
+      if (name === namespace + '_full_drive_search') return 'hyperion_search_files';
+      return name.startsWith(namespace + '_') ? 'rhea' + name.slice(namespace.length) : null;
+    } };
 }
 
 export function configuration(env) {
@@ -83,7 +91,7 @@ export function configuration(env) {
           !item.redirects.length || item.redirects.length > 6 || !item.redirects.every(approvedRedirect) ||
           (item.secretHash != null && !secretValue(item.secretHash))) return null;
       clients.set(id, { label: item.label, redirects: item.redirects, secretHash: item.secretHash,
-        provider: ['gpt', 'claude', 'gemini'].includes(item.provider) ? item.provider : null,
+        provider: ['gpt', 'claude', 'gemini', 'antigravity'].includes(item.provider) ? item.provider : null,
         propose: item.propose === true, organize: item.organize === true, loopbackPort: item.loopbackPort === true });
     }
     const namespace = env.RHEA_MCP_NAMESPACE ?? 'rhea';

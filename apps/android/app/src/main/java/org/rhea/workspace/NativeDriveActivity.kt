@@ -2,7 +2,6 @@ package org.rhea.workspace
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -33,6 +32,7 @@ class NativeDriveActivity : Activity() {
     private var authenticating = false
     private var needsAccess = true
     private var organizing = false
+    private var workspaceOnly = false
     private var transferAccount: String? = null
     private var transferFolder: DriveItem? = null
     private var transferFile: DriveItem? = null
@@ -50,6 +50,7 @@ class NativeDriveActivity : Activity() {
         val workspace = configuredWorkspace(this)
         drive = workspace?.let { NativeDrive(applicationContext, it) }
         organizing = intent.getBooleanExtra("organize", false) || savedInstanceState?.getBoolean("organize") == true
+        workspaceOnly = intent.getBooleanExtra("workspace-only", false) || savedInstanceState?.getBoolean("workspace-only") == true
         folder = savedInstanceState?.getString("folder") ?: "root"
         search = savedInstanceState?.getString("search").orEmpty()
         view = savedInstanceState?.getString("view").orEmpty()
@@ -65,7 +66,7 @@ class NativeDriveActivity : Activity() {
 
         val body = alphaRoot()
         alphaBack(body)
-        body.alphaAdd(alphaTitle(if (organizing) "Organizar biblioteca" else "Google Drive"), 16)
+        body.alphaAdd(alphaTitle(if (workspaceOnly) "Conectar workspace" else if (organizing) "Biblioteca na nuvem" else "Google Drive"), 16)
         status = alphaText("", 15, AlphaPalette.muted).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
@@ -90,11 +91,14 @@ class NativeDriveActivity : Activity() {
         body.alphaAdd(find, 10)
         rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.alphaAdd(rows, 12)
+        if (!workspaceOnly) workspace?.let { configured ->
+            body.alphaAdd(alphaButton("Explorador avançado · web") { openWorkspacePage(configured, AlphaDestination.FULL_DRIVE) }, 12)
+        }
         scope.launch {
             var previous: ShaftStage? = null
             CloudLibraryWork.state.collect {
                 renderWork(it)
-                if (it.origin == drive?.workspace?.origin?.toASCIIString() &&
+                if (it.origin == drive?.workspace?.connectionKey &&
                     previous == ShaftStage.MOVING && it.stage == null && connected) refresh()
                 previous = it.stage
             }
@@ -108,6 +112,7 @@ class NativeDriveActivity : Activity() {
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
         out.putBoolean("organize", organizing)
+        out.putBoolean("workspace-only", workspaceOnly)
         out.putString("folder", folder)
         out.putString("search", search)
         out.putString("view", view)
@@ -131,6 +136,7 @@ class NativeDriveActivity : Activity() {
         if (uri.path != "/oauth/callback") return false
         intent.data = null
         load?.cancel()
+        lookingUp = false
         load = scope.launch {
             authenticating = true
             notifyStatus("Concluindo a autorização do workspace…")
@@ -158,13 +164,19 @@ class NativeDriveActivity : Activity() {
         val mode = view
         load?.cancel()
         lookingUp = true
-        notifyStatus("Consultando o Drive…")
+        notifyStatus(if (workspaceOnly) "Verificando a sessão do workspace…" else "Consultando o Drive…")
         load = scope.launch {
             try {
                 needsAccess = !api.access.isConnected()
                 if (needsAccess) {
                     connected = false
-                    notice = "Entre no workspace para consultar o Drive."
+                    notice = if (workspaceOnly) "Autorize este aparelho para acessar o workspace." else "Entre no workspace para consultar o Drive."
+                    return@launch
+                }
+                if (workspaceOnly) {
+                    api.access.verifySession()
+                    connected = false
+                    notice = "Workspace conectado. Volte aos módulos nativos do Olympus."
                     return@launch
                 }
                 val listing = api.listing(parent, term, mode, cursor)
@@ -203,16 +215,19 @@ class NativeDriveActivity : Activity() {
     private fun login() {
         val api = drive ?: return
         load?.cancel()
+        lookingUp = false
         load = scope.launch {
             authenticating = true
             notifyStatus("Preparando o acesso ao workspace…")
             try {
-                browser(api.access.loginUrl())
-                notice = "Conclua o login para voltar à RHEA."
+                notice = if (openExternalBrowser(api.access.loginUrl())) "Conclua o login no navegador; você retornará ao Olympus."
+                    else "Nenhum navegador disponível para autorizar o acesso."
             } catch (error: CancellationException) {
                 throw error
             } catch (error: NativeApiError) {
                 notice = error.message.orEmpty()
+            } catch (error: java.io.IOException) {
+                notice = error.message ?: "Não foi possível conectar ao workspace. Tente novamente."
             } catch (_: Exception) {
                 notice = "A autorização não está disponível. Confira a configuração do Cloudflare Access."
             } finally {
@@ -222,13 +237,6 @@ class NativeDriveActivity : Activity() {
         }
     }
 
-    private fun browser(uri: Uri) {
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
-        } catch (_: ActivityNotFoundException) {
-            notifyStatus("Nenhum navegador disponível para autorizar o acesso.")
-        }
-    }
 
     @Suppress("DEPRECATION")
     private fun pickUpload(parent: DriveItem) {
@@ -273,12 +281,18 @@ class NativeDriveActivity : Activity() {
         if (drive == null) return
         if (lookingUp || authenticating) return
         if (needsAccess) controls.alphaAdd(alphaButton("Entrar no workspace", primary = true, action = ::login))
-        else if (!connected) {
+        else if (workspaceOnly) {
+            controls.alphaAdd(alphaButton("Voltar aos módulos", primary = true) { finish() })
+            controls.alphaAdd(alphaButton("Entrar novamente", action = ::login), 7)
+            return
+        } else if (!connected) {
             controls.alphaAdd(alphaButton("Autorizar Drive completo", primary = true) {
                 AlertDialog.Builder(this).setTitle("Autorizar Drive completo")
                     .setMessage("O Google vai pedir permissão para ler e organizar os arquivos da sua conta. A escolha da pasta para organizar é feita depois, na RHEA.")
                     .setNegativeButton("Cancelar", null).setPositiveButton("Continuar") { _, _ ->
-                        browser(Uri.parse(drive!!.workspace.origin.toASCIIString() + "/api/rhea/mobile-drive-connect"))
+                        if (!openExternalBrowser(Uri.parse(drive!!.workspace.origin.toASCIIString() + drive!!.workspace.apiPath("/api/rhea/mobile-drive-connect")))) {
+                            notifyStatus("Nenhum navegador disponível para autorizar o Drive.")
+                        }
                     }.show()
             })
         }
@@ -360,7 +374,7 @@ class NativeDriveActivity : Activity() {
     private fun renderWork(state: CloudWorkState) {
         work.removeAllViews()
         val api = drive ?: return
-        if (state.origin != api.workspace.origin.toASCIIString()) return
+        if (state.origin != api.workspace.connectionKey) return
         if (state.stage != null) {
             val label = if (state.stage == ShaftStage.CHECKING) "Preparando a prévia"
             else if (state.plan != null) "Movendo imagens" else "Transferindo arquivo"

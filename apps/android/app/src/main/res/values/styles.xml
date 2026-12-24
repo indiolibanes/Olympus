@@ -17,5 +17,38 @@
         <item name="android:colorAccent">#9eecae</item>
         <item name="android:textColorPrimary">#f5fbf4</item>
         <item name="android:textColorSecondary">#c1dcc8</item>
+        <item name="android:windowAnimationStyle">@style/OlympusDialogMotion</item>
+    </style>
+    <style name="RheaAlphaIris" parent="RheaAlpha">
+        <item name="android:windowBackground">#1b102d</item>
+        <item name="android:statusBarColor">#1b102d</item>
+        <item name="android:navigationBarColor">#1b102d</item>
+        <item name="android:colorAccent">#d4b5ff</item>
+        <item name="android:alertDialogTheme">@style/RheaAlphaIrisDialog</item>
+    </style>
+    <style name="RheaAlphaMega" parent="RheaAlpha">
+        <item name="android:windowBackground">#280d17</item>
+        <item name="android:statusBarColor">#280d17</item>
+        <item name="android:navigationBarColor">#280d17</item>
+        <item name="android:colorAccent">#ffb4c4</item>
+        <item name="android:alertDialogTheme">@style/RheaAlphaMegaDialog</item>
+    </style>
+    <style name="RheaAlphaIrisDialog" parent="RheaAlphaDialog">
+        <item name="android:colorBackground">#35224f</item>
+        <item name="android:colorBackgroundFloating">#35224f</item>
+        <item name="android:colorAccent">#d4b5ff</item>
+        <item name="android:textColorPrimary">#fbf5ff</item>
+        <item name="android:textColorSecondary">#e2d2f4</item>
+    </style>
+    <style name="RheaAlphaMegaDialog" parent="RheaAlphaDialog">
+        <item name="android:colorBackground">#4b1c2c</item>
+        <item name="android:colorBackgroundFloating">#4b1c2c</item>
+        <item name="android:colorAccent">#ffb4c4</item>
+        <item name="android:textColorPrimary">#fff4f6</item>
+        <item name="android:textColorSecondary">#f4cdd6</item>
+    </style>
+    <style name="OlympusDialogMotion" parent="android:style/Animation.Dialog">
+        <item name="android:windowEnterAnimation">@anim/olympus_dialog_enter</item>
+        <item name="android:windowExitAnimation">@anim/olympus_dialog_exit</item>
     </style>
 </resources>

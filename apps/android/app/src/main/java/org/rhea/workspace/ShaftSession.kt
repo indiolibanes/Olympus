@@ -13,7 +13,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-internal enum class ShaftStage { CHECKING, MOVING }
+internal enum class ShaftStage { CHECKING, MOVING, RENAMING }
+internal enum class ShaftScanPhase { READING, INDEXING, METADATA, PLANNING }
 
 internal data class ShaftScreenState(
     val stage: ShaftStage? = null,
@@ -23,6 +24,9 @@ internal data class ShaftScreenState(
     val pausing: Boolean = false,
     val leaveAfterPause: Boolean = false,
     val notice: String = "",
+    val phase: ShaftScanPhase = ShaftScanPhase.READING,
+    val found: Int? = null,
+    val permissionLost: Boolean = false,
 )
 
 internal class ShaftSession private constructor(private val app: Context) {
@@ -37,9 +41,13 @@ internal class ShaftSession private constructor(private val app: Context) {
     private val mutable = MutableStateFlow(ShaftScreenState())
     val state = mutable.asStateFlow()
 
+    fun resetSelection() {
+        if (mutable.value.stage == null) mutable.value = ShaftScreenState()
+    }
+
     fun check(uri: Uri) {
         run(ShaftStage.CHECKING) {
-            val scan = ShaftStorage(app, uri).scan(pause::get, ::progress)
+            val scan = ShaftStorage(app, uri).scan(pause::get, ::scanPhase, ::progress)
             mutable.update { it.copy(scan = scan) }
         }
     }
@@ -49,6 +57,19 @@ internal class ShaftSession private constructor(private val app: Context) {
         run(ShaftStage.MOVING) {
             val result = ShaftStorage(app, uri).apply(scan, pause::get, ::progress)
             notice(moveSummary(result.moved, result.conflicts, result.failed, result.paused))
+        }
+    }
+
+    fun rename(uri: Uri) {
+        val scan = mutable.value.scan?.takeIf { it.ready.any { row -> row.name != row.targetName } } ?: return
+        run(ShaftStage.RENAMING) {
+            val result = ShaftStorage(app, uri).renameOnly(scan, pause::get, ::progress)
+            notice(buildString {
+                append(counted(result.moved, "imagem renomeada.", "imagens renomeadas."))
+                if (result.conflicts > 0) append(" ").append(counted(result.conflicts, "conflito ignorado.", "conflitos ignorados."))
+                if (result.failed > 0) append(" ").append(images(result.failed)).append(" não foram renomeadas.")
+                if (result.paused) append(" Renomeação pausada. Verifique novamente para retomar.")
+            })
         }
     }
 
@@ -64,22 +85,24 @@ internal class ShaftSession private constructor(private val app: Context) {
 
     private fun run(stage: ShaftStage, work: suspend () -> Unit) {
         if (mutable.value.stage != null) return
-        val operation = LibraryWork.start(app, "Organizar biblioteca · Shaft", ShaftMigrationActivity::class.java) {
+        val previous = mutable.value
+        pause.set(false)
+        mutable.value = ShaftScreenState(stage = stage)
+        val operation = LibraryWork.start(app, "Organizar biblioteca local", ShaftMigrationActivity::class.java) {
             pause()
         }
         if (operation == null) {
-            notice("Não foi possível iniciar. Volte ao app ou aguarde a operação em andamento.")
+            mutable.value = previous.copy(notice = "Não foi possível iniciar a operação em segundo plano. Volte ao app ou aguarde a operação em andamento.")
             return
         }
-        pause.set(false)
-        mutable.value = ShaftScreenState(stage = stage)
         scope.launch {
             try {
                 work()
             } catch (error: CancellationException) {
                 throw error
             } catch (_: SecurityException) {
-                notice("Selecione Pictures novamente para permitir a leitura e a gravação.")
+                mutable.update { it.copy(permissionLost = true,
+                    notice = "O Android recusou o acesso à pasta. Autorize leitura e gravação novamente.") }
             } catch (error: IllegalArgumentException) {
                 notice(error.message ?: "Verifique a pasta selecionada.")
             } catch (error: IOException) {
@@ -91,6 +114,10 @@ internal class ShaftSession private constructor(private val app: Context) {
                 LibraryWork.finish(operation)
             }
         }
+    }
+
+    private fun scanPhase(phase: ShaftScanPhase, found: Int?) {
+        mutable.update { it.copy(phase = phase, found = found, done = 0, total = 0) }
     }
 
     private fun progress(done: Int, total: Int) {

@@ -164,7 +164,7 @@ export function driveFiles(token, fetcher = fetch, { mcp = false, beforeWrite } 
     if (JSON.stringify(lineage(snapshot)) !== JSON.stringify(lineage(current))) throw absent();
   }
 
-  async function listing({ id = null, page = '', search = '', sort = 'modifiedTime', direction = 'desc', kind = '', sizeSort = false } = {}) {
+  async function listing({ id = null, page = '', search = '', sort = 'modifiedTime', direction = 'desc', kind = '', sizeSort = false, withFolders = false } = {}) {
     if (typeof page !== 'string' || page.length > 2048 || typeof search !== 'string' || search.length > 120 ||
         !orders.has(sort) || !['asc', 'desc'].includes(direction) || !['', 'folder', 'file', 'image', 'video'].includes(kind)) {
       throw new DriveError(400, 'Filtro ou página inválida.');
@@ -174,7 +174,9 @@ export function driveFiles(token, fetcher = fetch, { mcp = false, beforeWrite } 
     const location = await authorize(id, true);
     const { file, chain } = location;
     const conditions = [quote(file.id) + ' in parents', 'trashed = false', 'mimeType != ' + quote(shortcutType)];
-    if (search.trim()) conditions.push('name contains ' + quote(search.trim()));
+    const named = search.trim() && 'name contains ' + quote(search.trim());
+    // A recursive search needs the subfolders too: one query for both keeps the walk within the request budget.
+    if (named) conditions.push(withFolders ? '(' + named + ' or mimeType = ' + quote(folderType) + ')' : named);
     if (kind === 'folder') conditions.push('mimeType = ' + quote(folderType));
     if (kind === 'file') conditions.push('mimeType != ' + quote(folderType));
     if (['image', 'video'].includes(kind)) conditions.push('mimeType contains ' + quote(kind + '/'));

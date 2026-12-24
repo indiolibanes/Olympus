@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="480" height="480" role="img" aria-label="Arca">
+<title>Arca</title>
+<style>
+.d{stroke-dasharray:1 1;animation:draw .9s ease-out .35s backwards}
+.ring{animation:draw 1.2s cubic-bezier(.5,0,.2,1) backwards}
+.lid{animation:lid 4.8s cubic-bezier(.45,0,.25,1) 1.8s infinite}
+.light{transform-origin:50px 46px;opacity:0;animation:light 4.8s ease-out 1.8s infinite}
+.spark{opacity:0;animation:spark 4.8s ease-in-out 1.8s infinite}
+.key{animation:key 4.8s ease 1.8s infinite,in .5s ease-out 1.2s backwards}
+.glow{transform-origin:50px 58px;opacity:0;animation:ign 4.8s ease-out 1.8s infinite}
+.orbit{transform-origin:50px 50px;animation:turn 4.8s cubic-bezier(.45,0,.25,1) 1.8s infinite}
+.dot{opacity:0;animation:dot 4.8s linear 1.8s infinite}
+@keyframes draw{from{stroke-dashoffset:1}}
+@keyframes in{from{opacity:0}}
+@keyframes lid{0%,8%{transform:translateY(0)}18%,40%{transform:translateY(-11px)}47%{transform:translateY(1.5px)}52%,100%{transform:translateY(0)}}
+@keyframes light{0%,10%{opacity:0;transform:scaleX(.3)}22%,38%{opacity:1;transform:scaleX(1)}47%,100%{opacity:0;transform:scaleX(.3)}}
+@keyframes spark{0%,14%{opacity:0;transform:translateY(8px)}24%{opacity:1}42%,100%{opacity:0;transform:translateY(-16px)}}
+@keyframes turn{0%,50%{transform:rotate(0)}82%,100%{transform:rotate(360deg)}}
+@keyframes dot{0%,48%{opacity:0;transform:translateY(0)}52%,80%{opacity:1;transform:translateY(0)}92%{opacity:1;transform:translateY(46px)}94%,100%{opacity:0;transform:translateY(47px)}}
+@keyframes ign{0%,89%{opacity:0;transform:scale(.3)}93%{opacity:1;transform:scale(1.4)}100%{opacity:0;transform:scale(1.8)}}
+@keyframes key{0%,4%{fill:#ffd166}12%,90%{fill:#8d7a4a}93%,100%{fill:#ffd166}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<defs><radialGradient id="g"><stop stop-color="#fff3c4"/><stop offset=".45" stop-color="#ffd166" stop-opacity=".55"/><stop offset="1" stop-color="#ffd166" stop-opacity="0"/></radialGradient></defs>
+<rect width="100" height="100" rx="23" fill="#0a3a3d"/>
+<circle class="d ring" pathLength="1" transform="rotate(-90 50 50)" cx="50" cy="50" r="44" fill="none" stroke="#5fd4c8" stroke-width="3"/>
+<ellipse class="light" cx="50" cy="42" rx="27" ry="13" fill="url(#g)"/>
+<g fill="#ffd166"><circle class="spark" cx="39" cy="42" r="1.8"/><circle class="spark" cx="51" cy="44" r="2.3" style="animation-delay:1.95s"/><circle class="spark" cx="62" cy="41" r="1.5" style="animation-delay:2.1s"/></g>
+<g fill="none" stroke="#eafffb" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round">
+<g class="lid"><path class="d" pathLength="1" d="M23 46V41C23 32.7 29.7 26 38 26H62C70.3 26 77 32.7 77 41V46Z"/><path class="d" pathLength="1" d="M34 27V44M66 27V44"/></g>
+<path class="d" pathLength="1" d="M23 46H77V68C77 70.8 74.8 73 72 73H28C25.2 73 23 70.8 23 68Z"/><path class="d" pathLength="1" d="M34 62V72M66 62V72"/>
+</g>
+<circle class="glow" cx="50" cy="58" r="17" fill="url(#g)"/>
+<g class="key" fill="#ffd166"><circle cx="50" cy="53" r="6"/><polygon points="47,56 53,56 55,66 45,66"/></g>
+<g class="orbit"><circle class="dot" cx="50" cy="6" r="3" fill="#ffd166"/></g>
+</svg>

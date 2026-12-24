@@ -1,6 +1,5 @@
 package org.rhea.workspace
 
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -171,7 +170,7 @@ private fun RheaScreen(incoming: List<Uri>, consumeIncoming: () -> Unit) {
                     Text("Você também pode compartilhar a partir de outro app.",
                         Modifier.padding(top = 5.dp), style = typography.labelMedium, color = colors.muted)
                     OutlinedButton({ context.startActivity(Intent(context, ShaftMigrationActivity::class.java)) }, minimumControl.then(width).fillMaxWidth(),
-                        enabled = !transferring, shape = RheaActionShape) { Text("Organizar pasta do Shaft") }
+                        enabled = !transferring, shape = RheaActionShape) { Text("Organizar ilustrações locais") }
                 }
                 if (transferring) {
                     PrismGlassSurface(colors, glass, Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -220,11 +219,9 @@ private fun RheaScreen(incoming: List<Uri>, consumeIncoming: () -> Unit) {
                 if (BuildConfig.RHEA_WORKSPACE_URL.isNotEmpty()) {
                     TextButton(
                         onClick = {
-                            try {
-                                val workspace = Uri.parse(BuildConfig.RHEA_WORKSPACE_URL)
-                                context.startActivity(Intent(Intent.ACTION_VIEW, workspace))
-                            } catch (_: ActivityNotFoundException) {
-                                notice = "Nenhum navegador está disponível para abrir a RHEA."
+                            val workspace = Uri.parse(BuildConfig.RHEA_WORKSPACE_URL)
+                            if (!context.openExternalBrowser(workspace)) {
+                                notice = "Não foi possível abrir o navegador padrão do Android."
                             }
                         },
                         modifier = minimumControl,

@@ -1114,6 +1114,52 @@ with sync_playwright() as playwright:
     expect(bundle_page.locator("#iris-following-tags > li")).to_have_count(3)
     expect(bundle_page.locator("#iris-following-grid li")).to_have_count(0)
     assert len(drive_uploads) == before + 2
+
+    # One source can be read while the originals of another are still being prepared.
+    parallel_context = browser.new_context(viewport={"width": 390, "height": 844})
+    parallel_context.route("**/api/rhea/status", mock_owner)
+    held_originals = []
+
+    def parallel_iris(route):
+        data = route.request.post_data_json
+        if data["mode"] == "scan":
+            start = 901 if data["url"].endswith("parallel_a") else 911
+            route.fulfill(json={"platform": "danbooru", "label": "Parallel", "next": None,
+                                "items": items(start, start + 2)})
+        elif data["mode"] == "file":
+            held_originals.append(route)
+        else:
+            route.fulfill(json={"ready": True})
+
+    parallel_context.route("**/api/rhea/iris", parallel_iris)
+    parallel = parallel_context.new_page()
+    parallel.goto(base + "/olympus/iris/")
+    parallel_grid = parallel.locator("#iris-grid")
+    parallel.locator("#iris-url").fill("https://danbooru.donmai.us/posts?tags=parallel_a")
+    parallel.locator("#iris-scan").click()
+    parallel.locator("#iris-gallery-title").click()
+    parallel_grid.locator("input[type=checkbox]").first.check()
+    parallel.locator("#iris-rights").check()
+    with parallel.expect_request(lambda request: request.url.endswith("/api/rhea/iris")
+                                 and request.post_data_json.get("mode") == "file"):
+        parallel.locator("#iris-pack").click()
+    expect(parallel.locator("#iris-scan")).to_be_enabled()
+    parallel.locator("#iris-url").fill("https://danbooru.donmai.us/posts?tags=parallel_b")
+    parallel.locator("#iris-scan").click()
+    expect(parallel_grid.locator("li").first).to_contain_text("Illustration 911")
+    parallel_grid.locator("input[type=checkbox]").first.check()
+    parallel.locator("#iris-rights").check()
+    expect(parallel.locator("#iris-pack")).to_be_disabled()
+    expect(parallel.locator("#iris-pack-cancel")).to_be_visible()
+    held_originals.pop().fulfill(content_type="image/png", body=png)
+    expect(parallel.locator("#iris-pack-status")).to_contain_text("ZIP pronto com 1 arquivo")
+    expect(parallel.locator("#iris-pack")).to_be_enabled()
+    with parallel.expect_download() as finished:
+        parallel.locator("#iris-download").click()
+    with ZipFile(finished.value.path()) as archive:
+        names = [row["nome_original"] for row in json.loads(archive.read("origens.json"))["arquivos"]]
+        assert names == ["illustration-901.png"], names
+    parallel_context.close()
     browser.close()
 
 server.shutdown()

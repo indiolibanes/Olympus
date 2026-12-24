@@ -180,8 +180,8 @@ test('code replay, scope widening and a stolen consent fail closed', async t => 
   }
   assert.equal((await refresh({ client_id: 'claude-client' })).status, 400, 'another client cannot redeem this refresh token');
 
-  // A connection request cannot ask for more than read and one extra scope, and unknown scope names are refused.
-  for (const scope of ['rhea:read rhea:propose rhea:organize', 'rhea:organize', 'rhea:read admin', 'relay:read']) {
+  // A connection request must include read, and unknown scope names are refused.
+  for (const scope of ['rhea:read rhea:propose rhea:admin', 'rhea:organize', 'rhea:read admin', 'relay:read']) {
     const prepared = await route(env, 'subject-a', 'mcp-start', { method: 'POST', body: { client: 'chatgpt-client' } });
     assert.equal(prepared.status, 204);
     const denied = await fetchGateway(new Request(origin + '/authorize?' + new URLSearchParams({ response_type: 'code', client_id: 'chatgpt-client',
@@ -234,7 +234,8 @@ test('a deployment that issued relay:* grants keeps that contract and the legacy
   const names = async token => (await (await fetchGateway(rpc('tools/list', {}, token), env)).json()).result.tools.map(tool => tool.name);
   const legacyNames = await names(legacy.access);
   // The legacy grant is not persistent, so the organization tools stay hidden until a durable consent exists.
-  assert.ok(legacyNames.includes('relay_list_folder') && legacyNames.every(name => name.startsWith('relay_')), legacyNames.join());
+  assert.ok(legacyNames.includes('relay_list_folder') && legacyNames.includes('hyperion_connection_status') &&
+    legacyNames.every(name => name.startsWith('relay_') || name === 'hyperion_connection_status'), legacyNames.join());
   const status = await (await call(env, legacy.access, 'relay_connection_status', {}, fetcher)).json();
   assert.equal(status.result.structuredContent.connected, true);
   assert.equal((await call(env, legacy.access, 'rhea_connection_status', {}, fetcher).then(response => response.json())).error.code, -32602);
@@ -333,7 +334,7 @@ test('preparation is limited per Access subject and new grant alerts are visible
   await linked(env);
   const connectA = await connect(env, 'subject-a');
   await tokens(env, connectA);
-  for (let i = 1; i < 12; i++) {
+  for (let i = 1; i < 30; i++) {
     assert.equal((await route(env, 'subject-a', 'mcp-start', { method: 'POST', body: { client: 'chatgpt-client' } })).status, 204);
   }
   assert.equal((await route(env, 'subject-a', 'mcp-start', { method: 'POST', body: { client: 'claude-client' } })).status, 429);

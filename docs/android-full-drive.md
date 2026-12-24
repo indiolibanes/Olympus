@@ -1,52 +1,61 @@
-# Drive completo e biblioteca nativa no Android
+# Full Drive and native Android library
 
-A opção **Organizar biblioteca** oferece dois fluxos. **Neste aparelho · Shaft**
-organiza arquivos no armazenamento do Android. **Google Drive · Arquivos do Pixiv**
-abre o seletor de pastas do Drive, consulta os IDs das obras no Pixiv e prepara
-uma prévia por artista antes de mover. Os destinos são pastas filhas da pasta
-selecionada. O nome de cada arquivo é preservado. Revisões divergentes e
-destinos ocupados são registrados como pendências.
+**Biblioteca local** and **Biblioteca na nuvem** are peer entry points on the
+native home screen. The local organizer uses Android's Storage Access Framework:
+select any accessible folder containing downloaded illustrations. It reads that
+folder's direct files and recognizes supported Pixiv identifiers from filenames;
+only verified metadata is used to normalize manually saved names. It creates
+artist subfolders in the selected directory after the user reviews the plan.
+For compatibility, if the selected folder is the external-storage Pictures
+directory and contains the exact ShaftImages subfolder, the original
+Pictures/ShaftImages → Pictures/Shaft/Illusts/Artist (ID) layout is preserved.
+Rename-only keeps files in the source. The Android provider must grant read/write
+access and support rename or move; OS-restricted roots cannot be selected.
+Unverified pages, ambiguous artists, conflicting names and unsupported operations
+are not forced. This is metadata/filename recognition, not visual similarity or
+cross-provider deduplication.
 
-A RHEA continua a operação quando o app é minimizado e oferece **Pausar**
-na notificação. Ao retomar uma prévia, os arquivos que o Drive já confirmou
-no destino são considerados concluídos. Se o processo for encerrado, gere
-uma nova prévia. A autoria conhecida fica no cache local. Android 15 e
-posteriores podem impor um limite de tempo ao serviço de transferência.
+**Biblioteca na nuvem** opens the native full Drive organizer and previews the
+destination artist subfolders inside the selected Drive folder. The native
+explorer also supports listing, search, uploads and downloads. It needs an
+independent native Access session and a separately authorized Google account.
+The scoped Olympus/RHEA and read-only MCP Hyperion permissions remain unchanged.
 
-## Preparar a implantação
+Background work can continue through the foreground service. Use **Pausar**
+in the notification, then regenerate a preview to resume after interruption.
+Android 15 and later can limit foreground data-sync time.
 
-1. Atualize as Pages Functions que servem o domínio do workspace.
-2. Aplique `apps/web/mcp-gateway/0006_full_drive_links.sql` no D1 vinculado como
-   `RHEA_MCP_DB`. A conexão ampla usa sua própria tabela de credenciais e
-   mantém o vínculo existente de `drive.file` disponível para o workspace
-   e o MCP.
-3. Configure um cliente OAuth web do Google separado do cliente da pasta de
-   trabalho. Cadastre exatamente `https://SEU-WORKSPACE/api/rhea/mobile-drive-callback`
-   como URI de retorno. Use os segredos `RHEA_FULL_DRIVE_CLIENT_ID` e
-   `RHEA_FULL_DRIVE_CLIENT_SECRET` nas Pages Functions e habilite a opção
-   `RHEA_FULL_DRIVE=true` no ambiente protegido. O escopo
-   `https://www.googleapis.com/auth/drive` é restrito no Google e exige
-   consentimento separado. Confira os requisitos aplicáveis ao público
-   da implantação antes de disponibilizá-la.
-4. No aplicativo Cloudflare Access que protege o workspace, habilite
+## Deployment prerequisites
+
+1. Deploy the workspace Pages Functions.
+2. Apply `apps/web/mcp-gateway/0006_full_drive_links.sql` to the bound
+   `RHEA_MCP_DB`. The full Drive link has separate credentials from the
+   existing folder-scoped `drive.file` and MCP links.
+3. Use a separate Google web OAuth client. Register
+   `https://YOUR-WORKSPACE/api/rhea/mobile-drive-callback` exactly.
+   Configure `RHEA_FULL_DRIVE_CLIENT_ID`, `RHEA_FULL_DRIVE_CLIENT_SECRET`
+   and `RHEA_FULL_DRIVE=true` in the protected environment. The Google
+   `https://www.googleapis.com/auth/drive` scope requires separate consent.
+4. In the workspace's Cloudflare Access application enable
    [Managed OAuth](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/)
-   e autorize registro dinâmico de cliente público com a URI de retorno exata
-   `org.rhea.workspace:/oauth/callback`. O app Android usa Authorization Code
-   com PKCE e envia somente o token do Cloudflare Access ao workspace. A API
-   continua validando a asserção, a audiência, o host e a branch. A sessão
-   Google permanece no backend, vinculada ao sujeito do Access.
-5. No app, abra **Google Drive**, autentique no workspace e toque em
-   **Autorizar Drive completo**. Depois de retornar ao Android, confira qual
-   conta foi conectada. Teste o organizador numa pasta com algumas imagens
-   copiadas antes de aplicá-lo à biblioteca inteira.
+   with public dynamic client registration and the exact redirect URI
+   `org.rhea.workspace:/oauth/callback`. Keep loopback/localhost registration
+   disabled unless separately required. Preserve the existing Access policies.
+   The Android client uses authorization code + PKCE and stores its session in
+   Android Keystore-backed encrypted storage; browser cookies and Google secrets
+   are never copied into the APK. Managed OAuth alters non-browser 401 behavior,
+   so do not enable it on an application that owns a conflicting OAuth server.
+5. In the Android home screen choose **Entrar no workspace**. Complete the
+   system-browser identity login and return to Olympus. Workspace authorization
+   alone does not grant full Drive access. For the Drive organizer navigate to
+   **Biblioteca na nuvem** and separately consent to the Google connection.
+   Try a small folder of copied synthetic files before organizing a real collection.
 
-A tela nativa permite navegar em Meu Drive, arquivos compartilhados e drives
-compartilhados, buscar nomes, enviar arquivos e salvar cópias de arquivos
-baixáveis. O Google continua determinando a permissão efetiva sobre cada
-recurso. O cliente do MCP continua limitado ao escopo e à pasta de trabalho
-já autorizados.
+The native Íris view uses a translucent violet gradient and exposes both local
+organization and online discovery. Telegram, image catalog and MCP also have
+native query screens. Advanced hosted-only actions are explicitly labeled as
+web actions. The initial browser consent is necessary for secure OAuth; routine
+native actions use the API instead of a browser page.
 
-Os módulos Telegram, Íris, Catálogo do Drive e Conexões MCP têm telas nativas de
-consulta. Tarefas avançadas desses módulos continuam acessíveis em **Área de
-trabalho web**. O explorador nativo do MEGA decifra nomes no aparelho e usa o
-aplicativo ou site do MEGA somente ao abrir um arquivo explicitamente.
+No changes to the RHEA-scoped folder or Hyperion's distinct MCP read-only grant
+are implied by this Android UI update.

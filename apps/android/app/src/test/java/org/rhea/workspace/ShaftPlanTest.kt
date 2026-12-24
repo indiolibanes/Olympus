@@ -68,4 +68,65 @@ class ShaftPlanTest {
         assertEquals(listOf(ShaftDisposition.COLLISION, ShaftDisposition.COLLISION), plan.map(ShaftEntry::disposition))
         assertEquals("Auteur _ _ Studio (42)", plan.first().folder)
     }
+    @Test
+    fun extractsManualArtworkIdInsteadOfDownloadDateOrTime() {
+        assertEquals("90000001", artworkId("illust_90000001_20260101_120000.jpg"))
+        assertEquals("90000001", artworkId("illust_90000001_p3_20260101_120000.PNG"))
+        assertNull(artworkId("illust_90000001_bad_120000.jpg"))
+        assertNull(artworkId("illust_90000001_20260101_120000.txt"))
+    }
+
+    @Test
+    fun normalizesOnlyVerifiedAndUnambiguousPages() {
+        val index = ShaftIndex(emptyMap(), emptyMap(), emptyMap())
+        val names = listOf("illust_90000001_20260101_120000.jpg",
+            "illust_90000002_20260101_120000.jpg",
+            "illust_90000002_p1_20260101_120002.jpg",
+            "illust_90000002_p9_20260101_120003.jpg",
+            "illust_90000003_20260101_120004.jpg",
+            "illust_90000004_20260101_120005.jpg",
+            "Already named 90000005 p0.png")
+        val authors = mapOf(
+            "90000001" to PixivArtist("42", "Author", "Obra: céu", 1),
+            "90000002" to PixivArtist("42", "Author", "Páginas", 2),
+            "90000003" to PixivArtist("42", "Author"),
+            "90000005" to PixivArtist("42", "Author", "New title", 1))
+        val plan = planShaftFiles(names, index, authors, setOf("90000004"), normalizeManual = true)
+        assertEquals(listOf(ShaftDisposition.READY, ShaftDisposition.PAGE_UNCERTAIN,
+            ShaftDisposition.READY, ShaftDisposition.PAGE_UNCERTAIN, ShaftDisposition.PENDING,
+            ShaftDisposition.UNAVAILABLE, ShaftDisposition.READY), plan.map(ShaftEntry::disposition))
+        assertEquals("Obra_ céu 90000001 p0.jpg", plan[0].targetName)
+        assertEquals("Páginas 90000002 p1.jpg", plan[2].targetName)
+        assertEquals(names.last(), plan.last().targetName)
+        assertEquals("Author (42)", plan[0].folder)
+    }
+
+    @Test
+    fun refusesNormalizedClashesAndConflictingArtists() {
+        val names = listOf("illust_90000001_20260101_120000.jpg",
+            "illust_90000001_20260101_120001.jpg", "illust_90000002_20260101_120002.jpg",
+            "illust_90000003_20260101_120003.jpg", "Obra 90000003 p0.JPG",
+            "illust_90000004_20260101_120004.jpg")
+        val authors = (1..4).associate { (90000000 + it).toString() to PixivArtist("42", "Author", "Obra", 1) }
+        val index = ShaftIndex(mapOf("42" to listOf("Author (42)"), "43" to listOf("Other (43)")),
+            mapOf("Author (42)" to setOf("obra 90000002 p0.jpg")),
+            mapOf("90000004" to setOf("43")))
+        val plan = planShaftFiles(names, index, authors, emptySet(), normalizeManual = true)
+        assertEquals(listOf(ShaftDisposition.COLLISION, ShaftDisposition.COLLISION,
+            ShaftDisposition.COLLISION, ShaftDisposition.COLLISION, ShaftDisposition.READY,
+            ShaftDisposition.AMBIGUOUS), plan.map(ShaftEntry::disposition))
+    }
+
+    @Test
+    fun plans7341SyntheticManualNames() {
+        val names = (0 until 7341).map { "illust_${90000000 + it}_20260101_120000.jpg" }
+        val authors = (0 until 7341).associate { (90000000 + it).toString() to
+            PixivArtist((1000 + it % 120).toString(), "Author ${it % 120}", "Obra", 1) }
+        val plan = planShaftFiles(names, ShaftIndex(emptyMap(), emptyMap(), emptyMap()),
+            authors, emptySet(), normalizeManual = true)
+        assertEquals(7341, plan.count { it.disposition == ShaftDisposition.READY })
+        assertEquals(7341, plan.map(ShaftEntry::targetName).distinct().size)
+        assertEquals("Obra 90000000 p0.jpg", plan.first().targetName)
+        assertEquals(names, plan.map(ShaftEntry::name))
+    }
 }

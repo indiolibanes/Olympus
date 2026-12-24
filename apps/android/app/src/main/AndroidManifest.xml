@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <application android:label="RHEA" android:theme="@style/RheaWindow" android:icon="@drawable/rhea_original"
+    <application android:label="Olympus" android:theme="@style/RheaWindow" android:icon="@drawable/olympus_original"
         android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction" android:usesCleartextTraffic="false">
         <activity android:name=".AlphaHomeActivity" android:exported="true"
             android:theme="@style/RheaAlpha">
@@ -31,7 +31,7 @@
             android:enableOnBackInvokedCallback="true"
             android:theme="@style/RheaAlpha" />
         <activity android:name=".LibraryChooserActivity" android:exported="false" android:theme="@style/RheaAlpha" />
-        <activity android:name=".NativeMegaActivity" android:exported="false" android:theme="@style/RheaAlpha" />
+        <activity android:name=".NativeMegaActivity" android:exported="false" android:theme="@style/RheaAlphaMega" />
         <activity android:name=".NativeModuleActivity" android:exported="false" android:theme="@style/RheaAlpha" />
         <activity android:name=".NativeDriveActivity" android:exported="true"
             android:launchMode="singleTop" android:theme="@style/RheaAlpha">

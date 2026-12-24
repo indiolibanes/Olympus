@@ -10,7 +10,10 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.view.View
 import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
 import android.widget.Toast
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -31,6 +34,11 @@ class AlphaFilesActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("alpha-files", Context.MODE_PRIVATE) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var list: LinearLayout
+    private lateinit var status: TextView
+    private lateinit var progress: ProgressBar
+    private lateinit var selectButton: TextView
+    private var reading = false
+    private var picking = false
     private var links = emptyList<FileLink>()
     private var received = emptyList<FileLink>()
     private var pendingCopy: Uri? = null
@@ -38,14 +46,26 @@ class AlphaFilesActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        links = readLinks()
+        val remembered = readLinks()
+        val authorized = runCatching {
+            contentResolver.persistedUriPermissions.filter { it.isReadPermission }.map { it.uri }.toSet()
+        }.getOrNull()
+        links = if (authorized == null) emptyList() else remembered.filter { it.uri in authorized }
         pendingCopy = savedInstanceState?.getString("copy-source")?.let(Uri::parse)
         val body = alphaRoot()
         alphaBack(body)
         body.alphaAdd(alphaTitle("Arquivos locais"), 16)
         body.alphaAdd(alphaText("Abra ou compartilhe arquivos com o seletor do Android. Os atalhos apontam para os arquivos originais.",
             15, AlphaPalette.muted), 7)
-        body.alphaAdd(alphaButton("Selecionar arquivos", primary = true, action = ::pick), 16)
+        selectButton = alphaButton("Selecionar arquivos", primary = true, action = ::pick)
+        body.alphaAdd(selectButton, 16)
+        val initialStatus = if (links.size < remembered.size) "Alguns atalhos perderam a autorização salva. Selecione os arquivos novamente." else if (links.isNotEmpty()) "${counted(links.size, "atalho com autorização salva.", "atalhos com autorização salva.")}" else "Selecione arquivos para autorizar a leitura."
+        status = alphaText(initialStatus, 15, alphaSkin().muted).apply {
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        body.alphaAdd(status, 10)
+        progress = ProgressBar(this).apply { visibility = View.GONE; isIndeterminate = true }
+        body.alphaAdd(progress, 6, alphaDp(32))
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.alphaAdd(list, 16)
         render()
@@ -72,6 +92,10 @@ class AlphaFilesActivity : Activity() {
 
     @Suppress("DEPRECATION")
     private fun pick() {
+        if (reading || copying || picking || pendingCopy != null) return
+        picking = true
+        status.text = "Aguardando a seleção e autorização dos arquivos no Android…"
+        refreshBusy()
         val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
@@ -81,6 +105,8 @@ class AlphaFilesActivity : Activity() {
         try {
             startActivityForResult(picker, 103)
         } catch (_: ActivityNotFoundException) {
+            picking = false
+            refreshBusy()
             message("O seletor de arquivos do Android está indisponível.")
         }
     }
@@ -91,10 +117,22 @@ class AlphaFilesActivity : Activity() {
         if (requestCode == 104) {
             val source = pendingCopy
             pendingCopy = null
-            if (resultCode == RESULT_OK && source != null) data?.data?.let { copy(source, it) }
+            val target = data?.data
+            if (resultCode == RESULT_OK && source != null && target != null) copy(source, target)
+            else message("Salvamento cancelado. Nenhuma cópia foi salva.")
             return
         }
-        if (requestCode != 103 || resultCode != RESULT_OK || data == null) return
+        if (requestCode != 103) return
+        picking = false
+        refreshBusy()
+        if (resultCode != RESULT_OK || data == null) {
+            message("Seleção cancelada. Nenhum novo arquivo foi autorizado.")
+            return
+        }
+        if (data.flags and read == 0) {
+            message("O Android não concedeu permissão de leitura. Selecione os arquivos novamente.")
+            return
+        }
         val selected = buildList {
             data.data?.let(::add)
             data.clipData?.let { clip -> for (index in 0 until clip.itemCount) add(clip.getItemAt(index).uri) }
@@ -103,26 +141,69 @@ class AlphaFilesActivity : Activity() {
     }
 
     private fun loadFiles(selected: List<Uri>, rememberSelection: Boolean) {
-        if (selected.isEmpty()) return
-        scope.launch {
-            val newLinks = withContext(Dispatchers.IO) {
-                selected.map { uri ->
-                    ensureActive()
-                    val name = runCatching {
-                        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-                    }.getOrNull().orEmpty().ifBlank { "Arquivo selecionado" }
-                    val saved = rememberSelection &&
-                        runCatching { contentResolver.takePersistableUriPermission(uri, read) }.isSuccess
-                    FileLink(uri, name) to saved
-                }
-            }
-            val retained = newLinks.filter { it.second }.map { it.first }
-            val temporary = newLinks.filterNot { it.second }.map { it.first }
-            received = (temporary + received).distinctBy { it.uri }
-            if (retained.isNotEmpty()) persist((retained + links).distinctBy { it.uri }) else render()
-            if (newLinks.size == 1) showActions(newLinks.single().first)
+        if (selected.isEmpty()) {
+            message("Nenhum arquivo acessível foi selecionado.")
+            return
         }
+        if (reading || copying) {
+            message("Aguarde a operação atual e selecione os arquivos novamente.")
+            return
+        }
+        reading = true
+        status.text = "Leitura autorizada para ${counted(selected.size, "arquivo", "arquivos")}. Verificando acesso e atalhos…"
+        refreshBusy()
+        scope.launch {
+            try {
+                val newLinks = withContext(Dispatchers.IO) {
+                    selected.mapNotNull { uri ->
+                        ensureActive()
+                        val name = try {
+                            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                                .orEmpty().ifBlank { "Arquivo selecionado" }
+                        } catch (_: Exception) {
+                            return@mapNotNull null
+                        }
+                        val saved = rememberSelection && runCatching {
+                            contentResolver.takePersistableUriPermission(uri, read)
+                            contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+                        }.getOrDefault(false)
+                        FileLink(uri, name) to saved
+                    }
+                }
+                val retained = newLinks.filter { it.second }.map { it.first }
+                val temporary = newLinks.filterNot { it.second }.map { it.first }
+                val updated = (retained + links).distinctBy { it.uri }
+                val saved = retained.isNotEmpty() && withContext(Dispatchers.IO) {
+                    prefs.edit().putString("links", encodeLinks(updated)).commit()
+                }
+                if (saved) links = updated
+                val sessionOnly = temporary + if (saved) emptyList() else retained
+                received = (sessionOnly + received).distinctBy { it.uri }
+                render()
+                list.alphaReveal()
+                val unavailable = selected.size - newLinks.size
+                val summary = listOfNotNull(
+                    if (saved) "${counted(retained.size, "atalho autorizado e salvo.", "atalhos autorizados e salvos.")}" else null,
+                    if (sessionOnly.isNotEmpty()) "${counted(sessionOnly.size, "arquivo autorizado apenas nesta sessão; o atalho não foi salvo.", "arquivos autorizados apenas nesta sessão; os atalhos não foram salvos.")}" else null,
+                    if (unavailable > 0) "${counted(unavailable, "arquivo sem acesso confirmado.", "arquivos sem acesso confirmado.")} Selecione novamente." else null,
+                ).joinToString(" ")
+                message(summary.ifBlank { "Nenhum arquivo foi autorizado ou salvo." })
+                if (newLinks.size == 1) showActions(newLinks.single().first)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                message("Não foi possível confirmar o acesso ou salvar os atalhos. Tente novamente.")
+            } finally {
+                reading = false
+                refreshBusy()
+            }
+        }
+    }
+
+    private fun refreshBusy() {
+        progress.visibility = if (reading || copying) View.VISIBLE else View.GONE
+        selectButton.alphaEnabled(!reading && !copying && !picking && pendingCopy == null)
     }
 
     private fun readLinks(): List<FileLink> = runCatching {
@@ -134,11 +215,15 @@ class AlphaFilesActivity : Activity() {
         }
     }.getOrDefault(emptyList())
 
+    private fun encodeLinks(values: List<FileLink>): String {
+        val entries = JSONArray()
+        for (link in values) entries.put(JSONObject().put("uri", link.uri.toString()).put("name", link.name))
+        return entries.toString()
+    }
+
     private fun persist(updated: List<FileLink>) {
         links = updated
-        val entries = JSONArray()
-        for (link in links) entries.put(JSONObject().put("uri", link.uri.toString()).put("name", link.name))
-        prefs.edit().putString("links", entries.toString()).apply()
+        prefs.edit().putString("links", encodeLinks(updated)).apply()
         render()
     }
 
@@ -175,7 +260,7 @@ class AlphaFilesActivity : Activity() {
 
     @Suppress("DEPRECATION")
     private fun chooseCopyDestination(file: FileLink) {
-        if (pendingCopy != null || copying) return
+        if (pendingCopy != null || copying || reading) return
         val picker = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = runCatching { contentResolver.getType(file.uri) }.getOrNull() ?: "application/octet-stream"
@@ -183,6 +268,7 @@ class AlphaFilesActivity : Activity() {
         }
         try {
             pendingCopy = file.uri
+            status.text = "Aguardando o destino para salvar a cópia…"
             startActivityForResult(picker, 104)
         } catch (_: ActivityNotFoundException) {
             pendingCopy = null
@@ -196,6 +282,8 @@ class AlphaFilesActivity : Activity() {
             return
         }
         copying = true
+        status.text = "Salvando uma cópia no destino autorizado…"
+        refreshBusy()
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
@@ -225,6 +313,7 @@ class AlphaFilesActivity : Activity() {
                 message("Não foi possível salvar a cópia. Confira o acesso ao arquivo e o espaço no destino.")
             } finally {
                 copying = false
+                refreshBusy()
             }
         }
     }
@@ -248,7 +337,10 @@ class AlphaFilesActivity : Activity() {
         }
     }
 
-    private fun message(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+    private fun message(text: String) {
+        status.text = text
+        Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+    }
 
     override fun onDestroy() {
         scope.cancel()

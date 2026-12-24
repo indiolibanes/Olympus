@@ -1,9 +1,12 @@
 package org.rhea.workspace
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
 import android.graphics.Color
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.content.res.ColorStateList
@@ -11,6 +14,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
+import android.view.animation.DecelerateInterpolator
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -47,7 +51,44 @@ internal fun Context.alphaRipple(
     ripple: Int = Color.argb(44, 255, 255, 255),
 ) = RippleDrawable(ColorStateList.valueOf(ripple), alphaBackground(color, radius, stroke), null)
 
+internal fun Context.alphaSkin(): AlphaSkin {
+    val value = TypedValue()
+    return if (theme.resolveAttribute(android.R.attr.colorAccent, value, true)) AlphaSkin.fromAccent(value.data)
+        else AlphaSkin.RHEA
+}
+
+/** Translucent gradients sit on the module's own opaque backdrop, never RHEA green. */
+internal fun Context.moduleSurface(skin: AlphaSkin, radius: Int = 0) = LayerDrawable(
+    arrayOf<Drawable>(
+        alphaBackground(skin.background, radius),
+        GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            intArrayOf(skin.glow, skin.deepGlow, skin.card)).apply {
+            cornerRadius = alphaDp(radius).toFloat()
+            if (radius > 0) setStroke(alphaDp(1), skin.rule)
+        },
+    ),
+)
+
+internal fun Context.moduleRipple(skin: AlphaSkin) = RippleDrawable(
+    ColorStateList.valueOf(Color.argb(55, 255, 255, 255)), moduleSurface(skin, AlphaShape.SURFACE), null,
+)
+
+/** A restrained entrance animation, disabled when Android disables animators. */
+internal fun View.alphaReveal() {
+    animate().cancel()
+    if (!ValueAnimator.areAnimatorsEnabled()) {
+        alpha = 1f
+        translationY = 0f
+        return
+    }
+    alpha = .84f
+    translationY = context.alphaDp(6).toFloat()
+    animate().alpha(1f).translationY(0f).setDuration(185L)
+        .setInterpolator(DecelerateInterpolator()).start()
+}
+
 internal fun Activity.alphaRoot(): LinearLayout {
+    val skin = alphaSkin()
     val content = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(alphaDp(20), alphaDp(19), alphaDp(20), alphaDp(24))
@@ -56,7 +97,7 @@ internal fun Activity.alphaRoot(): LinearLayout {
         // An id lets Android restore the scroll position after the screen is recreated.
         id = R.id.alpha_scroll
         isFillViewport = true
-        setBackgroundColor(AlphaPalette.background)
+        if (skin == AlphaSkin.RHEA) setBackgroundColor(skin.background) else background = moduleSurface(skin)
         addView(content)
     }
     if (Build.VERSION.SDK_INT >= 30) {
@@ -67,10 +108,11 @@ internal fun Activity.alphaRoot(): LinearLayout {
         }
     }
     setContentView(scroll)
+    content.post { content.alphaReveal() }
     return content
 }
 
-internal fun Context.alphaText(value: String, size: Int, color: Int = AlphaPalette.text, weight: Boolean = false) =
+internal fun Context.alphaText(value: String, size: Int, color: Int = alphaSkin().text, weight: Boolean = false) =
     TextView(this).apply {
         text = value
         setTextSize(TypedValue.COMPLEX_UNIT_SP, size.toFloat())
@@ -88,18 +130,20 @@ internal fun LinearLayout.alphaAdd(view: View, top: Int = 0, width: Int = -1) {
     addView(view, LinearLayout.LayoutParams(width, -2).apply { topMargin = context.alphaDp(top) })
 }
 
-internal fun Context.alphaButton(value: String, primary: Boolean = false, action: () -> Unit): TextView =
-    alphaText(value, 15, if (primary) AlphaPalette.onMint else AlphaPalette.mint, weight = true).apply {
+internal fun Context.alphaButton(value: String, primary: Boolean = false, action: () -> Unit): TextView {
+    val skin = alphaSkin()
+    return alphaText(value, 15, if (primary) skin.onAccent else skin.accent, weight = true).apply {
         gravity = Gravity.CENTER
         minimumHeight = alphaDp(48)
         setPadding(alphaDp(16), alphaDp(10), alphaDp(16), alphaDp(10))
-        // A white ripple is nearly invisible on mint, so the filled button darkens when pressed.
-        background = if (primary) alphaRipple(AlphaPalette.mint, AlphaShape.CONTROL, ripple = Color.argb(44, 0, 0, 0))
-            else alphaRipple(AlphaPalette.card, AlphaShape.CONTROL, AlphaPalette.rule)
+        // A dark ripple stays visible against a bright primary accent.
+        background = if (primary) alphaRipple(skin.accent, AlphaShape.CONTROL, ripple = Color.argb(44, 0, 0, 0))
+            else alphaRipple(skin.card, AlphaShape.CONTROL, skin.rule)
         isFocusable = true
         setOnClickListener { action() }
         accessibilityDelegate = alphaButtonAccessibility
     }
+}
 
 internal fun Activity.alphaBack(body: LinearLayout, action: () -> Unit = { finish() }) {
     val back = alphaButton("‹ Voltar", action = action).apply { contentDescription = "Voltar" }

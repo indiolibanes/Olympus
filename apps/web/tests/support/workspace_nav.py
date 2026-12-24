@@ -6,12 +6,13 @@ from playwright.sync_api import expect
 LINKS = [
     ('#explorador', 'Google Drive', ['drive']),
     ('#assistente', 'RHEA', ['gpt', 'claude', 'gemini']),
-    ('/olympus/mega', 'MEGA', ['mega']),
+    ('/olympus/gdrive', 'Meu Drive', ['drive']),
+    ('/olympus/arca', 'Arca', ['arca']),
+    ('/olympus/scrinium', 'Scrinium', ['scrinium']),
     ('/olympus/iris', 'Íris', ['iris']),
     ('/olympus/library', 'Telegram', ['telegram']),
     ('/olympus/acervo', 'Nuvem', ['telegram']),
-    ('/olympus/gdrive', 'Meu Drive', ['drive']),
-    ('/olympus/scrinium', 'Scrinium', ['scrinium']),
+    ('/olympus/mega', 'MEGA', ['mega']),
 ]
 # The other layout's width, used to resize without reloading.
 OTHER_WIDTH = {'mobile': 1200, 'desktop': 390}

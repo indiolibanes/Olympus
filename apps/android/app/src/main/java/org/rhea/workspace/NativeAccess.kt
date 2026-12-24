@@ -27,29 +27,38 @@ internal const val accessReturn = "org.rhea.workspace:/oauth/callback"
 
 internal class NativeApiError(val status: Int, message: String) : IOException(message)
 
-internal fun configuredWorkspace(context: Context): AlphaWorkspace? =
-    AlphaWorkspace.fromInput(context.getSharedPreferences("alpha-workspace", Context.MODE_PRIVATE)
-        .getString("origin", null) ?: context.getString(R.string.rhea_workspace_default))
+internal fun configuredWorkspace(context: Context): AlphaWorkspace? {
+    val prefs = context.getSharedPreferences("alpha-workspace", Context.MODE_PRIVATE)
+    return AlphaWorkspace.fromInput(prefs.getString("origin", null) ?: context.getString(R.string.rhea_workspace_default),
+        prefs.getBoolean("mirror", false))
+}
 
 internal class NativeAccess(context: Context, private val workspace: AlphaWorkspace) {
     private val origin = workspace.origin.toASCIIString()
-    private val resource = "$origin/api/rhea/mobile-drive"
-    private val vault = AccessVault(context, origin)
+    private val resource = "$origin${workspace.apiPrefix}/mobile-drive"
+    private val vault = AccessVault(context, if (workspace.mirror) "$origin/api/relay" else origin)
 
     suspend fun loginUrl(): Uri = withContext(Dispatchers.IO) {
-        val metadata = http("$origin/.well-known/oauth-authorization-server", method = "GET")
+        val metadata = try {
+            http("$origin/.well-known/oauth-authorization-server", method = "GET")
+        } catch (error: NativeApiError) {
+            throw NativeApiError(error.status, "Login nativo indisponível (HTTP ${error.status}). Confira o Managed OAuth no Cloudflare Access deste workspace.")
+        }
         val issuer = safeEndpoint(metadata.getString("issuer"))
         require(issuer.rawQuery == null)
         val authorization = providerEndpoint(metadata.getString("authorization_endpoint"), issuer)
         val tokenEndpoint = providerEndpoint(metadata.getString("token_endpoint"), issuer)
         val register = providerEndpoint(metadata.getString("registration_endpoint"), issuer)
-        val registration = JSONObject().put("client_name", "RHEA Android")
+        val registration = JSONObject().put("client_name", "Olympus Android")
             .put("redirect_uris", org.json.JSONArray(listOf(accessReturn)))
             .put("grant_types", org.json.JSONArray(listOf("authorization_code", "refresh_token")))
             .put("response_types", org.json.JSONArray(listOf("code")))
             .put("token_endpoint_auth_method", "none")
-        val client = http(register, method = "POST", data = registration.toString(), type = "application/json")
-            .getString("client_id")
+        val client = try {
+            http(register, method = "POST", data = registration.toString(), type = "application/json").getString("client_id")
+        } catch (error: NativeApiError) {
+            throw NativeApiError(error.status, "Não foi possível registrar o Android (HTTP ${error.status}). Confira o retorno org.rhea.workspace:/oauth/callback no Access.")
+        }
         require(client.isNotBlank() && client.length <= 512)
         val verifier = random()
         val state = random()
@@ -85,6 +94,8 @@ internal class NativeAccess(context: Context, private val workspace: AlphaWorksp
 
     suspend fun isConnected(): Boolean = withContext(Dispatchers.IO) { vault.read("token") != null }
 
+    suspend fun verifySession() { withContext(Dispatchers.IO) { accessToken() } }
+
     suspend fun clear() = withContext(Dispatchers.IO) {
         renewal.withLock { vault.write("token", null) }
     }
@@ -110,7 +121,7 @@ internal class NativeAccess(context: Context, private val workspace: AlphaWorksp
                 connection.readTimeout = 35_000
                 connection.setRequestProperty("Origin", origin)
                 connection.setRequestProperty("Authorization", "Bearer " + accessToken())
-                connection.setRequestProperty("X-Rhea-Account", account)
+                connection.setRequestProperty(workspace.header("X-Rhea-Account"), account)
                 val status = connection.responseCode
                 if (status != 200) throw NativeApiError(status, "O Drive não disponibilizou este arquivo.")
                 connection.inputStream.use(consume)
@@ -121,7 +132,7 @@ internal class NativeAccess(context: Context, private val workspace: AlphaWorksp
 
     private fun apiTarget(path: String): String {
         require(path.startsWith("/api/rhea/") && !path.startsWith("//") && !path.contains('#'))
-        val target = URI.create(origin + path)
+        val target = URI.create(origin + workspace.apiPath(path))
         require(originOf(target) == origin && target.normalize() == target)
         return target.toASCIIString()
     }
@@ -184,7 +195,7 @@ internal class NativeAccess(context: Context, private val workspace: AlphaWorksp
             connection.setRequestProperty("Accept", "application/json")
             bearer?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
             originHeader?.let { connection.setRequestProperty("Origin", it) }
-            for ((name, value) in extras) connection.setRequestProperty(name, value)
+            for ((name, value) in extras) connection.setRequestProperty(workspace.header(name), value)
             if (rawBytes != null) {
                 connection.doOutput = true
                 connection.setFixedLengthStreamingMode(rawBytes.size)

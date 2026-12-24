@@ -197,9 +197,9 @@ h1, h2, h3,
 
 /* The workspace home opens like the public project page: Rhea first, centred. */
 main > .intro { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; }
-main > .intro .intro-greeting { order: -1; display: grid; justify-items: center; gap: .5rem; padding: clamp(1.25rem, 3vw, 2rem) 1rem 0; }
+main > .intro .intro-greeting { order: 1; display: grid; justify-items: center; gap: .5rem; padding: 0 1rem clamp(1.25rem, 3vw, 2rem); }
 main > .intro .intro-greeting button { border: 2px solid var(--color-accent); border-radius: 50%; padding: .6rem; }
-main > .intro .intro-greeting .rhea-lamps { inline-size: clamp(120px, 20vw, 190px); }
+main > .intro .intro-greeting .rhea-lamps { inline-size: clamp(72px, 12vw, 104px); }
 main > .intro .intro-greeting p { max-inline-size: none; }
 main > .intro .intro-copy { padding-block-start: .5rem; }
 main > .intro .intro-copy::before { margin-inline: auto; }

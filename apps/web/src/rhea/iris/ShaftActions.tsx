@@ -86,6 +86,21 @@ function ShaftActions() {
     };
   }, [refresh]);
 
+  // Leaving this page stops the read, so the pages used to organize the files open in another tab meanwhile.
+  React.useEffect(() => {
+    if (!running) return;
+    const keepReading = (event: MouseEvent) => {
+      const link = (event.target as Element).closest?.<HTMLAnchorElement>('a[href^="/olympus/iris/acervo"], a[href^="/olympus/gdrive"]');
+      if (!link) return;
+      const { target, rel } = link;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      setTimeout(() => { link.target = target; link.rel = rel; });
+    };
+    document.addEventListener('click', keepReading, true);
+    return () => document.removeEventListener('click', keepReading, true);
+  }, [running]);
+
   const label = running ? 'Pausar leitura' : status?.resume ? 'Retomar atualização' : 'Atualizar acervo';
   const phase = running ? 'running' : status?.resume ? 'paused' : 'ready';
   const indexed = progress?.phase === 'index' ? progress : null;
@@ -115,6 +130,7 @@ function ShaftActions() {
       <p className="meta" role="status" aria-live="polite" aria-atomic="true" id="iris-shaft-status">
         {running ? describeProgress(progress) : [message, describeIndex(status)].filter(Boolean).join(' ')}
       </p>
+      {running && <p className="meta muted">Para organizar as pastas agora, abra o acervo: ele abre em outra aba e a leitura continua nesta.</p>}
       {needsDrive && <a className="editorial-action" href="/olympus/gdrive">Conectar o Drive</a>}
     </section>
   );

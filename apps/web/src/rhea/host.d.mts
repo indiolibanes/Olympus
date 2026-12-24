@@ -1,6 +1,7 @@
 export const host: Readonly<{
   api: string;
   publishedCollectionRoute?: boolean;
+  arca?: boolean;
   header: string;
   storage: string;
   tools: string;

@@ -1211,7 +1211,7 @@ def recognition_insight(h, width, path):
         expect(insight).to_be_empty()
         if 'acervo' in path:
             p.get_by_role('button', name='Reconhecer esta imagem').click()
-            expect(insight.get_by_role('heading')).to_have_text('O que a RHEA reconheceu')
+            expect(insight.get_by_role('heading')).to_have_text('O que o Olympus reconheceu')
             expect(insight).to_contain_text('Impressão visual calculada no navegador.')
         other.press('Enter')
         expect(p.locator('#gd-detail-name')).to_have_text('Synthetic 123456789_p0.jpg')

@@ -127,6 +127,8 @@ test('discovery and authenticated MCP list work while unapproved calls, audience
   assert.equal((await requestApproval(env, { resource: origin + '/different-api' })).status, 400);
   assert.equal((await requestApproval(env, { redirect_uri: 'https://other.rhea.test/callback' })).status, 400);
   assert.equal((await requestApproval(env, { code_challenge_method: 'plain' })).status, 400);
+  assert.equal((await requestApproval(env, { state: 's'.repeat(1200) })).status, 303);
+  assert.equal((await requestApproval(env, { state: 's'.repeat(2049) })).status, 400);
   const code = await approvedCode(env);
   assert.equal((await redeem(env, code, { client_id: 'other-client' })).status, 400);
   assert.equal((await redeem(env, code, { code_verifier: 'N'.repeat(50) })).status, 400);
@@ -137,10 +139,12 @@ test('discovery and authenticated MCP list work while unapproved calls, audience
   const initialize = await fetchGateway(rpc('initialize', { protocolVersion: '2025-11-25' }, grant.access_token), env);
   const initialized = (await initialize.json()).result;
   assert.equal(initialized.protocolVersion, '2025-11-25');
-  assert.equal(initialized.serverInfo.name, 'rhea');
+  assert.equal(initialized.serverInfo.name, 'olympus');
   assert.equal(initialized.serverInfo.title, 'Olympus');
+  assert.deepEqual(initialized.serverInfo.icons.map(icon => icon.mimeType), ['image/png', 'image/svg+xml']);
   const listing = await (await fetchGateway(rpc('tools/list', {}, grant.access_token), env)).json();
-  assert.equal(listing.result.tools.length, 7);
+  assert.equal(listing.result.tools.length, 8);
+  assert.ok(listing.result.tools.some(tool => tool.name === 'hyperion_connection_status'));
   assert.ok(listing.result.tools.every(tool => tool.annotations.readOnlyHint));
   const call = (name, args) => fetchGateway(rpc('tools/call', { name, arguments: args }, grant.access_token), env, google);
   const result = (await (await call('rhea_list_folder', {})).json()).result;
@@ -152,6 +156,62 @@ test('discovery and authenticated MCP list work while unapproved calls, audience
   const forbidden = await call('rhea_trash_file', { file_id: 'listed-file' });
   assert.equal(forbidden.status, 403);
   assert.equal((await forbidden.json()).error, 'insufficient_scope');
+});
+
+test('one Olympus session routes RHEA to its root and Hyperion to a separately approved full Drive account', async t => {
+  const env = envFor(t);
+  const token = await (await redeem(env, await approvedCode(env))).json();
+  const [grant] = (await privateMcp(env, approval).state('private-user')).grants;
+  const call = async (name, args, fetcher = google) =>
+    (await (await fetchGateway(rpc('tools/call', { name, arguments: args }, token.access_token), env, fetcher)).json());
+  const list = async () => (await (await fetchGateway(rpc('tools/list', {}, token.access_token), env)).json()).result.tools.map(t => t.name);
+  assert.ok((await list()).includes('hyperion_connection_status'));
+  assert.equal((await call('hyperion_connection_status', {})).result.structuredContent.reason, 'disabled');
+  assert.ok(!(await list()).includes('hyperion_list_folder'));
+  assert.ok((await call('hyperion_list_folder', {})).error);
+  env.RHEA_MCP_EXTERNAL_READ = 'true';
+  assert.equal((await call('hyperion_connection_status', {})).result.structuredContent.reason, 'approval_required');
+  env.RHEA_MCP_EXTERNAL_READ_GRANTS = JSON.stringify([{
+    grantId: grant.id, actor: 'private-user', client, account: googleSession.account, resource, scope: token.scope,
+    expires: timestamp() + 120, fullDrive: true, collections: [],
+  }]);
+  assert.equal((await call('hyperion_connection_status', {})).result.structuredContent.reason, 'credential_required');
+  env.RHEA_MCP_DRIVE_READ_CREDENTIALS = JSON.stringify([{
+    actor: 'private-user', account: googleSession.account, clientId: 'hyperion-fixture.apps.googleusercontent.com',
+    clientSecret: 'synthetic-secret', refreshToken: 'synthetic-refresh',
+  }]);
+  const outside = { id: 'outside-image', name: 'Study fixture p0.png', mimeType: 'image/png', size: '42',
+    trashed: false, parents: ['outside-folder'], sha256Checksum: 'b'.repeat(64), imageMediaMetadata: { width: 40, height: 60 } };
+  const separate = async (input, options) => {
+    const url = new URL(input);
+    if (url.origin === 'https://oauth2.googleapis.com') {
+      assert.equal(options.method, 'POST');
+      assert.equal(options.body.get('scope'), 'https://www.googleapis.com/auth/drive.readonly');
+      return Response.json({ access_token: 'hyperion-fixture-token', token_type: 'Bearer', scope: 'https://www.googleapis.com/auth/drive.readonly' });
+    }
+    assert.equal(options.headers.Authorization, 'Bearer hyperion-fixture-token');
+    assert.equal(options.method ?? 'GET', 'GET');
+    if (url.pathname.endsWith('/about')) return Response.json({ user: { permissionId: googleSession.account } });
+    if (url.pathname.endsWith('/outside-image')) return Response.json(outside);
+    if (url.pathname.endsWith('/files')) return Response.json({ files: [outside] });
+    throw new Error('Unexpected synthetic Drive request');
+  };
+  const tools = await list();
+  assert.ok(tools.includes('rhea_list_folder'));
+  assert.ok(tools.includes('hyperion_list_folder'));
+  assert.ok(tools.includes('hyperion_search_files'));
+  assert.ok(tools.includes('hyperion_get_file_metadata'));
+  assert.ok(!tools.some(name => /^hyperion_(rename|move|trash|upload|create|delete)/.test(name)));
+  assert.equal((await call('hyperion_connection_status', {}, separate)).result.structuredContent.connected, true);
+  assert.equal((await call('hyperion_get_file_metadata', { file_id: outside.id }, separate)).result.structuredContent.file.sha256, outside.sha256Checksum);
+  assert.equal((await call('hyperion_search_files', { query: 'Study' }, separate)).result.structuredContent.files[0].id, outside.id);
+  assert.equal((await call('rhea_full_drive_search', { query: 'Study' }, separate)).result.structuredContent.files[0].id, outside.id);
+  assert.equal((await call('rhea_get_file_metadata', { file_id: 'outside-asset' })).result.isError, true);
+  assert.ok((await call('hyperion_move_file', { file_id: outside.id }, separate)).error);
+  env.RHEA_MCP_EXTERNAL_READ_GRANTS = '[]';
+  assert.ok(!(await list()).includes('hyperion_get_file_metadata'));
+  assert.ok((await call('hyperion_get_file_metadata', { file_id: outside.id }, separate)).error);
+  assert.ok((await list()).includes('rhea_list_folder'));
 });
 
 test('parallel refresh retries converge, and replay outside the retry window revokes the grant', async t => {
@@ -189,7 +249,7 @@ test('a model can propose a mutation but only a matching Access actor can review
   const grant = await (await redeem(env, code)).json();
   const fetcher = async (...args) => google(...args);
   const names = (await (await fetchGateway(rpc('tools/list', {}, grant.access_token), env)).json()).result.tools;
-  assert.equal(names.length, 12);
+  assert.equal(names.length, 13);
   const proposal = await (await fetchGateway(rpc('tools/call', { name: 'rhea_prepare_upload',
     arguments: { name: 'candidate.txt', size: 26 } }, grant.access_token), env, fetcher)).json();
   const id = proposal.result.structuredContent.proposalId;
@@ -289,7 +349,7 @@ test('one explicit organizational grant moves four files, refuses an outside ID 
   const readonly = await consentWithLink(env, session, false, 'rhea:read rhea:organize');
   assert.equal(readonly.scope, 'rhea:read');
   const readOnlyTools = await (await fetchGateway(rpc('tools/list', {}, readonly.access_token), env)).json();
-  assert.equal(readOnlyTools.result.tools.length, 7);
+  assert.equal(readOnlyTools.result.tools.length, 8);
 
   const issued = await consentWithLink(env, session, true);
   assert.equal(issued.scope, 'rhea:read rhea:organize');
@@ -697,4 +757,20 @@ test('stored Google credentials are authenticated to their link and MCP credenti
     .bind(sealed, random(), 'private-user').run();
   await assert.rejects(links.session('private-user'), /Credential binding mismatch/);
   assert.equal((await fetchGateway(rpc('tools/list', {}, grant.access_token), env)).status, 401);
+});
+
+test('a request for every advertised scope reaches consent and grants only what the user picks', async t => {
+  const env = envFor(t, true);
+  const links = driveLinks(configuration(env));
+  await links.connect('private-user', googleSession, 'google-offline');
+  const { session } = await links.session('private-user');
+  const everything = 'rhea:read rhea:propose rhea:organize';
+  assert.equal((await consentWithLink(env, session, true, everything)).scope, 'rhea:read rhea:organize');
+  const reader = await consentWithLink(env, session, false, everything);
+  assert.equal(reader.scope, 'rhea:read');
+  const renewal = await fetchGateway(form('/token', { grant_type: 'refresh_token', client_id: client,
+    refresh_token: reader.refresh_token, resource, scope: everything }), env);
+  assert.equal(renewal.status, 400, 'renewal cannot widen the grant');
+  // A client limited to reading is narrowed to reading.
+  assert.equal((await requestApproval(env, { client_id: 'other-client', scope: everything })).status, 303);
 });

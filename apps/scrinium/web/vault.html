@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="umbra">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; connect-src https://www.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="color-scheme" content="dark light">
+<title>Scrinium Scriptorium</title>
+<script src="theme.js?v=0600"></script>
+<link rel="stylesheet" href="scriptorium.css?v=0600">
+<body>
+<svg class="sprite" aria-hidden="true" focusable="false" width="0" height="0">
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-6.5 8 6.5v8a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="i-sidebar-left" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/></symbol>
+<symbol id="i-sidebar-right" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M14.5 4.5v15"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M7 3.5h6.5L18 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z"/><path d="M13.5 3.5V8H18"/></symbol>
+<symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="M12 4l2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.6-4.8 2.6 1-5.4-4-3.8 5.4-.7z"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.2v.1"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 8L5 12l4 4"/><path d="M5 12h9a5 5 0 0 1 0 10h-2" transform="translate(0 -3)"/></symbol>
+<symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 8l4 4-4 4"/><path d="M19 12h-9a5 5 0 0 0 0 10h2" transform="translate(0 -3)"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1-4L16.5 4.5a2 2 0 0 1 3 3L8 19z"/></symbol>
+<symbol id="i-code" viewBox="0 0 24 24"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 6l-3 12"/></symbol>
+<symbol id="i-focus" viewBox="0 0 24 24"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/></symbol>
+<symbol id="i-palette" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></symbol>
+<symbol id="i-outline" viewBox="0 0 24 24"><path d="M9 7h11M9 12h11M9 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h7M17 7h3M4 17h3M13 17h7"/><circle cx="14" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+<symbol id="i-clip" viewBox="0 0 24 24"><path d="M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.5 17a1.7 1.7 0 0 1-2.4-2.4L14.5 7"/></symbol>
+<symbol id="i-history" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4 5v4h4M12 8v4l3 2"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M20 4L4 11l6 2.5L12.5 20z"/><path d="M10 13.5L20 4"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></symbol>
+<symbol id="i-grip" viewBox="0 0 24 24"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
+<symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1 0 9z"/></symbol>
+<symbol id="i-seal" viewBox="0 0 100 100"><g stroke-linecap="round" fill="none"><path d="M50.0 11.5L50.0 2.5" stroke="var(--ember)" stroke-width="4"/><path d="M71.25 13.19L73.5 9.3" stroke="currentColor" stroke-width="2.4"/><path d="M86.81 28.75L90.7 26.5" stroke="currentColor" stroke-width="2.4"/><path d="M88.5 50.0L97.5 50.0" stroke="currentColor" stroke-width="4"/><path d="M86.81 71.25L90.7 73.5" stroke="currentColor" stroke-width="2.4"/><path d="M71.25 86.81L73.5 90.7" stroke="currentColor" stroke-width="2.4"/><path d="M50.0 88.5L50.0 97.5" stroke="currentColor" stroke-width="4"/><path d="M28.75 86.81L26.5 90.7" stroke="currentColor" stroke-width="2.4"/><path d="M13.19 71.25L9.3 73.5" stroke="currentColor" stroke-width="2.4"/><path d="M11.5 50.0L2.5 50.0" stroke="currentColor" stroke-width="4"/><path d="M13.19 28.75L9.3 26.5" stroke="currentColor" stroke-width="2.4"/><path d="M28.75 13.19L26.5 9.3" stroke="currentColor" stroke-width="2.4"/></g><g fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="50" cy="31" rx="19" ry="5.2"/><path d="M31 31v38c0 2.9 8.5 5.2 19 5.2s19-2.3 19-5.2V31"/><path d="M31 39.5c0 2.9 8.5 5.2 19 5.2s19-2.3 19-5.2"/></g><circle cx="50" cy="55" r="4.6" fill="var(--ember)"/><path d="M47.6 57.6h4.8l1.9 10h-8.6z" fill="var(--ember)"/></symbol>
+</svg>
+
+<div id="app" class="app" data-state="locked" data-left="closed" data-right="closed">
+<header class="topbar">
+<button id="toggle-left" class="icon-btn only-open" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Mostrar ou ocultar a navegação"><svg class="ic"><use href="#i-sidebar-left"/></svg></button>
+<div class="brand"><svg class="seal" aria-hidden="true"><use href="#i-seal"/></svg><div class="brand-text"><strong>Scriptorium</strong><span id="vault-label" class="vault-label">Cofre privado</span></div></div>
+<div class="topbar-spacer"></div>
+<button id="quick-open" class="quick-open only-open" type="button" title="Buscar nota (Ctrl+P)"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span id="crumb">Abrir</span></button>
+<div class="topbar-spacer"></div>
+<div class="topbar-actions">
+<button id="sync-chip" class="sync-chip only-open" type="button" data-state="confirmed" aria-haspopup="dialog" aria-expanded="false" aria-controls="sync-pop"><span class="dot" aria-hidden="true"></span><span id="sync-label" class="sync-label">Revisão confirmada</span></button>
+<button id="immersive" class="icon-btn only-open" type="button" aria-pressed="false" aria-label="Modo imersivo" title="Modo imersivo (Ctrl+.)"><svg class="ic"><use href="#i-focus"/></svg></button>
+<button id="appearance-btn" class="icon-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="appearance" aria-label="Aparência"><svg class="ic"><use href="#i-palette"/></svg></button>
+<button id="toggle-right" class="icon-btn only-open" type="button" aria-controls="inspector" aria-expanded="false" aria-label="Mostrar ou ocultar o inspetor"><svg class="ic"><use href="#i-sidebar-right"/></svg></button>
+</div>
+</header>
+
+<div id="sync-pop" class="popover sync-pop" role="dialog" aria-label="Estado da sincronização" hidden>
+<p id="sync-detail" class="pop-text"></p>
+<div class="pop-actions"><button id="sync-now" class="btn primary" type="button">Sincronizar agora</button><button id="sync-renew" class="btn" type="button" hidden>Renovar conexão</button><button id="sync-conflicts" class="btn" type="button" hidden>Ver conflitos</button></div>
+</div>
+<div id="appearance" class="popover appearance" role="dialog" aria-label="Aparência" hidden>
+<p class="pop-title">Tema</p>
+<div class="seg" role="radiogroup" aria-label="Tema"><button type="button" role="radio" data-theme-choice="claro" aria-checked="false">Claro</button><button type="button" role="radio" data-theme-choice="umbra" aria-checked="true">Umbra</button><button type="button" role="radio" data-theme-choice="papyrus" aria-checked="false">Papyrus</button><button type="button" role="radio" data-theme-choice="nox" aria-checked="false">Nox</button></div>
+<p class="pop-title">Densidade</p>
+<div class="seg" role="radiogroup" aria-label="Densidade"><button type="button" role="radio" data-density-choice="comfortable" aria-checked="true">Confortável</button><button type="button" role="radio" data-density-choice="compact" aria-checked="false">Compacta</button></div>
+<button id="show-shortcuts" class="btn wide" type="button">Atalhos de teclado</button>
+</div>
+
+<div id="unlock" class="unlock-screen">
+<div class="unlock-card">
+<svg class="seal big" aria-hidden="true"><use href="#i-seal"/></svg>
+<h1>Scrinium Scriptorium</h1>
+<p class="intro">Seu cofre do Obsidian, aberto com a mesma chave e o mesmo perfil cifrado. Nada sai do navegador sem estar cifrado.</p>
+<div id="connection-slot" class="connection-slot">
+<section id="connection" class="connection" aria-label="Conexão com o Google Drive">
+<div id="conn" class="state" data-state="off" role="group" aria-label="Estado da conexão"><span class="mark" aria-hidden="true"></span><div><strong id="conn-label">Drive desconectado</strong><span id="conn-detail">Syncing/Scrinium</span></div></div>
+<div class="row"><button id="google" type="button" class="btn primary" disabled>Conectar Google Drive</button><button id="account" type="button" class="btn" hidden disabled>Trocar conta</button><button id="forget" type="button" class="btn" disabled>Desconectar Drive</button></div>
+</section>
+</div>
+<form id="unlock-form" class="unlock-form" novalidate>
+<label for="vault-name">Nome do cofre no Obsidian</label>
+<input disabled id="vault-name" type="text" name="username" autocomplete="username" spellcheck="false" maxlength="240" placeholder="Nome exato do cofre">
+<label for="key">Chave de recuperação</label>
+<input disabled id="key" type="password" name="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+<button id="sync" type="button" class="btn primary wide" disabled>Abrir revisão</button>
+</form>
+<details class="help">
+<summary>Conectar um cofre</summary>
+<ol>
+<li>No Obsidian, instale o Scrinium 0.5.2 no cofre desejado.</li>
+<li>Nas configurações do Scrinium, selecione <strong>Preparar cofre</strong>. Guarde a chave em um gerenciador de senhas e aguarde a confirmação da releitura cifrada.</li>
+<li>Abra pelo comando Scrinium: Abrir Scriptorium. O nome e o recibo do cofre serão preenchidos automaticamente. Conecte a mesma conta Google, cole a chave e toque em <strong>Abrir revisão</strong>. Compare o perfil exibido no Obsidian e no Web.</li>
+</ol>
+<p>A edição Web não modifica temas, plugins, anexos ou configurações. Esses recursos permanecem nos arquivos cifrados para recuperação no Obsidian.</p>
+<p>O envio automático aguarda 30 segundos sem editar e respeita o intervalo entre envios. A consulta ao Drive ocorre a cada minuto com a aba visível. Mantenha a aba aberta até o envio ser confirmado. A página não grava a chave; se você aceitar a oferta do navegador, ela fica no seu gerenciador de senhas. Bloqueie o cofre ao terminar.</p>
+<p>Cada cofre usa seu próprio perfil. Use uma chave distinta por cofre. O limite de sincronização é 100 MB (100.000.000 bytes) incluindo recursos, anexos e manifesto.</p>
+</details>
+<div id="diagnostics-slot" class="diagnostics-slot">
+<details id="diagnostics" class="diag">
+<summary>Diagnóstico privado</summary>
+<p>Confira somente o perfil e os recibos abreviados. Nenhuma dessas ações grava revisões.</p>
+<div class="row"><button id="match" type="button" class="btn" disabled>Conferir correspondência da chave</button><button id="inventory" type="button" class="btn" disabled>Conferir revisões do Drive</button></div>
+<pre id="drive-audit" role="status"></pre>
+</details>
+</div>
+</div>
+</div>
+
+<div id="workspace-content" class="workspace" hidden>
+<aside id="sidebar" class="sidebar" aria-label="Navegação do cofre">
+<div class="side-head">
+<button id="vault-switch" class="vault-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="vault-menu"><svg class="seal mini" aria-hidden="true"><use href="#i-seal"/></svg><span id="vault-title" class="vault-title">Cofre</span><svg class="ic chev" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+<details id="new-note" class="new-note">
+<summary class="icon-btn" aria-label="Nova nota" title="Nova nota"><svg class="ic"><use href="#i-plus"/></svg></summary>
+<div class="popover-body">
+<label for="note-title">Nome da nota</label>
+<input id="note-title" type="text" maxlength="163" autocomplete="off" disabled>
+<label for="note-folder">Pasta</label>
+<select id="note-folder" disabled><option value="20 Notes">20 Notes</option><option value="">Raiz</option></select>
+<button id="create-note" type="button" class="btn primary wide" disabled>Criar rascunho</button>
+</div>
+</details>
+</div>
+<div id="vault-menu" class="popover vault-menu" role="dialog" aria-label="Cofre e conexão" hidden>
+<p id="archive-summary" class="pop-text"></p>
+<div id="vault-conn-slot"></div>
+<button id="disconnect" type="button" class="btn wide" disabled><svg class="ic"><use href="#i-lock"/></svg>Bloquear e trocar de cofre</button>
+</div>
+<div class="search">
+<svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+<input id="note-filter" type="search" autocomplete="off" spellcheck="false" placeholder="Buscar…" aria-label="Buscar em notas e propriedades (tag:, type:, status:, pasta:)" disabled>
+</div>
+<p id="note-count" class="count" aria-live="off"></p>
+<nav id="nav-body" class="nav-body" aria-label="Notas">
+<div id="search-results" class="results" hidden></div>
+<div id="nav-lists">
+<section class="nav-section" id="sec-conflicts" hidden><h2><svg class="ic" aria-hidden="true"><use href="#i-alert"/></svg>Conflitos</h2><ul class="flat" id="list-conflicts"></ul></section>
+<section class="nav-section" id="sec-favorites" hidden><h2><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg>Favoritos</h2><ul class="flat" id="list-favorites"></ul></section>
+<section class="nav-section" id="sec-recents" hidden><h2><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>Recentes</h2><ul class="flat" id="list-recents"></ul></section>
+<section class="nav-section"><h2><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg>Notas</h2><ul id="tree" class="tree" role="tree" aria-label="Pastas e notas"></ul></section>
+</div>
+</nav>
+<select id="notes" hidden disabled aria-hidden="true" tabindex="-1"></select>
+</aside>
+
+<main id="stage" class="stage">
+<div class="doc-tabs" id="doc-tabs" role="tablist" aria-label="Documentos abertos"></div>
+<div class="doc-bar">
+<div class="bar-group" role="group" aria-label="Histórico">
+<button id="back-note" type="button" class="icon-btn" disabled aria-label="Voltar à nota anterior" title="Nota anterior"><svg class="ic"><use href="#i-back"/></svg></button>
+<button id="undo" type="button" class="icon-btn" disabled aria-label="Desfazer" title="Desfazer (Ctrl+Z)"><svg class="ic"><use href="#i-undo"/></svg></button>
+<button id="redo" type="button" class="icon-btn" disabled aria-label="Refazer" title="Refazer (Ctrl+Y)"><svg class="ic"><use href="#i-redo"/></svg></button>
+</div>
+<div class="seg modes" role="group" aria-label="Modo do documento">
+<button id="mode-visual" aria-label="Visual" type="button" aria-pressed="true" disabled><svg class="ic"><use href="#i-pen"/></svg><span>Visual</span></button>
+<button id="write-mode" aria-label="Markdown" type="button" aria-pressed="false" disabled><svg class="ic"><use href="#i-code"/></svg><span>Markdown</span></button>
+<button id="read-mode" aria-label="Leitura" type="button" aria-pressed="false" disabled><svg class="ic"><use href="#i-eye"/></svg><span>Leitura</span></button>
+</div>
+<p id="note-state" class="note-state sr-only"></p>
+</div>
+<div id="page" class="page">
+<div id="home" class="home" hidden></div>
+<div id="empty-state" class="empty-state"><svg class="seal big" aria-hidden="true"><use href="#i-seal"/></svg><p>Escolha uma nota na navegação ou crie um rascunho.</p></div>
+<article id="doc" class="doc" aria-label="Documento atual" hidden>
+<p id="note-path" class="note-path"></p>
+<h1 id="doc-title" class="doc-title"></h1>
+<div id="visual" class="visual" role="group" aria-label="Editor visual" hidden></div>
+<label id="markdown-label" class="sr-only" for="markdown">Markdown</label>
+<textarea id="markdown" class="source" spellcheck="false" autocapitalize="off" disabled hidden></textarea>
+<article id="note-preview" class="reading" aria-label="Leitura da nota" tabindex="0" hidden></article>
+</article>
+</div>
+<div id="dock" class="dock"><div class="dock-pill"><button id="dock-home" class="icon-btn" type="button" aria-label="Início" title="Início"><svg class="ic"><use href="#i-home"/></svg></button><button id="dock-search" class="icon-btn" type="button" aria-label="Buscar" title="Buscar"><svg class="ic"><use href="#i-search"/></svg></button></div><div class="dock-pill"><button id="dock-new" class="icon-btn new" type="button" aria-label="Criar nota" title="Criar nota"><svg class="ic"><use href="#i-plus"/></svg></button></div></div>
+<div id="quickbar" class="quickbar" role="toolbar" aria-label="Formatação rápida" hidden></div>
+</main>
+
+<aside id="inspector" class="inspector" aria-label="Inspetor do documento">
+<div class="insp-tabs" role="tablist" aria-label="Seções do inspetor">
+<button type="button" role="tab" id="tab-outline" aria-controls="panel-outline" aria-selected="true" data-panel="outline"><svg class="ic"><use href="#i-outline"/></svg><span>Índice</span></button>
+<button type="button" role="tab" id="tab-props" aria-controls="panel-props" aria-selected="false" tabindex="-1" data-panel="props"><svg class="ic"><use href="#i-sliders"/></svg><span>Propriedades</span></button>
+<button type="button" role="tab" id="tab-links" aria-controls="panel-links" aria-selected="false" tabindex="-1" data-panel="links"><svg class="ic"><use href="#i-link"/></svg><span>Links</span></button>
+<button type="button" role="tab" id="tab-attach" aria-controls="panel-attach" aria-selected="false" tabindex="-1" data-panel="attach"><svg class="ic"><use href="#i-clip"/></svg><span>Anexos</span></button>
+<button type="button" role="tab" id="tab-revisions" aria-controls="panel-revisions" aria-selected="false" tabindex="-1" data-panel="revisions"><svg class="ic"><use href="#i-history"/></svg><span>Revisões</span></button>
+<button type="button" role="tab" id="tab-publish" aria-controls="panel-publish" aria-selected="false" tabindex="-1" data-panel="publish"><svg class="ic"><use href="#i-send"/></svg><span>Publicação</span></button>
+</div>
+<div class="insp-body">
+<section id="panel-outline" role="tabpanel" aria-labelledby="tab-outline" class="insp-panel"></section>
+<section id="panel-props" role="tabpanel" aria-labelledby="tab-props" class="insp-panel" hidden>
+<div id="props-view"></div>
+<button id="metadata" type="button" class="btn wide" disabled>Editar propriedades</button>
+<section id="metadata-panel" class="scrinium-metadata" aria-label="Propriedades editoriais" hidden></section>
+</section>
+<section id="panel-links" role="tabpanel" aria-labelledby="tab-links" class="insp-panel" hidden></section>
+<section id="panel-attach" role="tabpanel" aria-labelledby="tab-attach" class="insp-panel" hidden></section>
+<section id="panel-revisions" role="tabpanel" aria-labelledby="tab-revisions" class="insp-panel" hidden><div id="revisions-view"></div><div id="inspector-diag-slot"></div></section>
+<section id="panel-publish" role="tabpanel" aria-labelledby="tab-publish" class="insp-panel" hidden></section>
+</div>
+</aside>
+</div>
+
+<footer id="google-status" class="toast" role="status" aria-live="polite" data-kind="info">Drive desconectado · Syncing/Scrinium</footer>
+<button id="exit-immersive" class="exit-immersive" type="button" hidden>Sair do modo imersivo</button>
+<div id="scrim" class="scrim" hidden></div>
+</div>
+
+<div id="overlays" class="overlays"></div>
+<dialog id="shortcuts" class="dialog" aria-labelledby="shortcuts-title">
+<h2 id="shortcuts-title">Atalhos de teclado</h2>
+<dl class="keys">
+<dt>Ctrl/⌘ + S</dt><dd>Sincronizar agora</dd>
+<dt>Ctrl/⌘ + Z · Y</dt><dd>Desfazer · refazer</dd>
+<dt>Ctrl/⌘ + B · I · K</dt><dd>Negrito · itálico · link interno</dd>
+<dt>/</dt><dd>Comandos de bloco no início de uma linha</dd>
+<dt>Enter · Shift+Enter</dt><dd>Novo bloco · quebra de linha no bloco</dd>
+<dt>Tab · Shift+Tab</dt><dd>Recuar · avançar item de lista</dd>
+<dt>Alt + ↑ · ↓</dt><dd>Mover o bloco ativo</dd>
+<dt>↑ · ↓ nas bordas</dt><dd>Passar ao bloco vizinho</dd>
+<dt>Ctrl/⌘ + P</dt><dd>Buscar nota</dd>
+<dt>Ctrl/⌘ + \</dt><dd>Ocultar a navegação · Shift: o inspetor</dd>
+<dt>Ctrl/⌘ + .</dt><dd>Modo imersivo · Esc para sair</dd>
+<dt>Ctrl/⌘ + Alt + 1/2/3</dt><dd>Visual · Markdown · Leitura</dd>
+<dt>?</dt><dd>Abrir atalhos fora do editor</dd>
+<dt>F (na árvore)</dt><dd>Alternar favorito</dd>
+</dl>
+<form method="dialog"><button class="btn primary" value="close">Fechar</button></form>
+</dialog>
+<dialog id="revision-reader" class="dialog" aria-labelledby="revision-reader-title"><h2 id="revision-reader-title">Versão cifrada</h2><p id="revision-reader-receipt"></p><pre id="revision-reader-text" tabindex="0"></pre><form method="dialog"><button class="btn primary" value="close">Fechar</button></form></dialog>
+<script src="runtime.js?v=0500-vault" defer></script>
+<script src="session.js?v=0500-vault" defer></script>
+<script src="blocks.js?v=0600" defer></script>
+<script src="editor.js?v=0600" defer></script>
+<script src="real-transport.js?v=0500" defer></script>
+<script src="https://accounts.google.com/gsi/client" defer></script>
+<script src="google-config.js" defer></script>
+<script src="editorial.js?v=0500-editorial" defer></script>
+<script src="scriptorium-editor.js?v=0600" defer></script>
+<script src="scriptorium-inspector.js?v=0600" defer></script>
+<script src="scriptorium.js?v=0600" defer></script>
+<script src="vault.js?v=0600" defer></script>
+</body>
+</html>

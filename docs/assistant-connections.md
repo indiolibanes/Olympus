@@ -16,7 +16,7 @@ On Antigravity, add the deployed `/mcp` URL to `~/.gemini/config/mcp_config.json
 
 ## Publish and refresh connector tools
 
-Set the connector display name to **RHEA**. Use your deployment's MCP URL and registered OAuth identity. Use **Assistentes conectados → Central de segurança MCP** to prepare the connection before starting OAuth and to inspect or revoke the resulting grant. After changing a client's grant, refresh its tool discovery in the client and check whether `rhea_create_folder`, `rhea_move_file` and `rhea_organize_files` actually appear. A successful status result with organization permission does not establish that a client has refreshed or approved its tool catalog.
+Set the connector display name to **Olympus MCP**. RHEA and Hyperion are modules of that one gateway, not two assistant connections. Use your deployment's MCP URL and registered OAuth identity. Use **Assistentes conectados → Central de segurança MCP** to prepare the connection before starting OAuth and to inspect or revoke the resulting grant. After changing a client's grant, refresh its tool discovery in the client and check whether `rhea_create_folder`, `rhea_move_file` and `rhea_organize_files` actually appear. A successful RHEA status result with organization permission does not establish that a client has refreshed or approved its tool catalog. For whole-Drive metadata reads, discover `hyperion_connection_status` and verify the separate approval and read-only credential; see [Hyperion](mcp-external-read.md). Do not reconnect a legacy RHEA assistant to work around a missing Hyperion tool.
 
 ## Identify repeated prompts
 

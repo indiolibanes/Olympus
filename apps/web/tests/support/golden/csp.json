@@ -1,5 +1,50 @@
 {
-  "/rhea": {
+  "/": {
+    "base-uri": [
+      "'self'"
+    ],
+    "connect-src": [
+      "'self'"
+    ],
+    "default-src": [
+      "'self'"
+    ],
+    "font-src": [
+      "'self'",
+      "data:"
+    ],
+    "form-action": [
+      "'self'"
+    ],
+    "frame-src": [
+      "'none'"
+    ],
+    "img-src": [
+      "'self'",
+      "blob:",
+      "data:"
+    ],
+    "manifest-src": [
+      "'self'"
+    ],
+    "media-src": [
+      "'self'"
+    ],
+    "object-src": [
+      "'none'"
+    ],
+    "script-src": [
+      "'self'"
+    ],
+    "style-src": [
+      "'self'"
+    ],
+    "upgrade-insecure-requests": [],
+    "worker-src": [
+      "'self'"
+    ]
+  },
+  "/olympus": {
     "base-uri": [
       "'self'"
     ],
@@ -45,7 +90,7 @@
       "'self'"
     ]
   },
-  "/rhea/acervo": {
+  "/olympus/acervo": {
     "base-uri": [
       "'self'"
     ],
@@ -90,7 +135,52 @@
       "'self'"
     ]
   },
-  "/rhea/arquivos": {
+  "/olympus/arca": {
+    "base-uri": [
+      "'self'"
+    ],
+    "connect-src": [
+      "'self'"
+    ],
+    "default-src": [
+      "'self'"
+    ],
+    "font-src": [
+      "'self'",
+      "data:"
+    ],
+    "form-action": [
+      "'self'"
+    ],
+    "frame-src": [
+      "'none'"
+    ],
+    "img-src": [
+      "'self'",
+      "blob:",
+      "data:"
+    ],
+    "manifest-src": [
+      "'self'"
+    ],
+    "media-src": [
+      "'self'"
+    ],
+    "object-src": [
+      "'none'"
+    ],
+    "script-src": [
+      "'self'"
+    ],
+    "style-src": [
+      "'self'"
+    ],
+    "upgrade-insecure-requests": [],
+    "worker-src": [
+      "'self'"
+    ]
+  },
+  "/olympus/arquivos": {
     "base-uri": [
       "'self'"
     ],
@@ -136,7 +226,7 @@
       "'self'"
     ]
   },
-  "/rhea/cloud": {
+  "/olympus/cloud": {
     "base-uri": [
       "'self'"
     ],
@@ -181,7 +271,7 @@
       "'self'"
     ]
   },
-  "/rhea/gdrive": {
+  "/olympus/gdrive": {
     "base-uri": [
       "'self'"
     ],
@@ -226,7 +316,7 @@
       "'self'"
     ]
   },
-  "/rhea/image-catalog": {
+  "/olympus/image-catalog": {
     "base-uri": [
       "'self'"
     ],
@@ -273,7 +363,7 @@
       "'self'"
     ]
   },
-  "/rhea/iris": {
+  "/olympus/iris": {
     "base-uri": [
       "'self'"
     ],
@@ -322,7 +412,7 @@
       "'self'"
     ]
   },
-  "/rhea/iris/acervo": {
+  "/olympus/iris/acervo": {
     "base-uri": [
       "'self'"
     ],
@@ -369,7 +459,7 @@
       "'self'"
     ]
   },
-  "/rhea/library": {
+  "/olympus/library": {
     "base-uri": [
       "'self'"
     ],
@@ -414,7 +504,7 @@
       "'self'"
     ]
   },
-  "/rhea/mega": {
+  "/olympus/mega": {
     "base-uri": [
       "'self'"
     ],
@@ -460,7 +550,52 @@
       "'self'"
     ]
   },
-  "/rhea/scrinium": {
+  "/olympus/rhea": {
+    "base-uri": [
+      "'self'"
+    ],
+    "connect-src": [
+      "'self'"
+    ],
+    "default-src": [
+      "'self'"
+    ],
+    "font-src": [
+      "'self'",
+      "data:"
+    ],
+    "form-action": [
+      "'self'"
+    ],
+    "frame-src": [
+      "'none'"
+    ],
+    "img-src": [
+      "'self'",
+      "blob:",
+      "data:"
+    ],
+    "manifest-src": [
+      "'self'"
+    ],
+    "media-src": [
+      "'self'"
+    ],
+    "object-src": [
+      "'none'"
+    ],
+    "script-src": [
+      "'self'"
+    ],
+    "style-src": [
+      "'self'"
+    ],
+    "upgrade-insecure-requests": [],
+    "worker-src": [
+      "'self'"
+    ]
+  },
+  "/olympus/scrinium": {
     "base-uri": [
       "'self'"
     ],

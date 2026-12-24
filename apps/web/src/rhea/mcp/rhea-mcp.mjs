@@ -30,10 +30,21 @@ function normalizeScope(scope, client, cfg) {
   if (cfg.google && client?.organize && requested.has(organize)) return cfg.names.readOrganize;
   return null;
 }
+// Some clients ask for every advertised scope at once, a combination no grant can hold. Only the connection
+// request is narrowed, to what the client may hold; the user still picks the permission on the consent screen.
+function connectionScope(requested, client, cfg) {
+  const all = Object.values(cfg.names.scope);
+  const asked = new Set((requested ?? '').split(/\s+/).filter(Boolean));
+  if (asked.size !== all.length || !all.every(value => asked.has(value))) return normalizeScope(requested, client, cfg);
+  return client?.propose ? cfg.names.readPropose : cfg.google && client?.organize ? cfg.names.readOrganize : cfg.names.scope.read;
+}
 const hasScope = (grant, scope) => grant.scope?.split(' ').includes(scope);
 
 // Served publicly by the workspace host.
 const iconUrl = cfg => cfg.approval + '/rhea-ui/olympus-icon.svg';
+const pngIconUrl = cfg => cfg.approval + '/olympus-icon.png';
+// Some clients send a long opaque state (Gemini sends over 1,100 characters). The URL itself stays capped at 4096.
+const maxState = 2048;
 
 function resourceMetadata(cfg) {
   return { resource: cfg.resource, authorization_servers: [cfg.origin], scopes_supported: scopes(cfg),
@@ -60,13 +71,13 @@ async function authorize(request, url, cfg, db) {
   const clientId = one(p, 'client_id'), client = cfg.clients.get(clientId);
   const callback = one(p, 'redirect_uri'), state = one(p, 'state'), challenge = one(p, 'code_challenge');
   const resource = one(p, 'resource');
-  const scope = normalizeScope(one(p, 'scope'), client, cfg);
+  const scope = connectionScope(one(p, 'scope'), client, cfg);
   if (!client && clientId?.endsWith('.apps.googleusercontent.com')) {
     return json({ error: 'invalid_request', error_description: 'Use a registered Olympus OAuth client. Olympus handles Google Drive OAuth.' }, 400);
   }
   if (!client || !acceptsRedirect(client, callback) || one(p, 'response_type') !== 'code' ||
       (resource !== null && resource !== cfg.resource) || p.getAll('resource').length > 1 || p.getAll('scope').length > 1 ||
-      !state || state.length > 512 || !challengeFormat.test(challenge ?? '') ||
+      !state || state.length > maxState || !challengeFormat.test(challenge ?? '') ||
       one(p, 'code_challenge_method') !== 'S256' || !scope) return oauthError('invalid_request');
   const id = await db.request(clientId, callback, state, challenge, scope);
   return redirect(cfg.approval + '/olympus?' + new URLSearchParams({ mcp_request: id }) + '#mcp-review');
@@ -141,7 +152,8 @@ async function mcp(request, cfg, db, fetcher, env) {
     if (typeof requested !== 'string') return rpcError(call.id, -32602, 'Invalid initialization');
     return rpc(call.id, { protocolVersion: versions.includes(requested) ? requested : versions[0],
       capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: 'rhea', title: 'Olympus', version: '0.9.2', icons: [{ src: iconUrl(cfg), mimeType: 'image/svg+xml' }] } });
+      serverInfo: { name: 'olympus', title: 'Olympus', version: '0.9.3', icons: [{ src: pngIconUrl(cfg), mimeType: 'image/png', sizes: ['192x192'] },
+        { src: iconUrl(cfg), mimeType: 'image/svg+xml', sizes: ['any'] }] } });
   }
   if (call.method === 'ping') return rpc(call.id, {});
   const client = cfg.clients.get(grant.client);
@@ -164,6 +176,7 @@ async function mcp(request, cfg, db, fetcher, env) {
     if (needed) return json({ error: 'insufficient_scope' }, 403, { 'WWW-Authenticate': challenge(needed, 'insufficient_scope') });
   }
   if (!tool || !validate(tool, args)) return rpcError(call.id, -32602, 'Unknown tool or invalid arguments');
+  const hyperion = tool.name.startsWith('hyperion_');
   const audit = { actor: await digest(cfg.secret + ':audit:' + grant.actor), client: grant.client, action: tool.name };
   await Promise.all([db.audit({ ...audit, result: 'started' }), db.activity(grant.id, timestamp())]);
   try {
@@ -186,7 +199,10 @@ async function mcp(request, cfg, db, fetcher, env) {
     return rpc(call.id, { structuredContent: output, content: [{ type: 'text', text: serialized }] });
   } catch (error) {
     const status = error?.status;
-    const publicError = status === 401 ? 'Check the Google Drive connection in Olympus and reauthorize if requested.' :
+    const publicError = hyperion && status === 401 ? 'Reconnect the separately approved Hyperion read-only Google Drive connection.' :
+      hyperion && (status === 403 || status === 404) ? 'The resource is unavailable to the separately authorized Hyperion account.' :
+      hyperion && status === 429 ? 'Google Drive rate limit. Retry the Hyperion request shortly.' :
+      status === 401 ? 'Check the Google Drive connection in Olympus and reauthorize if requested.' :
       error?.code === 'drive_refresh_client' ? 'Google rejected the server OAuth client configuration. The administrator must check the Google client ID and secret on the gateway.' :
       error?.code === 'drive_refresh_request' ? 'Google rejected the Drive renewal request. The administrator must check the OAuth configuration.' :
       error?.code === 'drive_refresh_transport' ? 'The gateway could not reach Google to renew Drive access. Retry this request shortly.' :
@@ -207,7 +223,8 @@ export async function fetchGateway(request, env, fetcher = fetch) {
   const db = storage(cfg);
   try {
     if (request.method === 'GET') {
-      if (['/favicon.ico', '/favicon.svg'].includes(url.pathname)) return redirect(iconUrl(cfg));
+      if (url.pathname === '/favicon.ico') return redirect(pngIconUrl(cfg));
+      if (url.pathname === '/favicon.svg') return redirect(iconUrl(cfg));
       if (['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'].includes(url.pathname)) {
         return json(resourceMetadata(cfg));
       }

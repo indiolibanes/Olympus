@@ -83,7 +83,7 @@ class Harness:
     """Owns the static server and the browser. Use as a context manager."""
 
     def __init__(self, playwright, dist: Path = DIST, *, launch_args=None):
-        if not (dist / 'rhea' / 'index.html').exists():
+        if not (dist / 'olympus' / 'index.html').exists():
             raise SystemExit(f'{dist} has no build output: run `npm run build` in apps/web first.')
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(_QuietHandler, directory=str(dist)))
         threading.Thread(target=self.server.serve_forever, daemon=True).start()

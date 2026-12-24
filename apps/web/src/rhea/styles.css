@@ -66,6 +66,7 @@ main { max-width: 1180px; margin-inline: auto; padding-inline: var(--page-gutter
 .intro { position: relative; isolation: isolate; display: grid; align-items: center; background: var(--color-surface); border-bottom: var(--rule); }
 .intro-copy { position: relative; z-index: 1; max-inline-size: 73%; padding: clamp(.95rem, 2.6vw, 1.75rem); }
 .intro-copy::before { content: ''; display: block; inline-size: 1.5rem; border-top: 2px solid var(--color-accent); }
+.intro-mark { display: block; inline-size: 7rem; block-size: 7rem; margin: .75rem auto; }
 .intro h1 { font-size: clamp(3.15rem, 5vw, 4.6rem); letter-spacing: -.035em; line-height: 1.03; }
 .intro p { margin-top: .25rem; color: var(--color-text-muted); font-size: .9375rem; line-height: 1.45; }
 .trajectory { display: none; }
@@ -158,21 +159,26 @@ footer { border-top: var(--rule); padding: .65rem clamp(1.1rem, 4vw, 4rem); colo
   .file-row { grid-template-columns: minmax(0, 1fr) auto; gap: .34rem .5rem; }
 }
 
-/* The colored navigation links keep white text in every tone. */
-:is(.side-nav, .section-nav) a[href='/olympus/library'] { --nav-hue: #1578a8; --nav-hue-deep: #10628a; }
-:is(.side-nav, .section-nav) a[href='/olympus/iris'] { --nav-hue: #64449a; --nav-hue-deep: #512f80; }
-:is(.side-nav, .section-nav) a[href='/olympus/mega'] { --nav-hue: #b3213f; --nav-hue-deep: #9c1a36; }
+/* Every navigation link has its own color and keeps white text in every tone. */
+:is(.side-nav, .section-nav) a:is([href$='#explorador'], [href='/olympus/arquivos']) { --nav-hue: #2f5fc4; --nav-hue-deep: #244a9e; }
+:is(.side-nav, .section-nav) a[href='/olympus/gdrive'] { --nav-hue: #2c7a3f; --nav-hue-deep: #215e30; }
 :is(.side-nav, .section-nav) a[href$='#assistente'] { --nav-hue: #8a4b17; --nav-hue-deep: #71370d; }
+:is(.side-nav, .section-nav) a[href='/olympus/arca'] { --nav-hue: #0d6e6a; --nav-hue-deep: #095854; }
+:is(.side-nav, .section-nav) a[href='/olympus/scrinium'] { --nav-hue: #75601f; --nav-hue-deep: #5c4b16; }
+:is(.side-nav, .section-nav) a[href='/olympus/iris'] { --nav-hue: #64449a; --nav-hue-deep: #512f80; }
+:is(.side-nav, .section-nav) a[href='/olympus/library'] { --nav-hue: #1578a8; --nav-hue-deep: #10628a; }
+:is(.side-nav, .section-nav) a[href='/olympus/acervo'] { --nav-hue: #3f5f7a; --nav-hue-deep: #314a60; }
+:is(.side-nav, .section-nav) a[href='/olympus/mega'] { --nav-hue: #b3213f; --nav-hue-deep: #9c1a36; }
 
-:is(.side-nav, .section-nav) a:is([href='/olympus/library'], [href='/olympus/mega'], [href='/olympus/iris'], [href$='#assistente']) {
+:is(.side-nav, .section-nav) a[href] {
   color: #fff;
   background: var(--nav-hue);
   border-radius: var(--radius-action);
 }
 
-.section-nav a:is([href='/olympus/library'], [href='/olympus/mega'], [href='/olympus/iris'], [href$='#assistente']) { padding-inline: .5rem; }
+.section-nav a[href] { padding-inline: .5rem; }
 
-:is(.side-nav, .section-nav) a:is([href='/olympus/library'], [href='/olympus/mega'], [href='/olympus/iris'], [href$='#assistente']):is(:hover, :focus-visible, [aria-current]) {
+:is(.side-nav, .section-nav) a[href]:is(:hover, :focus-visible, [aria-current]) {
   color: #fff;
   border-color: #fff;
   background: var(--nav-hue-deep);
@@ -227,7 +233,17 @@ footer { border-top: var(--rule); padding: .65rem clamp(1.1rem, 4vw, 4rem); colo
 .assistant-modes { display: grid; gap: 1rem; }
 .assistant-modes textarea { display: block; width: 100%; box-sizing: border-box; }
 .assistant-modes .editorial-action, #mcp-review .editorial-action, #mcp-proposals .editorial-action { min-block-size: 44px; }
-.mcp-connection { padding: 1rem; margin-block: .6rem; border: var(--rule); border-radius: .75rem; overflow-wrap: anywhere; }
+.mcp-connection { overflow-wrap: anywhere; }
+/* The assistant cards are the only boxes: the panel around them adds no second frame. */
+#assistente #mcp-review { padding: 0; border: 0; background: none; box-shadow: none; }
+#assistente #mcp-notice:empty { display: none; }
+#mcp-grants { padding: 0; }
+.mcp-agent { list-style: none; margin-block: .75rem; padding: 1rem; border: var(--rule); border-radius: .75rem; }
+.mcp-agent-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+.mcp-agent h3 { display: flex; align-items: center; gap: .6rem; margin: 0; }
+.mcp-agent h3 :is(svg, img) { inline-size: 1.4rem; block-size: 1.4rem; flex: none; }
+.mcp-agent ul { list-style: none; padding: 0; margin: 0; }
+.mcp-agent ul > li { margin-block-start: .75rem; padding-block-start: .75rem; border-block-start: var(--rule); }
 .mcp-connection strong { display: block; font-size: 1.08rem; }
 .mcp-connection p { margin-block: .3rem .6rem; }
 .mcp-connection-edit:not([hidden]) { display: flex; flex-wrap: wrap; gap: .5rem; margin-block-start: .65rem; }

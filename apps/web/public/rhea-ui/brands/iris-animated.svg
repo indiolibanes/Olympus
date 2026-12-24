@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="480" height="480" fill="none" role="img" aria-label="Íris">
+<title>Íris</title>
+<style>
+.ring{stroke-dasharray:1 1;animation:draw 1.2s cubic-bezier(.5,0,.2,1) backwards}
+.in{animation:in .7s cubic-bezier(.2,.8,.2,1) backwards}
+.blade{animation:shut 4.8s cubic-bezier(.65,0,.35,1) 2s infinite}
+.spin{transform-origin:24px 24px;animation:spin 4.8s cubic-bezier(.65,0,.35,1) 2s infinite}
+.glow{transform-origin:24px 24px;opacity:0;animation:flash 4.8s ease-out 2s infinite}
+.orbit{transform-origin:24px 24px;animation:turn 4.8s linear 2s infinite}
+.dot{opacity:0;animation:show .4s ease 2s forwards}
+@keyframes draw{from{stroke-dashoffset:1}}
+@keyframes in{from{opacity:0;transform:scale(.4)}}
+@keyframes shut{0%,35%,75%,100%{transform:rotate(0)}50%,56%{transform:rotate(-21deg)}}
+@keyframes spin{0%,35%{transform:rotate(0)}75%,100%{transform:rotate(60deg)}}
+@keyframes flash{0%,55%{opacity:0;transform:scale(.3)}62%{opacity:1;transform:scale(1.3)}80%,100%{opacity:0;transform:scale(1.8)}}
+@keyframes turn{to{transform:rotate(360deg)}}
+@keyframes show{to{opacity:1}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<defs>
+<linearGradient id="r" x1="7" y1="5" x2="43" y2="45" gradientUnits="userSpaceOnUse"><stop stop-color="#ead7ff"/><stop offset=".51" stop-color="#c4a2ff"/><stop offset="1" stop-color="#8debff"/></linearGradient>
+<radialGradient id="g"><stop stop-color="#fff"/><stop offset=".4" stop-color="#c4a2ff" stop-opacity=".7"/><stop offset="1" stop-color="#c4a2ff" stop-opacity="0"/></radialGradient>
+<clipPath id="c"><circle cx="24" cy="24" r="19"/></clipPath>
+</defs>
+<circle cx="24" cy="24" r="22" fill="#30204f"/>
+<circle class="ring" pathLength="1" transform="rotate(-90 24 24)" cx="24" cy="24" r="20.9" stroke="url(#r)" stroke-width="1.6"/>
+<g class="spin"><g clip-path="url(#c)" stroke="#30204f" stroke-width="1.4" stroke-linejoin="round">
+<g class="in" style="transform-origin:24px 24px;animation-delay:0.40s"><path class="blade" style="transform-origin:11.71px 38.49px" fill="#f4c6ff" d="M24 31.39 11.71 38.49A19 19 0 0 1 5.31 20.6Z"/></g>
+<g class="in" style="transform-origin:24px 24px;animation-delay:0.53s"><path class="blade" style="transform-origin:5.31px 20.6px" fill="#d6b0ff" d="M17.6 27.7 5.31 20.6A19 19 0 0 1 17.6 6.11Z"/></g>
+<g class="in" style="transform-origin:24px 24px;animation-delay:0.66s"><path class="blade" style="transform-origin:17.6px 6.11px" fill="#b4a4ff" d="M17.6 20.3V6.11A19 19 0 0 1 36.29 9.51Z"/></g>
+<g class="in" style="transform-origin:24px 24px;animation-delay:0.79s"><path class="blade" style="transform-origin:36.29px 9.51px" fill="#92b8ff" d="M24 16.61 36.29 9.51A19 19 0 0 1 42.69 27.4Z"/></g>
+<g class="in" style="transform-origin:24px 24px;animation-delay:0.92s"><path class="blade" style="transform-origin:42.69px 27.4px" fill="#82dcff" d="M30.4 20.3 42.69 27.4A19 19 0 0 1 30.4 41.89Z"/></g>
+<g class="in" style="transform-origin:24px 24px;animation-delay:1.05s"><path class="blade" style="transform-origin:30.4px 41.89px" fill="#9af0d8" d="M30.4 27.7V41.89A19 19 0 0 1 11.71 38.49Z"/></g>
+</g></g>
+<circle class="glow" cx="24" cy="24" r="8" fill="url(#g)"/>
+<g class="orbit"><circle class="dot" cx="24" cy="3.1" r="1.5" fill="#fff"/></g>
+</svg>

@@ -12,10 +12,11 @@ import { embeddedKeywords, embeddedTitle } from './metadata.mjs';
 import { lessons } from './learning.mjs';
 import { blockedNames, closest, exactLesson, lessonEntry, matchTaught, taughtCertain, taughtMargin, withoutLabels } from './learning-core.mjs';
 
-const maxEntries = 30_000;
+const maxEntries = 100_000;
 // Folders listed and images downloaded at the same time. Recognition itself stays one image at a time.
-const listParallel = 6;
-const downloadAhead = 4;
+const listParallel = 10;
+const downloadAhead = 10;
+const retryDelays = [1000, 3000, 9000];
 const profileEdge = 64;
 
 const openTransaction = irisTransactions('iris-shaft', [['entries', { keyPath: 'id' }], 'meta']);
@@ -96,6 +97,18 @@ async function findFolder(client, signal) {
 
 const brief = (file, parentName) => ({ id: file.id, name: file.name, version: file.version ?? null, md5: file.md5 ?? null, parentName });
 
+// Many reads at once can make the Drive refuse some of them; those are asked again after a pause.
+export async function retrying(task, signal, delays = retryDelays) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await task(); }
+    catch (error) {
+      if (attempt >= delays.length || signal?.aborted || error?.name === 'AbortError' ||
+          (error?.status && error.status !== 429 && error.status < 500 && error.status !== 0)) throw error;
+      await wait(delays[attempt], signal);
+    }
+  }
+}
+
 // Lists folders below `start`, a few at a time, and returns their images. `folders` collects every folder id met.
 export async function walk(client, start, folders, signal, onFolder) {
   const images = [];
@@ -107,7 +120,7 @@ export async function walk(client, start, folders, signal, onFolder) {
     let page = '';
     do {
       signal?.throwIfAborted();
-      const listing = await client.list({ folder: current.id, ...(page && { page }) }, signal);
+      const listing = await retrying(() => client.list({ folder: current.id, ...(page && { page }) }, signal), signal);
       for (const file of listing.files ?? []) {
         if (file.mimeType === folderType) {
           if (!seen.has(file.id)) { seen.add(file.id); queue.push({ id: file.id, name: file.name }); }
@@ -227,7 +240,7 @@ export function updateShaft({ signal, onProgress = () => {}, full = false } = {}
     const download = index => {
       const file = todo[index];
       if (!file || downloads.has(index) || sameAs(known.get(file.id), file)) return;
-      const request = client.image(file.id, true, signal);
+      const request = retrying(() => client.image(file.id, true, signal), signal);
       request.catch(() => {});
       downloads.set(index, request);
     };
@@ -242,7 +255,7 @@ export function updateShaft({ signal, onProgress = () => {}, full = false } = {}
         if (sameContent) entry = { ...previous, name: file.name, folder: file.parentName, version: file.version };
         else {
           embed ??= await loadEmbedder();
-          const blob = await (downloads.get(index) ?? client.image(file.id, true, signal));
+          const blob = await (downloads.get(index) ?? retrying(() => client.image(file.id, true, signal), signal));
           fresh++;
           const features = await imageFeatures(blob, embed);
           const [title, keywords] = await Promise.all([embeddedTitle(blob).catch(() => ''), embeddedKeywords(blob).catch(() => [])]);

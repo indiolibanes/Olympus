@@ -102,7 +102,7 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
   const labelKey = (id: string) => host.storage + '-mcp-label:' + id;
   const localLabel = (id: string) => { try { return localStorage.getItem(labelKey(id)) || ''; } catch { return ''; } };
 
-  const names: Partial<Record<string, string>> = { gpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' };
+  const names: Partial<Record<string, string>> = { gpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini', antigravity: 'Antigravity' };
   const modes: Partial<Record<string, string>> = { private: 'Privado', invite: 'Convite', 'multi-user': 'Multiusuário' };
   const driveStates: Partial<Record<string, string>> = { connected: 'conectado', disconnected: 'desconectado', disabled: 'desabilitado',
     reauthorization_required: 'requer nova autorização Google', misconfigured: 'configuração incompleta',
@@ -129,8 +129,12 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
     byId('mcp-revoke-all').hidden = !result.grants.length && !clients.length;
     byId('mcp-revoke-global').hidden = !result.owner;
     const selected = clientSelect.value;
-    clientSelect.replaceChildren(...clients.map(client => new Option(
-      [client.label, names[client.provider], client.id, client.auth].filter(Boolean).join(' · '), client.id)));
+    clientSelect.replaceChildren(...clients.map(client => {
+        const option = new Option(
+          [client.label, names[client.provider], client.id, client.auth].filter(Boolean).join(' · '), client.id);
+        option.dataset.provider = client.provider ?? '';
+        return option;
+      }));
     if (clients.some(client => client.id === selected)) clientSelect.value = selected;
     provision.hidden = !clients.length;
     createInvite.hidden = !result.owner || result.mode !== 'invite' || !clients.length;
@@ -160,7 +164,9 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
       const { client, label } = Object.fromEntries(new FormData(provision));
       await request('mcp-start', body({ client, label }));
       clearRequest();
-      notice.textContent = 'Conexão preparada por 10 minutos. Inicie a autorização na conta desejada do assistente, neste navegador.';
+      const name = String(label || '') || 'o assistente';
+      notice.textContent = 'Conexão preparada por 10 minutos. Agora inicie a autorização em ' + name + ', na conta desejada e neste navegador.';
+      notice.scrollIntoView({ block: 'nearest' });
     });
   });
 
@@ -333,6 +339,40 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
         byId('mcp-revoke-all').hidden = byId('mcp-revoke-global').hidden = true;
       } else renderSecurity(result, result.clients ?? [], result.events ?? []);
       entries.replaceChildren();
+      // One block per assistant, listing the devices or accounts it was authorized from.
+      // Configured assistants show even without a connection, so a missing one is visible.
+      const groups = new Map<string, HTMLUListElement>();
+      const group = (name: string) => {
+        let list = groups.get(name);
+        if (list) return list;
+        const block = document.createElement('li');
+        block.className = 'mcp-agent';
+        const header = document.createElement('div');
+        header.className = 'mcp-agent-header';
+        const title = document.createElement('h3');
+        title.textContent = name;
+        header.append(title);
+        // The brand buttons above own the logos and the connect action; each block reuses both.
+        const key = Object.keys(names).find(value => names[value] === name);
+        const tab = key ? document.querySelector<HTMLButtonElement>(`#assistant-brand-tabs button[data-provider="${key}"]`) : null;
+        const logo = tab?.querySelector('svg, img')?.cloneNode(true);
+        if (logo) title.prepend(logo);
+        if (tab && !legacy && result.clients?.some(client => client.provider === key)) {
+          const connect = Object.assign(document.createElement('button'), { type: 'button', className: 'editorial-action', textContent: 'Conectar' });
+          connect.setAttribute('aria-label', 'Conectar ' + name);
+          connect.addEventListener('click', () => tab.click());
+          header.append(connect);
+        }
+        list = document.createElement('ul');
+        list.setAttribute('aria-label', 'Dispositivos conectados a ' + name);
+        block.append(header, list);
+        entries.append(block);
+        groups.set(name, list);
+        return list;
+      };
+      for (const key of ['gpt', 'claude', 'gemini', 'antigravity']) {
+        if (result.clients?.some(client => client.provider === key) || grants.some(grant => grant.provider === key)) group(names[key] ?? key);
+      }
       const totals = new Map();
       for (const grant of grants) {
         const providerName = names[grant.provider ?? ''] || grant.client || 'Assistente';
@@ -342,13 +382,15 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
         const row = document.createElement('li');
         row.className = 'mcp-connection';
         const heading = document.createElement('strong');
-        const displayName = () => localLabel(grant.id) || grant.label || fallback;
+        // A new connection is labeled with the assistant's name, which its block already shows.
+        const serverLabel = grant.label === providerName ? '' : grant.label;
+        const displayName = () => localLabel(grant.id) || serverLabel || fallback;
         heading.textContent = displayName();
         const details = document.createElement('p');
         details.className = 'meta';
         const permissions = hasScope(grant, 'organize') ? 'Leitura e organização' : hasScope(grant, 'propose') ?
           'Leitura e propostas' : hasScope(grant, 'read') ? 'Somente leitura' : 'Permissões indisponíveis';
-        details.textContent = [providerName, permissions,
+        details.textContent = [permissions,
           grant.active ? (grant.persistent ? 'Drive conectado' : 'Até ' + date(grant.expires)) : 'Inativa',
           grant.lastActivity ? 'Última atividade: ' + date(grant.lastActivity) : null].filter(Boolean).join(' · ');
         const form = document.createElement('form');
@@ -376,7 +418,7 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
         rename.className = 'editorial-action';
         rename.textContent = 'Renomear';
         rename.setAttribute('aria-label', 'Renomear ' + displayName());
-        rename.addEventListener('click', () => { input.value = localLabel(grant.id) || grant.label || ''; form.hidden = false; input.focus(); });
+        rename.addEventListener('click', () => { input.value = localLabel(grant.id) || serverLabel || ''; form.hidden = false; input.focus(); });
         form.addEventListener('submit', event => {
           event.preventDefault();
           try {
@@ -404,7 +446,13 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
         });
         actions.append(rename, revoke);
         row.append(heading, details, actions, form);
-        entries.append(row);
+        group(providerName).append(row);
+      }
+      // Once the assistant blocks can connect, the separate row of brand buttons only repeats it.
+      const brandTabs = document.getElementById('assistant-brand-tabs');
+      if (brandTabs) brandTabs.hidden = entries.querySelector('.mcp-agent-header button') !== null;
+      for (const list of groups.values()) {
+        if (!list.children.length) list.append(Object.assign(item('Nenhum dispositivo conectado.'), { className: 'meta' }));
       }
       if (!requestId || id !== requestId) return;
       try {
@@ -421,15 +469,17 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
           displayedRequest = id;
           approval.scrollIntoView({ block: 'nearest' });
         }
-        byId('mcp-consent-text').textContent = [pending.label, pending.client].filter(Boolean).join(' · ') + ' (' + (pending.redirectOrigin ?? '') + (pending.redirectPath ?? '') + ') solicita ler nomes, metadados e trechos de texto de arquivos autorizados no Olympus' +
+        byId('mcp-consent-text').textContent = [pending.label, pending.client].filter(Boolean).join(' · ') + ' (' + (pending.redirectOrigin ?? '') + (pending.redirectPath ?? '') + ') solicita, pela RHEA, ler nomes, metadados e trechos de texto de arquivos autorizados na pasta Olympus' +
           (pending.canPropose || legacyPropose ? ' e propor alterações para sua aprovação' : '') +
           (pending.account ? ' na conta ' + pending.account + '.' : '. Conecte sua conta na seção Google Drive.') +
           (pending.canOrganize ? ' Se permitir organização, o conector também poderá criar pastas e mover arquivos dentro da raiz até você revogar.' : '') +
-          ' Autorize somente se você acabou de iniciar esta conexão na conta desejada. O Olympus exibe o rótulo que você informou e não verifica a conta do assistente.';
+          ' O Hyperion, para leitura do Drive inteiro, exige uma autorização separada. Autorize somente se você acabou de iniciar esta conexão na conta desejada. O Olympus exibe o rótulo que você informou e não verifica a conta do assistente.';
       } catch (error) {
         if (current !== revision || id !== requestId) return;
-        if (statusOf(error) === 404) clearRequest();
-        notice.textContent = messageOf(error);
+        if (statusOf(error) !== 404) { notice.textContent = messageOf(error); return; }
+        clearRequest();
+        notice.textContent = 'O pedido do assistente chegou sem uma conexão preparada e foi descartado. Toque em Conectar no assistente desejado e só depois inicie a conexão nele, neste navegador.';
+        notice.scrollIntoView({ block: 'nearest' });
       }
     } catch (error) {
       if (current !== revision) return;
@@ -442,6 +492,8 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
       byId('mcp-revoke-all').hidden = byId('mcp-revoke-global').hidden = true;
       entries.replaceChildren();
       grants = null;
+      const brandTabs = document.getElementById('assistant-brand-tabs');
+      if (brandTabs) brandTabs.hidden = false;
       updateProvider();
       notice.textContent = messageOf(error);
     }

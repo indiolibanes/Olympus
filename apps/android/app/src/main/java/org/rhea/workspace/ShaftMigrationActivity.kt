@@ -1,14 +1,17 @@
 package org.rhea.workspace
 
-import android.animation.LayoutTransition
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.NotificationManager
+import android.content.ActivityNotFoundException
+import android.content.pm.PackageManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
+import android.provider.Settings
 import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
@@ -23,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ShaftMigrationActivity : Activity() {
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -32,17 +36,29 @@ class ShaftMigrationActivity : Activity() {
     private val preferences by lazy { getSharedPreferences("shaft", Context.MODE_PRIVATE) }
     private val grants = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
+    private lateinit var accessLabel: TextView
+    private lateinit var notificationLabel: TextView
+    private lateinit var notificationAction: TextView
     private lateinit var status: TextView
     private lateinit var progressLabel: TextView
     private lateinit var progressBar: ProgressBar
     private lateinit var primary: TextView
     private lateinit var preview: TextView
+    private lateinit var rename: TextView
     private lateinit var secondary: TextView
     private lateinit var alternate: TextView
 
     private var tree: Uri? = null
+    private var folderAuthorized = false
+    private var selecting = false
+    private var verifyingAccess = false
+    private var accessMessage = "Nenhuma pasta autorizada."
+    private var notificationsAsked = false
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (intent.getBooleanExtra("iris-theme", false)) setTheme(R.style.RheaAlphaIris)
         super.onCreate(savedInstanceState)
+        selecting = savedInstanceState?.getBoolean("folder-picker-open") == true
+        notificationsAsked = preferences.getBoolean("progress-notifications-asked", false)
         session = ShaftSession.get(applicationContext)
         if (Build.VERSION.SDK_INT >= 33) {
             backCallback = OnBackInvokedCallback(::leave)
@@ -50,10 +66,15 @@ class ShaftMigrationActivity : Activity() {
                 requireNotNull(backCallback))
         }
         val content = alphaRoot()
-        content.layoutTransition = LayoutTransition()
         alphaBack(content, ::leave)
-        content.alphaAdd(alphaTitle("Organizar Shaft"), 16)
-        content.alphaAdd(alphaText("ShaftImages → Shaft/Illusts/Artista (ID)", 15, AlphaPalette.muted), 8)
+        content.alphaAdd(alphaTitle("Organizar ilustrações"), 16)
+        content.alphaAdd(alphaText("Selecione a pasta com imagens do Shaft, Pixiv ou Íris. A prévia agrupa os arquivos reconhecidos por artista, sem excluir arquivos.", 15, alphaSkin().muted), 8)
+        accessLabel = alphaText(accessMessage, 15, alphaSkin().text, weight = true).apply {
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            background = alphaBackground(alphaSkin().card, AlphaShape.SURFACE, alphaSkin().rule)
+            setPadding(alphaDp(12), alphaDp(12), alphaDp(12), alphaDp(12))
+        }
+        content.alphaAdd(accessLabel, 16)
         status = alphaText("", 16).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         content.alphaAdd(status, 24)
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -61,7 +82,7 @@ class ShaftMigrationActivity : Activity() {
             minimumHeight = alphaDp(12)
         }
         content.alphaAdd(progressBar, 16)
-        progressLabel = alphaText("", 14, AlphaPalette.muted).apply {
+        progressLabel = alphaText("", 14, alphaSkin().muted).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         content.alphaAdd(progressLabel, 8)
@@ -69,11 +90,20 @@ class ShaftMigrationActivity : Activity() {
         content.alphaAdd(primary, 16)
         preview = alphaButton("Ver prévia por artista", action = ::showPreview)
         content.alphaAdd(preview, 8)
+        rename = alphaButton("Renomear no local", action = ::confirmRename)
+        content.alphaAdd(rename, 8)
         secondary = alphaButton("") {}
         content.alphaAdd(secondary, 8)
         alternate = alphaButton("") {}
         content.alphaAdd(alternate, 8)
-        tree = preferences.getString("pictures", null)?.let(Uri::parse)
+        notificationLabel = alphaText("", 13, alphaSkin().muted).apply {
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        content.alphaAdd(notificationLabel, 20)
+        notificationAction = alphaButton("Ativar notificações de progresso", action = ::requestProgressNotifications)
+        content.alphaAdd(notificationAction, 6)
+        refreshNotifications()
+        tree = (preferences.getString("folder", null) ?: preferences.getString("pictures", null))?.let(Uri::parse)
         uiScope.launch {
             session.state.collect { current ->
                 if (current.stage == null && current.leaveAfterPause) {
@@ -83,17 +113,29 @@ class ShaftMigrationActivity : Activity() {
                 } else render(current)
             }
         }
-        val state = session.state.value
-        if (state.stage == null && state.scan == null && state.notice.isBlank()) tree?.let(session::check)
+        if (selecting) {
+            accessMessage = "Aguardando a seleção e autorização da pasta no Android…"
+            render(session.state.value)
+        } else restoreAccess()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("folder-picker-open", selecting)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::notificationLabel.isInitialized) refreshNotifications()
     }
 
     private fun leave() {
-        if (session.state.value.stage != ShaftStage.MOVING) {
+        if (session.state.value.stage !in setOf(ShaftStage.MOVING, ShaftStage.RENAMING)) {
             finish()
             return
         }
         AlertDialog.Builder(this).setTitle("Voltar à biblioteca?")
-            .setMessage("A movimentação pode continuar em segundo plano. Se pausar, a RHEA termina o arquivo atual antes de sair.")
+            .setMessage("A organização pode continuar em segundo plano. Ao pausar, o Olympus termina o arquivo atual antes de sair.")
             .setNegativeButton("Continuar em segundo plano") { _, _ -> finish() }
             .setPositiveButton("Pausar e sair") { _, _ -> session.pause(leave = true) }
             .show()
@@ -121,70 +163,197 @@ class ShaftMigrationActivity : Activity() {
             .show()
     }
 
+    private fun confirmRename() {
+        val count = session.state.value.scan?.ready?.count { it.name != it.targetName } ?: 0
+        if (count == 0) return
+        AlertDialog.Builder(this).setTitle("Renomear ${images(count)}?")
+            .setMessage("Somente os nomes confirmados pelo Pixiv serão alterados dentro da pasta de origem. Nenhum arquivo será excluído ou enviado. Ainda não há desfazer automático.")
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Renomear") { _, _ -> tree?.let(session::rename) }
+            .show()
+    }
+
     private fun confirmMove() {
-        val ready = session.state.value.scan?.ready ?: return
+        val scan = session.state.value.scan ?: return
+        val ready = scan.ready
         val folders = previewFolders(ready).size
         AlertDialog.Builder(this).setTitle("Mover ${images(ready.size)}?")
-            .setMessage("Os arquivos saem de ShaftImages para ${counted(folders, "pasta", "pastas")} de artista. " +
-                "A RHEA ainda não desfaz a movimentação.")
+            .setMessage("Origem: ${scan.sourceLabel}. Destino: ${scan.destinationLabel}, em ${counted(folders, "pasta", "pastas")} de artista. " +
+                "Os nomes confirmados também serão ajustados. Ainda não há desfazer automático.")
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Mover") { _, _ -> tree?.let(session::move) }
             .show()
     }
 
+    private fun hasSavedGrant(uri: Uri): Boolean =
+        contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission && it.isWritePermission }
+
+    private fun restoreAccess() {
+        val saved = tree ?: return
+        verifyingAccess = true
+        accessMessage = "Verificando a autorização salva da pasta…"
+        render(session.state.value)
+        uiScope.launch {
+            val valid = withContext(Dispatchers.IO) { runCatching { hasSavedGrant(saved) }.getOrDefault(false) }
+            verifyingAccess = false
+            folderAuthorized = valid
+            accessMessage = if (valid) FolderAccess.SAVED.message
+                else "O acesso salvo expirou ou foi revogado. Selecione e autorize a pasta novamente."
+            if (valid) {
+                val current = session.state.value
+                if (current.stage == null && current.scan == null && current.notice.isBlank()) session.check(saved)
+            }
+            render(session.state.value)
+        }
+    }
+
     @Suppress("DEPRECATION")
     private fun selectFolder() {
+        if (selecting || verifyingAccess || session.state.value.stage != null) return
+        selecting = true
+        accessMessage = "Aguardando a seleção e autorização da pasta no Android…"
+        render(session.state.value)
         val select = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
             addFlags(grants or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-            putExtra(DocumentsContract.EXTRA_INITIAL_URI,
-                DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Pictures"))
+            tree?.let { previous -> putExtra(DocumentsContract.EXTRA_INITIAL_URI, previous) }
         }
         try {
             startActivityForResult(select, 101)
-        } catch (_: android.content.ActivityNotFoundException) {
-            session.notice("O seletor de pastas do Android está indisponível.")
+        } catch (_: ActivityNotFoundException) {
+            selecting = false
+            accessMessage = "O seletor de pastas do Android está indisponível."
+            render(session.state.value)
         }
     }
 
     @Deprecated("Receives the result of the Android storage picker.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != 101 || resultCode != RESULT_OK) return
-        val uri = data?.data ?: return
-        try {
-            ShaftStorage(applicationContext, uri)
-            contentResolver.takePersistableUriPermission(uri, grants)
-            tree?.takeUnless { it == uri }?.let { previous ->
-                runCatching { contentResolver.releasePersistableUriPermission(previous, grants) }
+        if (requestCode != 101) return
+        selecting = false
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) {
+            accessMessage = if (resultCode == RESULT_OK) "Nenhuma pasta foi concedida pelo Android."
+                else "Seleção cancelada. Nenhuma nova pasta foi autorizada."
+            val previous = tree
+            if (previous != null) {
+                // A recreated activity may have lost its in-memory permission state.
+                val canceled = accessMessage
+                verifyingAccess = true
+                render(session.state.value)
+                uiScope.launch {
+                    folderAuthorized = withContext(Dispatchers.IO) { runCatching { hasSavedGrant(previous) }.getOrDefault(false) }
+                    verifyingAccess = false
+                    accessMessage = canceled + if (folderAuthorized) " A pasta anterior continua autorizada e salva." else ""
+                    render(session.state.value)
+                }
+            } else {
+                if (folderAuthorized) accessMessage += " A pasta anterior continua autorizada e salva."
+                render(session.state.value)
             }
-            tree = uri
-            preferences.edit().putString("pictures", uri.toString()).apply()
-            session.check(uri)
-        } catch (_: SecurityException) {
-            session.notice("Permita o acesso de leitura e gravação à pasta Pictures.")
-        } catch (error: IllegalArgumentException) {
-            session.notice(error.message ?: "Escolha Pictures no armazenamento do celular.")
+            return
         }
+        val flags = data?.flags ?: 0
+        val read = flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0
+        val write = flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0
+        val previous = tree
+        verifyingAccess = true
+        accessMessage = "Pasta selecionada. Verificando se leitura e gravação foram autorizadas e salvas…"
+        render(session.state.value)
+        uiScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                if (!read || !write) FolderAccess.evaluate(read, write, false, false)
+                else try {
+                    // Validate the tree before persisting an actual scoped read/write grant.
+                    ShaftStorage(applicationContext, uri)
+                    contentResolver.takePersistableUriPermission(uri, grants)
+                    val persisted = hasSavedGrant(uri)
+                    val saved = persisted && preferences.edit().putString("folder", uri.toString()).remove("pictures").commit()
+                    if (saved && previous != null && previous != uri) {
+                        runCatching { contentResolver.releasePersistableUriPermission(previous, grants) }
+                    }
+                    FolderAccess.evaluate(read, write, persisted, saved)
+                } catch (_: SecurityException) {
+                    FolderAccess.NOT_PERSISTED
+                } catch (_: IllegalArgumentException) {
+                    FolderAccess.NOT_PERSISTED
+                } catch (_: RuntimeException) {
+                    FolderAccess.NOT_SAVED
+                }
+            }
+            if (result == FolderAccess.SAVED) {
+                verifyingAccess = false
+                tree = uri
+                folderAuthorized = true
+                accessMessage = result.message
+                session.resetSelection()
+                render(session.state.value)
+                session.check(uri)
+            } else {
+                folderAuthorized = previous != null && withContext(Dispatchers.IO) {
+                    runCatching { hasSavedGrant(previous) }.getOrDefault(false)
+                }
+                verifyingAccess = false
+                accessMessage = result.message + if (folderAuthorized) " A pasta anterior continua autorizada e salva." else ""
+            }
+            render(session.state.value)
+        }
+    }
+
+    private fun refreshNotifications() {
+        val enabled = getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+        notificationLabel.text = if (enabled) "Notificações de progresso: ativadas."
+            else "Notificações de progresso: desativadas. A leitura funciona; ative para acompanhar em segundo plano."
+        notificationAction.visibility = if (enabled) View.GONE else View.VISIBLE
+    }
+
+    private fun requestProgressNotifications() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+            (!notificationsAsked || shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS))) {
+            notificationsAsked = true
+            preferences.edit().putBoolean("progress-notifications-asked", true).apply()
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 205)
+        } else {
+            try {
+                startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+            } catch (_: ActivityNotFoundException) {
+                notificationLabel.text = "Abra as configurações do Android para ativar as notificações."
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 205) refreshNotifications()
     }
 
     private fun render(state: ShaftScreenState) {
         val busy = state.stage != null
-        progressBar.visibility = if (busy) View.VISIBLE else View.GONE
+        val valid = folderAuthorized && !state.permissionLost
+        val waiting = verifyingAccess || selecting
+        accessLabel.text = if (state.permissionLost && folderAuthorized && !waiting) "Acesso recusado ou revogado. Selecione a pasta novamente." else accessMessage
+        progressBar.visibility = if (busy || verifyingAccess) View.VISIBLE else View.GONE
         progressLabel.visibility = progressBar.visibility
-        if (busy) {
+        if (busy || verifyingAccess) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            progressBar.isIndeterminate = state.total <= 0
-            if (state.total > 0) progressBar.setProgress((1000L * state.done / state.total).toInt(), true)
-            progressLabel.text = progressMessage(state)
+            progressBar.isIndeterminate = verifyingAccess || state.total <= 0
+            if (!verifyingAccess && state.total > 0) progressBar.setProgress((1000L * state.done / state.total).toInt(), android.animation.ValueAnimator.areAnimatorsEnabled())
+            progressLabel.text = if (verifyingAccess) "Verificando permissões da pasta…" else progressMessage(state)
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
-        val result = state.scan
+        val result = state.scan?.takeIf { valid && !waiting && it.treeUri == tree?.toString() }
         val ready = result?.ready?.size ?: 0
         val pending = result?.entries?.count { it.disposition == ShaftDisposition.PENDING } ?: 0
-        val remaining = (result?.entries?.size ?: 0) - ready - pending
+        val renames = result?.ready?.count { it.name != it.targetName } ?: 0
+        val uncertainPages = result?.entries?.count { it.disposition == ShaftDisposition.PAGE_UNCERTAIN } ?: 0
+        val remaining = (result?.entries?.size ?: 0) - ready - pending - uncertainPages
         status.text = listOfNotNull(
-            if (tree == null) "Selecione Pictures. Somente os IDs das obras são consultados no Pixiv." else null,
+            if (!valid && !waiting && !busy) "Escolha qualquer pasta disponível no seletor do Android. Somente os IDs das obras são consultados no Pixiv." else null,
+            result?.let { if (it.entries.isEmpty()) "Leitura concluída. Nenhuma imagem compatível foi encontrada na pasta." else if (it.pause != null) "Prévia parcial. Nenhum arquivo foi movido ou renomeado nesta leitura." else "Prévia concluída. Nenhum arquivo foi movido ou renomeado nesta leitura." },
+            result?.let { "Origem: ${it.sourceLabel}\nDestino: ${it.destinationLabel}/Artista (ID)" },
             result?.let {
                 "${numbers.format(ready)} de ${images(it.entries.size)} " +
                     if (ready == 1) "pronta para mover." else "prontas para mover."
@@ -194,8 +363,10 @@ class ShaftMigrationActivity : Activity() {
                 "${counted(folders.size, "artista", "artistas")}. Exemplo: ${folders.take(3).joinToString()}."
             },
             if (pending > 0) {
-                "${images(pending)} ${if (pending == 1) "aguarda" else "aguardam"} consulta de autoria."
+                "${images(pending)} ${if (pending == 1) "aguarda" else "aguardam"} consulta de autoria ou metadados."
             } else null,
+            if (renames > 0) "${images(renames)} com novo nome confirmado." else null,
+            if (uncertainPages > 0) "${images(uncertainPages)} sem página ou título verificável; mantidas na origem." else null,
             if (remaining > 0) {
                 "${images(remaining)} ${if (remaining == 1) "fica" else "ficam"} na origem por falta de ID, " +
                     "autoria incerta ou conflito."
@@ -208,17 +379,20 @@ class ShaftMigrationActivity : Activity() {
         when {
             state.stage == ShaftStage.CHECKING -> action(primary, "Pausar consulta") { session.pause() }
             state.stage == ShaftStage.MOVING -> action(primary, "Pausar movimentação") { session.pause() }
-            tree == null -> action(primary, "Selecionar Pictures", ::selectFolder)
+            state.stage == ShaftStage.RENAMING -> action(primary, "Pausar renomeação") { session.pause() }
+            waiting -> action(primary, if (selecting) "Aguardando seleção…" else "Verificando acesso…") {}
+            !valid -> action(primary, "Selecionar pasta", ::selectFolder)
             ready > 0 -> action(primary, "Mover ${images(ready)}", ::confirmMove)
             pending > 0 -> action(primary, "Retomar consultas") { tree?.let(session::check) }
             else -> action(primary, "Verificar a pasta") { tree?.let(session::check) }
         }
-        primary.alphaEnabled(!state.pausing)
-        preview.visibility = if (!busy && ready > 0) View.VISIBLE else View.GONE
-        action(secondary, if (!busy && ready > 0 && pending > 0) "Retomar consultas" else null) {
+        primary.alphaEnabled(!state.pausing && !waiting)
+        preview.visibility = if (!busy && !waiting && ready > 0) View.VISIBLE else View.GONE
+        action(rename, if (!busy && !waiting && renames > 0) "Renomear ${images(renames)} no local" else null, ::confirmRename)
+        action(secondary, if (!busy && !waiting && ready > 0 && pending > 0) "Retomar consultas" else null) {
             tree?.let(session::check)
         }
-        action(alternate, if (!busy && tree != null) "Trocar pasta" else null, ::selectFolder)
+        action(alternate, if (!busy && !waiting && valid) "Trocar pasta" else null, ::selectFolder)
     }
 
     private fun progressMessage(state: ShaftScreenState): String {
@@ -226,8 +400,21 @@ class ShaftMigrationActivity : Activity() {
         if (state.pausing) {
             return if (checking) "Pausando após a consulta atual…" else "Pausando após o arquivo atual…"
         }
+        if (checking) {
+            val found = state.found?.let { "${images(it)} encontradas. " }.orEmpty()
+            return found + when (state.phase) {
+                ShaftScanPhase.READING -> "Lendo os arquivos da pasta selecionada…"
+                ShaftScanPhase.INDEXING -> "Verificando pastas de artistas e nomes existentes…"
+                ShaftScanPhase.METADATA -> if (state.total > 0) "Consultando obras no Pixiv: ${numbers.format(state.done)} de ${numbers.format(state.total)}" else "Preparando a consulta de autoria e metadados…"
+                ShaftScanPhase.PLANNING -> "Montando a prévia por artista…"
+            }
+        }
         if (state.total == 0) {
-            return if (checking) "Lendo as pastas do Shaft…" else "Preparando a movimentação…"
+            return when (state.stage) {
+                ShaftStage.CHECKING -> "Lendo a pasta selecionada…"
+                ShaftStage.RENAMING -> "Preparando a renomeação…"
+                else -> "Preparando a movimentação…"
+            }
         }
         val label = if (checking) "Obras consultadas" else "Arquivos processados"
         return "$label: ${numbers.format(state.done)} de ${numbers.format(state.total)}"

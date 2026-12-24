@@ -5,6 +5,8 @@ export const host = Object.freeze({
   // Pages Functions prefix that serves Drive, Telegram, metadata and InfoAnime.
   api: '/api/rhea',
   publishedCollectionRoute: true,
+  // Arca needs its own Pages Function; a mirrored host without it leaves this unset.
+  arca: true,
   // Prefix of the request headers the Drive functions read (X-Rhea-Account, ...).
   header: 'X-Rhea',
   // Prefix of browser storage that must survive a reload (IndexedDB, BroadcastChannel).

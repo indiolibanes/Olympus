@@ -16,20 +16,26 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import org.json.JSONObject
 
-internal class ShaftAuthorCache(context: Context) : SQLiteOpenHelper(context, "shaft-authors.db", null, 1) {
+internal class ShaftAuthorCache(context: Context) : SQLiteOpenHelper(context, "shaft-authors.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE authors (work TEXT PRIMARY KEY, artist TEXT NOT NULL, name TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE authors (work TEXT PRIMARY KEY, artist TEXT NOT NULL, name TEXT NOT NULL, title TEXT, pageCount INTEGER)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE authors ADD COLUMN title TEXT")
+            db.execSQL("ALTER TABLE authors ADD COLUMN pageCount INTEGER")
+        }
+    }
 
     fun known(wanted: Set<String>): MutableMap<String, PixivArtist> {
-        return readableDatabase.query("authors", arrayOf("work", "artist", "name"), null, null, null, null, null)
+        return readableDatabase.query("authors", arrayOf("work", "artist", "name", "title", "pageCount"), null, null, null, null, null)
             .use { cursor ->
                 buildMap {
                     while (cursor.moveToNext()) {
                         val work = cursor.getString(0)
-                        if (work in wanted) put(work, PixivArtist(cursor.getString(1), cursor.getString(2)))
+                        if (work in wanted) put(work, PixivArtist(cursor.getString(1), cursor.getString(2),
+                            cursor.getString(3), if (cursor.isNull(4)) null else cursor.getInt(4)))
                     }
                 }.toMutableMap()
             }
@@ -44,6 +50,8 @@ internal class ShaftAuthorCache(context: Context) : SQLiteOpenHelper(context, "s
                     put("work", work)
                     put("artist", author.id)
                     put("name", author.name)
+                    put("title", author.title)
+                    put("pageCount", author.pageCount)
                 }
                 db.insertWithOnConflict("authors", null, values, SQLiteDatabase.CONFLICT_REPLACE)
             }
@@ -66,11 +74,13 @@ internal suspend fun resolveShaftAuthors(
     context: Context,
     wanted: Set<String>,
     shouldPause: () -> Boolean,
+    metadataWanted: Set<String> = emptySet(),
     onProgress: suspend (done: Int, total: Int) -> Unit,
 ): ShaftLookup = ShaftAuthorCache(context).use { cache ->
     val authors = cache.known(wanted)
     val unavailable = mutableSetOf<String>()
-    if (authors.size == wanted.size) return@use ShaftLookup(authors, unavailable, null)
+    fun complete(work: String): Boolean = authors[work]?.let { work !in metadataWanted || it.hasWorkMetadata } == true
+    if (wanted.all(::complete)) return@use ShaftLookup(authors, unavailable, null)
     val prefs = context.getSharedPreferences("shaft", Context.MODE_PRIVATE)
     val deadline = prefs.getLong("retryAfter", 0)
     if (deadline > System.currentTimeMillis()) {
@@ -79,10 +89,10 @@ internal suspend fun resolveShaftAuthors(
     var nextRequest = 0L
     var pause: String? = null
     var calls = 0
-    onProgress(authors.size, wanted.size)
+    onProgress(wanted.count(::complete), wanted.size)
     for (work in wanted.sortedWith(compareByDescending<String> { it.length }.thenByDescending { it })) {
         currentCoroutineContext().ensureActive()
-        if (work in authors) continue
+        if (complete(work)) continue
         delay((nextRequest - SystemClock.elapsedRealtime()).coerceAtLeast(0))
         if (shouldPause()) {
             pause = "Consulta pausada. Você pode mover as imagens prontas ou retomar as consultas."
@@ -105,15 +115,18 @@ internal suspend fun resolveShaftAuthors(
         if (resolved.isEmpty()) {
             unavailable.add(work)
         } else {
-            val newAuthors = resolved.filterKeys { it !in authors }
+            val newAuthors = resolved.filter { (id, found) ->
+                val old = authors[id]
+                old == null || (!old.hasWorkMetadata && found.hasWorkMetadata) || old.id != found.id
+            }
             cache.remember(newAuthors)
             authors.putAll(newAuthors)
             unavailable.removeAll(newAuthors.keys)
         }
         calls++
-        if (calls % 5 == 0) onProgress(authors.size + unavailable.size, wanted.size)
+        if (calls % 5 == 0) onProgress(wanted.count { complete(it) || it in unavailable }, wanted.size)
     }
-    ShaftLookup(authors, unavailable - authors.keys, pause)
+    ShaftLookup(authors, unavailable.filterNot(::complete).toSet(), pause)
 }
 
 private fun requestPixivAuthors(work: String, wanted: Set<String>): Map<String, PixivArtist> {
@@ -171,8 +184,9 @@ internal fun parseShaftAuthors(payload: JSONObject, work: String, wanted: Set<St
         put(work, author)
         val related = body.optJSONObject("userIllusts") ?: return@buildMap
         for (id in related.keys()) {
-            if (id in wanted && related.optJSONObject(id)?.let { artistFromWork(it, id) }?.id == author.id) {
-                put(id, author)
+            val relatedAuthor = related.optJSONObject(id)?.let { artistFromWork(it, id) }
+            if (id in wanted && relatedAuthor != null && relatedAuthor.id == author.id) {
+                put(id, relatedAuthor)
             }
         }
     }
@@ -182,5 +196,8 @@ private fun artistFromWork(entry: JSONObject, work: String): PixivArtist? {
     if (entry.optString("id", entry.optString("illustId")) != work) return null
     val id = entry.optString("userId")
     val name = entry.opt("userName") as? String ?: return null
-    return if (shaftPixivId.matches(id) && name.isNotBlank()) PixivArtist(id, name) else null
+    val title = (entry.opt("title") as? String ?: entry.opt("illustTitle") as? String)
+        ?.trim()?.takeUnless(String::isBlank)?.take(1000)
+    val pageCount = entry.optInt("pageCount", -1).takeIf { it in 1..10_000 }
+    return if (shaftPixivId.matches(id) && name.isNotBlank()) PixivArtist(id, name, title, pageCount) else null
 }

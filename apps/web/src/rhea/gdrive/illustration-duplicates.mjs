@@ -7,7 +7,7 @@ import { findIllustrationLibrary, illustrationPages } from './illustration-libra
 
 const sourceOrder = new Map(['Portfolio', 'Pixiv', 'Shaft', 'Danbooru'].map((name, index) => [name, index]));
 const folderType = 'application/vnd.google-apps.folder';
-const maxImages = 20_000;
+const maxImages = 100_000;
 const visual = file => file.preview && file.mimeType !== 'image/gif';
 const dimensions = file => file.width && file.height;
 const pixels = file => dimensions(file) ? file.width * file.height : 0;
@@ -32,7 +32,7 @@ async function listImages(client, roots, scan, onStep) {
           const pixivArchive = folder.pixivArchive || normalizedFolderName(file.name) === 'pixiv';
           queue.push({ ...file, source: folder.source, pixivArchive, path: folder.path + '/' + file.name });
         } else if (file.image && !images.has(file.id)) {
-          if (images.size >= maxImages) throw new Error('A coleção passou de 20.000 imagens. Nenhum arquivo foi alterado.');
+          if (images.size >= maxImages) throw new Error('A coleção passou de 100.000 imagens. Nenhum arquivo foi alterado.');
           const fromPixivZip = folder.pixivArchive && /^danbooru-[1-9]\d* .+[\s_]p\d+\.[a-z0-9]+$/i.test(file.name);
           images.set(file.id, { ...file, source: fromPixivZip ? 'Pixiv' : folder.source, path: folder.path });
         }

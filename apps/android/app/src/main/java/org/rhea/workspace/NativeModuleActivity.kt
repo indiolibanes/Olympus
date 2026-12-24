@@ -25,16 +25,17 @@ class NativeModuleActivity : Activity() {
     private lateinit var message: TextView
     private lateinit var results: LinearLayout
     private lateinit var action: TextView
-    private lateinit var access: NativeAccess
+    private var access: NativeAccess? = null
     private var running = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
         val choice = runCatching { AlphaDestination.valueOf(intent.getStringExtra("module").orEmpty()) }.getOrNull()
+        if (choice == AlphaDestination.IRIS) setTheme(R.style.RheaAlphaIris)
+        super.onCreate(savedInstanceState)
         val workspace = configuredWorkspace(this)
-        if (choice !in supported || workspace == null) { finish(); return }
+        if (choice !in supported) { finish(); return }
         module = requireNotNull(choice)
-        access = NativeAccess(applicationContext, workspace)
+        access = workspace?.let { NativeAccess(applicationContext, it) }
         val body = alphaRoot()
         alphaBack(body)
         if (module == AlphaDestination.IRIS) {
@@ -46,7 +47,13 @@ class NativeModuleActivity : Activity() {
             }, 10, alphaDp(54))
         }
         body.alphaAdd(alphaTitle(title()), 12)
-        message = alphaText("", 15, AlphaPalette.muted).apply {
+        if (module == AlphaDestination.IRIS) {
+            body.alphaAdd(alphaButton("Biblioteca local", primary = true) {
+                startActivity(Intent(this, ShaftMigrationActivity::class.java).putExtra("iris-theme", true))
+            }, 12)
+            body.alphaAdd(alphaText("Descobrir online", 20, weight = true).apply { alphaHeading() }, 20)
+        }
+        message = alphaText("", 15, alphaSkin().muted).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         body.alphaAdd(message, 8)
@@ -60,16 +67,22 @@ class NativeModuleActivity : Activity() {
             refresh(url.text.toString().trim())
         }
         body.alphaAdd(action, 10)
-        body.alphaAdd(alphaButton("Conectar ao workspace") {
-            startActivity(Intent(this, NativeDriveActivity::class.java))
-        }, 7)
+        if (workspace != null) {
+            body.alphaAdd(alphaButton("Conectar ao workspace") {
+                startActivity(Intent(this, NativeDriveActivity::class.java).putExtra("workspace-only", true))
+            }, 7)
+            body.alphaAdd(alphaButton("Recursos avançados · web") { openWorkspacePage(workspace, module) }, 7)
+        } else {
+            message.text = "Configure o endereço do workspace na tela inicial para consultar online."
+            action.alphaEnabled(false)
+        }
         results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.alphaAdd(results, 16)
     }
 
     override fun onResume() {
         super.onResume()
-        if (::module.isInitialized && module != AlphaDestination.IRIS) refresh("")
+        if (::module.isInitialized && access != null && module != AlphaDestination.IRIS) refresh("")
     }
 
     private fun title(): String = when (module) {
@@ -80,7 +93,7 @@ class NativeModuleActivity : Activity() {
     }
 
     private fun refresh(url: String) {
-        if (running) return
+        if (running || access == null) return
         if (module == AlphaDestination.IRIS && (url.isBlank() || url.length > 2048)) {
             message.text = "Informe a URL da galeria."
             return
@@ -115,7 +128,7 @@ class NativeModuleActivity : Activity() {
             if (collection.isNotBlank()) appendQueryParameter("collection", collection)
             if (folder.isNotBlank()) appendQueryParameter("folder", folder)
         }.build().encodedQuery.orEmpty()
-        val data = access.request("/api/rhea/image-catalog-files" + if (query.isNotBlank()) "?" + query else "")
+        val data = requireNotNull(access).request("/api/rhea/image-catalog-files" + if (query.isNotBlank()) "?" + query else "")
         val collections = data.optJSONArray("collections")
         message.text = "Coleções e imagens do workspace"
         for (item in objects(collections)) {
@@ -135,7 +148,7 @@ class NativeModuleActivity : Activity() {
     }
 
     private suspend fun telegram() {
-        val status = access.request("/api/rhea/telegram-mtproto?op=status")
+        val status = requireNotNull(access).request("/api/rhea/telegram-mtproto?op=status")
         message.text = when (status.optString("state")) {
             "connected", "ready" -> "Leitor conectado."
             "unconfigured" -> "Leitor do Telegram ainda não configurado."
@@ -144,7 +157,7 @@ class NativeModuleActivity : Activity() {
         if (status.optString("state") in setOf("connected", "ready")) {
             results.alphaAdd(alphaButton("Consultar tópicos") {
                 show {
-                    val topics = access.request("/api/rhea/telegram-mtproto?op=forumtopics",
+                    val topics = requireNotNull(access).request("/api/rhea/telegram-mtproto?op=forumtopics",
                         JSONObject().put("cursor", JSONObject.NULL))
                     message.text = "Tópicos do fórum"
                     for (topic in objects(topics.optJSONObject("forum")?.optJSONArray("topics"))) {
@@ -158,7 +171,7 @@ class NativeModuleActivity : Activity() {
     private suspend fun iris(url: String, cursor: String?) {
         val payload = JSONObject().put("mode", "scan").put("url", url)
         cursor?.let { payload.put("before", it) }
-        val data = access.request("/api/rhea/iris", payload)
+        val data = requireNotNull(access).request("/api/rhea/iris", payload)
         val items = objects(data.optJSONArray("items"))
         message.text = counted(items.size, "imagem encontrada", "imagens encontradas")
         for (item in items) {
@@ -172,13 +185,13 @@ class NativeModuleActivity : Activity() {
     }
 
     private suspend fun assistants() {
-        val data = access.request("/api/rhea/mcp-grants")
+        val data = requireNotNull(access).request("/api/rhea/mcp-grants")
         val grants = objects(data.optJSONArray("grants")).filter { it.optBoolean("active", true) }
         message.text = counted(grants.size, "conexão ativa", "conexões ativas")
         for (grant in grants) {
             val label = grant.optString("label").ifBlank { grant.optString("client", "Assistente") }
             results.alphaAdd(alphaText(label, 16, weight = true), 8)
-            grant.optString("scope").takeIf(String::isNotBlank)?.let { results.alphaAdd(alphaText(it, 14, AlphaPalette.muted), 4) }
+            grant.optString("scope").takeIf(String::isNotBlank)?.let { results.alphaAdd(alphaText(it, 14, alphaSkin().muted), 4) }
         }
     }
 

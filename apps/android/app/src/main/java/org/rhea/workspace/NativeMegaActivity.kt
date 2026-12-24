@@ -73,13 +73,16 @@ class NativeMegaActivity : Activity() {
         val body = alphaRoot()
         alphaBack(body)
         body.alphaAdd(alphaTitle("MEGA"), 14)
+        configuredWorkspace(this)?.let { workspace ->
+            body.alphaAdd(alphaButton("Abrir módulo completo") { openWorkspacePage(workspace, AlphaDestination.MEGA) }, 10)
+        }
         val link = EditText(this).apply {
             hint = "Link da pasta compartilhada"
             isSingleLine = true
         }
         body.alphaAdd(link, 10)
         body.alphaAdd(alphaButton("Abrir pasta", primary = true) { fetch(link.text.toString()) }, 10)
-        status = alphaText("", 15, AlphaPalette.muted)
+        status = alphaText("", 15, alphaSkin().muted)
         body.alphaAdd(status, 8)
         rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.alphaAdd(rows, 12)
@@ -183,6 +186,7 @@ class NativeMegaActivity : Activity() {
             }, 8)
         }
         if (items.size > limit) rows.alphaAdd(alphaButton("Carregar mais") { limit += 60; render() }, 8)
+        rows.alphaReveal()
     }
 
     private fun open(folder: Node) { current = folder; limit = 60; render() }

@@ -41,7 +41,7 @@ for (const file of files) {
     (imports[target] ??= []).push('/' + file);
   }
 }
-assert.equal(Object.keys(routes).length, 13, 'Unexpected HTML output count');
+assert.equal(Object.keys(routes).length, 14, 'Unexpected HTML output count');
 for (const [route, urls] of Object.entries(routes)) {
   for (const url of urls) {
     assert(assets[url], route + ' missing asset ' + url);
@@ -73,5 +73,5 @@ if (process.env.RHEA_UPDATE_CHUNKS === '1') {
     }
   }
   assert.deepEqual(changed, [], 'Chunk inventory mismatch: ' + changed.join(', '));
-  console.log(Object.keys(assets).length, 'assets, 12 routes, four deferred entries verified');
+  console.log(Object.keys(assets).length, 'assets,', Object.keys(routes).length, 'routes, four deferred entries verified');
 }

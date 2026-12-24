@@ -19,6 +19,7 @@ from time import monotonic, sleep, time
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+MANUAL_NAME = re.compile(r"illust_([1-9][0-9]{0,19})(?:_p[0-9]{1,5})?_[0-9]{8}_[0-9]{6}", re.IGNORECASE)
 WORK_ID = re.compile(r'(?:^|[ _])([1-9][0-9]{0,19})(?:[ _]p[0-9]+)?$', re.IGNORECASE)
 CAMERA_NAME = re.compile(r'(?:IMG|DSC|DSCF|PXL|MVIMG|SCREEN[ _-]?SHOT)[ _-][0-9]+(?:[ _.-][0-9]+)*', re.IGNORECASE)
 ARTIST_ID = re.compile(r'.+ \(([1-9][0-9]{0,19})\)$')
@@ -32,6 +33,9 @@ def work_id(filename):
     path = Path(filename)
     if path.suffix.lower() not in IMAGE_TYPES or CAMERA_NAME.fullmatch(path.stem):
         return None
+    if path.stem.lower().startswith("illust_"):
+        match = MANUAL_NAME.fullmatch(path.stem)
+        return match[1] if match else None
     match = WORK_ID.search(path.stem)
     return match[1] if match else None
 
