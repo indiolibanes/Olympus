@@ -94,6 +94,7 @@
 /* Cards outside the screen are not laid out or painted: long results stay light on a phone. */
 .iris-grid li { content-visibility: auto; contain-intrinsic-size: auto 6rem; }
 .iris-grid .iris-check { margin: 0; }
+.iris-grid .iris-check input { min-block-size: 0; min-height: 0; }
 .iris-file { font-variant-numeric: tabular-nums; font-size: .95rem; line-height: 1.35; }
 .iris-names, .iris-names details {
   margin-block: .7rem;
@@ -118,9 +119,6 @@
 .iris-dock p { margin-block: .4rem 0; }
 #iris-active-transfer, .iris-transfer-contents { display: contents; }
 #iris-following-seen { margin-block-start: .65rem; }
-@media (max-width: 580px) {
-  .iris-dock { padding-inline-end: 7.5rem; }
-}
 
 .iris-shaft {
   margin-block: .8rem;
@@ -352,6 +350,8 @@
   font: 700 clamp(1.08rem, 2.8vw, 1.28rem)/1.35 var(--font-ui);
   text-wrap: balance;
 }
+.iris-shaft-pause { color: #2d1c06; background: #f6cb73; }
+.iris-shaft-pause:enabled:hover { color: #2d1c06; background: #ffe0a1; }
 .iris-shaft-progress {
   display: flex;
   align-items: center;

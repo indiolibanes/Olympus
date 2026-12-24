@@ -636,8 +636,8 @@ function updateRecoveryControls() {
   const total = savedZip ? savedZip.total ?? savedZip.indices.length : 0;
   recoveryView.render({
     tone: running && resuming && !stalled ? 'running'
-      : stalled || savedZip?.driveIssue || savedZip?.driveConflicts ? 'attention' : running ? 'running'
-        : pendingDriveRecovery(savedZip) ? 'paused' : 'saved',
+      : stalled || savedZip?.driveIssue || savedZip?.driveConflicts ? 'attention'
+        : !running && pendingDriveRecovery(savedZip) ? 'paused' : 'saved',
     note: recoveryNote,
     stats: savedZip ? [
       { value: savedZip.next + '/' + total, label: savedZip.driveOnly ? 'originais processados' : 'arquivos verificados' },
@@ -964,7 +964,10 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
         }
         return request;
       };
+      // Only after the source has answered once: a blocked source receives a single request.
+      let sourceAnswers = false;
       const readAhead = from => {
+        if (!sourceAnswers) return;
         for (let index = from + 1; index <= from + readAheadCount && index < rows.length; index++) {
           // Large originals are read one at a time, so a phone never holds several of them at once.
           if (!cached.has(index) && (rows[index].item.size || 0) <= readAheadBytes) read(index);
@@ -1013,6 +1016,7 @@ async function prepareZip(rows, { missingOnly = false, resumeId = null, driveOnl
             const request = read(index);
             readAhead(index);
             const original = await request.finally(() => reads.delete(index));
+            sourceAnswers = true;
             if (original.blob.size > limit) throw new BodySizeError(original.blob.size);
             const media = job.preferPixiv === true ? await preferredMedia(item, original, {
               resolve: resolvePixiv,
@@ -1332,23 +1336,29 @@ async function sendArchive(job, files, signal, reconcile = false) {
   const total = files.length + priorSaved;
   setStage({ step: 'send', done: priorSaved, total, drive: true });
   reportUpload('Localizando as pastas dos artistas no Meu Drive…', 'working', fromFollowing);
-  let folder;
+  // Files travel side by side: the sentence is rewritten both when one starts and when one is confirmed.
+  let sending;
+  const showSending = () => {
+    const { index, count: part, path } = sending;
+    setStage({ step: 'send', done: transferProgress.value, total: part + priorSaved, drive: true, folder: path });
+    reportUpload('Arquivos salvos no Drive: ' + transferProgress.value + ' · Enviando arquivo ' + index + ' de ' + part +
+      ' desta parte · ' + path, 'working', fromFollowing);
+  };
   let summary;
   try {
     summary = await saveIrisArchive(job, files, { signal, reconcile,
       onAccount: job.driveOnly ? account => pinDriveStage(job, account) : undefined,
       onRetry: message => reportUpload(message, 'working', fromFollowing),
-      progress: (index, total, path, saved) => {
-        folder = path;
+      progress: (index, part, path, saved) => {
         transferProgress.value = saved + priorSaved;
-        setStage({ step: 'send', done: transferProgress.value, total: files.length + priorSaved, drive: true, folder });
-        reportUpload('Arquivos salvos no Drive: ' + transferProgress.value + ' · Enviando arquivo ' + index + ' de ' + total +
-          ' desta parte · ' + path, 'working', fromFollowing);
+        sending = { index, count: part, path };
+        showSending();
       },
       onConfirmed: entry => {
         setTransferProgress({ value: transferProgress.value + 1 });
-        setStage({ step: 'send', done: transferProgress.value, total, drive: true, folder });
         for (const index of entry.indices) confirmedKeys.add(job.rows[job.indices[index]].item.historyKey);
+        if (sending) showSending();
+        else setStage({ step: 'send', done: transferProgress.value, total, drive: true });
       },
     });
   } finally {

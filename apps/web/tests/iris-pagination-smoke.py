@@ -573,9 +573,14 @@ with sync_playwright() as playwright:
     progress = page.locator("#iris-progress")
     transfer_status = page.locator("#iris-pack-status")
     cancel_transfer = page.locator("#iris-pack-cancel")
+    # Both files are on their way at once; each confirmation updates the count.
     for confirmed in range(2):
-        expect(transfer_status).to_contain_text(
-            f"Arquivos salvos no Drive: {confirmed} · Enviando arquivo {confirmed + 1} de 2")
+        for _ in range(100):
+            if len(held_chunks) == 2 - confirmed:
+                break
+            page.wait_for_timeout(50)
+        assert len(held_chunks) == 2 - confirmed, len(held_chunks)
+        expect(transfer_status).to_contain_text(f"Arquivos salvos no Drive: {confirmed} · Enviando arquivo 2 de 2")
         expect(transfer_status).to_have_attribute("data-state", "working")
         expect(progress).to_be_visible()
         expect(progress).to_have_attribute("aria-label", "Arquivos salvos no Drive")
@@ -583,11 +588,7 @@ with sync_playwright() as playwright:
         expect(progress).to_have_js_property("max", 2)
         expect(cancel_transfer).to_have_text("Pausar envio ao Drive")
         expect(cancel_transfer).to_be_visible()
-        if confirmed == 0:
-            with page.expect_request(upload_chunk):
-                mock_drive(held_chunks.pop(0))
-        else:
-            mock_drive(held_chunks.pop(0))
+        mock_drive(held_chunks.pop(0))
     page.unroute(upload_chunk, hold_chunk)
     expect(page.locator("#iris-pack-status")).to_contain_text("2 ilustrações confirmadas no Drive", timeout=15_000)
     expect(transfer_status).to_have_attribute("data-state", "success")
@@ -779,7 +780,6 @@ with sync_playwright() as playwright:
     expect(large_page.locator("#iris-pack-status")).to_contain_text("Preparando arquivo 151 de 160", timeout=45_000)
     expect(large_page.locator("#iris-resume-status")).to_contain_text("150 de 160 arquivos verificados")
     assert large_calls[:150] == list(range(1, 151)), large_calls
-    attempted_151_before_close = len(large_calls) == 151
     large_page.close()
     close_original.set()
 
@@ -790,7 +790,10 @@ with sync_playwright() as playwright:
     expect(reopened.locator("#iris-resume-status")).to_contain_text("150 de 160 arquivos verificados")
     reopened.locator("#iris-resume-zip").click()
     expect(reopened.locator("#iris-pack-status")).to_contain_text("ZIP pronto com 160 arquivos", timeout=25_000)
-    assert large_calls == list(range(1, 151)) + ([151] if attempted_151_before_close else []) + list(range(151, 161)), large_calls
+    # Closing the tab may also drop the two originals being read ahead of the one in progress.
+    assert large_calls[:150] == list(range(1, 151)), large_calls
+    assert large_calls[-10:] == list(range(151, 161)), large_calls
+    assert set(large_calls[150:-10]) <= {151, 152, 153}, large_calls
     assert large_calls.count(150) == 1
     with reopened.expect_download() as download:
         reopened.locator("#iris-download").click()
@@ -805,7 +808,7 @@ with sync_playwright() as playwright:
     expect(reopened.locator("#iris-resume-zip")).to_have_text("Abrir ZIP guardado")
     reopened.locator("#iris-resume-zip").click()
     expect(reopened.locator("#iris-pack-status")).to_contain_text("ZIP pronto com 160 arquivos")
-    assert len(large_calls) in [160, 161], large_calls
+    assert 160 <= len(large_calls) <= 163, large_calls
     # The view only observes the server receipt. Closing it must not abort a submitted job.
     background_state = {"job": None, "starts": 0, "token": "background-fixture"}
     background_media = {
@@ -930,7 +933,11 @@ with sync_playwright() as playwright:
     expect(recovering.locator("#iris-diagnosis")).to_contain_text("1 original guardado")
     assert set(recovering.evaluate("closedIrisDatabases")) == {"rhea-iris-zip:synthetic-actor", "rhea-iris-downloads:synthetic-actor"}
     assert len(drive_uploads) == before
-    assert drive_recovery_calls == ["drive-recovery-1"] + ["drive-recovery-2"] * (4 if conflict_mode else 3), drive_recovery_calls
+    # The third original may already have been read ahead when the second one failed.
+    assert drive_recovery_calls.count("drive-recovery-3") <= 1, drive_recovery_calls
+    assert [call for call in drive_recovery_calls if call != "drive-recovery-3"] == \
+        ["drive-recovery-1"] + ["drive-recovery-2"] * (4 if conflict_mode else 3), drive_recovery_calls
+    drive_recovery_calls[:] = [call for call in drive_recovery_calls if call != "drive-recovery-3"]
     # Simulate the pre-hotfix job state. Its ID, plan and saved original must survive.
     recovering.evaluate('''legacy => new Promise((resolve, reject) => {
         const open = indexedDB.open('rhea-iris-zip:synthetic-actor');

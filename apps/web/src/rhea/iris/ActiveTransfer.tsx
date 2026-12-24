@@ -24,6 +24,7 @@ export function mountActiveTransfer(container: HTMLElement, actions: TransferAct
   return ({ stage, packDisabled, drive, pause, progress, status }: TransferView) => {
     flushSync(() => root.render(
       <>
+        <StageView stage={stage} />
         <div className="iris-actions iris-footer">
           <button type="button" className="iris-primary" id="iris-pack" data-icon="zip" disabled={packDisabled}
             onClick={actions.prepare}>Preparar ZIP</button>
@@ -33,7 +34,6 @@ export function mountActiveTransfer(container: HTMLElement, actions: TransferAct
           <button type="button" className="editorial-action" id="iris-pack-cancel" data-tone="warn" data-icon="pause" hidden={!pause.visible}
             onClick={actions.pause}>{pause.label}</button>
         </div>
-        <StageView stage={stage} />
         <progress id="iris-progress" className={stage ? 'iris-sr-only' : undefined} aria-label={progress.label}
           hidden={progress.hidden} value={progress.value} max={progress.max} />
         <p id="iris-pack-status" className={'meta iris-transfer-status' + (stage ? ' iris-sr-only' : '')}
