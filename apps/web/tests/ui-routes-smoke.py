@@ -37,7 +37,7 @@ from workspace_face import (  # noqa: E402
 
 GOLDEN = Path(__file__).resolve().parent / 'support' / 'golden' / 'csp.json'
 OUTPUTS = ['/', '/olympus', '/olympus/arquivos', '/olympus/gdrive', '/olympus/mega', '/olympus/cloud', '/olympus/acervo',
-           '/olympus/image-catalog', '/olympus/library', '/olympus/iris', '/olympus/iris/acervo', '/olympus/scrinium', '/olympus/arca', '/olympus/rhea']
+           '/olympus/image-catalog', '/olympus/library', '/olympus/iris', '/olympus/iris/acervo', '/olympus/iris/wallpapers', '/olympus/scrinium', '/olympus/arca', '/olympus/rhea']
 # Where each output must end up after load (the Python server and Pages both add the trailing slash).
 LANDS_ON = {output: (output.rstrip('/') + '/') if output != '/' else '/' for output in OUTPUTS}
 LANDS_ON['/olympus/cloud'] = '/olympus/acervo/'

@@ -143,12 +143,14 @@ test('discovery and authenticated MCP list work while unapproved calls, audience
   assert.equal(initialized.serverInfo.title, 'Olympus');
   assert.deepEqual(initialized.serverInfo.icons.map(icon => icon.mimeType), ['image/png', 'image/svg+xml']);
   const listing = await (await fetchGateway(rpc('tools/list', {}, grant.access_token), env)).json();
-  assert.equal(listing.result.tools.length, 8);
+  assert.equal(listing.result.tools.length, 9);
   assert.ok(listing.result.tools.some(tool => tool.name === 'hyperion_connection_status'));
   assert.ok(listing.result.tools.every(tool => tool.annotations.readOnlyHint));
   const call = (name, args) => fetchGateway(rpc('tools/call', { name, arguments: args }, grant.access_token), env, google);
   const result = (await (await call('rhea_list_folder', {})).json()).result;
   assert.equal(result.structuredContent.files[0].id, 'listed-file');
+  const pack = (await (await call('rhea_wallpaper_pack', { phone: 15, tablet: 15 })).json()).result;
+  assert.match(pack.structuredContent.url, /\/olympus\/iris\/wallpapers\?obra=wuthering_waves&celular=15&tablet=15$/);
   assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
   const outside = await (await call('rhea_get_file_metadata', { file_id: 'outside-asset' })).json();
   assert.equal(outside.result.isError, true);
@@ -249,7 +251,7 @@ test('a model can propose a mutation but only a matching Access actor can review
   const grant = await (await redeem(env, code)).json();
   const fetcher = async (...args) => google(...args);
   const names = (await (await fetchGateway(rpc('tools/list', {}, grant.access_token), env)).json()).result.tools;
-  assert.equal(names.length, 13);
+  assert.equal(names.length, 14);
   const proposal = await (await fetchGateway(rpc('tools/call', { name: 'rhea_prepare_upload',
     arguments: { name: 'candidate.txt', size: 26 } }, grant.access_token), env, fetcher)).json();
   const id = proposal.result.structuredContent.proposalId;
@@ -349,7 +351,7 @@ test('one explicit organizational grant moves four files, refuses an outside ID 
   const readonly = await consentWithLink(env, session, false, 'rhea:read rhea:organize');
   assert.equal(readonly.scope, 'rhea:read');
   const readOnlyTools = await (await fetchGateway(rpc('tools/list', {}, readonly.access_token), env)).json();
-  assert.equal(readOnlyTools.result.tools.length, 8);
+  assert.equal(readOnlyTools.result.tools.length, 9);
 
   const issued = await consentWithLink(env, session, true);
   assert.equal(issued.scope, 'rhea:read rhea:organize');

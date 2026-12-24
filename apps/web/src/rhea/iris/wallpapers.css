@@ -1,0 +1,11 @@
+.wall { display: grid; gap: 1rem; }
+.wall-form { display: grid; gap: .8rem; padding: 1.2rem; border-radius: 1.2rem; }
+.wall-form label { display: grid; gap: .35rem; }
+.wall-form :is(input, textarea) { inline-size: 100%; box-sizing: border-box; font: inherit; color: inherit; }
+.wall-form textarea { padding: .7rem .8rem; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: .75rem; background: transparent; resize: vertical; }
+.wall-counts { display: flex; flex-wrap: wrap; gap: .8rem; }
+.wall-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+.wall-actions button, .wall-grid button { min-block-size: 2.75rem; padding-inline: 1rem; }
+.wall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: .8rem; margin: 0; padding: 0; list-style: none; }
+.wall-grid li { display: grid; gap: .35rem; align-content: start; justify-items: center; text-align: center; }
+.wall-grid img { display: block; max-inline-size: 100%; block-size: 10rem; object-fit: contain; }
