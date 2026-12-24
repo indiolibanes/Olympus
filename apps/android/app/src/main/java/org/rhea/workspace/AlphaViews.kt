@@ -162,8 +162,8 @@ internal fun Context.alphaText(value: String, size: Int, color: Int = alphaSkin(
     }
 
 internal fun Context.alphaTitle(value: String): TextView = alphaText(value, 36).apply {
-    typeface = resources.getFont(R.font.source_serif_display)
-    letterSpacing = -0.025f
+    typeface = resources.getFont(R.font.eb_garamond_italic)
+    letterSpacing = -0.01f
     alphaHeading()
 }
 

@@ -1,11 +1,13 @@
 <resources>
     <style name="RheaWindow" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">@font/atkinson_regular</item>
         <item name="android:windowBackground">#0e0d0a</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:alertDialogTheme">@style/RheaAlphaDialog</item>
     </style>
     <!-- Alpha screens: same background from launch to content, mint accent in dialogs and progress. -->
     <style name="RheaAlpha" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">@font/atkinson_regular</item>
         <item name="android:windowBackground">#091c17</item>
         <item name="android:statusBarColor">#091c17</item>
         <item name="android:navigationBarColor">#091c17</item>
@@ -14,6 +16,7 @@
         <item name="android:windowAnimationStyle">@style/OlympusWindowMotion</item>
     </style>
     <style name="RheaAlphaDialog" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:fontFamily">@font/atkinson_regular</item>
         <item name="android:colorBackground">#143328</item>
         <item name="android:colorBackgroundFloating">#143328</item>
         <item name="android:colorAccent">#9eecae</item>
@@ -31,14 +34,13 @@
         <item name="android:maxLines">3</item>
     </style>
     <style name="OlympusDialogTitle" parent="android:style/TextAppearance.Material.Title">
-        <item name="android:fontFamily">serif</item>
-        <item name="android:textStyle">bold</item>
+        <item name="android:fontFamily">@font/source_serif_display</item>
         <item name="android:textSize">22sp</item>
     </style>
     <style name="OlympusDialogButton" parent="android:style/Widget.Material.Button.Borderless">
         <item name="android:textAllCaps">false</item>
         <item name="android:textSize">14sp</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:fontFamily">@font/atkinson_bold</item>
         <item name="android:minHeight">48dp</item>
         <item name="android:minWidth">88dp</item>
         <item name="android:layout_marginStart">8dp</item>
