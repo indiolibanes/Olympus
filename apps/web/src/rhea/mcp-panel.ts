@@ -384,7 +384,15 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
         const heading = document.createElement('strong');
         // A new connection is labeled with the assistant's name, which its block already shows.
         const serverLabel = grant.label === providerName ? '' : grant.label;
-        const displayName = () => localLabel(grant.id) || serverLabel || fallback;
+        // Names used to live in this browser only; one kept here is moved to the server so every device shows it.
+        const kept = localLabel(grant.id);
+        let chosen = kept || serverLabel || '';
+        const saveName = async (value: string) => {
+          await json('mcp-label', body({ id: grant.id, label: value }));
+          try { localStorage.removeItem(labelKey(grant.id)); } catch { /* The server copy is the one shown. */ }
+        };
+        if (kept) void saveName(kept).catch(() => {});
+        const displayName = () => chosen || fallback;
         heading.textContent = displayName();
         const details = document.createElement('p');
         details.className = 'meta';
@@ -418,19 +426,26 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
         rename.className = 'editorial-action';
         rename.textContent = 'Renomear';
         rename.setAttribute('aria-label', 'Renomear ' + displayName());
-        rename.addEventListener('click', () => { input.value = localLabel(grant.id) || serverLabel || ''; form.hidden = false; input.focus(); });
-        form.addEventListener('submit', event => {
+        rename.addEventListener('click', () => { input.value = chosen; form.hidden = false; input.focus(); });
+        form.addEventListener('submit', async event => {
           event.preventDefault();
+          const value = input.value.trim();
+          save.disabled = true;
           try {
-            const value = input.value.trim();
-            if (value) localStorage.setItem(labelKey(grant.id), value);
-            else localStorage.removeItem(labelKey(grant.id));
+            try { await saveName(value); }
+            catch (error) {
+              if (!value) throw error;
+              localStorage.setItem(labelKey(grant.id), value);
+              notice.textContent = 'O nome ficou salvo neste navegador e será enviado aos outros aparelhos depois.';
+            }
+            chosen = value;
             heading.textContent = displayName();
             rename.setAttribute('aria-label', 'Renomear ' + displayName());
             revoke.setAttribute('aria-label', 'Revogar ' + displayName());
             form.hidden = true;
             rename.focus();
-          } catch { notice.textContent = 'Não foi possível salvar o nome neste navegador.'; }
+          } catch (error) { notice.textContent = messageOf(error); }
+          finally { save.disabled = false; }
         });
         const revoke = document.createElement('button');
         revoke.className = 'editorial-action';

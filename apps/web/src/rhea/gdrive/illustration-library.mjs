@@ -11,7 +11,7 @@ export async function* illustrationPages(client, query, scan) {
     scan.signal.throwIfAborted();
     if (seen.has(page) || ++scan.pages > 2_000) throw new Error('A listagem do Drive ficou incompleta.');
     seen.add(page);
-    const result = await client.list({ ...query, page }, scan.signal);
+    const result = await client.list({ ...query, page, bulk: '1' }, scan.signal);
     if (client.account && result.account !== client.account) throw new Error('A conta do Drive mudou durante a leitura do acervo.');
     yield result.files;
     page = result.next;

@@ -24,7 +24,7 @@ const tenantRoutes = new Set([
   'bootstrap', 'reserve', 'start', 'chunk', 'folder', 'rename', 'move', 'trash',
   'image-catalog-files', 'image-catalog-image', 'image-catalog-document', 'image-catalog-rename',
   'image-catalog-characters', 'image-catalog-reference',
-  'mcp-grants', 'mcp-review', 'mcp-approve', 'mcp-unlink', 'mcp-start', 'mcp-revoke-all',
+  'mcp-grants', 'mcp-review', 'mcp-approve', 'mcp-unlink', 'mcp-label', 'mcp-start', 'mcp-revoke-all',
   'mcp-invite', 'mcp-plans', 'mcp-plan-review', 'mcp-plan-execute',
 ]);
 

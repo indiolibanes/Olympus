@@ -60,6 +60,8 @@
         <activity android:name=".TransferActivity" android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode" android:theme="@style/RheaAlphaArca" />
         <activity android:name=".CloudActivity" android:exported="false" android:theme="@style/RheaAlphaCloud" />
+        <activity android:name=".ScriniumSetupActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode" android:theme="@style/RheaAlphaScrinium" />
         <activity android:name=".ConnectionsActivity" android:exported="false" android:theme="@style/RheaAlpha" />
         <activity android:name=".NativeDriveActivity" android:exported="true"
             android:launchMode="singleTop" android:theme="@style/RheaAlphaDrive">

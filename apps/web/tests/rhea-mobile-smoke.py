@@ -33,6 +33,7 @@ status_pending = False
 mcp_available = False
 mcp_legacy = False
 mcp_granted = True
+mcp_label = None
 requests = []
 mtproto_calls = []
 mirror_steps = 0
@@ -129,7 +130,7 @@ def mock_operations(route):
             'active': int(inventory['state'] == 'waiting_connector')})
 
 def mock(route):
-    global files, status_pending, mcp_granted, mirror_steps, workspace_ready
+    global files, status_pending, mcp_granted, mcp_label, mirror_steps, workspace_ready
     request = route.request
     action = request.url.split(API + '/', 1)[1].split('?', 1)[0]
     if action == 'operations':
@@ -298,7 +299,8 @@ def mock(route):
                         'identities': ['synthetic-actor'], 'invites': [], 'events': [],
                         'clients': [{'id': 'synthetic-gpt', 'label': 'ChatGPT', 'provider': 'gpt', 'auth': 'none'}],
                         'grants': [{'id': 'synthetic-grant', 'client': 'ChatGPT', 'scope': 'rhea:read', 'provider': 'gpt',
-                                    'active': True, 'persistent': True, 'expires': 253402300799}] if mcp_granted else []}
+                                    'active': True, 'persistent': True, 'expires': 253402300799,
+                                    **({'label': mcp_label} if mcp_label else {})}] if mcp_granted else []}
         else:
             status = 503
     elif action == 'mcp-plans':
@@ -307,6 +309,13 @@ def mock(route):
         assert request.post_data_json == {'client': 'synthetic-gpt', 'label': 'ChatGPT'}
         route.fulfill(status=204)
         return
+    elif action == 'mcp-label':
+        assert request.post_data_json == {'id': 'synthetic-grant', 'label': 'Celular'}
+        if mcp_legacy:
+            status = 405
+        else:
+            mcp_label = 'Celular'
+            response = {'renamed': True}
     elif action == 'mcp-unlink':
         assert request.post_data_json == {'id': 'synthetic-grant'}
         mcp_granted = False
@@ -410,6 +419,9 @@ with sync_playwright() as playwright:
     page.get_by_role('button', name='Atualizar conexões').click()
     expect(page.locator('#mcp-endpoint')).to_have_value('https://mcp.example.test/mcp')
     expect(page.locator('#mcp-policy')).to_contain_text('Modo Privado')
+    # A name kept only in this browser is moved to the server.
+    page.wait_for_function("!Object.keys(localStorage).some(key => localStorage.getItem(key) === 'Celular')")
+    assert mcp_label == 'Celular'
     expect(page.locator('#assistant-brand-tabs')).to_be_hidden()
     page.get_by_role('button', name='Conectar ChatGPT').click()
     expect(page.locator('#mcp-notice')).to_contain_text('Conexão preparada')

@@ -594,7 +594,11 @@ button.node:hover { background: var(--state-hover); }
 
 /* Plugin download on the entrance: a card with its own colour, apart from the Drive connection. */
 .plugin-card { display: flex; align-items: center; gap: var(--sp-3); width: 100%; margin-bottom: var(--sp-3); padding: var(--sp-3) var(--sp-4); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: var(--r-panel); background: var(--accent-soft); color: var(--text); text-align: left; text-decoration: none; }
-.plugin-card:hover { border-color: var(--accent); }
+.plugin-card { transition: box-shadow .25s ease, border-color .25s ease, transform .25s ease, background-color .25s ease; }
+.plugin-card:hover, .plugin-card:focus-visible { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 26%, transparent); box-shadow: 0 0 0 1px var(--accent), 0 0 1.1rem color-mix(in srgb, var(--accent) 75%, transparent), 0 0 2.75rem color-mix(in srgb, var(--accent) 45%, transparent); transform: translateY(-2px); animation: plugin-glow 1.6s ease-in-out infinite alternate; }
+.plugin-card:hover .ic, .plugin-card:focus-visible .ic { filter: drop-shadow(0 0 .45rem var(--accent)); }
+@keyframes plugin-glow { to { box-shadow: 0 0 0 1px var(--accent), 0 0 1.75rem var(--accent), 0 0 4rem color-mix(in srgb, var(--accent) 60%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .plugin-card { transition: none; } .plugin-card:hover, .plugin-card:focus-visible { animation: none; transform: none; } }
 .plugin-card .ic { width: 1.75rem; height: 1.75rem; color: var(--accent); }
 .plugin-card strong { display: block; font: 600 var(--text-lg)/1.25 var(--font-serif); }
 .plugin-card small { display: block; color: var(--text-2); font-size: var(--text-xs); }

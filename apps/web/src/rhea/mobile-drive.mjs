@@ -89,18 +89,18 @@ export function mobileDrive(token, fetcher = fetch) {
 
   const file = value => read('/files/' + id(value, true), { fields, supportsAllDrives: 'true' });
 
-  async function list(q, page = '', orderBy = 'name_natural', trashed = false, checksum = false) {
+  async function list(q, page = '', orderBy = 'name_natural', trashed = false, checksum = false, pageSize = 100) {
     if (typeof page !== 'string' || page.length > 2048) throw new DriveError(400, 'Página do Drive inválida.');
     const response = await read('/files', {
       spaces: 'drive', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', q: 'trashed = ' + trashed + ' and ' + q,
-      fields: 'nextPageToken,incompleteSearch,files(' + fields + (checksum ? ',sha256Checksum' : '') + ')', pageSize: '100', orderBy,
+      fields: 'nextPageToken,incompleteSearch,files(' + fields + (checksum ? ',sha256Checksum' : '') + ')', pageSize: String(pageSize), orderBy,
       ...(page ? { pageToken: page } : {}),
     });
     if (response.incompleteSearch) throw new DriveError(503, 'O Google Drive retornou uma lista incompleta.');
     return { files: response.files ?? [], next: response.nextPageToken ?? '' };
   }
 
-  async function children({ folder = rootId, page = '', search = '', view = '', order = 'name', direction = '', kind = '', since = '', within = '' } = {}) {
+  async function children({ folder = rootId, page = '', search = '', view = '', order = 'name', direction = '', kind = '', since = '', within = '', bulk = '' } = {}) {
     // since: an RFC 3339 time; lists every item modified after it, anywhere in the Drive (incremental indexing).
     const after = typeof since === 'string' && since.length <= 40 && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(since) ? since : '';
     if (since && !after) throw new DriveError(400, 'Data do Drive inválida.');
@@ -137,7 +137,10 @@ export function mobileDrive(token, fetcher = fetch) {
       if (location.trashed || location.mimeType !== folderType) throw new DriveError(404, 'Pasta do Drive indisponível.');
       q = quote(id(location.id)) + ' in parents';
     }
-    const listing = await list(withKind(q), page, orderBy, view === 'trash' && !term, Boolean(term && within && !after));
+    // Whoever reads a whole folder (indexing, comparing, looking for a folder by name) asks for Drive's largest page:
+    // a collection with thousands of artists would otherwise take dozens of round trips. Screens keep 100.
+    const size = bulk || kind === 'folder' ? 1000 : 100;
+    const listing = await list(withKind(q), page, orderBy, view === 'trash' && !term, Boolean(term && within && !after), size);
     return { folder: location ? result(location) : null, files: listing.files.map(result), next: listing.next };
   }
 

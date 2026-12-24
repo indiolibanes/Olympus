@@ -81,6 +81,10 @@ def observe(s):
 
 class Grants(identity.Workspace):
     def __call__(self, action, route, request):
+        # The name cannot be saved on the server here, so this inventory keeps seeing the browser copy that fallback writes.
+        if action == 'mcp-label' and request.method == 'POST':
+            route.fulfill(status=503, json={})
+            return True
         if request.method != 'GET':
             return 'unhandled'
         if action == 'mcp-grants':
