@@ -16,6 +16,10 @@ val workspaceUrl = if (workspaceOrigin.isEmpty()) "" else {
     "$origin/olympus/"
 }
 
+// Published builds carry a growing number; local and pull request builds carry 0 and never self-update.
+val olympusBuild = providers.gradleProperty("olympusBuild").orElse("0").get().toInt()
+val olympusKeystore: String? = System.getenv("OLYMPUS_KEYSTORE")
+
 android {
     namespace = "org.rhea.workspace"
     compileSdk = 35
@@ -23,10 +27,15 @@ android {
         applicationId = "org.rhea.workspace"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
+        versionCode = if (olympusBuild > 0) 1000 + olympusBuild else 8
         versionName = "0.0.3-alpha"
+        buildConfigField("int", "OLYMPUS_BUILD", "$olympusBuild")
         buildConfigField("String", "RHEA_WORKSPACE_URL", "\"$workspaceUrl\"")
         resValue("string", "rhea_workspace_default", workspaceOrigin)
+    }
+    signingConfigs {
+        // Android only installs an update signed with the same key as the installed app.
+        if (olympusKeystore != null) getByName("debug") { storeFile = file(olympusKeystore) }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

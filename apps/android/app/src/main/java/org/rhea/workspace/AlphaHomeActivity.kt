@@ -26,6 +26,7 @@ class AlphaHomeActivity : Activity() {
     private lateinit var changeHost: TextView
     private val tiles = mutableListOf<View>()
     private var returning = false
+    private lateinit var update: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,6 +34,9 @@ class AlphaHomeActivity : Activity() {
         val body = alphaRoot()
         addHeading(body)
         addWorkspace(body)
+        update = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.alphaAdd(update, 0)
+        offerUpdate(update)
         addSection(body, "Bibliotecas", listOf(
             Module("Biblioteca local", "Organizar as imagens do aparelho", BrandMark.SHAFT, AlphaSkin.FILES,
                 screen(ShaftMigrationActivity::class.java)),

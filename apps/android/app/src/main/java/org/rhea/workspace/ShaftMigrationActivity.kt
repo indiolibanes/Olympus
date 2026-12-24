@@ -438,8 +438,14 @@ class ShaftMigrationActivity : Activity() {
             if (renames > 0) "${images(renames)} com novo nome confirmado." else null,
             if (uncertainPages > 0) "${images(uncertainPages)} sem página ou título verificável; mantidas na origem." else null,
             if (remaining > 0) {
-                "${images(remaining)} ${if (remaining == 1) "fica" else "ficam"} na origem por falta de ID, " +
-                    "autoria incerta ou conflito."
+                val causes = result?.entries.orEmpty().groupingBy { it.disposition }.eachCount()
+                fun cause(kind: ShaftDisposition, text: String) = causes[kind]?.let { "• ${numbers.format(it)} $text" }
+                (listOf("${images(remaining)} ${if (remaining == 1) "fica" else "ficam"} na origem:") + listOfNotNull(
+                    cause(ShaftDisposition.NO_ID, "sem ID do Pixiv no nome"),
+                    cause(ShaftDisposition.UNAVAILABLE, "de obras que o Pixiv não mostra (apagadas ou privadas)"),
+                    cause(ShaftDisposition.AMBIGUOUS, "com artista ou pasta em dúvida"),
+                    cause(ShaftDisposition.COLLISION, "com nome já ocupado no destino"),
+                )).joinToString("\n")
             } else null,
             if (unknownPages > 0) "${images(unknownPages)} sem página identificada vão para a pasta do artista com o nome original." else null,
             if (duplicates > 0) "${counted(duplicates, "cópia idêntica", "cópias idênticas")} na origem. Nada é excluído." else null,

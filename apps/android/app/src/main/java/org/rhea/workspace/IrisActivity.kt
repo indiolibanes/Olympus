@@ -64,6 +64,9 @@ class IrisActivity : ModuleScreen() {
             alphaChip("Listas e ZIP na web", false) {
                 workspace?.let { openWorkspacePage(it, AlphaDestination.IRIS) }
             },
+            alphaChip("Pacotes de wallpapers", false) {
+                workspace?.let { openWorkspacePage(it, AlphaDestination.IRIS_WALLPAPERS) }
+            },
         )), 14)
         field = alphaField("Endereço do perfil, post ou busca").apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
