@@ -1,0 +1,67 @@
+name: Isolated canonical screenshot candidate (PR 323)
+
+on:
+  push:
+    branches: ['fix/canonical-screenshot-candidate-323']
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.63.0-noble@sha256:72bd171a9ffc2b4b59532aaa6210e21014d07093120dc25528870c0b840da1f0
+      options: --shm-size=1g
+    defaults:
+      run:
+        working-directory: apps/web
+        shell: bash
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+      DO_NOT_TRACK: '1'
+      npm_config_audit: 'false'
+      npm_config_fund: 'false'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Build with the safety-net toolchain
+        run: |
+          python -m pip install --only-binary=:all: playwright==1.63.0 greenlet==3.5.6 pyee==13.0.1 typing-extensions==4.16.0
+          npm ci
+          npm run build
+      - name: Capture all routes without changing the committed reference
+        run: |
+          RHEA_DIST="$PWD/dist" python tests/ui-screenshots.py --noise --out test-results/canonical-candidate
+          python - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          root = Path('test-results/canonical-candidate')
+          reference = json.loads(Path('tests/support/golden/screenshots.json').read_text())
+          candidate = json.loads((root / 'routes.json').read_text())
+          assert candidate['environment'] == reference['environment'], 'Different browser or fonts'
+          assert candidate['promotions'] == reference['promotions']
+          assert set(candidate['routes']) == set(reference['routes'])
+          assert len(candidate['routes']) == 101
+          assert sum('sha256' in row for row in candidate['routes'].values()) == 99
+          for name, row in candidate['routes'].items():
+              if 'sha256' in row:
+                  assert hashlib.sha256((root / (name + '.png')).read_bytes()).hexdigest() == row['sha256']
+          print('Canonical environment and 99 stable screenshot hashes verified; no baseline changed.')
+          PY
+      - name: Upload capture evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: canonical-candidate-323
+          path: apps/web/test-results/canonical-candidate/
+          if-no-files-found: error
+          retention-days: 14
