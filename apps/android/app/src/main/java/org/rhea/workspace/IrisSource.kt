@@ -5,8 +5,6 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.webkit.MimeTypeMap
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URI
 import java.net.URLDecoder
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -15,6 +13,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -33,7 +34,6 @@ internal class IrisItem(value: JSONObject) {
     val title = value.text("title")
     val name = value.text("name")
     val page = value.text("page")
-    val preview = value.text("preview")
     val size = value.optLong("size")
     val postId = value.optLong("postId")
     val platform = value.text("platform")
@@ -103,32 +103,6 @@ internal class IrisSource(private val access: NativeAccess) {
     }
 }
 
-/** Public thumbnails from the source's own CDN; no workspace credential goes with them. */
-internal suspend fun publicImage(url: String): ByteArray = withContext(Dispatchers.IO) {
-    val target = URI(url)
-    require(target.scheme == "https" && target.rawUserInfo == null)
-    val connection = target.toURL().openConnection() as HttpURLConnection
-    try {
-        connection.connectTimeout = 10_000
-        connection.readTimeout = 20_000
-        connection.setRequestProperty("User-Agent", "Olympus-Android/0.0.3")
-        if (connection.responseCode != 200) throw IOException("Miniatura indisponível.")
-        connection.inputStream.use { input ->
-            val output = java.io.ByteArrayOutputStream()
-            val buffer = ByteArray(16 * 1024)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                if (output.size() + count > 3 * 1024 * 1024) throw IOException("Miniatura extensa demais.")
-                output.write(buffer, 0, count)
-            }
-            output.toByteArray()
-        }
-    } finally {
-        connection.disconnect()
-    }
-}
-
 /**
  * Sends originals to the same artist folders the web Íris uses: Illusts/Danbooru or Illusts/Shaft,
  * through the Íris upload routes, which only accept images inside that collection.
@@ -138,6 +112,7 @@ internal class IrisDrive(private val drive: NativeDrive) {
     private var branches: Map<String, DriveItem>? = null
     private var mappings: List<JSONObject>? = null
     private val folders = mutableMapOf<String, String>()
+    private val lookup = Mutex()
 
     private suspend fun folderPages(folder: String = "root", search: String = ""): List<DriveItem> {
         val found = mutableListOf<DriveItem>()
@@ -227,7 +202,7 @@ internal class IrisDrive(private val drive: NativeDrive) {
 
     /** False when a file with this name is already in the artist folder. */
     suspend fun send(item: IrisItem, file: IrisDownload): Boolean {
-        val parent = destination(item, file.mime)
+        val parent = lookup.withLock { destination(item, file.mime) }
         val reservation = access.request("/api/rhea/mobile-drive-iris-reserve", JSONObject().put("parent", parent)
             .put("name", file.name).put("size", file.bytes.size).put("mimeType", file.mime)
             .put("origins", org.json.JSONArray().apply { if (item.page.startsWith("https://")) put(item.page) }),
@@ -258,8 +233,14 @@ internal class IrisDrive(private val drive: NativeDrive) {
 
 /** Batches keep running, with a notification, when the screen is left. */
 internal object IrisTransfers {
+    enum class Outcome { NONE, DONE, PARTIAL, PAUSED }
+
     data class State(val running: Boolean = false, val label: String = "", val done: Int = 0, val total: Int = 0,
-        val notice: String = "", val finished: Int = 0)
+        val notice: String = "", val finished: Int = 0, val drive: Boolean = false, val current: String = "",
+        val outcome: Outcome = Outcome.NONE)
+
+    /** Originals handled side by side: network time dominates, and three keeps memory bounded. */
+    private const val PARALLEL = 3
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutable = MutableStateFlow(State())
@@ -278,11 +259,13 @@ internal object IrisTransfers {
     fun save(context: Context, source: IrisSource, items: List<IrisItem>, tree: Uri) {
         val app = context.applicationContext
         var present = 0
-        batch(context, "Salvando no aparelho", items, { saved ->
+        // The folder is checked and written by one item at a time; only the downloads overlap.
+        val writing = Mutex()
+        batch(context, "Salvando no aparelho", false, items, { saved ->
             "${images(saved)} no aparelho" + if (present > 0) " · $present já estavam na pasta" else ""
         }) { item ->
             val file = source.original(item)
-            val written = withContext(Dispatchers.IO) { write(app, tree, file) }
+            val written = writing.withLock { withContext(Dispatchers.IO) { write(app, tree, file) } }
             if (!written) present++
             mark(app, "phone", item)
             written
@@ -293,7 +276,7 @@ internal object IrisTransfers {
         val app = context.applicationContext
         val target = IrisDrive(drive)
         var present = 0
-        batch(context, "Enviando ao Drive", items, { sent ->
+        batch(context, "Enviando ao Drive", true, items, { sent ->
             "${images(sent)} no Drive" + if (present > 0) " · $present já estavam lá" else ""
         }) { item ->
             val sent = target.send(item, source.original(item))
@@ -324,46 +307,61 @@ internal object IrisTransfers {
         return true
     }
 
-    private fun batch(context: Context, label: String, items: List<IrisItem>, summary: (Int) -> String,
+    private fun batch(context: Context, label: String, drive: Boolean, items: List<IrisItem>, summary: (Int) -> String,
         step: suspend (IrisItem) -> Boolean) {
         if (mutable.value.running || items.isEmpty()) return
         val operation = LibraryWork.start(context, "Íris · $label", IrisActivity::class.java, ::cancel)
         if (operation == null) {
-            mutable.update { it.copy(notice = "Aguarde a operação em andamento.") }
+            mutable.update { it.copy(notice = "Aguarde a operação em andamento.", outcome = Outcome.NONE) }
             return
         }
-        mutable.update { State(running = true, label = label, total = items.size, finished = it.finished) }
+        mutable.update { State(running = true, label = label, total = items.size, finished = it.finished, drive = drive) }
         job = scope.launch {
             var completed = 0
             var failed = 0
+            var handled = 0
+            var next = 0
+            var stopped = false
             var reason = ""
             var cancelled = true
             try {
-                for ((index, item) in items.withIndex()) {
-                    ensureActive()
-                    try {
-                        if (step(item)) completed++
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: NativeApiError) {
-                        failed++
-                        reason = error.message.orEmpty()
-                        // An expired session or a requested pause would fail every item after this one.
-                        if (error.status == 401 || error.status == 429) break
-                    } catch (error: Exception) {
-                        failed++
-                        reason = error.message ?: "Não foi possível concluir um item."
+                // Workers share the queue on the main dispatcher, so the counters need no lock.
+                List(minOf(PARALLEL, items.size)) {
+                    launch {
+                        while (!stopped && next < items.size) {
+                            ensureActive()
+                            val item = items[next++]
+                            mutable.update { it.copy(current = item.label) }
+                            try {
+                                if (step(item)) completed++
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: NativeApiError) {
+                                failed++
+                                reason = error.message.orEmpty()
+                                // An expired session or a requested pause would fail every item after this one.
+                                if (error.status == 401 || error.status == 429) stopped = true
+                            } catch (error: Exception) {
+                                failed++
+                                reason = error.message ?: "Não foi possível concluir um item."
+                            }
+                            handled++
+                            mutable.update { it.copy(done = handled) }
+                        }
                     }
-                    mutable.update { it.copy(done = index + 1) }
-                }
+                }.joinAll()
                 cancelled = false
             } finally {
                 val notice = buildString {
-                    if (cancelled) append("Pausado. ")
                     append(summary(completed))
                     if (failed > 0) append(" · ").append(counted(failed, "falha", "falhas")).append(": ").append(reason)
                 }
-                mutable.update { it.copy(running = false, notice = notice, finished = it.finished + 1) }
+                val outcome = when {
+                    cancelled -> Outcome.PAUSED
+                    failed > 0 -> Outcome.PARTIAL
+                    else -> Outcome.DONE
+                }
+                mutable.update { it.copy(running = false, notice = notice, outcome = outcome, finished = it.finished + 1) }
                 LibraryWork.finish(operation)
             }
         }
