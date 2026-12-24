@@ -298,6 +298,9 @@ class NativeDriveActivity : Activity() {
         }
         controls.alphaAdd(alphaButton("Atualizar") { refresh() }, 7)
         if (connected) {
+            controls.alphaAdd(alphaButton("Comparar e enviar a biblioteca do celular", primary = true) {
+                drive?.let { CloudLibraryWork.compare(this, it) }
+            }, 7)
             controls.alphaAdd(alphaButton("Compartilhados comigo") {
                 search = ""
                 find.setText("")
@@ -377,12 +380,14 @@ class NativeDriveActivity : Activity() {
         if (state.origin != api.workspace.connectionKey) return
         if (state.stage != null) {
             val label = if (state.stage == ShaftStage.CHECKING) "Preparando a prévia"
+            else if (state.sync != null) "Atualizando a biblioteca"
             else if (state.plan != null) "Movendo imagens" else "Transferindo arquivo"
             work.alphaAdd(alphaText(listOf(label, state.progress).filter { it.isNotBlank() }.joinToString(" · "), 15))
             work.alphaAdd(alphaButton("Pausar") { CloudLibraryWork.pause() }, 7)
             return
         }
         if (state.notice.isNotBlank()) work.alphaAdd(alphaText(state.notice, 15))
+        state.sync?.let { renderSync(api, it) }
         val plan = state.plan ?: return
         val folders = plan.ready.groupBy(DriveMove::destination)
         work.alphaAdd(alphaText("${plan.folder.name} · ${images(plan.ready.size)} prontas · ${plan.pending} pendentes · ${plan.excluded} sem destino seguro", 15), 7)
@@ -402,6 +407,35 @@ class NativeDriveActivity : Activity() {
                 .setNegativeButton("Cancelar", null).setPositiveButton("Mover") { _, _ ->
                     CloudLibraryWork.move(this, api, plan)
                 }.show()
+        }, 7)
+    }
+
+    private fun renderSync(api: NativeDrive, plan: SyncPlan) {
+        work.alphaAdd(alphaText("${images(plan.upload.size)} a enviar · ${plan.duplicates.size} já no Drive · " +
+            "${plan.repeated.size} repetidas no celular · ${plan.conflicts.size} com mesmo nome e conteúdo diferente", 15), 7)
+        fun list(title: String, names: List<String>) {
+            if (names.isEmpty()) return
+            work.alphaAdd(alphaButton("$title · ${names.size}") {
+                AlertDialog.Builder(this).setTitle(title).setItems(names.toTypedArray(), null)
+                    .setPositiveButton("Fechar", null).show()
+            }, 7)
+        }
+        fun label(file: LocalArtwork) = "${file.folder}/${file.name}"
+        list("Já no Drive", plan.duplicates.map { label(it.local) })
+        list("Repetidas no celular", plan.repeated.map(::label))
+        list("Mesmo nome, conteúdo diferente", plan.conflicts.map(::label))
+        if (plan.upload.isNotEmpty()) work.alphaAdd(alphaButton("Enviar ${images(plan.upload.size)}", primary = true) {
+            AlertDialog.Builder(this).setTitle("Enviar ${images(plan.upload.size)}?")
+                .setMessage("Destino: Illusts/Shaft, nas pastas de artista. As duplicadas não serão enviadas.")
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Enviar") { _, _ -> CloudLibraryWork.send(this, api, plan) }.show()
+        }, 7)
+        if (plan.duplicates.isNotEmpty()) work.alphaAdd(alphaButton("Excluir duplicadas do aparelho") {
+            AlertDialog.Builder(this).setTitle("Excluir ${images(plan.duplicates.size)} do aparelho?")
+                .setMessage("Elas têm o mesmo conteúdo de um arquivo no Drive, que será conferido de novo. " +
+                    "A exclusão no celular é permanente.")
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Excluir") { _, _ -> CloudLibraryWork.deleteDuplicates(this, api, plan) }.show()
         }, 7)
     }
 

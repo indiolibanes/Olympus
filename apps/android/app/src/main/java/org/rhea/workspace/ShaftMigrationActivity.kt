@@ -96,6 +96,9 @@ class ShaftMigrationActivity : Activity() {
         content.alphaAdd(secondary, 8)
         alternate = alphaButton("") {}
         content.alphaAdd(alternate, 8)
+        content.alphaAdd(alphaButton("Comparar com o Drive") {
+            startActivity(Intent(this, NativeDriveActivity::class.java))
+        }, 8)
         notificationLabel = alphaText("", 13, alphaSkin().muted).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
