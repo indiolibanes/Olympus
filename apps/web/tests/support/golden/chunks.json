@@ -114,11 +114,11 @@
       "brotli": 6982,
       "sha256": "26c46da495c78cb601ff2237135f6aa4acda8f86d410b1e3998417a7ca570611"
     },
-    "/_astro/_...entry_.astro_astro_type_script_index_0_lang.Df49-WY9.js": {
-      "bytes": 22634,
-      "gzip": 7354,
-      "brotli": 6726,
-      "sha256": "875c6329dfeb65a34bce142abf70340d8aabf7cb94bba3b974d0755931f73524"
+    "/_astro/_...entry_.astro_astro_type_script_index_0_lang.D5tiSkLg.js": {
+      "bytes": 25372,
+      "gzip": 8160,
+      "brotli": 7449,
+      "sha256": "58904bc4d66cf52330593e507545d82c17904f52d85b09092793ee2e2f6f66f0"
     },
     "/_astro/_...entry_.astro_astro_type_script_index_0_lang.jL2beoQQ.js": {
       "bytes": 82166,
@@ -143,12 +143,6 @@
       "gzip": 5572,
       "brotli": 4909,
       "sha256": "2190da40ed0ca0a9f2807f9cc21d7e725006f01fcdb3d8ce5a6af90df5461634"
-    },
-    "/_astro/_..BO7QxQn0.css": {
-      "bytes": 10084,
-      "gzip": 2567,
-      "brotli": 2214,
-      "sha256": "88a7eb71713b666efd61c477a62f4db1e6f7c23205df0dc335f4d76743c4f05e"
     },
     "/_astro/_..BP2M9X-Z.css": {
       "bytes": 3304,
@@ -179,6 +173,12 @@
       "gzip": 1075,
       "brotli": 919,
       "sha256": "9e2f68f4db9347c106c34c3fa80f7d41984dd36ddfb1a25d71eaece384cefeb5"
+    },
+    "/_astro/_..LagTDzqW.css": {
+      "bytes": 11690,
+      "gzip": 2893,
+      "brotli": 2515,
+      "sha256": "45398cc0bbf8af61379c70a7e1fe0386b51f7e039d675d2b4ac144d49257313f"
     },
     "/_astro/api.CP64t3od.js": {
       "bytes": 3421,
@@ -606,8 +606,8 @@
       "/_astro/MotionMark.DfKpURXn.css",
       "/_astro/host.6WnLC0NK.css",
       "/_astro/views.BdlCJwVB.css",
-      "/_astro/_..BO7QxQn0.css",
-      "/_astro/_...entry_.astro_astro_type_script_index_0_lang.Df49-WY9.js"
+      "/_astro/_..LagTDzqW.css",
+      "/_astro/_...entry_.astro_astro_type_script_index_0_lang.D5tiSkLg.js"
     ],
     "/olympus/arquivos/": [
       "/rhea-ui/settings.js",
