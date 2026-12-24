@@ -65,3 +65,20 @@ jobs:
             gh release create android-latest --target "$GITHUB_SHA" --prerelease \
               --title "Olympus Android (latest)" --notes "Rolling build used by the in-app update button."
           gh release upload android-latest release/olympus-latest.apk release/update.json --clobber
+      - name: Publish a new version once
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" release/package-info.txt)"
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag exists."
+            exit 0
+          fi
+          cp release/olympus-latest.apk "release/olympus-alpha-v${version%-alpha}.apk"
+          (cd release && sha256sum "olympus-alpha-v${version%-alpha}.apk" > SHA256SUMS)
+          gh release create "$tag" "release/olympus-alpha-v${version%-alpha}.apk" release/SHA256SUMS release/package-info.txt \
+            --target "$GITHUB_SHA" --title "Olympus Alpha v${version%-alpha}" --prerelease \
+            --notes-file "docs/releases/android-v${version%-alpha}.md"

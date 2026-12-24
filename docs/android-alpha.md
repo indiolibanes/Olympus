@@ -1,4 +1,4 @@
-# Olympus Android · 0.0.3 alpha
+# Olympus Android · 0.0.5 alpha
 
 The Olympus Android alpha prioritizes native tools while keeping explicit access to the complete hosted interface. Local and cloud libraries appear side by side; selecting and inspecting a local folder does not require a workspace login. Enter the HTTPS URL of your own deployment on first launch. No account, host credential, or service secret is bundled in the APK.
 
@@ -33,7 +33,7 @@ cd apps/android
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-The Android CI workflow verifies the APK signature and manifest, exports `olympus-alpha-v0.0.3.apk` and records SHA-256. Android 8.0/API 26 or later is required. The application ID and OAuth callback scheme are preserved for compatibility. The version code is 7.
+The Android CI workflow verifies the APK signature and manifest, exports `olympus-alpha-v0.0.5.apk` and records SHA-256. Android 8.0/API 26 or later is required. The application ID and OAuth callback scheme are preserved for compatibility. Pull request builds use version code 9; published builds use 1000 plus the workflow run number.
 
 The CI APK is a **debug-signed distribution candidate for alpha testing**, not a Play Store or production-signed release. Debug signing keys may differ across machines/runs; do not uninstall an older build without first preserving its local data. Use a stable owner-controlled signing key before future public upgrades.
 
@@ -53,3 +53,8 @@ Changes under `apps/android` on `main` are built and published to the `android-l
 for confirmation before installing. The workflow needs the `ANDROID_KEYSTORE_B64` repository secret: a
 base64 debug keystore (alias `androiddebugkey`, passwords `android`) that never changes. An install
 signed with another key must be uninstalled once. Web screens and APIs update without a new build.
+
+Create the key once with `tools/android-signing.sh` (on your own computer or in a Codespace, after
+`gh auth login`), then run **Publish Android update** from the Actions tab. The same workflow publishes
+the versioned `v<versionName>` pre-release the first time it sees a new version. Install that build;
+pull request artifacts are signed with a throwaway key and cannot update it.

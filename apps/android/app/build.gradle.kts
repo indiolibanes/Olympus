@@ -27,8 +27,8 @@ android {
         applicationId = "org.rhea.workspace"
         minSdk = 26
         targetSdk = 35
-        versionCode = if (olympusBuild > 0) 1000 + olympusBuild else 8
-        versionName = "0.0.4-alpha"
+        versionCode = if (olympusBuild > 0) 1000 + olympusBuild else 9
+        versionName = "0.0.5-alpha"
         buildConfigField("int", "OLYMPUS_BUILD", "$olympusBuild")
         buildConfigField("String", "RHEA_WORKSPACE_URL", "\"$workspaceUrl\"")
         resValue("string", "rhea_workspace_default", workspaceOrigin)
