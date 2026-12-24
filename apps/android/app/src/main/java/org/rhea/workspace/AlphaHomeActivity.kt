@@ -51,6 +51,7 @@ class AlphaHomeActivity : Activity() {
             route("Nuvem", "Acervo via Telegram", R.drawable.ic_alpha_telegram, AlphaDestination.CLOUD),
             route("Acervo Íris", "Comparações e transferências avançadas", R.drawable.ic_alpha_catalog, AlphaDestination.IRIS_COLLECTION),
             route("Scrinium", "Cópias cifradas e acesso ao Obsidian", R.drawable.ic_alpha_files, AlphaDestination.SCRINIUM),
+            route("Arca", "Senhas e arquivos pequenos cifrados", R.drawable.ic_alpha_files, AlphaDestination.ARCA),
             route("Contas e serviços", "Conexões e consentimentos", R.drawable.ic_alpha_link, AlphaDestination.DRIVE_SETTINGS),
             route("Workspace web", "Interface completa no navegador", R.drawable.ic_alpha_link, AlphaDestination.HOME),
         ))
