@@ -9,6 +9,68 @@
     "desktop Drive [data-view=\"shared\"] .gd-dot": "will-change:transform isolates the green status dot from raster rounding jitter.",
     "desktop Library approval #library-flow .library-flow-num": "will-change:transform stabilizes step digit rasterization across compositor frames."
   },
+  "rasterVariants": {
+    "olympus-iris--error--390--floresta": {
+      "alternate": "4135dc7a26473bd7c95480bdc2ee051ae695e21c56afaea916f4b24e4ca5ca0a",
+      "bounds": [
+        90,
+        82,
+        690,
+        262
+      ],
+      "canonical": "95a2357c891851a557df2eda7f881bfbc3536838e811aa0ccf2fbb61cce719bd",
+      "evidence": "https://github.com/indiolibanes/Olympus/actions/runs/51674052996 (complete stable alternate PNG, compared pixel by pixel to the canonical PNG in https://github.com/indiolibanes/Olympus/actions/runs/51672051063; unchanged route metadata and renderer environment; matches the previously reviewed raster region)",
+      "pixels": 4901
+    },
+    "olympus-iris--initial--390--floresta": {
+      "alternate": "97affc349989d09b4b875952d675e290d7b4ed5d02cc2d365714161cfe4ad818",
+      "bounds": [
+        90,
+        1212,
+        690,
+        1392
+      ],
+      "canonical": "3a015856c84f3112a8773e90e886cfbab8bafc5866f6f595eb062504364016b4",
+      "evidence": "https://github.com/indiolibanes/Olympus/actions/runs/51671994121 (complete stable alternate PNG, compared pixel by pixel to the canonical PNG in https://github.com/indiolibanes/Olympus/actions/runs/51672051063; unchanged route metadata and renderer environment; matches the previously reviewed raster region)",
+      "pixels": 4901
+    },
+    "olympus-iris--long--1200--floresta": {
+      "alternate": "213e4344d2649f4952f1fb3abb72799e86227572aadf2bccf59e994f84780201",
+      "bounds": [
+        362,
+        790,
+        709,
+        805
+      ],
+      "canonical": "ea01ad4391faddb89faa658a9ce7436a0eda93dc0a428719978752396a30f557",
+      "evidence": "https://github.com/indiolibanes/Olympus/actions/runs/51674052996 (complete stable alternate PNG, compared pixel by pixel to the canonical PNG in https://github.com/indiolibanes/Olympus/actions/runs/51672051063; unchanged route metadata and renderer environment; matches the previously reviewed raster region)",
+      "pixels": 1637
+    },
+    "olympus-iris--long--390--floresta": {
+      "alternate": "681436c0906c0b6a1bba709af4e2e72057e1bffc43a168139a4f8af49f858a02",
+      "bounds": [
+        109,
+        1293,
+        679,
+        1620
+      ],
+      "canonical": "de64392969d3ae132c2e00db00e7ffb68c6742e5f690adfb70e8216ef77fca62",
+      "evidence": "https://github.com/indiolibanes/Olympus/actions/runs/51671994121 (complete stable alternate PNG, compared pixel by pixel to the canonical PNG in https://github.com/indiolibanes/Olympus/actions/runs/51672051063; unchanged route metadata and renderer environment; matches the previously reviewed raster region)",
+      "pixels": 17421
+    },
+    "olympus-iris--offline-I1--390--floresta": {
+      "alternate": "5e123729b3e36fa8e260054ae739c3e21ea026d7cf1180e2c7c81c1759f08241",
+      "bounds": [
+        90,
+        82,
+        690,
+        262
+      ],
+      "canonical": "1d8127a1265580b8e1c4020852ba59987310d157e3985875b7f7b1734195915c",
+      "evidence": "https://github.com/indiolibanes/Olympus/actions/runs/51674052996 (complete stable alternate PNG, compared pixel by pixel to the canonical PNG in https://github.com/indiolibanes/Olympus/actions/runs/51672051063; unchanged route metadata and renderer environment; matches the previously reviewed raster region)",
+      "pixels": 4901
+    }
+  },
   "routes": {
     "cloud-desktop": {
       "title": "Nuvem · Olympus",
