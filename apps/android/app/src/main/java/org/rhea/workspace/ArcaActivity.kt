@@ -296,10 +296,25 @@ class ArcaActivity : ModuleScreen() {
         val binding = biometricBinding() ?: return
         if (!ArcaBiometrics.available(this) || ArcaBiometrics.saved(this, binding) ||
             ArcaBiometrics.declined(this, binding)) return
-        show(AlertDialog.Builder(this).setTitle("Abrir com biometria?")
-            .setMessage("Da próxima vez, a digital ou o rosto abre a Arca neste aparelho. A senha não é guardada.")
-            .setPositiveButton("Ativar") { _, _ -> rememberWithBiometrics() }
-            .setNegativeButton("Agora não") { _, _ -> ArcaBiometrics.decline(this, binding) })
+        // Drawn like the Arca itself instead of a stock system question.
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(alphaDp(22), alphaDp(14), alphaDp(22), alphaDp(16))
+        }
+        panel.addView(BrandMarkView(this, BrandMark.ARCA), LinearLayout.LayoutParams(alphaDp(72), alphaDp(72)))
+        panel.alphaAdd(alphaTitle("Abrir com biometria?").apply { setTextSize(24f); gravity = Gravity.CENTER }, 12)
+        panel.alphaAdd(note("Da próxima vez, a digital ou o rosto abre a Arca neste aparelho. A senha não é guardada.")
+            .apply { gravity = Gravity.CENTER }, 8)
+        panel.alphaAdd(alphaButton("Ativar", primary = true) {
+            dialog?.dismiss()
+            rememberWithBiometrics()
+        }, 18)
+        panel.alphaAdd(alphaButton("Agora não") {
+            dialog?.dismiss()
+            ArcaBiometrics.decline(this, binding)
+        }, 8)
+        show(AlertDialog.Builder(this).setView(ScrollView(this).apply { addView(panel) }))
     }
 
     private fun unlock(secret: String) = work("Conferindo a senha…") {
