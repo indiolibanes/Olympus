@@ -41,6 +41,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    // The Scrinium plugin travels inside the app, so it can be installed into a vault without a download.
+    sourceSets["main"].assets.srcDir("../../scrinium/plugin")
     buildFeatures {
         compose = true
         buildConfig = true

@@ -64,7 +64,9 @@ class AlphaHomeActivity : Activity() {
                 online(screen(NativeDriveActivity::class.java) { putExtra("catalog", true) })),
             Module("Scrinium", "Abre o cofre no Obsidian", BrandMark.SCRINIUM, AlphaSkin.SCRINIUM,
                 open = { openInstalled(listOf("md.obsidian"), "md.obsidian", "Obsidian") },
-                extra = "Baixar plugin ↓" to ::downloadScrinium),
+                extra = if (packageManager.getLaunchIntentForPackage("md.obsidian") != null)
+                    "Instalar plugin ↓" to { startActivity(Intent(this, ScriniumSetupActivity::class.java)) }
+                    else "Baixar plugin ↓" to ::downloadScrinium),
             Module("Telegram", "Abre o aplicativo oficial", BrandMark.TELEGRAM, AlphaSkin.TELEGRAM,
                 open = { openInstalled(telegramApps, telegramApps.first(), "Telegram") }),
             Module("Conexões MCP", "Assistentes e dispositivos conectados", BrandMark.RHEA, AlphaSkin.RHEA,

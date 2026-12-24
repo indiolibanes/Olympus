@@ -732,3 +732,20 @@ Mandar {} para a lixeira?	Send {} to the trash?
 Excluir {}	Delete {}
 Ainda há {} neste aparelho.	There are still {} on this device.
 Baixar plugin ↓	Get the plugin ↓
+Instalar plugin ↓	Install plugin ↓
+Instalar no Obsidian deste aparelho	Install into Obsidian on this device
+1. Prepare o cofre	1. Prepare the vault
+No Obsidian, crie um cofre com exatamente o mesmo nome do cofre do seu outro aparelho, em “Armazenamento do dispositivo” (não em “Armazenamento do app”), e abra-o uma vez.	In Obsidian, create a vault with exactly the same name as the vault on your other device, in “Device storage” (not “App storage”), and open it once.
+Abrir o Obsidian	Open Obsidian
+2. Instale o plugin	2. Install the plugin
+Volte aqui e escolha a pasta desse cofre.	Come back here and choose that vault's folder.
+Escolher a pasta do cofre	Choose the vault folder
+3. Ligue no Obsidian	3. Turn it on in Obsidian
+Feche e reabra o Obsidian. Em Configurações → Plugins da comunidade, ative os plugins da comunidade e confira se o Scrinium está ligado.	Close and reopen Obsidian. In Settings → Community plugins, turn on community plugins and check that Scrinium is enabled.
+4. Traga o seu cofre	4. Bring your vault
+Nas configurações do Scrinium: “Conectar” com a mesma conta Google; depois “Vincular chave”, cole a chave de recuperação (do seu gerenciador de senhas), deixe a opção de anexos igual à do outro aparelho e toque em “Vincular e sincronizar”. A chave fica só no Obsidian; o Olympus nunca a pede.	In the Scrinium settings: “Conectar” with the same Google account; then “Vincular chave”, paste the recovery key (from your password manager), keep the attachments option the same as on the other device and tap “Vincular e sincronizar”. The key stays only in Obsidian; Olympus never asks for it.
+Instalando…	Installing…
+O Obsidian não está instalado neste aparelho.	Obsidian is not installed on this device.
+Não foi possível instalar nessa pasta. Escolha a pasta do cofre de novo.	Could not install into that folder. Choose the vault folder again.
+Essa pasta não é um cofre do Obsidian. Abra o cofre no Obsidian uma vez e escolha a pasta dele.	That folder is not an Obsidian vault. Open the vault in Obsidian once and choose its folder.
+✓ Scrinium instalado no cofre “{}”. Confira se o nome é igual ao do outro aparelho e siga os passos 3 e 4.	✓ Scrinium installed in the vault “{}”. Check that the name matches the other device and follow steps 3 and 4.
