@@ -7,6 +7,7 @@ import { proposals, writeTools } from './proposals.mjs';
 import { acceptsRedirect, boundedText, configuration, decryptGoogle, digest, json, one, redirect, safeHeaders, timestamp } from './security.mjs';
 import { storage } from './storage.mjs';
 import { readTool, readTools, shield, validate } from './tools.mjs';
+import { wallpaperLink } from '../iris/wallpaper-request.mjs';
 
 const versions = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const codeVerifier = /^[A-Za-z0-9._~-]{43,128}$/;
@@ -188,7 +189,8 @@ async function mcp(request, cfg, db, fetcher, env) {
       const active = await db.access(auth[1]);
       if (!active || !hasScope(active, cfg.names.scope.organize)) throw new DriveError(403, 'The grant was revoked.');
     };
-    const result = external ? await extension.call(tool.name, args) : tool.annotations.readOnlyHint ? await readTool(tool.name, args, token, fetcher) : canOrganize ?
+    const result = external ? await extension.call(tool.name, args) : tool.name === 'rhea_wallpaper_pack' ?
+      { url: wallpaperLink(cfg.approval, args), next: 'Open the link, check the choices and download the ZIP.' } : tool.annotations.readOnlyHint ? await readTool(tool.name, args, token, fetcher) : canOrganize ?
       await organizeTool(tool.name, args, token, fetcher, permit) : await proposals(cfg).create(grant, tool.name, args, token, fetcher);
     const output = tool.annotations.readOnlyHint || canOrganize ? shield(result) : result;
     if (canOrganize && tool.name === 'rhea_connection_status') output.permissions.push('organize');

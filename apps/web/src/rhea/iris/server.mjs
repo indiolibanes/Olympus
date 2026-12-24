@@ -6,6 +6,8 @@ import { danbooruTitle, identifyOnline, otherNames, tagList } from './identify.m
 import { artistCredits, contentMetadata, imageContent, mergeContent, visibleContent } from './content.mjs';
 import { pixivOriginal, pixivSource, scanPixiv } from './pixiv-source.mjs';
 import { pixivId } from '../pixiv.mjs';
+import { characterName, pickWallpapers, rankCharacters } from './wallpapers.mjs';
+import { workTag } from './wallpaper-request.mjs';
 
 const danbooru = 'https://danbooru.donmai.us';
 const boorus = new Set([danbooru, 'https://safebooru.donmai.us']);
@@ -496,6 +498,46 @@ function danbooruAccount(config, sub) {
 
 const danbooruAuth = account => ({ Authorization: 'Basic ' + btoa(account.username + ':' + account.apiKey) });
 
+// Two Danbooru reads at most, spaced as the API asks.
+async function wallpaperRead(queries, account, accountId, signal) {
+  const headers = account && { ...danbooruAuth(account), 'User-Agent': danbooruAgent(accountId) };
+  const results = [];
+  for (const [index, tags] of queries.entries()) {
+    if (index) await new Promise(resolve => setTimeout(resolve, 1000));
+    const posts = tags ? await providerJson(danbooru + '/posts.json?' + new URLSearchParams({ tags, limit: '200' }), signal, undefined, headers || undefined) : [];
+    if (!Array.isArray(posts)) throw new IrisError(502, 'O Danbooru retornou uma lista inválida.');
+    results.push(posts);
+  }
+  return results;
+}
+
+async function wallpaperCharacters(work, account, accountId, signal) {
+  const [favorites, popular] = await wallpaperRead(
+    [account && 'fav:' + account.username + ' ' + work, work + ' order:score rating:g'], account, accountId, signal);
+  const liked = rankCharacters(favorites).map(entry => ({ ...entry, name: characterName(entry.tag), favorite: true }));
+  const known = new Set(liked.map(entry => entry.name));
+  const others = rankCharacters(popular).map(entry => ({ ...entry, name: characterName(entry.tag), favorite: false }))
+    .filter(entry => !known.has(entry.name));
+  return [...liked, ...others].slice(0, 80);
+}
+
+async function wallpaperImages(tag, key, sub, account, accountId, signal) {
+  const [favorites, popular] = await wallpaperRead(
+    [account && 'fav:' + account.username + ' ' + tag + ' rating:g', tag + ' order:score rating:g'], account, accountId, signal);
+  const picked = pickWallpapers(favorites, popular, tag, maxFileBytes);
+  const entry = async chosen => {
+    if (!chosen) return null;
+    const [post, favorite] = chosen;
+    const file = mediaUrl(post.file_url);
+    if (!file) return null;
+    const page = danbooru + '/posts/' + post.id;
+    return { page, favorite, name: sourceFilename(file), width: post.image_width, height: post.image_height,
+      artist: tagList(post.tag_string_artist).join(', '), preview: mediaUrl(post.preview_file_url)?.href ?? null,
+      token: await sign(key, sub, { file: file.href, page, danbooru: true }) };
+  };
+  return { phone: await entry(picked.phone), tablet: await entry(picked.tablet) };
+}
+
 async function saveBooruFavorite(account, postId, signal) {
   const response = await upstream(danbooru + '/favorites.json', 'application/json', signal, 15_000, {
     method: 'POST', body: new URLSearchParams({ post_id: postId }),
@@ -622,6 +664,17 @@ export async function irisRequest(request, {
         throw new IrisError(403, 'O ZIP guardado expirou ou pertence a outra conta.');
       }
       return json({ ready: true });
+    }
+    if (data?.mode === 'wallpaper-characters' || data?.mode === 'wallpaper-images') {
+      const reader = danbooruAccount(danbooruRead, sub);
+      if (data.mode === 'wallpaper-characters') {
+        return json({ characters: await wallpaperCharacters(workTag(data.work), reader, danbooruUserId, request.signal),
+          personal: Boolean(reader) });
+      }
+      if (typeof data.tag !== 'string' || data.tag.startsWith('user:') || !tagPattern.test(data.tag)) {
+        throw new IrisError(400, 'Personagem inválida.');
+      }
+      return json(await wallpaperImages(data.tag, key, sub, reader, danbooruUserId, request.signal));
     }
     if (data?.mode === 'file') {
       const item = await verify(key, sub, data.token, 'rhea-iris', data.resume === true);
