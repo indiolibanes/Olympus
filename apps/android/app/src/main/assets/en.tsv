@@ -1,0 +1,733 @@
+Arquivos locais	Local files
+Abra ou compartilhe arquivos com o seletor do Android. Os atalhos apontam para os arquivos originais.	Open or share files with the Android picker. Shortcuts point to the original files.
+Selecionar arquivos	Select files
+Alguns atalhos perderam a autorização salva. Selecione os arquivos novamente.	Some shortcuts lost their saved permission. Select the files again.
+Selecione arquivos para autorizar a leitura.	Select files to allow reading.
+Nenhum arquivo foi compartilhado com a RHEA.	No file was shared with RHEA.
+Aguardando a seleção e autorização dos arquivos no Android…	Waiting for file selection and permission on Android…
+O seletor de arquivos do Android está indisponível.	The Android file picker is unavailable.
+Salvamento cancelado. Nenhuma cópia foi salva.	Saving cancelled. No copy was saved.
+Seleção cancelada. Nenhum novo arquivo foi autorizado.	Selection cancelled. No new file was authorized.
+O Android não concedeu permissão de leitura. Selecione os arquivos novamente.	Android did not grant read permission. Select the files again.
+Nenhum arquivo acessível foi selecionado.	No accessible file was selected.
+Aguarde a operação atual e selecione os arquivos novamente.	Wait for the current operation and select the files again.
+Arquivo selecionado	Selected file
+Nenhum arquivo foi autorizado ou salvo.	No file was authorized or saved.
+Não foi possível confirmar o acesso ou salvar os atalhos. Tente novamente.	Could not confirm access or save the shortcuts. Try again.
+Arquivo	File
+Arquivos desta sessão	Files in this session
+Salve uma cópia se quiser guardá-los em outra pasta.	Save a copy if you want to keep them in another folder.
+Atalhos	Shortcuts
+Os atalhos dos arquivos selecionados aparecem aqui.	Shortcuts to the selected files appear here.
+Abrir com…	Open with…
+Salvar uma cópia…	Save a copy…
+Compartilhar	Share
+Remover atalho	Remove shortcut
+Fechar	Close
+Aguardando o destino para salvar a cópia…	Waiting for a destination to save the copy…
+O seletor de destino do Android está indisponível.	The Android destination picker is unavailable.
+Escolha um novo arquivo de destino.	Choose a new destination file.
+Salvando uma cópia no destino autorizado…	Saving a copy to the authorized destination…
+Arquivo indisponível	File unavailable
+Destino indisponível	Destination unavailable
+Cópia salva no destino escolhido.	Copy saved to the chosen destination.
+Não foi possível salvar a cópia. Confira o acesso ao arquivo e o espaço no destino.	Could not save the copy. Check file access and free space at the destination.
+Compartilhar arquivo	Share file
+Abrir arquivo	Open file
+Nenhum app está disponível para este arquivo.	No app is available for this file.
+O acesso expirou. Selecione o arquivo novamente.	Access expired. Select the file again.
+Bibliotecas	Libraries
+Biblioteca local	Local library
+Organizar as imagens do aparelho	Organize the images on this device
+Navegar, enviar e organizar	Browse, upload and organize
+Módulos	Modules
+Íris	Íris
+Descobrir e guardar ilustrações	Discover and keep illustrations
+Senhas e arquivos cifrados	Passwords and encrypted files
+Nuvem	Cloud
+Seus arquivos no Olympus	Your files in Olympus
+Catálogo do Drive	Drive catalog
+Todas as imagens do seu Drive	Every image in your Drive
+Abre o cofre no Obsidian	Opens the vault in Obsidian
+Abre o aplicativo oficial	Opens the official app
+Conexões MCP	MCP connections
+Assistentes e dispositivos conectados	Connected assistants and devices
+Em desenvolvimento	In development
+Abrir, compartilhar e salvar	Open, share and save
+No navegador	In the browser
+Fila de envios	Upload queue
+Workspace completo	Full workspace
+✓ Conectado ao workspace.	✓ Connected to the workspace.
+Instale o {} para abrir por aqui.	Install {} to open it from here.
+Espelho Private (API Relay)	Private mirror (API Relay)
+Endereço do Olympus	Olympus address
+Informe o endereço HTTPS da instalação. Marque o espelho Private apenas se o servidor usa /api/relay.	Enter the HTTPS address of the installation. Tick the Private mirror only if the server uses /api/relay.
+Cancelar	Cancel
+Salvar	Save
+Use o endereço HTTPS do workspace ou de uma página do Olympus.	Use the HTTPS address of the workspace or of an Olympus page.
+‹ Voltar	‹ Back
+Voltar	Back
+Cifrada neste aparelho, guardada no seu Drive	Encrypted on this device, kept in your Drive
+A Arca foi trancada depois de 10 minutos sem uso.	The Arca was locked after 10 minutes of inactivity.
+Abrindo a Arca…	Opening the Arca…
+Item ilegível	Unreadable item
+A Arca guarda os arquivos cifrados numa pasta do seu Drive. Conecte a conta Google ao Olympus uma vez.	The Arca keeps encrypted files in a folder of your Drive. Connect the Google account to Olympus once.
+Conectar a conta Google	Connect the Google account
+Já conectei	I have connected
+Crie a senha da Arca. Ela não é enviada a lugar nenhum: sem ela e sem o código de recuperação, ninguém abre os itens.	Create the Arca password. It is never sent anywhere: without it and the recovery code, nobody can open the items.
+Senha (mínimo de 12 caracteres)	Password (at least 12 characters)
+Repita a senha	Repeat the password
+Criar a Arca	Create the Arca
+Criando a Arca…	Creating the Arca…
+Anote o código de recuperação	Write down the recovery code
+É o único jeito de abrir a Arca se a senha for esquecida, e só aparece agora.	It is the only way to open the Arca if the password is forgotten, and it is shown only now.
+Copiar código	Copy code
+Já anotei	I wrote it down
+Senha ou código de recuperação	Password or recovery code
+Destrancar	Unlock
+Digite a senha ou o código de recuperação.	Type the password or the recovery code.
+Abrir com biometria	Open with biometrics
+Abrindo com biometria…	Opening with biometrics…
+A senha ou a conta mudou. Digite a senha.	The password or account changed. Type the password.
+Biometria ativada neste aparelho.	Biometrics enabled on this device.
+Abrir com biometria?	Open with biometrics?
+Da próxima vez, a digital ou o rosto abre a Arca neste aparelho. A senha não é guardada.	Next time, your fingerprint or face opens the Arca on this device. The password is not stored.
+Ativar	Enable
+Agora não	Not now
+Conferindo a senha…	Checking the password…
+＋ Texto	＋ Text
+＋ Arquivo	＋ File
+Trancar	Lock
+Trocar senha	Change password
+Novo código	New code
+A Arca está vazia.	The Arca is empty.
+Texto	Text
+Desativar biometria	Disable biometrics
+Biometria desativada neste aparelho.	Biometrics disabled on this device.
+Ativar biometria	Enable biometrics
+Nome do bloco	Block name
+Conteúdo	Content
+Guardar texto	Keep text
+Guardar	Keep
+Dê um nome ao bloco.	Name the block.
+Escreva o conteúdo.	Write the content.
+Não foi possível ler o arquivo.	Could not read the file.
+O arquivo está vazio.	The file is empty.
+Cada item pode ter até 10 MB.	Each item can be up to 10 MB.
+Cifrando e guardando…	Encrypting and storing…
+Guardado na Arca.	Stored in the Arca.
+Este item não pôde ser decifrado.	This item could not be decrypted.
+Copiar	Copy
+Arquivo decifrado neste aparelho.	File decrypted on this device.
+Salvar cópia	Save copy
+Excluir	Delete
+Cópia salva, sem cifra, no local escolhido.	Unencrypted copy saved to the chosen place.
+Não foi possível salvar a cópia.	Could not save the copy.
+Excluir “{}”?	Delete “{}”?
+O item cifrado vai para a lixeira do Drive.	The encrypted item goes to the Drive trash.
+Senha atual ou código	Current password or code
+Nova senha	New password
+Repita a nova senha	Repeat the new password
+Trocar a senha	Change the password
+Trocar	Change
+Trocando a senha…	Changing the password…
+Senha trocada.	Password changed.
+Senha atual	Current password
+Gerar novo código de recuperação	Generate a new recovery code
+O código anterior deixa de funcionar.	The previous code stops working.
+Gerar	Generate
+Gerando o código…	Generating the code…
+A operação não foi concluída.	The operation was not completed.
+Este aparelho não conseguiu criar a chave biométrica.	This device could not create the biometric key.
+Lembrar a Arca com biometria	Remember the Arca with biometrics
+Confirme para abrir sem senha da próxima vez	Confirm to open without the password next time
+Não foi possível guardar a chave. Use a senha.	Could not store the key. Use the password.
+A biometria do aparelho mudou. Digite a senha e ative de novo.	The device biometrics changed. Type the password and enable again.
+A chave biométrica não está mais disponível. Digite a senha.	The biometric key is no longer available. Type the password.
+Abrir a Arca	Open the Arca
+Use a sua biometria	Use your biometrics
+A chave guardada não confere. Digite a senha.	The stored key does not match. Type the password.
+Usar a senha	Use the password
+A biometria não respondeu. Use a senha.	Biometrics did not respond. Use the password.
+Use pelo menos {} caracteres. Uma frase com várias palavras funciona bem.	Use at least {} characters. A phrase with several words works well.
+Essa senha repete poucos caracteres. Escolha outra.	This password repeats few characters. Choose another.
+As duas senhas não são iguais.	The two passwords do not match.
+Este cofre foi criado por uma versão que não sei abrir.	This vault was created by a version I cannot open.
+Senha ou código de recuperação incorretos.	Wrong password or recovery code.
+Este cofre usa outra configuração e não pode trocar a senha aqui.	This vault uses another setup and cannot change the password here.
+Este cofre usa outra configuração e não pode gerar outro código aqui.	This vault uses another setup and cannot generate another code here.
+Seus arquivos, no módulo próprio do Olympus	Your files, in Olympus' own module
+Abrindo a Nuvem…	Opening the Cloud…
+Conectar o Telegram	Connect Telegram
+Atualizar	Refresh
+＋ Nova pasta	＋ New folder
+Nenhuma pasta na Nuvem ainda.	No folder in the Cloud yet.
+Pasta {}	Folder {}
+Abrindo {}…	Opening {}…
+Pastas	Folders
+Buscar nesta pasta	Search this folder
+＋ Enviar arquivo	＋ Upload file
+Pasta vazia.	Empty folder.
+Nada encontrado.	Nothing found.
+Carregar mais	Load more
+Salvar no aparelho	Save to device
+O arquivo será apagado da Nuvem. Não há lixeira.	The file will be erased from the Cloud. There is no trash.
+Nome da pasta	Folder name
+Nova pasta	New folder
+Criar	Create
+Criando a pasta…	Creating the folder…
+Assistentes conectados ao seu workspace	Assistants connected to your workspace
+Lendo as conexões…	Reading connections…
+＋ Conectar assistente	＋ Connect assistant
+Outros	Others
+Revogar todas as conexões	Revoke all connections
+Endereço do conector	Connector address
+Copiar endereço	Copy address
+Endereço copiado.	Address copied.
+Sem conexão	No connection
+1 conexão	1 connection
+{} conexões	{} connections
+Leitura e organização	Read and organize
+Leitura e propostas	Read and propose
+Somente leitura	Read only
+Permissões indisponíveis	Permissions unavailable
+{} · conexão {}	{} · connection {}
+Inativa	Inactive
+Drive conectado	Drive connected
+Até {}	Until {}
+Última atividade: {}	Last activity: {}
+Renomear	Rename
+Renomear {}	Rename {}
+Revogar	Revoke
+Revogar {}	Revoke {}
+Ex.: Celular ou Chrome do computador	E.g. Phone or Chrome on the computer
+Nome desta conexão	Name of this connection
+O nome fica guardado neste aparelho.	The name is kept on this device.
+Revogar “{}”?	Revoke “{}”?
+O assistente perde o acesso por essa conexão. Para voltar, será preciso autorizar de novo.	The assistant loses access through this connection. To return, it must be authorized again.
+Conexão revogada.	Connection revoked.
+Revogar todas as conexões?	Revoke all connections?
+Todas as autorizações MCP desta conta Olympus serão encerradas.	Every MCP authorization of this Olympus account will end.
+Revogar todas	Revoke all
+Conexões revogadas.	Connections revoked.
+Pixiv × Danbooru	Pixiv × Danbooru
+O arquivo do Pixiv fica. A cópia marcada do Danbooru vai para a lixeira do Drive, com os links de origem guardados no que fica. Toque numa miniatura para ampliar; as que só parecem iguais começam desmarcadas.	The Pixiv file stays. The marked Danbooru copy goes to the Drive trash, with its source links kept on the one that stays. Tap a thumbnail to enlarge; the ones that only look alike start unmarked.
+Marcar as idênticas	Mark identical
+Desmarcar tudo	Unmark all
+Nada marcado	Nothing marked
+Só os arquivos do Danbooru saem. Eles continuam recuperáveis na lixeira do Google Drive.	Only the Danbooru files leave. They remain recoverable in the Google Drive trash.
+Mandar	Send
+Ampliar {}	Enlarge {}
+Não foi possível ampliar {}	Could not enlarge {}
+{} · Arquivos idênticos	{} · Identical files
+{} · Parece a mesma imagem, arquivos diferentes	{} · Looks like the same image, different files
+Pixiv · fica	Pixiv · stays
+Mandar a cópia do Danbooru para a lixeira	Send the Danbooru copy to the trash
+O Android não concedeu leitura nem gravação. Selecione a pasta e autorize o acesso.	Android granted neither reading nor writing. Select the folder and allow access.
+A leitura foi autorizada, mas a gravação não. Autorize ambas para organizar a pasta.	Reading was allowed, but writing was not. Allow both to organize the folder.
+A gravação foi autorizada, mas a leitura não. Autorize ambas para organizar a pasta.	Writing was allowed, but reading was not. Allow both to organize the folder.
+O acesso não pôde ser salvo pelo Android. Selecione novamente uma pasta que permita leitura e gravação.	Android could not save the access. Select again a folder that allows reading and writing.
+O acesso foi autorizado, mas não foi possível salvar a escolha da pasta. Tente novamente.	Access was allowed, but the folder choice could not be saved. Try again.
+Acesso de leitura e gravação autorizado e salvo. A pasta poderá ser usada novamente.	Read and write access allowed and saved. The folder can be used again.
+Ilustrações de Danbooru, Pixiv e portfólios	Illustrations from Danbooru, Pixiv and portfolios
+Comparar artista	Compare artist
+Listas e ZIP na web	Lists and ZIP on the web
+Endereço do perfil, post ou busca	Profile, post or search address
+Analisar	Analyze
+Endereço recebido. Toque em Analisar.	Address received. Tap Analyze.
+Colar	Paste
+A área de transferência está vazia.	The clipboard is empty.
+Ocultar +18	Hide 18+
+Ocultar IA	Hide AI
+Incluir excluídos	Include deleted
+Cole um endereço que comece com https://.	Paste an address that starts with https://.
+Lendo a fonte…	Reading the source…
+Link do artista, ID do Pixiv ou tag do Danbooru	Artist link, Pixiv ID or Danbooru tag
+Confiro o que você já tem no Drive e no celular e mostro só o que falta.	I check what you already have in Drive and on the phone and show only what is missing.
+Comparar	Compare
+Não reconheci o artista. Use o link do perfil, o ID do Pixiv ou a tag do Danbooru.	I did not recognize the artist. Use the profile link, the Pixiv ID or the Danbooru tag.
+Comparando o artista…	Comparing the artist…
+Conferindo o Drive…	Checking Drive…
+O Drive não foi conferido: 	Drive was not checked: 
+sem resposta	no answer
+ A lista abaixo considera só o celular.	 The list below considers only the phone.
+Conferindo o celular…	Checking the phone…
+Nenhuma pasta do celular liberada: escolha a pasta na Biblioteca local para conferi-la.	No phone folder authorized: choose the folder in Local library to check it.
+pasta do celular não pôde ser lida.	phone folder could not be read.
+pastas do celular não puderam ser lidas.	phone folders could not be read.
+Lendo as obras no Pixiv…	Reading the works on Pixiv…
+Confiro pelo número da obra no nome do arquivo; basta uma página para contar. Obras +18 podem não aparecer na lista pública do Pixiv.	Matched by the work number in the file name; one page is enough. 18+ works may be missing from Pixiv's public list.
+Artista {}	Artist {}
+Lendo as obras no Danbooru… {}	Reading the works on Danbooru… {}
+Conferindo os arquivos…	Checking the files…
+Confiro pelo número do post e pelo MD5, mesmo com o arquivo renomeado.	Matched by post number and MD5, even if the file was renamed.
+Conferi apenas os {} posts mais recentes.	Only the {} most recent posts were checked.
+{} posts ficaram fora pelos filtros ou pela fonte.	{} posts were left out by the filters or the source.
+Artista	Artist
+Buscando o que falta…	Fetching what is missing…
+Buscando o que falta… {} de {}	Fetching what is missing… {} of {}
+Na fonte	At the source
+No Drive	In Drive
+No celular	On the phone
+Faltam	Missing
+✓ Você já tem tudo o que a fonte mostra.	✓ You already have everything the source shows.
+Ver as novas ({})	See the new ones ({})
+Ver tudo que falta ({})	See everything missing ({})
+Ver o que falta ({})	See what is missing ({})
+ · {} fora pelos filtros ou pela fonte	 · {} left out by the filters or the source
+Carregar mais ({} obras)	Load more ({} works)
+Lendo mais…	Reading more…
+✓ no aparelho	✓ on device
+✓ no Drive	✓ in Drive
+Detalhes de {}	Details of {}
+Este item não tem um original disponível.	This item has no original available.
+, selecionada	, selected
+, não selecionada	, not selected
+Limpar seleção	Clear selection
+Selecionar tudo	Select all
+Salvar no celular ({})	Save to phone ({})
+Enviar ao Drive ({})	Send to Drive ({})
+Destino no celular: {}	Phone destination: {}
+escolher pasta (toque aqui)	choose folder (tap here)
+ · alterar	 · change
+Enviar {} ao Drive?	Send {} to Drive?
+Cada uma vai para a pasta do artista em Illusts/Danbooru ou Illusts/Shaft. Arquivos com o mesmo nome não são duplicados.	Each one goes to the artist folder in Illusts/Danbooru or Illusts/Shaft. Files with the same name are not duplicated.
+Enviar	Send
+O Android não liberou a escrita nessa pasta. Escolha outra.	Android did not allow writing to that folder. Choose another.
+Pasta de destino definida.	Destination folder set.
+Autoria: {}	Author: {}
+Conteúdo adulto	Adult content
+Gerada por IA	AI generated
+Ver a imagem	View the image
+Salvar no celular	Save to phone
+Enviar ao Drive	Send to Drive
+Identificar personagem	Identify character
+Comparar este artista	Compare this artist
+Favoritar no Danbooru	Favorite on Danbooru
+Abrir a página original	Open the original page
+Baixando o original…	Downloading the original…
+Este aparelho não consegue exibir o formato. Salve o arquivo para abrir em outro app.	This device cannot display the format. Save the file to open it in another app.
+Identificação	Identification
+Favoritado no Danbooru.	Favorited on Danbooru.
+ de {}	 of {}
+{}: {} de {}	{}: {} of {}
+❚❚  Pausar	❚❚  Pause
+✓ Concluído	✓ Done
+❚❚ Pausado	❚❚ Paused
+! Atenção	! Attention
+Aguarde	Wait
+Ilustração	Illustration
+A Íris não informou as obras deste artista.	Íris did not report this artist's works.
+A fonte não retornou uma imagem.	The source did not return an image.
+Nenhum personagem reconhecido.	No character recognized.
+A listagem do Drive ficou incompleta.	The Drive listing was incomplete.
+Conecte sua conta Google no módulo Google Drive.	Connect your Google account in the Google Drive module.
+A conta do Drive mudou.	The Drive account changed.
+Há mais de uma pasta {} em {}.	There is more than one {} folder in {}.
+Mais de uma pasta Illusts contém coleções de ilustrações.	More than one Illusts folder holds illustration collections.
+A pasta Illusts precisa existir no Meu Drive.	The Illusts folder must exist in My Drive.
+Confirme a autoria antes de enviar ao Drive.	Confirm the author before sending to Drive.
+O Pixiv não informou o ID do artista.	Pixiv did not report the artist ID.
+A pasta Illusts/{} precisa existir no Meu Drive.	The Illusts/{} folder must exist in My Drive.
+Há mais de uma pasta para {}.	There is more than one folder for {}.
+A pasta do artista saiu da coleção.	The artist folder left the collection.
+Tamanho de trecho inválido.	Invalid chunk size.
+O Drive retornou um progresso inesperado.	Drive returned unexpected progress.
+O envio terminou antes da confirmação do arquivo.	The upload ended before the file was confirmed.
+Salvando no aparelho	Saving to device
+{} no aparelho	{} on device
+ · {} já estavam na pasta	 · {} were already in the folder
+Enviando ao Drive	Sending to Drive
+{} no Drive	{} in Drive
+ · {} já estavam lá	 · {} were already there
+Não foi possível ler a pasta de destino. Escolha-a novamente.	Could not read the destination folder. Choose it again.
+O Android não criou o arquivo na pasta escolhida.	Android did not create the file in the chosen folder.
+Não foi possível gravar na pasta escolhida.	Could not write to the chosen folder.
+Aguarde a operação em andamento.	Wait for the current operation.
+Não foi possível concluir um item.	Could not finish an item.
+Organizar biblioteca	Organize library
+Escolha onde estão as imagens que você quer agrupar por artista.	Choose where the images you want to group by artist are.
+Biblioteca na nuvem · Google Drive	Cloud library · Google Drive
+Configure o endereço do workspace na tela inicial.	Set the workspace address on the home screen.
+Organização da biblioteca	Library organization
+Em andamento	In progress
+Pausar	Pause
+✓ cadeado desenhado	✓ padlock drawn
+✓ café reabastecido	✓ coffee restocked
+… ensinando as pastas a carregar	… teaching folders to load
+✗ 1 bug fugiu para debaixo do caderno	✗ 1 bug escaped under the notebook
+✓ bug capturado com carinho	✓ bug gently captured
+Em breve	Coming soon
+● Em desenvolvimento	● In development
+O MEGA ainda está no forno	MEGA is still in the oven
+Este módulo está indisponível por enquanto. Ele chega assim que passar nos testes.	This module is unavailable for now. It arrives once it passes the tests.
+Toque na Sophia para espiar o código.	Tap Sophia to peek at the code.
+Sophia escrevendo o código em um caderno. Toque para ver o registro.	Sophia writing code in a notebook. Tap to see the log.
+Abrir o MEGA oficial ↗	Open official MEGA ↗
+Nenhum navegador disponível.	No browser available.
+Configure o endereço do workspace na tela inicial do Olympus.	Set the workspace address on the Olympus home screen.
+Conecte este aparelho ao workspace para usar este módulo.	Connect this device to the workspace to use this module.
+Sem conexão com o workspace. Tente novamente.	No connection to the workspace. Try again.
+O workspace retornou uma resposta inesperada.	The workspace returned an unexpected answer.
+Entrar no workspace	Sign in to the workspace
+Login nativo indisponível (HTTP {}). Confira o Managed OAuth no Cloudflare Access deste workspace.	Native sign-in unavailable (HTTP {}). Check Managed OAuth in Cloudflare Access for this workspace.
+Não foi possível registrar o Android (HTTP {}). Confira o retorno org.rhea.workspace:/oauth/callback no Access.	Could not register Android (HTTP {}). Check the org.rhea.workspace:/oauth/callback return in Access.
+A autorização expirou. Entre novamente.	Authorization expired. Sign in again.
+O retorno de autorização não corresponde à sessão atual.	The authorization return does not match the current session.
+O acesso ao workspace não foi autorizado.	Workspace access was not authorized.
+Entre no workspace novamente.	Sign in to the workspace again.
+Arquivo maior que o permitido.	File larger than allowed.
+O workspace recusou a operação (HTTP {}).	The workspace refused the operation (HTTP {}).
+O Drive não disponibilizou este arquivo.	Drive did not provide this file.
+Entre no workspace para continuar.	Sign in to the workspace to continue.
+Sua sessão expirou. Entre novamente.	Your session expired. Sign in again.
+Habilite a autenticação nativa no Cloudflare Access deste workspace.	Enable native authentication in Cloudflare Access for this workspace.
+Resposta do workspace extensa demais.	Workspace answer too long.
+O workspace não retornou uma resposta JSON válida.	The workspace did not return a valid JSON answer.
+Leitura da pasta pausada.	Folder reading paused.
+O Drive repetiu uma página.	Drive repeated a page.
+A pasta ou a sessão mudou.	The folder or session changed.
+A conta mudou durante a leitura.	The account changed during reading.
+{} itens lidos	{} items read
+{} de {} obras consultadas	{} of {} works looked up
+Resposta de movimentação inválida.	Invalid move response.
+{} de {} arquivos processados	{} of {} files processed
+Preparando envio	Preparing upload
+O provedor não informou o tamanho do arquivo.	The provider did not report the file size.
+Enviando	Uploading
+Arquivo confirmado no Google Drive.	File confirmed in Google Drive.
+Não foi possível ler o arquivo selecionado.	Could not read the selected file.
+O arquivo mudou durante a leitura.	The file changed during reading.
+O Drive confirmou um tamanho inesperado.	Drive confirmed an unexpected size.
+Comparação pausada.	Comparison paused.
+Reconecte sua conta Google.	Reconnect your Google account.
+Não encontrei Illusts/Shaft/Illusts no Drive.	I did not find Illusts/Shaft/Illusts in Drive.
+Há mais de uma pasta Illusts/Shaft/Illusts no Drive.	There is more than one Illusts/Shaft/Illusts folder in Drive.
+Há mais de uma pasta {} no mesmo lugar do Drive.	There is more than one {} folder in the same place in Drive.
+Organize primeiro a pasta de imagens do celular.	Organize the phone image folder first.
+Lendo a biblioteca do celular	Reading the phone library
+Não há imagens em pastas de artista. Organize e mova antes de comparar.	There are no images in artist folders. Organize and move before comparing.
+Comparando {} artistas	Comparing {} artists
+Procurando as coleções	Looking for the collections
+Mais de uma pasta Illusts tem Shaft e Danbooru.	More than one Illusts folder has Shaft and Danbooru.
+Preciso das pastas Illusts/Shaft e Illusts/Danbooru no Drive.	I need the Illusts/Shaft and Illusts/Danbooru folders in Drive.
+{} pastas lidas	{} folders read
+{} de {} imagens olhadas	{} of {} images looked at
+imagem não pôde ser olhada.	image could not be looked at.
+imagens não puderam ser olhadas.	images could not be looked at.
+{} de {} conferidas	{} of {} checked
+cópia do Danbooru foi para a lixeira do Drive.	Danbooru copy went to the Drive trash.
+cópias do Danbooru foram para a lixeira do Drive.	Danbooru copies went to the Drive trash.
+A conta mudou desde a comparação.	The account changed since the comparison.
+A pasta Illusts/Shaft não está mais no Drive.	The Illusts/Shaft folder is no longer in Drive.
+Há duas pastas no Drive para {}.	There are two folders in Drive for {}.
+{} de {}	{} of {}
+imagem enviada ao Drive.	image sent to Drive.
+imagens enviadas ao Drive.	images sent to Drive.
+duplicada excluída do aparelho.	duplicate deleted from the device.
+duplicadas excluídas do aparelho.	duplicates deleted from the device.
+O local escolhido não está disponível.	The chosen place is unavailable.
+Baixando · {}%	Downloading · {}%
+Download interrompido.	Download interrupted.
+O tamanho do download não confere.	The download size does not match.
+Arquivo salvo no local escolhido.	File saved to the chosen place.
+Organizar biblioteca · Drive	Organize library · Drive
+Aguarde a operação em andamento ou volte ao app.	Wait for the current operation or return to the app.
+A operação foi interrompida.	The operation was interrupted.
+Não foi possível concluir a operação.	Could not finish the operation.
+Conectar	Connect
+Este aparelho e o seu workspace	This device and your workspace
+Todas as imagens da sua conta	Every image in your account
+Buscar imagens	Search images
+Buscar no Drive	Search Drive
+Concluindo a autorização do workspace…	Finishing workspace authorization…
+A autorização não foi concluída. Entre no workspace novamente.	Authorization was not completed. Sign in to the workspace again.
+Verificando a sessão do workspace…	Checking the workspace session…
+Consultando o Drive…	Querying Drive…
+Autorize este aparelho para acessar o workspace.	Authorize this device to access the workspace.
+Entre no workspace para consultar o Drive.	Sign in to the workspace to query Drive.
+Workspace conectado. Volte aos módulos nativos do Olympus.	Workspace connected. Go back to the native Olympus modules.
+A conta mudou. Atualize a lista antes de continuar.	The account changed. Refresh the list before continuing.
+Autorize sua conta Google para acessar o Drive.	Authorize your Google account to access Drive.
+Não foi possível consultar o workspace. Confira a conexão e tente novamente.	Could not query the workspace. Check the connection and try again.
+Preparando o acesso ao workspace…	Preparing workspace access…
+Conclua o login no navegador; você retornará ao Olympus.	Finish signing in on the browser; you will return to Olympus.
+Nenhum navegador disponível para autorizar o acesso.	No browser available to authorize access.
+Não foi possível conectar ao workspace. Tente novamente.	Could not connect to the workspace. Try again.
+A autorização não está disponível. Confira a configuração do Cloudflare Access.	Authorization is unavailable. Check the Cloudflare Access setup.
+Autorizar o Google Drive	Authorize Google Drive
+O Google vai pedir permissão para ler e organizar os arquivos da sua conta. A pasta a organizar é escolhida depois, por aqui.	Google will ask permission to read and organize the files in your account. The folder to organize is chosen later, here.
+Continuar	Continue
+Nenhum navegador disponível para autorizar o Drive.	No browser available to authorize Drive.
+Conta Google · {}	Google account · {}
+Voltar aos módulos	Back to modules
+Entrar novamente	Sign in again
+Arquivos	Files
+Recentes	Recent
+Com estrela	Starred
+Compartilhados	Shared
+Catálogo	Catalog
+Pasta anterior	Previous folder
+Resultados de “{}”	Results for “{}”
+ até aqui	 so far
+Compartilhados comigo	Shared with me
+Abertos recentemente	Recently opened
+Drives compartilhados	Shared drives
+Meu Drive	My Drive
+Organizar por artista	Organize by artist
+Comparar com o celular	Compare with phone
+Nada por aqui ainda.	Nothing here yet.
+Pastas · {}	Folders · {}
+Arquivos · {}	Files · {}
+Imagem	Image
+Vídeo	Video
+Áudio	Audio
+Documento Google	Google Doc
+Planilha Google	Google Sheet
+Apresentação Google	Google Slides
+Renomear no Drive	Rename in Drive
+Comparando as coleções	Comparing the collections
+Preparando a prévia	Preparing the preview
+Atualizando a biblioteca	Updating the library
+Movendo imagens	Moving images
+Transferindo arquivo	Transferring file
+{} · {} prontas · {} pendentes · {} sem destino seguro	{} · {} ready · {} pending · {} without a safe destination
+Ver prévia por artista	See preview by artist
+Prévia por artista	Preview by artist
+Mover {}	Move {}
+Mover {}?	Move {}?
+Destino: pastas de artista em {}.	Destination: artist folders in {}.
+Mover	Move
+Pixiv: {} · Danbooru: {} · {} idênticas	Pixiv: {} · Danbooru: {} · {} identical
+ · {} parecem a mesma	 · {} look the same
+Comparar e escolher · {}	Compare and choose · {}
+Procurar a mesma imagem salva de outro jeito · {}	Look for the same image saved differently · {}
+Nenhuma cópia do Danbooru repete um arquivo do Pixiv.	No Danbooru copy repeats a Pixiv file.
+{} a enviar · {} já no Drive · {} repetidas no celular · {} com mesmo nome e conteúdo diferente	{} to send · {} already in Drive · {} repeated on the phone · {} with the same name and different content
+Já no Drive	Already in Drive
+Repetidas no celular	Repeated on the phone
+Mesmo nome, conteúdo diferente	Same name, different content
+Enviar {}	Send {}
+Enviar {}?	Send {}?
+Destino: Illusts/Shaft, nas pastas de artista. As duplicadas não serão enviadas.	Destination: Illusts/Shaft, in the artist folders. Duplicates will not be sent.
+Excluir duplicadas do aparelho	Delete duplicates from the device
+Excluir {} do aparelho?	Delete {} from the device?
+Elas têm o mesmo conteúdo de um arquivo no Drive, que será conferido de novo. A exclusão no celular é permanente.	They have the same content as a file in Drive, which will be checked again. Deleting on the phone is permanent.
+Abrir módulo completo	Open full module
+Link da pasta compartilhada	Shared folder link
+Abrir pasta	Open folder
+Use o link completo da pasta do MEGA, incluindo a chave.	Use the complete MEGA folder link, including the key.
+Consultando a pasta…	Querying the folder…
+Não foi possível decifrar a pasta.	Could not decrypt the folder.
+A pasta do MEGA está indisponível.	The MEGA folder is unavailable.
+O MEGA recusou a leitura da pasta.	MEGA refused to read the folder.
+A pasta excede o limite de leitura.	The folder exceeds the reading limit.
+O MEGA não disponibilizou esta pasta.	MEGA did not provide this folder.
+Pasta · {}	Folder · {}
+Abrir no MEGA	Open in MEGA
+Nenhum aplicativo disponível para abrir o arquivo.	No app available to open the file.
+Duplicados	Duplicates
+Marcar as sobras	Mark the extras
+A exclusão no aparelho é permanente. Cada arquivo só sai depois que uma cópia que fica for lida de novo e continuar idêntica.	Deleting on the device is permanent. Each file only leaves after a copy that stays is read again and is still identical.
+Fora das pastas de artista	Outside artist folders
+Pelo menos uma cópia precisa ficar.	At least one copy must stay.
+{} · {} cópias idênticas	{} · {} identical copies
+Selecione a pasta com imagens do Shaft, Pixiv ou Íris. Primeiro resolva as cópias repetidas, depois organize por artista e compare com o Drive. Nada é excluído sem você escolher.	Select the folder with Shaft, Pixiv or Íris images. First resolve repeated copies, then organize by artist and compare with Drive. Nothing is deleted unless you choose.
+Renomear no local	Rename in place
+Comparar com o Drive	Compare with Drive
+Ativar notificações de progresso	Enable progress notifications
+Aguardando a seleção e autorização da pasta no Android…	Waiting for folder selection and permission on Android…
+Voltar à biblioteca?	Back to the library?
+A organização pode continuar em segundo plano. Ao pausar, o Olympus termina o arquivo atual antes de sair.	Organizing can continue in the background. When paused, Olympus finishes the current file before leaving.
+Continuar em segundo plano	Continue in background
+Pausar e sair	Pause and leave
+Resolver as cópias antes?	Resolve the copies first?
+Ver duplicados	See duplicates
+Comparar mesmo assim	Compare anyway
+Voltar à lista	Back to the list
+Renomear {}?	Rename {}?
+Somente os nomes confirmados pelo Pixiv serão alterados dentro da pasta de origem. Nenhum arquivo será excluído ou enviado. Ainda não há desfazer automático.	Only names confirmed by Pixiv will change inside the source folder. No file will be deleted or uploaded. There is no automatic undo yet.
+Aguardando a sua escolha	Waiting for your choice
+Conferindo a pasta…	Checking the folder…
+Pasta não autorizada	Folder not authorized
+Nenhuma pasta escolhida	No folder chosen
+Pasta autorizada · lendo	Folder authorized · reading
+Pasta lida: {}	Folder read: {}
+Pasta autorizada	Folder authorized
+Acesso recusado ou revogado. Selecione a pasta novamente.	Access denied or revoked. Select the folder again.
+Verificando a autorização salva da pasta…	Checking the saved folder permission…
+O acesso salvo expirou ou foi revogado. Selecione e autorize a pasta novamente.	The saved access expired or was revoked. Select and authorize the folder again.
+O seletor de pastas do Android está indisponível.	The Android folder picker is unavailable.
+Nenhuma pasta foi concedida pelo Android.	Android granted no folder.
+Seleção cancelada. Nenhuma nova pasta foi autorizada.	Selection cancelled. No new folder was authorized.
+ A pasta anterior continua autorizada e salva.	 The previous folder stays authorized and saved.
+Pasta selecionada. Verificando se leitura e gravação foram autorizadas e salvas…	Folder selected. Checking that reading and writing were allowed and saved…
+✓ Pasta autorizada. Lendo as imagens…	✓ Folder authorized. Reading the images…
+✕ A pasta não foi autorizada.	✕ The folder was not authorized.
+Notificações de progresso: ativadas.	Progress notifications: on.
+Notificações de progresso: desativadas. A leitura funciona; ative para acompanhar em segundo plano.	Progress notifications: off. Reading works; enable them to follow in the background.
+Abra as configurações do Android para ativar as notificações.	Open Android settings to enable notifications.
+Escolha qualquer pasta disponível no seletor do Android. Somente os IDs das obras são consultados no Pixiv.	Choose any folder available in the Android picker. Only the work IDs are looked up on Pixiv.
+Leitura concluída. Nenhuma imagem compatível foi encontrada na pasta.	Reading finished. No compatible image was found in the folder.
+Prévia parcial. Nenhum arquivo foi movido ou renomeado nesta leitura.	Partial preview. No file was moved or renamed in this reading.
+Prévia concluída. Nenhum arquivo foi movido ou renomeado nesta leitura.	Preview finished. No file was moved or renamed in this reading.
+Origem: {}\nDestino: {}/Artista (ID)	Source: {}\nDestination: {}/Artist (ID)
+{} de {} 	{} of {} 
+pronta para mover.	ready to move.
+prontas para mover.	ready to move.
+{} com novo nome confirmado.	{} with a confirmed new name.
+{} sem página ou título verificável; mantidas na origem.	{} without a verifiable page or title; kept at the source.
+{} sem página identificada vão para a pasta do artista com o nome original.	{} without an identified page go to the artist folder with the original name.
+Pausar consulta	Pause lookup
+Pausar movimentação	Pause moving
+Pausar renomeação	Pause renaming
+Pausar exclusão	Pause deleting
+Aguardando seleção…	Waiting for selection…
+Verificando acesso…	Checking access…
+Selecionar pasta	Select folder
+Retomar consultas	Resume lookups
+Verificar a pasta	Check the folder
+Comparar e apagar duplicados ({})	Compare and delete duplicates ({})
+Renomear {} no local	Rename {} in place
+Trocar pasta	Change folder
+Conferindo o acesso	Checking access
+Verificando permissões da pasta…	Checking folder permissions…
+Renomeando	Renaming
+Excluindo cópias	Deleting copies
+Movendo para os artistas	Moving to artists
+Lendo a pasta	Reading the folder
+Mapeando artistas	Mapping artists
+Consultando o Pixiv	Querying Pixiv
+Comparando arquivos	Comparing files
+Identificando páginas	Identifying pages
+Montando a prévia	Building the preview
+Pausando após a consulta atual…	Pausing after the current lookup…
+Pausando após o arquivo atual…	Pausing after the current file…
+Cópias conferidas e excluídas: {} de {}	Copies checked and deleted: {} of {}
+{} encontradas. 	{} found. 
+Lendo os arquivos da pasta selecionada…	Reading the files of the selected folder…
+Verificando pastas de artistas e nomes existentes…	Checking artist folders and existing names…
+Consultando obras no Pixiv: {} de {}	Looking up works on Pixiv: {} of {}
+Preparando a consulta de autoria e metadados…	Preparing the author and metadata lookup…
+Comparando arquivos iguais…	Comparing identical files…
+Identificando páginas: {} de {} obras	Identifying pages: {} of {} works
+Identificando as páginas das obras…	Identifying the pages of the works…
+Montando a prévia por artista…	Building the preview by artist…
+Lendo a pasta selecionada…	Reading the selected folder…
+Preparando a renomeação…	Preparing the renaming…
+Conferindo as cópias que ficam…	Checking the copies that stay…
+Preparando a movimentação…	Preparing the move…
+Obras consultadas	Works looked up
+Arquivos processados	Files processed
+Toque em Selecionar pasta para começar.	Tap Select folder to begin.
+Resposta grande demais.	Answer too large.
+O Pixiv pausou a consulta (HTTP {}).	Pixiv paused the lookup (HTTP {}).
+O Pixiv pediu uma pausa. Tente de novo em alguns minutos.	Pixiv asked for a pause. Try again in a few minutes.
+Consulta pausada. Você pode mover as imagens prontas ou retomar as consultas.	Lookup paused. You can move the ready images or resume the lookups.
+A consulta ao Pixiv foi interrompida. Retome para aproveitar a autoria já confirmada.	The Pixiv lookup was interrupted. Resume to reuse the confirmed authors.
+O Pixiv retornou um formato inesperado.	Pixiv returned an unexpected format.
+O Pixiv retornou metadados grandes demais.	Pixiv returned metadata that is too large.
+O Pixiv pediu uma pausa (HTTP {}).	Pixiv asked for a pause (HTTP {}).
+A consulta ao Pixiv foi pausada (HTTP {}).	The Pixiv lookup was paused (HTTP {}).
+O Pixiv respondeu sem autoria verificável.	Pixiv answered without a verifiable author.
+imagem renomeada.	image renamed.
+imagens renomeadas.	images renamed.
+conflito ignorado.	conflict skipped.
+conflitos ignorados.	conflicts skipped.
+ não foram renomeadas.	 were not renamed.
+ Renomeação pausada. Verifique novamente para retomar.	 Renaming paused. Check again to resume.
+cópia excluída do aparelho.	copy deleted from the device.
+cópias excluídas do aparelho.	copies deleted from the device.
+não pôde ser excluída.	could not be deleted.
+não puderam ser excluídas.	could not be deleted.
+ Exclusão pausada.	 Deletion paused.
+Organizar biblioteca local	Organize local library
+Não foi possível iniciar a operação em segundo plano. Volte ao app ou aguarde a operação em andamento.	Could not start the background operation. Return to the app or wait for the current operation.
+O Android recusou o acesso à pasta. Autorize leitura e gravação novamente.	Android refused access to the folder. Allow reading and writing again.
+Verifique a pasta selecionada.	Check the selected folder.
+A operação foi interrompida. Verifique a pasta para retomar.	The operation was interrupted. Check the folder to resume.
+Escolha uma pasta pelo seletor de armazenamento do Android.	Choose a folder with the Android storage picker.
+A pasta selecionada não está disponível.	The selected folder is unavailable.
+A pasta mudou. Gere uma nova prévia.	The folder changed. Generate a new preview.
+A estrutura da pasta mudou. Gere uma nova prévia.	The folder structure changed. Generate a new preview.
+O Android não conseguiu ler a pasta selecionada.	Android could not read the selected folder.
+O destino {} é ambíguo.	The destination {} is ambiguous.
+O destino {} está ocupado.	The destination {} is taken.
+O Android não conseguiu criar a pasta.	Android could not create the folder.
+O Android criou uma pasta com nome diferente do destino.	Android created a folder with a name different from the destination.
+Movimentação pausada. 	Move paused. 
+imagem movida.	image moved.
+imagens movidas.	images moved.
+ O Android não moveu 	 Android did not move 
+ Verifique a pasta para retomar.	 Check the folder to resume.
+A Nuvem ainda não foi configurada neste workspace.	The Cloud is not configured in this workspace yet.
+O Telegram não está conectado. Conecte-o uma vez para usar a Nuvem.	Telegram is not connected. Connect it once to use the Cloud.
+O conector ainda não conhece o grupo da Nuvem.	The connector does not know the Cloud group yet.
+O grupo da Nuvem não está acessível por esta conta.	The Cloud group is not accessible by this account.
+Esta conta não tem permissão para essa ação na Nuvem.	This account has no permission for that action in the Cloud.
+Esse item não existe mais.	That item no longer exists.
+O envio foi interrompido no servidor. Envie o arquivo novamente.	The upload was interrupted on the server. Send the file again.
+O arquivo ultrapassa o limite de envio da conta.	The file exceeds the account upload limit.
+A conta conectada não é a dona da Nuvem.	The connected account is not the owner of the Cloud.
+Sua sessão expirou. Entre no workspace novamente.	Your session expired. Sign in to the workspace again.
+A Nuvem está ocupada com outra operação. Tente em instantes.	The Cloud is busy with another operation. Try again shortly.
+O Telegram pediu uma pausa. Tente mais tarde.	Telegram asked for a pause. Try later.
+Não foi possível falar com a Nuvem agora.	Could not reach the Cloud now.
+Operação cancelada.	Operation cancelled.
+A transferência foi interrompida.	The transfer was interrupted.
+Não foi possível concluir a transferência.	Could not finish the transfer.
+Não foi possível ler o tamanho do arquivo.	Could not read the file size.
+O arquivo mudou durante o envio.	The file changed during upload.
+Não foi possível abrir o arquivo.	Could not open the file.
+“{}” enviado para a Nuvem.	“{}” sent to the Cloud.
+A Nuvem devolveu um trecho vazio.	The Cloud returned an empty chunk.
+Não foi possível gravar no local escolhido.	Could not write to the chosen place.
+“{}” salvo no local escolhido.	“{}” saved to the chosen place.
+Conexões	Connections
+Alterar endereço	Change address
+● Conectado	● Connected
+○ Verificando	○ Checking
+● Sessão expirada	● Session expired
+● Sem resposta	● No answer
+○ Desconectado	○ Disconnected
+Aponte para a sua instalação	Point to your installation
+Entre para usar os módulos online	Sign in to use the online modules
+Conferindo a sessão…	Checking the session…
+Este aparelho está conectado	This device is connected
+Não deu para confirmar agora	Could not confirm right now
+Entre novamente	Sign in again
+A biblioteca local funciona sem conta nenhuma.	The local library works without any account.
+{}\nA biblioteca local funciona sem conta.	{}\nThe local library works without an account.
+{}\nConfira a internet e tente de novo.	{}\nCheck your internet and try again.
+Configurar endereço	Set address
+Verificar de novo	Check again
+imagem	image
+imagens	images
+obra	work
+obras	works
+cópia	copy
+cópias	copies
+pasta	folder
+pastas	folders
+arquivo	file
+arquivos	files
+item	item
+itens	items
+artista	artist
+artistas	artists
+falha	failure
+falhas	failures
+conflito	conflict
+conflitos	conflicts
+repetida	repeated
+repetidas	repeated
+conjunto	set
+conjuntos	sets
+duplicada	duplicate
+duplicadas	duplicates
+O Drive não foi conferido: {} A lista abaixo considera só o celular.	Drive was not checked: {} The list below considers only the phone.
+Leitura autorizada para {}. Verificando acesso e atalhos…	Reading allowed for {}. Checking access and shortcuts…
+Mandar {} para a lixeira	Send {} to the trash
+Mandar {} para a lixeira?	Send {} to the trash?
+Excluir {}	Delete {}
+Ainda há {} neste aparelho.	There are still {} on this device.

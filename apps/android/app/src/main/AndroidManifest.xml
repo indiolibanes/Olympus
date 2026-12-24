@@ -12,7 +12,7 @@
         <package android:name="org.telegram.messenger.web" />
         <package android:name="org.thunderdog.challegram" />
     </queries>
-    <application android:label="Olympus" android:theme="@style/RheaWindow" android:icon="@drawable/olympus_original"
+    <application android:name=".OlympusApp" android:label="Olympus" android:theme="@style/RheaWindow" android:icon="@drawable/olympus_original"
         android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction" android:usesCleartextTraffic="false">
         <activity android:name=".AlphaHomeActivity" android:exported="true"
             android:theme="@style/RheaAlpha">
