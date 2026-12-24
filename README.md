@@ -102,6 +102,7 @@ Arca, at `/olympus/arca`, is a small vault for the things you need quickly on a 
 
 - **Encryption:** AES-256-GCM in the browser, with a random vault key wrapped by your Arca password (PBKDF2-SHA-256, 600,000 iterations) and by a recovery code shown once. The Pages Function and Drive only ever hold ciphertext, including item names.
 - **Storage:** a folder named `Olympus Arca` at the root of My Drive. It is outside the workspace tree, so the workspace explorer and the RHEA MCP tools cannot list, read or move it. A separately granted full-Drive tool can still see the folder and its opaque file names.
+- **Adding:** choose several files, drop files or whole folders on the page, or paste with Ctrl+V. Folders are encrypted items too, so their names and structure are not visible to the server or to Drive. A vault holds up to 2,000 items.
 - **Locking:** the key lives only in the open tab. Arca locks after 10 idle minutes and when you leave the page. Nothing decrypted is written to browser storage.
 - **Deleting:** items go to the Google Drive trash.
 
