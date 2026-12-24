@@ -1,0 +1,12 @@
+---
+// SVG images have their own animation timeline and do not reliably inherit
+// an emulated motion preference. Select the static artwork at the HTML boundary.
+const { src, still, width, height = width, class: className } = Astro.props;
+---
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset={still} />
+  <img src={src} width={width} height={height} class={className} alt="" />
+</picture>
+<style>
+  picture { display: contents; }
+</style>

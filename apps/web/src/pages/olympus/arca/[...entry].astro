@@ -1,4 +1,5 @@
 ---
+import MotionMark from "../../../rhea/MotionMark.astro";
 import '../../../styles/fonts.css';
 import '../../../rhea/tokens.css';
 import '../../../rhea/styles.css';
@@ -44,7 +45,7 @@ const page = '/olympus/arca';
       </header>
       <main id="conteudo" class="arca-main" tabindex="-1">
         <header class="arca-hero">
-          <img src="/rhea-ui/brands/arca-animated.svg" alt="" width="72" height="72">
+          <MotionMark src="/rhea-ui/brands/arca-animated.svg" still="/rhea-ui/brands/arca.svg" width={72} />
           <div>
             <h1>Arca</h1>
             <p>Senhas, chaves e arquivos pequenos, cifrados neste navegador antes de ir para o seu Drive.</p>

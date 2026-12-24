@@ -37,7 +37,8 @@
   border-radius: var(--ui-radius-card, 1rem);
   background: var(--color-surface);
 }
-.home-module > img {
+.home-module > img,
+.home-module > picture > img {
   flex: none;
   width: 2.5rem;
   height: 2.5rem;

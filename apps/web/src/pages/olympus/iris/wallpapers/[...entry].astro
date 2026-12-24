@@ -1,4 +1,5 @@
 ---
+import MotionMark from "../../../../rhea/MotionMark.astro";
 import '../../../../styles/fonts.css';
 import '../../../../rhea/tokens.css';
 import '../../../../rhea/styles.css';
@@ -52,7 +53,7 @@ Astro.csp?.insertDirective("img-src 'self' data: blob: https://cdn.donmai.us");
       </header>
       <main class="iris-main" id="conteudo" tabindex="-1">
         <header class="iris-hero">
-          <h1 class="rhea-branded-heading"><img class="rhea-brand-icon" src="/rhea-ui/brands/iris-animated.svg" alt="" width="24" height="24" />Wallpapers</h1>
+          <h1 class="rhea-branded-heading"><MotionMark src="/rhea-ui/brands/iris-animated.svg" still="/rhea-ui/brands/iris.svg" width={24} class="rhea-brand-icon" />Wallpapers</h1>
           <p>A Íris escolhe uma imagem por personagem, para o celular e para o tablet, e entrega tudo em um ZIP.</p>
           <div class="iris-view-links"><a class="editorial-action" href="/olympus/iris">Voltar à Íris</a></div>
         </header>

@@ -113,6 +113,38 @@ def library_observer(scenario):
     assert completed and completed[-1].response().ok, 'Missing completed Library status check'
 
 
+def check_motion_marks(page, output, base):
+    # Embedded SVG animation has an independent clock. Exercise the actual
+    # image selection, including live changes to the browser preference.
+    modules = ['iris', 'cloud', 'scrinium', 'arca']
+    brands = '/rhea-ui/brands/'
+    pairs = [(brands + name + '-animated.svg', brands + name + '.svg') for name in modules]
+    marks = {
+        '/': pairs + [(brands + 'rhea-animated.svg', '/rhea-ui/rhea-icon.svg'),
+                      ('/rhea-ui/olympus-mark-animated.svg', '/rhea-ui/olympus-icon.svg')],
+        '/olympus/rhea': pairs,
+        '/olympus': [('/rhea-ui/olympus-mark-animated.svg', '/rhea-ui/olympus-icon.svg')],
+        '/olympus/arquivos': [('/rhea-ui/olympus-mark-animated.svg', '/rhea-ui/olympus-icon.svg')],
+        '/olympus/iris': [pairs[0]],
+        '/olympus/iris/wallpapers': [pairs[0]],
+        '/olympus/arca': [pairs[3]],
+        '/olympus/scrinium': [pairs[2]],
+    }.get(output, [])
+    if not marks:
+        return
+    preferences = ('reduce',) if output in ('/olympus', '/olympus/arquivos') else ('reduce', 'no-preference', 'reduce')
+    for preference in preferences:
+        page.emulate_media(reduced_motion=preference)
+        for animated, still in marks:
+            instances = page.locator(f'img[src="{animated}"]')
+            assert instances.count(), f'{output}: missing mark {animated}'
+            for img in instances.all():
+                expected = base + (still if preference == 'reduce' else animated)
+                expect(img).to_have_js_property('currentSrc', expected)
+                expect(img).to_have_js_property('complete', True)
+                assert img.evaluate('image => image.naturalWidth > 0'), expected
+
+
 def visit(harness, output, viewport):
     with harness.scenario(f'route {output}', viewport=viewport) as scenario:
         page = scenario.page
@@ -141,6 +173,7 @@ def visit(harness, output, viewport):
             expect(page.get_by_role('heading', name='Arca', exact=True)).to_be_visible()
             expect(page.get_by_role('heading', name='Conecte o Drive')).to_be_visible()
             assert page.evaluate('document.documentElement.scrollWidth === window.innerWidth'), viewport
+        check_motion_marks(page, output, harness.base)
         scenario.assert_clean()
 
 

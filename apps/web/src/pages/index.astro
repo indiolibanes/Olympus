@@ -1,4 +1,5 @@
 ---
+import MotionMark from "../rhea/MotionMark.astro";
 // Olympus home. A public welcome page that holds no account data: the tools
 // under /olympus and the API stay behind the host's access control.
 import '../styles/fonts.css';
@@ -24,11 +25,11 @@ import HomeModules from '../rhea/HomeModules.astro';
   <main class="welcome" id="conteudo">
     <header class="intro">
       <div class="intro-copy">
-        <img class="home-mark home-mark-olympus" src="/rhea-ui/olympus-mark-animated.svg" width="96" height="96" alt="" aria-hidden="true">
+        <MotionMark class="home-mark home-mark-olympus" src="/rhea-ui/olympus-mark-animated.svg" still="/rhea-ui/olympus-icon.svg" width={96} />
         <h1>Olympus</h1>
         <ul class="home-marks" aria-label="RHEA, Íris, Scrinium, Arca e Nuvem">
           {[['rhea', 'RHEA'], ['iris', 'Íris'], ['scrinium', 'Scrinium'], ['arca', 'Arca'], ['cloud', 'Nuvem']].map(([file, label]) => (
-            <li><img src={`/rhea-ui/brands/${file}-animated.svg`} width="72" height="72" alt="" aria-hidden="true"><span aria-hidden="true">{label}</span></li>
+            <li><MotionMark src={`/rhea-ui/brands/${file}-animated.svg`} still={file === "rhea" ? "/rhea-ui/rhea-icon.svg" : `/rhea-ui/brands/${file}.svg`} width={72} /><span aria-hidden="true">{label}</span></li>
           ))}
         </ul>
         <p>Suas bibliotecas digitais em um só lugar.</p>
