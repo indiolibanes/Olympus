@@ -50,7 +50,10 @@ abstract class ModuleScreen : Activity() {
         body.alphaAdd(gate, 0)
     }
 
+    private var said = ""
+
     protected fun say(text: String) {
+        said = text
         status.text = text
         status.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
     }
@@ -75,7 +78,8 @@ abstract class ModuleScreen : Activity() {
             try {
                 if (!api.isConnected()) throw NativeApiError(401, "Conecte este aparelho ao workspace para usar este módulo.")
                 block()
-                if (status.text.toString() == label) say("")
+                // The screen may show a translation, so compare what was said, not what is drawn.
+                if (said == label) say("")
             } catch (error: CancellationException) {
                 throw error
             } catch (error: NativeApiError) {
