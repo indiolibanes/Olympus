@@ -1,0 +1,29 @@
+---
+// The MEGA module is not ready: a cheerful notice with Sophia "writing the code" as the easter egg.
+const tokens = ['const mega = await sophia.build()', '{ status: "quase" }', 'git commit -m "✨"', 'while (!pronto) café++', 'await testes()', '// TODO: brilhar'];
+---
+<section class="mega-soon prism-surface" aria-labelledby="mega-soon-title">
+  <p class="mega-soon__chip"><span class="mega-soon__dot" aria-hidden="true"></span>Em desenvolvimento</p>
+  <h2 id="mega-soon-title">O MEGA ainda está no forno</h2>
+  <p>Este módulo está indisponível por enquanto. Ele chega assim que passar nos testes.</p>
+  <div class="mega-soon__stage">
+    <span class="mega-soon__halo" aria-hidden="true"></span>
+    <ul class="mega-soon__code" aria-hidden="true">{tokens.map(token => <li>{token}</li>)}</ul>
+    <button type="button" class="mega-soon__sophia" aria-describedby="mega-soon-log">
+      <picture>
+        <source media="(prefers-reduced-motion: reduce)" srcset="/rhea-ui/mega/sophia-still.png" />
+        <img src="/rhea-ui/mega/sophia-writing.webp" width="352" height="384" alt="Sophia escrevendo o código em um caderno" />
+      </picture>
+    </button>
+    <span class="mega-soon__sparks" aria-hidden="true">{Array.from({ length: 10 }, () => <i></i>)}</span>
+  </div>
+  <p class="mega-soon__log" id="mega-soon-log" role="status">Toque na Sophia para espiar o código.</p>
+  <div class="mega-soon__bar" aria-hidden="true"><span></span></div>
+  <div class="mega-soon__actions">
+    <a class="editorial-action" href="/olympus">Voltar ao Olympus</a>
+    <a class="editorial-action" href="https://mega.nz/" target="_blank" rel="noopener noreferrer">Abrir o MEGA oficial ↗</a>
+  </div>
+</section>
+<script>
+  import './in-development';
+</script>

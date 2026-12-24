@@ -9,6 +9,8 @@ import '../../../rhea/lamps.css';
 import '../../../rhea/ui.css';
 import '../../../rhea/views.css';
 import '../../../rhea/mega/styles.css';
+import '../../../rhea/mega/in-development.css';
+import InDevelopment from '../../../rhea/mega/InDevelopment.astro';
 import RheaFace from '../../../rhea/RheaFace.astro';
 import BrandIcon from '../../../rhea/BrandIcon.astro';
 import { host, pageTitle } from '../../../rhea/host.mjs';
@@ -20,7 +22,9 @@ export function getStaticPaths() {
 import { MEGA_API_ORIGIN } from '../../../rhea/mega/folder-link';
 
 const links = [['/olympus/arquivos', 'Drive'], ['/olympus#assistente', 'RHEA'], ['/olympus/mega', 'MEGA'], ['/olympus/iris', 'Íris'], ['/olympus/library', 'Telegram'], ['/olympus/gdrive', 'Meu Drive'], ['/olympus/scrinium', 'Scrinium'], ...(host.arca ? [['/olympus/arca', 'Arca']] : [])];
-Astro.csp?.insertDirective(`connect-src 'self' ${MEGA_API_ORIGIN}`);
+// The explorer is not ready for people. The browser suites still build and exercise it with this flag.
+const explorer = process.env.RHEA_MEGA_EXPLORER === '1';
+if (explorer) Astro.csp?.insertDirective(`connect-src 'self' ${MEGA_API_ORIGIN}`);
 ---
 <!doctype html>
 <html lang="pt-BR" data-mode="autoral" data-tone="floresta" data-theme="dark" data-glass="on" data-rhea-page="mega">
@@ -32,9 +36,9 @@ Astro.csp?.insertDirective(`connect-src 'self' ${MEGA_API_ORIGIN}`);
   <title>{pageTitle('MEGA')}</title>
   <link rel="icon" href="/rhea-ui/brands/mega.svg">
   <script is:inline src="/rhea-ui/settings.js"></script>
-  <script>
+  {explorer && <script>
     import '../../../rhea/mega/explorer';
-  </script>
+  </script>}
 </head>
 <body>
   <a class="skip" href="#conteudo">Pular para o conteúdo</a>
@@ -56,12 +60,13 @@ Astro.csp?.insertDirective(`connect-src 'self' ${MEGA_API_ORIGIN}`);
       </header>
       <main class="mega-main" id="conteudo" tabindex="-1">
         <header class="mega-hero">
-          <p class="overline">Pasta compartilhada</p>
+          <p class="overline">{explorer ? 'Pasta compartilhada' : 'Em breve'}</p>
           <h1 class="rhea-branded-heading"><BrandIcon provider="mega" />MEGA</h1>
-          <p>Explore uma pasta compartilhada e abra seus arquivos no MEGA.</p>
-          <p role="status">A integração com o MEGA está em desenvolvimento e pode estar indisponível no momento.</p>
+          {explorer && <p>Explore uma pasta compartilhada e abra seus arquivos no MEGA.</p>}
+          {explorer && <p role="status">A integração com o MEGA está em desenvolvimento e pode estar indisponível no momento.</p>}
         </header>
-        <section class="mega-panel prism-surface" aria-label="Explorador do MEGA">
+        {!explorer && <InDevelopment />}
+        {explorer && <section class="mega-panel prism-surface" aria-label="Explorador do MEGA">
           <form id="mega-form" autocomplete="off" novalidate>
             <label for="mega-link">Link da pasta compartilhada</label>
             <div class="mega-field">
@@ -87,7 +92,7 @@ Astro.csp?.insertDirective(`connect-src 'self' ${MEGA_API_ORIGIN}`);
           <p class="meta mega-status" id="mega-status" role="status"></p>
           <ul class="file-list mega-files" id="mega-files" aria-label="Itens nesta pasta"></ul>
           <button class="editorial-action" id="mega-more" type="button" hidden>Mostrar mais</button>
-        </section>
+        </section>}
       </main>
     </div>
   </div>
