@@ -3,6 +3,10 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/indiolibanes/Olympus/releases"><img alt="Download the Android APK (alpha)" src="docs/brand/download-apk.svg" height="44"></a>
+</p>
+
+<p align="center">
   <a href="https://indiolibanes.dev/olympus/">Project page</a> ·
   <a href="docs/google-drive-oauth.md">Drive setup</a> ·
   <a href="docs/mcp-gateway.md">MCP gateway</a> ·
