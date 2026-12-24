@@ -1,4 +1,5 @@
 ---
+import MotionMark from "./MotionMark.astro";
 // Module overview shared by the Olympus home and the RHEA home. It only names
 // the modules; each one stays behind the workspace's access control.
 import { host } from './host.mjs';
@@ -7,7 +8,7 @@ import { host } from './host.mjs';
   <h2 id="home-modules-title" class="overline">Módulos</h2>
   <ul class="home-module-grid">
     <li class="home-module">
-      <img src="/rhea-ui/brands/iris-animated.svg" width="40" height="40" alt="" aria-hidden="true">
+      <MotionMark src="/rhea-ui/brands/iris-animated.svg" still="/rhea-ui/brands/iris.svg" width={40} />
       <div>
         <h3>Íris</h3>
         <p>Descoberta visual, reconhecimento de personagens e arquivos ZIP organizados por artista.</p>
@@ -35,14 +36,14 @@ import { host } from './host.mjs';
       </div>
     </li>
     <li class="home-module">
-      <img src="/rhea-ui/brands/telegram.svg" width="40" height="40" alt="" aria-hidden="true">
+      <MotionMark src="/rhea-ui/brands/cloud-animated.svg" still="/rhea-ui/brands/cloud.svg" width={40} />
       <div>
         <h3>Nuvem</h3>
         <p>Tópicos de um fórum privado do Telegram usados como pastas de armazenamento.</p>
       </div>
     </li>
     <li class="home-module">
-      <img src="/rhea-ui/brands/scrinium-animated.svg" width="40" height="40" alt="" aria-hidden="true">
+      <MotionMark src="/rhea-ui/brands/scrinium-animated.svg" still="/rhea-ui/brands/scrinium.svg" width={40} />
       <div>
         <h3>Scrinium</h3>
         <p>Cópias cifradas do cofre do Obsidian no Google Drive.</p>
@@ -50,7 +51,7 @@ import { host } from './host.mjs';
     </li>
     {host.arca && (
       <li class="home-module">
-        <img src="/rhea-ui/brands/arca-animated.svg" width="40" height="40" alt="" aria-hidden="true">
+        <MotionMark src="/rhea-ui/brands/arca-animated.svg" still="/rhea-ui/brands/arca.svg" width={40} />
         <div>
           <h3>Arca</h3>
           <p>Senhas, chaves e arquivos pequenos, cifrados no navegador, sem instalar nada.</p>
