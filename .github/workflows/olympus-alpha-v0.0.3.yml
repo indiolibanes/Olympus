@@ -1,0 +1,62 @@
+name: Publish Olympus alpha v0.0.3
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/olympus-alpha-v0.0.3.yml'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SOURCE_COMMIT: 9e8403039b8dceccbfe4d7c65afb101962ab277d
+      SOURCE_RUN: '51526206018'
+      TAG: v0.0.3-alpha
+    steps:
+      - name: Verify the approved Android build
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run view "$SOURCE_RUN" --json headSha,conclusion,event |
+            jq -e --arg sha "$SOURCE_COMMIT" '.headSha == $sha and .conclusion == "success" and .event == "pull_request"'
+          gh run download "$SOURCE_RUN" --name olympus-alpha-v0.0.3 --dir release
+          (cd release && sha256sum --check SHA256SUMS)
+          grep -F "name='org.rhea.workspace' versionCode='7' versionName='0.0.3-alpha'" release/package-info.txt
+          grep -F "application-label:'Olympus'" release/package-info.txt
+      - name: Publish the verified APK as a pre-release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release exists; refusing to replace its assets."
+            exit 1
+          fi
+          cat > release-notes.md <<'EOF'
+          Olympus Android 0.0.3 alpha.
+
+          - Each module now has the colours and an animated version of its own logo, with window transitions.
+          - Arca is native: the same vault as the web, encrypted on the device, with a padlock that opens.
+          - Cloud is native: folders, search, upload and download.
+          - Iris works on the phone: read a gallery, select, save to the device or send to the artist folder in Drive, identify.
+          - MCP connections list each assistant and device, with rename and revoke.
+          - Google Drive and the Drive catalog have a new interface.
+          - Scrinium opens Obsidian; Telegram opens the official app.
+          - Choosing a folder shows a clear result, and large libraries are read faster.
+
+          Android 8.0+ (API 26). CI compilation, unit tests, lint and APK signature verification passed. The APK is debug-signed: Android may refuse to update over an earlier build signed with another key, and uninstalling removes that build's local settings. Device behaviour and live services are not verified.
+
+          Build provenance: commit 9e8403039b8dceccbfe4d7c65afb101962ab277d, Actions run 51526206018.
+          EOF
+          gh release create "$TAG" release/olympus-alpha-v0.0.3.apk release/SHA256SUMS release/package-info.txt \
+            --target "$GITHUB_SHA" --title "Olympus Alpha v0.0.3" --prerelease --notes-file release-notes.md
+          gh release view "$TAG" --json url,isPrerelease,assets
