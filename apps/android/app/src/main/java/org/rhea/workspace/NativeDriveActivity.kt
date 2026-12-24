@@ -452,6 +452,7 @@ class NativeDriveActivity : Activity() {
             alphaChip("＋ Enviar arquivo", true) { pickUpload(here) },
             alphaChip("Organizar por artista", false) { drive?.let { CloudLibraryWork.scan(this, it, here) } },
             alphaChip("Comparar com o celular", false) { drive?.let { CloudLibraryWork.compare(this, it) } },
+            alphaChip("Pixiv × Danbooru", false) { drive?.let { CloudLibraryWork.cross(this, it) } },
         )))
     }
 
@@ -658,7 +659,8 @@ class NativeDriveActivity : Activity() {
         val api = drive ?: return
         if (state.origin != api.workspace.connectionKey) return
         if (state.stage != null) {
-            val label = if (state.stage == ShaftStage.CHECKING) "Preparando a prévia"
+            val label = if (state.cross != null) "Comparando as coleções"
+            else if (state.stage == ShaftStage.CHECKING) "Preparando a prévia"
             else if (state.sync != null) "Atualizando a biblioteca"
             else if (state.plan != null) "Movendo imagens" else "Transferindo arquivo"
             work.alphaAdd(alphaText(listOf(label, state.progress).filter { it.isNotBlank() }.joinToString(" · "), 15))
@@ -667,6 +669,7 @@ class NativeDriveActivity : Activity() {
         }
         if (state.notice.isNotBlank()) work.alphaAdd(alphaText(state.notice, 15))
         state.sync?.let { renderSync(api, it) }
+        state.cross?.let { renderCross(api, it) }
         val plan = state.plan ?: return
         val folders = plan.ready.groupBy(DriveMove::destination)
         work.alphaAdd(alphaText("${plan.folder.name} · ${images(plan.ready.size)} prontas · ${plan.pending} pendentes · ${plan.excluded} sem destino seguro", 15), 7)
@@ -687,6 +690,24 @@ class NativeDriveActivity : Activity() {
                     CloudLibraryWork.move(this, api, plan)
                 }.show()
         }, 7)
+    }
+
+    private fun renderCross(api: NativeDrive, plan: CrossPlan) {
+        val identical = plan.matches.count { it.identical }
+        val visual = plan.matches.size - identical
+        work.alphaAdd(alphaText("Pixiv: ${images(plan.pixiv)} · Danbooru: ${images(plan.booru)} · " +
+            "$identical idênticas" + if (plan.looked) " · $visual parecem a mesma" else "", 15), 7)
+        if (plan.matches.isNotEmpty()) work.alphaAdd(alphaButton(
+            "Comparar e escolher · ${plan.matches.size}", primary = true) {
+            startActivity(Intent(this, DriveCrossActivity::class.java))
+        }, 7)
+        if (plan.candidates.isNotEmpty()) work.alphaAdd(alphaButton(
+            "Procurar a mesma imagem salva de outro jeito · ${plan.candidates.size}") {
+            CloudLibraryWork.crossVisual(this, api, plan)
+        }, 7)
+        if (plan.matches.isEmpty() && plan.candidates.isEmpty()) {
+            work.alphaAdd(alphaText("Nenhuma cópia do Danbooru repete um arquivo do Pixiv.", 14, alphaSkin().muted), 4)
+        }
     }
 
     private fun renderSync(api: NativeDrive, plan: SyncPlan) {
