@@ -26,7 +26,7 @@
         <item name="android:buttonBarNegativeButtonStyle">@style/OlympusDialogSecondary</item>
         <item name="android:buttonBarNeutralButtonStyle">@style/OlympusDialogSecondary</item>
     </style>
-    <style name="OlympusDialogTitleBar" parent="android:style/DialogWindowTitle">
+    <style name="OlympusDialogTitleBar" parent="">
         <item name="android:textAppearance">@style/OlympusDialogTitle</item>
         <item name="android:maxLines">3</item>
     </style>
