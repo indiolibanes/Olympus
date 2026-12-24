@@ -55,6 +55,8 @@ jobs:
         working-directory: apps/web
         env:
           ASTRO_TELEMETRY_DISABLED: '1'
+          # The MEGA explorer is hidden from people; the browser suite below still exercises it.
+          RHEA_MEGA_EXPLORER: '1'
         run: |
           npm run typecheck:iris
           npm run build
