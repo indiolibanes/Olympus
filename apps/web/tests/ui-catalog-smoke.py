@@ -125,8 +125,10 @@ def run(h, viewport, recovery):
         p.keyboard.press('Enter')
         current = ui('breadcrumbs [aria-current=location]')
         visible_text(current, FOLDER)
-        # Known layout gap. Report dimensions without treating overflow as required.
-        print('breadcrumb scroll and client widths', p.evaluate('[document.scrollingElement.scrollWidth,document.scrollingElement.clientWidth]'))
+        # Long, unbroken names must wrap, not enlarge or clip the viewport.
+        expect(current).to_have_text(FOLDER)
+        no_horizontal_overflow(p)
+        assert current.evaluate('(el) => el.scrollWidth <= el.clientWidth'), 'breadcrumb text overflow'
         ui('breadcrumbs button').click()
         visible_text(current, 'Root')
         assert api.folders == ['root', 'child', 'root']

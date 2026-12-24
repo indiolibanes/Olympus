@@ -48,14 +48,23 @@ internal val rheaDisplay = FontFamily(Font(R.font.source_serif_display, FontWeig
 internal val rheaLiterary = FontFamily(Font(R.font.eb_garamond_italic, style = FontStyle.Italic))
 internal val rheaMono = FontFamily(Font(R.font.plex_mono))
 
+// Page titles in Garamond italic, sections in Source Serif, text in Atkinson, data in Plex Mono.
 internal val RheaTypography = Typography(
+    displayLarge = TextStyle(fontFamily = rheaLiterary, fontStyle = FontStyle.Italic, fontSize = 48.sp, lineHeight = 56.sp),
+    displayMedium = TextStyle(fontFamily = rheaLiterary, fontStyle = FontStyle.Italic, fontSize = 42.sp, lineHeight = 50.sp),
+    displaySmall = TextStyle(fontFamily = rheaLiterary, fontStyle = FontStyle.Italic, fontSize = 36.sp, lineHeight = 44.sp),
+    headlineLarge = TextStyle(fontFamily = rheaLiterary, fontStyle = FontStyle.Italic, fontSize = 34.sp, lineHeight = 42.sp),
+    headlineMedium = TextStyle(fontFamily = rheaLiterary, fontStyle = FontStyle.Italic, fontSize = 30.sp, lineHeight = 38.sp),
+    headlineSmall = TextStyle(fontFamily = rheaDisplay, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 30.sp),
+    titleLarge = TextStyle(fontFamily = rheaDisplay, fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 28.sp),
+    titleMedium = TextStyle(fontFamily = rheaDisplay, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 24.sp),
+    titleSmall = TextStyle(fontFamily = rheaReading, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 21.sp),
     bodyLarge = TextStyle(fontFamily = rheaReading, fontSize = 18.sp, lineHeight = 30.sp),
     bodyMedium = TextStyle(fontFamily = rheaReading, fontSize = 15.sp, lineHeight = 22.sp),
+    bodySmall = TextStyle(fontFamily = rheaReading, fontSize = 13.sp, lineHeight = 19.sp),
     labelLarge = TextStyle(fontFamily = rheaReading, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 21.sp),
     labelMedium = TextStyle(fontFamily = rheaReading, fontSize = 13.sp, lineHeight = 18.sp),
     labelSmall = TextStyle(fontFamily = rheaMono, fontSize = 12.sp, lineHeight = 18.sp),
-    titleMedium = TextStyle(fontFamily = rheaDisplay, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 24.sp),
-    headlineSmall = TextStyle(fontFamily = rheaDisplay, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 30.sp),
 )
 
 internal fun rheaColors(paper: Boolean, palette: String): RheaPalette =

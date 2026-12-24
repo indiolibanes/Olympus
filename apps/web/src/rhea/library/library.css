@@ -24,7 +24,7 @@ body.library .library .library-letter-plans .editorial-action:is(:hover, :focus-
 .library-inventory dl { display: flex; flex-wrap: wrap; gap: .75rem 2rem; margin-block: 0; }
 .library dt { font-size: .875rem; color: var(--color-text-muted); }
 .library dd { margin-inline-start: 0; }
-.library-inventory dd { font-family: var(--font-display, serif); font-size: 1.6rem; color: var(--color-text-heading); }
+.library-inventory dd { font-family: var(--font-literary), Georgia, serif; font-size: 1.6rem; color: var(--color-text-heading); }
 .library-section { padding-block: 1.5rem; border-bottom: 1px solid var(--color-outline-variant); scroll-margin-top: 6rem; }
 .library-section-title { margin: 0; font: 700 1rem/2 var(--font-ui, system-ui, sans-serif); }
 /* Heliocentric view beside the verified reconstruction counts. */
@@ -172,7 +172,7 @@ body.library .library .library-letter-plans .editorial-action:is(:hover, :focus-
   border-radius: .27rem;
   background: #172b3e;
   color: #e5f1f8;
-  font: 600 .75rem/1.2 system-ui, sans-serif;
+  font: 600 .75rem/1.2 var(--font-ui, system-ui, sans-serif);
   cursor: pointer;
 }
 .library .library-earth-figure button[aria-pressed="true"] { background: #d3f0fd; color: #0a3a55; }
