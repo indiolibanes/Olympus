@@ -22,7 +22,7 @@
 .mega-soon__sophia:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 4px; border-radius: 1rem; }
 
 .mega-soon__code { position: absolute; inset: 0; z-index: 2; margin: 0; padding: 0; list-style: none; pointer-events: none; }
-.mega-soon__code li { position: absolute; padding: .25rem .6rem; border: 1px solid var(--color-outline-variant); border-radius: .5rem; background: var(--color-surface); font: .72rem/1.3 ui-monospace, monospace; white-space: nowrap; opacity: 0; animation: mega-token 7.2s ease-in-out infinite; }
+.mega-soon__code li { position: absolute; padding: .25rem .6rem; border: 1px solid var(--color-outline-variant); border-radius: .5rem; background: var(--color-surface); font: .72rem/1.3 var(--font-technical); white-space: nowrap; opacity: 0; animation: mega-token 7.2s ease-in-out infinite; }
 .mega-soon__code li:nth-child(1) { inset: 6% auto auto 0; }
 .mega-soon__code li:nth-child(2) { inset: 18% 2% auto auto; animation-delay: 1.2s; }
 .mega-soon__code li:nth-child(3) { inset: 44% auto auto 2%; animation-delay: 2.4s; }
@@ -46,7 +46,7 @@
 .is-cheering i:nth-child(9) { --x: 6rem; --y: 7rem; }
 .is-cheering i:nth-child(10) { --x: 4rem; --y: -4rem; }
 
-.mega-soon__log { min-block-size: 1.5em; font-family: ui-monospace, monospace; font-size: .85rem; }
+.mega-soon__log { min-block-size: 1.5em; font-family: var(--font-technical); font-size: .85rem; }
 .mega-soon__bar { inline-size: min(100%, 22rem); block-size: .6rem; overflow: hidden; border-radius: 99px; background: var(--color-outline-variant); }
 .mega-soon__bar span { display: block; inline-size: 45%; block-size: 100%; border-radius: inherit; background: linear-gradient(90deg, #d9272e, #ffd166, #6ad6b4); animation: mega-slide 2.2s ease-in-out infinite; }
 .mega-soon__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; margin-block-start: .4rem; }
