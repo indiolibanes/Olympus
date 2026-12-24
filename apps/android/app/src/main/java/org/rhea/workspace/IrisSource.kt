@@ -36,6 +36,7 @@ internal class IrisItem(value: JSONObject) {
     val page = value.text("page")
     val size = value.optLong("size")
     val postId = value.optLong("postId")
+    val md5 = value.text("md5")
     val platform = value.text("platform")
     val adult = value.opt("adult") == true
     val ai = value.opt("ai") == true
@@ -61,6 +62,13 @@ internal class IrisSource(private val access: NativeAccess) {
         return IrisPage(result.text("label"), result.objects("items").map(::IrisItem),
             if (result.isNull("next")) null else result.get("next"),
             result.optJSONArray("omissions")?.length() ?: 0, result.optBoolean("canFavoriteAtSource"))
+    }
+
+    /** The artist's name and every work id, newest first, from one light reading of the profile. */
+    suspend fun pixivWorks(user: String): Pair<String, List<String>> {
+        val result = access.request(PATH, JSONObject().put("mode", "pixiv-works").put("user", user))
+        val works = result.optJSONArray("works") ?: throw IOException("A Íris não informou as obras deste artista.")
+        return result.text("name") to (0 until works.length()).map { works.getString(it) }
     }
 
     suspend fun original(item: IrisItem): IrisDownload {
@@ -159,6 +167,49 @@ internal class IrisDrive(private val drive: NativeDrive) {
     }
 
     private fun headers() = mapOf("X-Rhea-Account" to account)
+
+    private suspend fun filePages(folder: String): List<DriveItem> {
+        val found = mutableListOf<DriveItem>()
+        val pages = mutableSetOf<String>()
+        var page = ""
+        do {
+            if (!pages.add(page) || pages.size > 200) throw IOException("A listagem do Drive ficou incompleta.")
+            val listing = drive.listing(folder, page = page)
+            if (!listing.connected) throw IOException("Conecte sua conta Google no módulo Google Drive.")
+            if (account != listing.account) throw IOException("A conta do Drive mudou.")
+            found += listing.files
+            page = listing.next
+        } while (page.isNotEmpty())
+        return found
+    }
+
+    /**
+     * What the collection already keeps for one artist: their folders in each branch plus the files
+     * left loose there. [pixiv] is the Pixiv user id; [names] are the Danbooru artist tags.
+     */
+    suspend fun kept(pixiv: String?, names: Set<String>): List<DriveItem> = lookup.withLock {
+        val roots = library().let { all ->
+            (if (pixiv != null) listOf("Shaft/Illusts", "Shaft/Ugoira") else listOf("Danbooru")).mapNotNull { all[it] }
+        }
+        val known = mappings ?: access.request("/api/rhea/mobile-drive-iris-targets", JSONObject(), headers())
+            .objects("artists").also { mappings = it }
+        val mapped = known.filter { if (pixiv != null) it.text("pixiv") == pixiv else it.text("tag") in names }
+            .map { it.text("folder") }.toSet()
+        val wanted = names.mapTo(mutableSetOf()) {
+            cleanDocumentName(it.replace(Regex("[<>:\"|?*]"), "_").trim(' ', '.')).take(100).lowercase(Locale.ROOT)
+        }
+        val result = mutableListOf<DriveItem>()
+        for (root in roots) {
+            val contents = filePages(root.id)
+            result += contents.filterNot { it.folder }
+            val folders = contents.filter { it.folder }.filter {
+                it.id in mapped || if (pixiv != null) artistId(it.name) == pixiv
+                    else it.name.trim().lowercase(Locale.ROOT) in wanted
+            }
+            for (folder in folders) result += filePages(folder.id).filterNot { it.folder }
+        }
+        result
+    }
 
     /** Shaft/Ugoira is made on the first animation instead of being required beforehand. */
     private suspend fun newAnimationFolder(branch: String): DriveItem? {

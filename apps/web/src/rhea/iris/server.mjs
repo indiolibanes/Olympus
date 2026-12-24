@@ -4,7 +4,7 @@ import { IrisError, publicNetwork, webUrl } from './public-network.mjs';
 import { discoverPublic, pageEvidence } from './discovery.mjs';
 import { danbooruTitle, identifyOnline, otherNames, tagList } from './identify.mjs';
 import { artistCredits, contentMetadata, imageContent, mergeContent, visibleContent } from './content.mjs';
-import { pixivOriginal, pixivSource, scanPixiv } from './pixiv-source.mjs';
+import { pixivArtistWorks, pixivOriginal, pixivSource, scanPixiv } from './pixiv-source.mjs';
 import { pixivId } from '../pixiv.mjs';
 import { characterName, pickWallpapers, rankCharacters } from './wallpapers.mjs';
 import { workTag } from './wallpaper-request.mjs';
@@ -735,6 +735,13 @@ export async function irisRequest(request, {
       if (typeof data.term !== 'string') throw new IrisError(400, 'Digite um nome.');
       const readJson = sourceReader(request.signal, danbooruAccount(danbooruRead, sub), danbooruUserId);
       return json({ term: data.term, matches: await otherNames(data.term, { readJson }) });
+    }
+    if (data?.mode === 'pixiv-works') {
+      if (typeof data.user !== 'string' || !/^[1-9]\d{0,19}$/.test(data.user)) {
+        throw new IrisError(400, 'Informe o ID do artista no Pixiv.');
+      }
+      return json(await pixivArtistWorks(data.user, (path, referer) =>
+        providerJson('https://www.pixiv.net' + path, request.signal, undefined, { Referer: referer })));
     }
     if (data?.mode !== 'scan') throw new IrisError(400, 'Operação inválida.');
     const page = webUrl(data.url);
