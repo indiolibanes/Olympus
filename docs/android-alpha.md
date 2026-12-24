@@ -45,3 +45,11 @@ The CI APK is a **debug-signed distribution candidate for alpha testing**, not a
 - Exercise native local file share and illustration organization using copied test files in arbitrary granted folders (internal or SD card), including rename-only, preview, pause/resume, and the legacy Pictures/ShaftImages layout. Verify return from native OAuth with a configured Access provider.
 - Verify the Scrinium companion and Scriptorium against the actual host.
 - Do not claim production acceptance based on compilation alone. Backend services and real credentials are intentionally not part of the public build.
+
+## In-app updates
+
+Changes under `apps/android` on `main` are built and published to the `android-latest` pre-release by
+`.github/workflows/android-latest.yml`. The app's home screen then shows an update button; Android asks
+for confirmation before installing. The workflow needs the `ANDROID_KEYSTORE_B64` repository secret: a
+base64 debug keystore (alias `androiddebugkey`, passwords `android`) that never changes. An install
+signed with another key must be uninstalled once. Web screens and APIs update without a new build.

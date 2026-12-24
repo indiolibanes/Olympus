@@ -1,0 +1,62 @@
+name: Publish Android update
+
+# Every Android change on main reaches installed apps through their update button.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/android/**'
+      - '.github/workflows/android-latest.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-latest
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+    steps:
+      - name: Require the signing key
+        if: env.KEYSTORE_B64 == ''
+        run: |
+          echo "::error::Set the ANDROID_KEYSTORE_B64 secret; updates must always use the same key."
+          exit 1
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Test and build
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/olympus.keystore"
+          cd apps/android
+          OLYMPUS_KEYSTORE="$RUNNER_TEMP/olympus.keystore" ./gradlew --no-daemon \
+            -PolympusBuild="$GITHUB_RUN_NUMBER" -PrheaWorkspaceOrigin="${{ vars.ANDROID_WORKSPACE_ORIGIN }}" \
+            :app:testDebugUnitTest :app:assembleDebug
+      - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir release
+          cp apps/android/app/build/outputs/apk/debug/app-debug.apk release/olympus-latest.apk
+          printf '{"versionCode":%d,"sha256":"%s"}\n' "$((1000 + GITHUB_RUN_NUMBER))" \
+            "$(sha256sum release/olympus-latest.apk | cut -d' ' -f1)" > release/update.json
+          gh release view android-latest >/dev/null 2>&1 ||
+            gh release create android-latest --target "$GITHUB_SHA" --prerelease \
+              --title "Olympus Android (latest)" --notes "Rolling build used by the in-app update button."
+          gh release upload android-latest release/olympus-latest.apk release/update.json --clobber

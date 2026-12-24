@@ -53,6 +53,7 @@ internal enum class AlphaDestination(val path: String) {
     CATALOG("/image-catalog"),
     IRIS("/iris"),
     IRIS_COLLECTION("/iris/acervo"),
+    IRIS_WALLPAPERS("/iris/wallpapers"),
     MEGA("/mega"),
     TELEGRAM("/library"),
     CLOUD("/acervo"),

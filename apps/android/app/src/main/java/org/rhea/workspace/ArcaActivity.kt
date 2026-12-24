@@ -37,9 +37,10 @@ import org.json.JSONObject
  */
 class ArcaActivity : ModuleScreen() {
     private enum class Stage { LOADING, DISCONNECTED, CREATE, RECOVERY, LOCKED, OPEN }
-    private class Stored(val id: String, val key: String, val meta: String)
+    private class Stored(val id: String, val key: String, val meta: String, val modified: String)
     private class Listing(val connected: Boolean, val account: String, val header: ArcaCrypto.Header?, val items: List<Stored>)
-    private class Entry(val item: Stored, val title: String, val kind: String, val name: String, val type: String, val size: Long)
+    private class Entry(val item: Stored, val title: String, val kind: String, val name: String, val type: String, val size: Long,
+        val note: Boolean)
 
     private var stage = Stage.LOADING
     private var listing: Listing? = null
@@ -135,7 +136,7 @@ class ArcaActivity : ModuleScreen() {
             fun slot(name: String) = vault.getJSONObject(name).let { ArcaCrypto.Slot(it.getString("salt"), it.getString("data")) }
             ArcaCrypto.Header(vault.getInt("revision"), vault.getInt("iterations"), slot("password"), slot("recovery"))
         }
-        val items = data.objects("items").map { Stored(it.getString("id"), it.getString("key"), it.optString("meta")) }
+        val items = data.objects("items").map { Stored(it.getString("id"), it.getString("key"), it.optString("meta"), it.optString("modified")) }
         return Listing(data.optBoolean("connected"), data.optString("account"), header, items).also { listing = it }
     }
 
@@ -151,7 +152,8 @@ class ArcaActivity : ModuleScreen() {
         data.items.map { item ->
             val meta = runCatching { JSONObject(ArcaCrypto.openMeta(vault, item.key, item.meta)) }.getOrNull()
             Entry(item, meta?.optString("title").orEmpty().ifEmpty { "Item ilegível" }, meta?.optString("kind").orEmpty(),
-                meta?.optString("name").orEmpty(), meta?.optString("type").orEmpty(), meta?.optLong("size") ?: 0L)
+                meta?.optString("name").orEmpty(), meta?.optString("type").orEmpty(), meta?.optLong("size") ?: 0L,
+                meta?.optBoolean("note") == true)
         }.sortedBy { it.title.lowercase() }
     }
 
@@ -350,7 +352,9 @@ class ArcaActivity : ModuleScreen() {
             return
         }
         val rows = mutableListOf<View>()
-        for (entry in entries) {
+        // Quick notes come first, newest first; blocks and files follow by name.
+        val (notes, others) = entries.partition { it.note }
+        for (entry in notes.sortedByDescending { it.item.modified } + others) {
             val row = alphaPanel(14).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -359,12 +363,12 @@ class ArcaActivity : ModuleScreen() {
                 accessibilityDelegate = alphaButtonAccessibility
                 setOnClickListener { open(entry) }
             }
-            row.addView(alphaText(if (entry.kind == "text") "¶" else "⎙", 22, alphaSkin().accent),
+            row.addView(alphaText(if (entry.note) "✎" else if (entry.kind == "text") "¶" else "⎙", 22, alphaSkin().accent),
                 LinearLayout.LayoutParams(alphaDp(34), -2))
             row.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(alphaText(entry.title, 15, weight = true))
-                addView(note((if (entry.kind == "text") "Texto" else "Arquivo") + " · " +
+                addView(note((if (entry.note) "Nota" else if (entry.kind == "text") "Texto" else "Arquivo") + " · " +
                     Formatter.formatShortFileSize(this@ArcaActivity, entry.size)))
             }, LinearLayout.LayoutParams(0, -2, 1f))
             rows += row
@@ -468,13 +472,21 @@ class ArcaActivity : ModuleScreen() {
         }
     }
 
-    private fun store(meta: JSONObject, bytes: ByteArray) = work("Cifrando e guardando…") {
+    private fun store(meta: JSONObject, bytes: ByteArray, replaces: String? = null) = work("Cifrando e guardando…") {
         val vault = key ?: return@work
         val id = UUID.randomUUID().toString()
         val (sealedMeta, sealed) = withContext(Dispatchers.Default) {
             ArcaCrypto.sealMeta(vault, id, meta.toString()) to ArcaCrypto.sealBody(vault, id, bytes)
         }
         requireNotNull(access).post("/api/rhea/arca?key=$id", sealed, account() + ("X-Arca-Meta" to sealedMeta))
+        if (replaces != null) {
+            try {
+                requireNotNull(access).send("DELETE", "/api/rhea/arca?item=${Uri.encode(replaces)}", extras = account())
+            } catch (error: NativeApiError) {
+                // Already removed on another device.
+                if (error.status != 404) throw error
+            }
+        }
         refresh()
         say("Guardado na Arca.")
     }
@@ -504,16 +516,17 @@ class ArcaActivity : ModuleScreen() {
     private fun present(entry: Entry, bytes: ByteArray) {
         val readable = bytes.size <= 200_000 && (entry.kind == "text" || TEXT_NAME.containsMatchIn(entry.name))
         val builder = AlertDialog.Builder(this).setTitle(entry.title)
+        val edit = alphaButton(if (entry.kind == "text") "Editar" else "Renomear") { editEntry(entry, bytes) }
         if (readable) {
             builder.setView(ScrollView(this).apply {
-                addView(alphaText(String(bytes, Charsets.UTF_8), 15).apply {
+                addView(form(alphaText(String(bytes, Charsets.UTF_8), 15).apply {
                     typeface = resources.getFont(R.font.plex_mono)
-                    setPadding(alphaDp(22), alphaDp(8), alphaDp(22), 0)
-                })
+                }, edit))
             })
             builder.setPositiveButton("Copiar") { _, _ -> copy(String(bytes, Charsets.UTF_8)) }
         } else {
             builder.setMessage("Arquivo decifrado neste aparelho.")
+            builder.setView(form(edit))
             builder.setPositiveButton("Salvar cópia") { _, _ -> pickSave(entry, bytes) }
         }
         builder.setNegativeButton("Fechar", null).setNeutralButton("Excluir") { _, _ -> confirmDelete(entry) }
