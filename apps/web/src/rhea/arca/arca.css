@@ -1,4 +1,4 @@
-.arca-main { max-inline-size: 48rem; inline-size: 100%; margin-inline: auto; padding: clamp(1rem, 4vw, 3rem); }
+.arca-main { max-inline-size: 66rem; inline-size: 100%; margin-inline: auto; padding: clamp(1rem, 4vw, 3rem); }
 .arca-hero { display: flex; align-items: center; gap: 1.1rem; margin-block-end: 1.5rem; }
 .arca-hero img { flex: none; }
 .arca-hero h1 { margin: 0; font-family: var(--font-heading); }
@@ -120,3 +120,25 @@
   .arca-status::after { display: none; }
 }
 .arca-reconnect { margin-inline-start: .75rem; }
+
+/* List on the left, the chosen item on the right; on narrow screens one at a time. */
+.arca-main [hidden] { display: none !important; }
+.arca-categories { margin-block: 0 1rem; }
+.arca-split { display: grid; grid-template-columns: minmax(14rem, 2fr) minmax(0, 3fr); align-items: start; gap: 1rem; }
+.arca-split > .arca-list > li { display: block; padding: 0; border: 0; background: none; box-shadow: none; transform: none; }
+.arca-split > .arca-list > li.arca-empty { padding: .8rem 0; }
+.arca-row { display: flex; align-items: center; gap: .75rem; inline-size: 100%; min-block-size: 3.5rem; padding: .6rem .85rem; border: 1px solid var(--color-outline-variant); border-radius: .75rem; background: var(--color-surface); color: var(--color-text-primary); font: 400 1rem/1.35 var(--font-ui); text-align: start; cursor: pointer; transition: border-color .2s, background-color .2s; }
+.arca-row:hover { border-color: var(--color-accent); }
+.arca-row[aria-current='true'] { border-color: var(--color-accent); background: var(--color-surface-container-high); }
+.arca-pane { min-inline-size: 0; }
+.arca-pane > .arca-card:first-of-type, .arca-pane > .arca-empty { margin-block-start: 0; }
+.arca-pane .arca-card:hover { transform: none; }
+.arca-pane h2 { overflow-wrap: anywhere; }
+.arca-secret { margin: 0; max-block-size: 18rem; overflow: auto; padding: .75rem 1rem; border: 1px solid var(--color-outline-variant); border-radius: .5rem; background: var(--color-bg); white-space: pre-wrap; overflow-wrap: anywhere; font: 400 .95rem/1.5 ui-monospace, Menlo, Consolas, monospace; }
+.arca-more summary { min-block-size: 2.75rem; }
+.arca-back { display: none; margin-block-end: .75rem; }
+@media (max-width: 52rem) {
+  .arca-split { grid-template-columns: minmax(0, 1fr); }
+  .arca-split[data-pane='true'] > .arca-list, .arca-split[data-pane='false'] > .arca-pane { display: none; }
+  .arca-back { display: inline-flex; }
+}

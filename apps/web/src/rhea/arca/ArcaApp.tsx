@@ -17,6 +17,8 @@ const copyLimit = 200_000;
 interface StoredItem { id: string; key: string; meta: string; modified: string }
 interface Listing { connected: boolean; account?: string; name?: string; vault?: VaultHeader | null; items?: StoredItem[] }
 interface Entry { id: string; key: string; meta: ItemMeta | null; modified: string }
+type Category = 'all' | 'text' | 'file' | 'note';
+const categories: [Category, string][] = [['all', 'Itens'], ['text', 'Blocos'], ['file', 'Arquivos'], ['note', 'Notas']];
 type Stage = 'loading' | 'offline' | 'disconnected' | 'create' | 'recovery' | 'locked' | 'open';
 
 const expired = 'A sessão do Olympus expirou. Toque em Reconectar ao Drive e tente de novo.';
@@ -53,6 +55,12 @@ export default function ArcaApp() {
   const [picked, setPicked] = useState<File | null>(null);
   const [dragging, setDragging] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
+  const [category, setCategory] = useState<Category>('all');
+  // What the right-hand pane shows: nothing, an item id, the new-item form or the settings.
+  const [pane, setPane] = useState('');
+  // Content the person asked to see; it is dropped as soon as the pane changes.
+  const [revealed, setRevealed] = useState<{ id: string; text: string } | null>(null);
+  const search = useRef<HTMLInputElement>(null);
   const key = useRef<CryptoKey | null>(null);
   // Locking bumps the generation, so work started before it cannot show anything afterwards.
   const generation = useRef(0);
@@ -87,6 +95,9 @@ export default function ArcaApp() {
     setEntries([]);
     setNotes([]);
     setEditing(null);
+    setRevealed(null);
+    setPane('');
+    setCategory('all');
     noteTexts.current.clear();
     setRecovery('');
     setFilter('');
@@ -121,6 +132,26 @@ export default function ArcaApp() {
     };
   }, [stage, lock]);
 
+  function open(next: string) {
+    setPane(next);
+    setRevealed(null);
+    setEditing(null);
+    setConfirming('');
+  }
+
+  // "/" goes to the search and Escape closes the pane, unless something is being typed.
+  useEffect(() => {
+    if (stage !== 'open') return;
+    const shortcut = (event: KeyboardEvent) => {
+      const typing = event.target instanceof Element && event.target.closest('input, textarea, select');
+      if (typing) return;
+      if (event.key === '/') { event.preventDefault(); search.current?.focus(); }
+      if (event.key === 'Escape') open('');
+    };
+    addEventListener('keydown', shortcut);
+    return () => removeEventListener('keydown', shortcut);
+  }, [stage]);
+
   const account = () => ({ [headerName('Account')]: listing?.account ?? '' });
 
   async function readEntries(data: Listing, vault: CryptoKey): Promise<Entry[]> {
@@ -133,9 +164,10 @@ export default function ArcaApp() {
   async function refresh() {
     const current = generation.current;
     const data = await load();
-    if (!key.current) return;
+    if (!key.current) return data;
     const list = await readEntries(data, key.current);
     if (current === generation.current) setEntries(list);
+    return data;
   }
 
   // Notes are text items flagged as such; their contents are shown, newest first.
@@ -180,6 +212,7 @@ export default function ArcaApp() {
       headers: { ...account(), 'Content-Type': 'application/octet-stream', 'X-Arca-Meta': sealed.meta } });
     // The old version goes to the Drive trash only after the new one is stored.
     if (replaces) await trash(replaces);
+    return id;
   }
 
   async function saveNote(text: string, replaces: string | null) {
@@ -282,9 +315,11 @@ export default function ArcaApp() {
         ? { kind: 'file', title: (title || file.name).slice(0, 120), name: file.name.slice(-160), type: file.type.slice(0, 100), size: length }
         : { kind: 'text', title: title.slice(0, 120), size: length };
       if (current !== generation.current) return;
-      await store(vault, meta, bytes, null);
+      const sent = await store(vault, meta, bytes, null);
       if (current === generation.current) { form.reset(); setPicked(null); }
-      await refresh();
+      // The server gives the stored file its own id; the key is how it is found again.
+      const saved = (await refresh()).items?.find(item => item.key === sent);
+      if (current === generation.current && saved) open(saved.id);
       return 'Guardado.';
     });
   }
@@ -322,9 +357,9 @@ export default function ArcaApp() {
       if (!vault || !entry.meta) return;
       const bytes = text === null ? await content(entry) : new TextEncoder().encode(text);
       if (current !== generation.current) return;
-      await store(vault, { ...entry.meta, title, size: bytes.length }, bytes, entry.id);
-      setEditing(null);
-      await refresh();
+      const sent = await store(vault, { ...entry.meta, title, size: bytes.length }, bytes, entry.id);
+      const saved = (await refresh()).items?.find(item => item.key === sent);
+      if (current === generation.current) open(saved?.id ?? '');
       return 'Alterações salvas.';
     });
   }
@@ -360,11 +395,21 @@ export default function ArcaApp() {
       return 'Baixado. O arquivo ficou neste computador: apague-o quando terminar.';
     });
   }
+  function reveal(entry: Entry) {
+    if (revealed?.id === entry.id) return setRevealed(null);
+    void run('Decifrando…', async current => {
+      const text = new TextDecoder().decode(await content(entry));
+      if (current !== generation.current) return;
+      setRevealed({ id: entry.id, text });
+      return '';
+    });
+  }
   function remove(entry: Entry) {
     if (confirming !== entry.id) return setConfirming(entry.id);
     setConfirming('');
     void run('Apagando…', async () => {
       await request('?item=' + encodeURIComponent(entry.id), { method: 'DELETE', headers: account() });
+      open('');
       await refresh();
       return 'Movido para a lixeira do Google Drive.';
     });
@@ -404,7 +449,14 @@ export default function ArcaApp() {
   }
 
   const secretProps = { autoComplete: 'off', spellCheck: false, autoCapitalize: 'off', autoCorrect: 'off' };
-  const shown = entries.filter(entry => !entry.meta?.note && (entry.meta?.title ?? '').toLocaleLowerCase('pt-BR').includes(filter.toLocaleLowerCase('pt-BR')));
+  const matches = (value: string) => value.toLocaleLowerCase('pt-BR').includes(filter.toLocaleLowerCase('pt-BR'));
+  const shown = entries.filter(entry => !entry.meta?.note && (category === 'all' || entry.meta?.kind === category) && matches(entry.meta?.title ?? ''));
+  const selected = entries.find(entry => entry.id === pane && !entry.meta?.note);
+  const meta = selected?.meta;
+  const copyable = Boolean(meta && meta.size <= copyLimit && (meta.kind === 'text' || textName.test(meta.name ?? '')));
+  const paneOpen = category !== 'note' && (pane === 'new' || pane === 'settings' || Boolean(selected));
+  const kind = (item: ItemMeta | null) => !item ? 'Ilegível' : item.kind === 'file' ? 'Arquivo' : 'Bloco';
+  const icon = (item: ItemMeta | null) => !item ? '?' : item.kind === 'file' ? '📎' : '🔑';
 
   return (
     <>
@@ -456,7 +508,9 @@ export default function ArcaApp() {
       {stage === 'open' && (
         <>
           <div className="arca-bar">
-            <label className="arca-search">Procurar<input type="search" value={filter} onChange={event => setFilter(event.target.value)} {...secretProps} /></label>
+            <label className="arca-search">Procurar<input ref={search} type="search" value={filter} placeholder="Nome do item ( / )" onChange={event => setFilter(event.target.value)} {...secretProps} /></label>
+            {category !== 'note' && <button type="button" className="arca-button arca-primary" aria-pressed={pane === 'new'} onClick={() => open('new')}>+ Novo</button>}
+            {category !== 'note' && <button type="button" className="arca-button" aria-pressed={pane === 'settings'} onClick={() => open('settings')}>Ajustes</button>}
             {copied && <button type="button" className="arca-button" onClick={clearClipboard}>Limpar área de transferência</button>}
             <button type="button" className="arca-button" onClick={() => {
               if (copied) { void navigator.clipboard.writeText('').catch(() => {}); setCopied(false); }
@@ -464,93 +518,119 @@ export default function ArcaApp() {
             }}>Trancar</button>
           </div>
 
-          <Notes notes={notes.filter(note => (note.text ?? '').toLocaleLowerCase('pt-BR').includes(filter.toLocaleLowerCase('pt-BR')))}
-            save={saveNote} remove={removeNote} />
+          <div className="arca-tabs arca-categories" role="group" aria-label="Categorias">
+            {categories.map(([value, label]) => <button key={value} type="button" className="arca-button" aria-pressed={category === value}
+              onClick={() => { setCategory(value); if (selected) open(''); }}>{label}</button>)}
+          </div>
 
-          <ul className="arca-list">
-            {shown.map(entry => {
-              const meta = entry.meta;
-              const copyable = meta && meta.size <= copyLimit && (meta.kind === 'text' || textName.test(meta.name ?? ''));
-              if (meta && editing?.id === entry.id) return (
+          {/* Hidden rather than removed, so a note being written is never thrown away. */}
+          <div hidden={category !== 'note'}>
+            <Notes notes={notes.filter(note => matches(note.text ?? ''))} save={saveNote} remove={removeNote} />
+          </div>
+
+          <div className="arca-split" hidden={category === 'note'} data-pane={paneOpen}>
+            <ul className="arca-list">
+              {shown.map(entry => (
                 <li key={entry.id}>
-                  <form className="arca-edit" onSubmit={event => saveEdit(event, entry)} aria-label={'Editar ' + meta.title}>
-                    <label>Nome<input type="text" name="title" defaultValue={meta.title} maxLength={120} {...secretProps} /></label>
-                    {editing.text !== null && <label>Conteúdo<textarea name="text" rows={6} defaultValue={editing.text} {...secretProps} /></label>}
-                    <div className="arca-actions">
-                      <button type="submit" className="arca-button arca-primary" disabled={busy}>Salvar</button>
-                      <button type="button" className="arca-button" disabled={busy} onClick={() => setEditing(null)}>Cancelar</button>
-                    </div>
-                  </form>
+                  <button type="button" className="arca-row" aria-current={pane === entry.id} onClick={() => open(entry.id)}>
+                    <span aria-hidden="true">{icon(entry.meta)}</span>
+                    <span className="arca-item">
+                      <strong>{entry.meta?.title ?? 'Item que não pôde ser decifrado'}</strong>
+                      {entry.meta && <small>{kind(entry.meta)} · {size(entry.meta.size)}</small>}
+                    </span>
+                  </button>
                 </li>
-              );
-              return (
-                <li key={entry.id}>
-                  <div className="arca-item">
-                    <strong>{meta?.title ?? 'Item que não pôde ser decifrado'}</strong>
-                    {meta && <small>{meta.kind === 'file' ? 'Arquivo · ' + meta.name : 'Bloco'} · {size(meta.size)}</small>}
-                  </div>
+              ))}
+              {!shown.length && <li className="arca-empty">{filter ? 'Nada com esse nome.' : 'Nada guardado aqui ainda. Toque em + Novo.'}</li>}
+            </ul>
+
+            <div className="arca-pane">
+              {paneOpen && <button type="button" className="arca-button arca-back" onClick={() => open('')}>← Voltar à lista</button>}
+              {!paneOpen && <p className="arca-empty">Escolha um item para ver os detalhes.</p>}
+
+              {selected && (editing?.id === selected.id && meta ? (
+                <form key={selected.id} className="arca-card arca-edit" onSubmit={event => saveEdit(event, selected)} aria-label={'Editar ' + meta.title}>
+                  <label>Nome<input type="text" name="title" defaultValue={meta.title} maxLength={120} {...secretProps} /></label>
+                  {editing.text !== null && <label>Conteúdo<textarea name="text" rows={8} defaultValue={editing.text} {...secretProps} /></label>}
                   <div className="arca-actions">
-                    {copyable && <button type="button" className="arca-button arca-primary" disabled={busy} onClick={() => copy(entry)} aria-label={'Copiar ' + meta.title}>Copiar</button>}
-                    {meta && <button type="button" className="arca-button" disabled={busy} onClick={() => download(entry)} aria-label={'Baixar ' + meta.title}>Baixar</button>}
-                    {meta && <button type="button" className="arca-button" disabled={busy} onClick={() => edit(entry)} aria-label={'Editar ' + meta.title}>Editar</button>}
-                    <button type="button" className="arca-button arca-danger" disabled={busy} onClick={() => remove(entry)}
-                      aria-label={(confirming === entry.id ? 'Confirmar exclusão de ' : 'Apagar ') + (meta?.title ?? 'item')}>
-                      {confirming === entry.id ? 'Confirmar' : 'Apagar'}
-                    </button>
+                    <button type="submit" className="arca-button arca-primary" disabled={busy}>Salvar</button>
+                    <button type="button" className="arca-button" disabled={busy} onClick={() => setEditing(null)}>Cancelar</button>
                   </div>
-                </li>
-              );
-            })}
-            {!shown.length && <li className="arca-empty">{entries.some(entry => !entry.meta?.note) ? 'Nada com esse nome.' : 'Nenhum bloco ou arquivo guardado.'}</li>}
-          </ul>
+                </form>
+              ) : (
+                <section key={selected.id} className="arca-card" aria-label="Detalhes do item">
+                  <h2>{meta?.title ?? 'Item que não pôde ser decifrado'}</h2>
+                  <p className="arca-note">{kind(selected.meta)}{meta && ' · ' + size(meta.size)}{meta?.name && ' · ' + meta.name}</p>
+                  {copyable && <pre className="arca-secret" aria-label="Conteúdo">{revealed?.id === selected.id ? revealed.text : '••••••••••••'}</pre>}
+                  <div className="arca-actions">
+                    {copyable && <button type="button" className="arca-button arca-primary" disabled={busy} onClick={() => copy(selected)}>Copiar</button>}
+                    {copyable && <button type="button" className="arca-button" disabled={busy} aria-pressed={revealed?.id === selected.id} onClick={() => reveal(selected)}>{revealed?.id === selected.id ? 'Ocultar' : 'Mostrar'}</button>}
+                    {meta && <button type="button" className="arca-button" disabled={busy} onClick={() => edit(selected)}>Editar</button>}
+                    {meta && <button type="button" className="arca-button" disabled={busy} onClick={() => download(selected)}>Baixar</button>}
+                  </div>
+                  <details className="arca-more">
+                    <summary>Mais opções</summary>
+                    <button type="button" className="arca-button arca-danger" disabled={busy} onClick={() => remove(selected)}>
+                      {confirming === selected.id ? 'Confirmar exclusão' : 'Apagar'}
+                    </button>
+                  </details>
+                </section>
+              ))}
 
-          <form className="arca-card" onSubmit={add}>
-            <h2>Guardar</h2>
-            <div className="arca-tabs" role="group" aria-label="Tipo de item">
-              <button type="button" className="arca-button" aria-pressed={adding === 'text'} onClick={() => { setAdding('text'); setPicked(null); }}>Bloco de texto</button>
-              <button type="button" className="arca-button" aria-pressed={adding === 'file'} onClick={() => setAdding('file')}>Arquivo</button>
+              {/* Kept mounted so that looking at another item does not lose what was typed. */}
+              <form className="arca-card" onSubmit={add} hidden={pane !== 'new'}>
+                <h2>Novo item</h2>
+                <div className="arca-tabs" role="group" aria-label="Tipo de item">
+                  <button type="button" className="arca-button" aria-pressed={adding === 'text'} onClick={() => { setAdding('text'); setPicked(null); }}>Bloco de texto</button>
+                  <button type="button" className="arca-button" aria-pressed={adding === 'file'} onClick={() => setAdding('file')}>Arquivo</button>
+                </div>
+                <label>{adding === 'file' ? 'Nome (opcional)' : 'Nome'}<input type="text" name="title" maxLength={120} {...secretProps} /></label>
+                {adding === 'text'
+                  ? <label key="text">Conteúdo<textarea name="text" rows={4} {...secretProps} /></label>
+                  : <label key="file" className="arca-drop" data-over={dragging}
+                      onDragOver={event => { event.preventDefault(); setDragging(true); }}
+                      onDragLeave={() => setDragging(false)}
+                      onDrop={event => {
+                        event.preventDefault();
+                        setDragging(false);
+                        const input = event.currentTarget.querySelector('input');
+                        if (!input || !event.dataTransfer.files.length) return;
+                        input.files = event.dataTransfer.files;
+                        setPicked(input.files[0] ?? null);
+                      }}>
+                      Arraste um arquivo para cá ou escolha (até 10 MB)
+                      <input type="file" name="file" onChange={event => setPicked(event.target.files?.[0] ?? null)} />
+                      {picked && <small role="status" data-large={picked.size > maxItemBytes}>
+                        {picked.name} · {size(picked.size)}{picked.size > maxItemBytes && ' · passa do limite de 10 MB'}
+                      </small>}
+                    </label>}
+                <button type="submit" className="arca-button arca-primary" disabled={busy}>Guardar na Arca</button>
+              </form>
+
+              {pane === 'settings' && (
+                <>
+                  <details className="arca-card">
+                    <summary>Trocar a senha</summary>
+                    <form onSubmit={rekey}>
+                      <label>Senha atual ou código de recuperação<input type="password" name="current" required {...secretProps} /></label>
+                      <label>Nova senha<input type="password" name="password" required {...secretProps} autoComplete="new-password" /></label>
+                      <label>Repita a nova senha<input type="password" name="repeat" required {...secretProps} autoComplete="new-password" /></label>
+                      <button type="submit" className="arca-button" disabled={busy}>Trocar</button>
+                    </form>
+                  </details>
+
+                  <details className="arca-card">
+                    <summary>Gerar novo código de recuperação</summary>
+                    <p>Use se não anotou o código ou acha que alguém o viu. O anterior deixa de valer.</p>
+                    <form onSubmit={renew}>
+                      <label>Senha da Arca<input type="password" name="current" required {...secretProps} /></label>
+                      <button type="submit" className="arca-button" disabled={busy}>Gerar código</button>
+                    </form>
+                  </details>
+                </>
+              )}
             </div>
-            <label>{adding === 'file' ? 'Nome (opcional)' : 'Nome'}<input type="text" name="title" maxLength={120} {...secretProps} /></label>
-            {adding === 'text'
-              ? <label key="text">Conteúdo<textarea name="text" rows={4} {...secretProps} /></label>
-              : <label key="file" className="arca-drop" data-over={dragging}
-                  onDragOver={event => { event.preventDefault(); setDragging(true); }}
-                  onDragLeave={() => setDragging(false)}
-                  onDrop={event => {
-                    event.preventDefault();
-                    setDragging(false);
-                    const input = event.currentTarget.querySelector('input');
-                    if (!input || !event.dataTransfer.files.length) return;
-                    input.files = event.dataTransfer.files;
-                    setPicked(input.files[0] ?? null);
-                  }}>
-                  Arraste um arquivo para cá ou escolha (até 10 MB)
-                  <input type="file" name="file" onChange={event => setPicked(event.target.files?.[0] ?? null)} />
-                  {picked && <small role="status" data-large={picked.size > maxItemBytes}>
-                    {picked.name} · {size(picked.size)}{picked.size > maxItemBytes && ' · passa do limite de 10 MB'}
-                  </small>}
-                </label>}
-            <button type="submit" className="arca-button arca-primary" disabled={busy}>Guardar na Arca</button>
-          </form>
-
-          <details className="arca-card">
-            <summary>Trocar a senha</summary>
-            <form onSubmit={rekey}>
-              <label>Senha atual ou código de recuperação<input type="password" name="current" required {...secretProps} /></label>
-              <label>Nova senha<input type="password" name="password" required {...secretProps} autoComplete="new-password" /></label>
-              <label>Repita a nova senha<input type="password" name="repeat" required {...secretProps} autoComplete="new-password" /></label>
-              <button type="submit" className="arca-button" disabled={busy}>Trocar</button>
-            </form>
-          </details>
-
-          <details className="arca-card">
-            <summary>Gerar novo código de recuperação</summary>
-            <p>Use se não anotou o código ou acha que alguém o viu. O anterior deixa de valer.</p>
-            <form onSubmit={renew}>
-              <label>Senha da Arca<input type="password" name="current" required {...secretProps} /></label>
-              <button type="submit" className="arca-button" disabled={busy}>Gerar código</button>
-            </form>
-          </details>
+          </div>
         </>
       )}
 
