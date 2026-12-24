@@ -208,6 +208,11 @@ export function storage(config) {
       timestamp(), id, actor);
   }
 
+  function renameActor(id, actor, label) {
+    if (!secretValue(id)) return null;
+    return first('UPDATE oauth_grants SET label=? WHERE id=? AND actor=? AND revoked IS NULL RETURNING client', label, id, actor);
+  }
+
   async function grants(actor) {
     const rows = await all(`SELECT id,actor,account,client,scope,expires,google,label,last_activity FROM oauth_grants
       WHERE actor=? AND resource=? AND revoked IS NULL AND expires>? ORDER BY last_activity DESC,id`, actor, config.resource, timestamp());
@@ -244,5 +249,5 @@ export function storage(config) {
     ]);
   }
 
-  return { rate, request, pending, approve, authorizationCode, renew, access, revokeToken, revokeActor, disconnectActor, revokeAll, grants, grantActive, activity, events, audit, cleanup };
+  return { rate, request, pending, approve, authorizationCode, renew, access, revokeToken, revokeActor, renameActor, disconnectActor, revokeAll, grants, grantActive, activity, events, audit, cleanup };
 }

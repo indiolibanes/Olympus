@@ -14,6 +14,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.util.Date
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /** The assistants connected over MCP, grouped by assistant, with the devices each one was authorized from. */
@@ -118,7 +120,10 @@ class ConnectionsActivity : ModuleScreen() {
         }
         // A new connection is labeled with the assistant's name, which its card already shows.
         val remote = if (grant.isNull("label")) "" else grant.optString("label").takeIf { it != assistant }.orEmpty()
-        val name = labels.getString(labelKey(id), null) ?: remote.ifEmpty { "$assistant · conexão $number" }
+        // Names used to stay on one device; one kept here is moved to the server so every device shows it.
+        val kept = labels.getString(labelKey(id), null)
+        if (kept != null) upload(id, kept)
+        val name = kept ?: remote.ifEmpty { "$assistant · conexão $number" }
         val expires = grant.optLong("expires")
         val last = grant.optLong("lastActivity")
         val status = when {
@@ -153,13 +158,31 @@ class ConnectionsActivity : ModuleScreen() {
             filters = arrayOf(InputFilter.LengthFilter(60))
         }
         AlertDialog.Builder(this).setTitle("Nome desta conexão").setView(input)
-            .setMessage("O nome fica guardado neste aparelho.")
+            .setMessage("O nome aparece em todos os aparelhos.")
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Salvar") { _, _ ->
                 val value = input.text.toString().trim()
-                labels.edit().apply { if (value.isEmpty()) remove(labelKey(id)) else putString(labelKey(id), value) }.apply()
-                load()
+                work("Salvando o nome…") {
+                    val api = access ?: return@work
+                    api.request("/api/rhea/mcp-label", JSONObject().put("id", id).put("label", value))
+                    labels.edit().remove(labelKey(id)).apply()
+                    render(api.request("/api/rhea/mcp-grants"), animate = false)
+                }
             }.show()
+    }
+
+    /** Quietly moves a name kept on this phone; it is tried again next time if it fails. */
+    private fun upload(id: String, name: String) {
+        val api = access ?: return
+        scope.launch {
+            try {
+                api.request("/api/rhea/mcp-label", JSONObject().put("id", id).put("label", name))
+                labels.edit().remove(labelKey(id)).apply()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private fun revoke(id: String, name: String) {
