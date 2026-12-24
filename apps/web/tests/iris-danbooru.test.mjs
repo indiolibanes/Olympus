@@ -97,9 +97,10 @@ test('Danbooru accounts for the exact missing post when 44 of 45 originals are s
   const old = globalThis.fetch;
   const fixture = Array.from({ length: 45 }, (_, index) => makePost(index + 1, 'g'));
   delete fixture[24].file_url;
+  const url = 'https://danbooru.donmai.us/posts?tags=test_artist';
   globalThis.fetch = async () => Response.json(fixture);
   try {
-    const body = await (await scan()).json();
+    const body = await (await request({ mode: 'scan', url }, { scanPageSize: 200 })).json();
     assert.equal(body.items.length, 44);
     assert.ok(body.items.every(item => item.token && item.postId !== 25));
     assert.deepEqual(body.omissions, [{
@@ -111,7 +112,7 @@ test('Danbooru accounts for the exact missing post when 44 of 45 originals are s
     fixture[2].file_url = 'https://cdn.donmai.us/original/aa/bb/3.webm';
     fixture[3].file_url = 'https://other.example/4.jpg';
     fixture[4].rating = 'unknown';
-    const restricted = await (await scan()).json();
+    const restricted = await (await request({ mode: 'scan', url }, { scanPageSize: 200 })).json();
     assert.equal(restricted.items.length, 39);
     assert.deepEqual(Object.fromEntries(restricted.omissions.map(({ postId, reason }) => [postId, reason])), {
       1: 'deleted_available', 2: 'restricted', 3: 'unsupported_format', 4: 'invalid_original',
