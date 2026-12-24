@@ -562,6 +562,7 @@ export async function onRequest({ request, env, data, params }) {
         within: url.searchParams.get('within') ?? '',
         order: url.searchParams.get('order') ?? 'name', direction: url.searchParams.get('direction') ?? '',
         kind: url.searchParams.get('kind') ?? '', since: url.searchParams.get('since') ?? '',
+        bulk: url.searchParams.get('bulk') ?? '',
       }) : {};
       return json({ configured: true, connected: true, account: session.account, name: session.name, ...listing });
     }

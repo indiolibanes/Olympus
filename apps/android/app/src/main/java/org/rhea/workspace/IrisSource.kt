@@ -174,7 +174,7 @@ internal class IrisDrive(private val drive: NativeDrive) {
         var page = ""
         do {
             if (!pages.add(page) || pages.size > 200) throw IOException("A listagem do Drive ficou incompleta.")
-            val listing = drive.listing(folder, page = page)
+            val listing = drive.listing(folder, page = page, bulk = true)
             if (!listing.connected) throw IOException("Conecte sua conta Google no módulo Google Drive.")
             if (account != listing.account) throw IOException("A conta do Drive mudou.")
             found += listing.files

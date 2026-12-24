@@ -13,7 +13,7 @@ async function everything(client, query, signal, limit = 1500) {
   let page = '';
   do {
     signal.throwIfAborted();
-    const listing = await client.list({ ...query, page }, signal);
+    const listing = await client.list({ ...query, page, bulk: '1' }, signal);
     found.push(...listing.files);
     page = listing.next || '';
   } while (page && found.length < limit);

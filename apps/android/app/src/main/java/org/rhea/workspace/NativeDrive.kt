@@ -64,11 +64,12 @@ internal class NativeDrive(context: Context, val workspace: AlphaWorkspace) {
 
     /** [kind] filters by type and [since] lists everything changed after a date, anywhere in the Drive. */
     suspend fun listing(folder: String = "root", search: String = "", view: String = "", page: String = "",
-        kind: String = "", since: String = "", order: String = ""): DriveListing {
+        kind: String = "", since: String = "", order: String = "", bulk: Boolean = false): DriveListing {
         val query = Uri.Builder().appendQueryParameter("list", "1").appendQueryParameter("folder", folder)
             .appendQueryParameter("search", search).appendQueryParameter("page", page)
             .appendQueryParameter("view", view).apply {
                 if (kind.isNotEmpty()) appendQueryParameter("kind", kind)
+                if (bulk) appendQueryParameter("bulk", "1")
                 if (since.isNotEmpty()) appendQueryParameter("since", since)
                 if (order.isNotEmpty()) appendQueryParameter("order", order)
             }.build().encodedQuery
@@ -257,7 +258,7 @@ internal object CloudLibraryWork {
         do {
             if (pause.get()) throw IOException("Comparação pausada.")
             if (!pages.add(page)) throw IOException("O Drive repetiu uma página.")
-            checked = drive.listing(folder, search, page = page, kind = kind)
+            checked = drive.listing(folder, search, page = page, kind = kind, bulk = true)
             if (!checked.connected) throw IOException("Reconecte sua conta Google.")
             if (expected != null && expected != checked.account) throw IOException("A conta mudou durante a leitura.")
             expected = checked.account
@@ -338,23 +339,30 @@ internal object CloudLibraryWork {
             if (local.isEmpty()) throw IOException("Não achei pastas de artista \"Nome (ID)\" em ${storage.label()}. " +
                 "Organize e mova antes de comparar.")
             val (account, shaft) = shaftFolder(drive)
-            val remote = mutableMapOf<Pair<Boolean, String?>, List<RemoteImage>>()
-            val branches = mutableMapOf<Boolean, Branch>()
-            for (key in local.map(::syncKey).distinct()) {
-                val (animation, artist) = key
-                // No Ugoira (or Illusts) folder yet only means Drive has nothing of that kind.
-                val branch = branches[animation] ?: shaftBranch(shaft, animation)?.let { branch(drive, account, it) }
-                    ?.also { branches[animation] = it }
-                if (branch == null) {
-                    remote[key] = emptyList()
-                    continue
-                }
-                mutable.update { it.copy(progress = "Comparando ${remote.size + 1} artistas") }
-                remote[key] = branch.loose.map { RemoteImage(branch.root.id, it) } +
-                    branch.artists[artist].orEmpty().flatMap { folder ->
-                        everything(drive, account, folder.id).files.filter { !it.folder }
-                            .map { RemoteImage(folder.id, it) }
+            val keys = local.map(::syncKey).distinct()
+            val branches = mutableMapOf<Boolean, Branch?>()
+            for (animation in keys.map { it.first }.distinct()) {
+                branches[animation] = shaftBranch(shaft, animation)?.let { branch(drive, account, it) }
+            }
+            var done = 0
+            val gate = Semaphore(6)
+            val remote = coroutineScope {
+                keys.map { key ->
+                    async {
+                        val (animation, artist) = key
+                        // No Ugoira (or Illusts) folder yet only means Drive has nothing of that kind.
+                        val images = branches[animation]?.let { branch ->
+                            branch.loose.map { RemoteImage(branch.root.id, it) } +
+                                branch.artists[artist].orEmpty().flatMap { folder ->
+                                    gate.withPermit { everything(drive, account, folder.id) }.files
+                                        .filter { !it.folder }.map { RemoteImage(folder.id, it) }
+                                }
+                        }.orEmpty()
+                        val read = ++done
+                        mutable.update { it.copy(progress = "Comparando $read de ${keys.size} artistas") }
+                        key to images
                     }
+                }.awaitAll().toMap()
             }
             val plan = withContext(Dispatchers.IO) {
                 planDriveSync(account, local, remote) { file ->

@@ -40,6 +40,20 @@ test('native Drive browses the actual root, named searches and shared drives', a
   assert.equal((await drive.children({ view: 'drives' })).files[0].mimeType, folderType);
 });
 
+test('screens read pages of 100; folder lookups and whole-folder readers ask for 1000', async () => {
+  const sizes = [];
+  const drive = mobileDrive('fixture-token', async url => {
+    const path = new URL(url);
+    if (path.pathname.endsWith('/files/root')) return Response.json(root);
+    sizes.push(path.searchParams.get('pageSize'));
+    return Response.json({ files: [] });
+  });
+  await drive.children();
+  await drive.children({ kind: 'folder' });
+  await drive.children({ bulk: '1' });
+  assert.deepEqual(sizes, ['100', '1000', '1000']);
+});
+
 function organization(original, collision = false, target = stills) {
   const destination = { ...artist, parents: [target.id] };
   const writes = [];
