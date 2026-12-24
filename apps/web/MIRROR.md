@@ -54,7 +54,7 @@ a portfolio subdomain later — serve an exact copy.
   key with read permissions. Set the public numeric Danbooru ID of the same account in the Pages variable
   `RHEA_IRIS_DANBOORU_USER_ID` and pass it as `danbooruUserId`. This lets the client identify itself in
   the `User-Agent` as requested by the [Danbooru API documentation](https://danbooru.donmai.us/wiki_pages/help:api).
-  The handler sends the ID and HTTP Basic authentication only on Danbooru JSON search requests for that subject.
+  The handler sends the ID and HTTP Basic authentication only on JSON requests to danbooru.donmai.us (searches, posts, tags and wiki pages) for that subject.
   To enable the optional Danbooru
   favorite checkbox, pass `danbooruFavorites: env.RHEA_IRIS_DANBOORU_FAVORITES` as a host secret containing JSON with
   `sub` (the verified owner subject), `username`, and `apiKey` (a Danbooru key permitted to create favorites). Favoriting

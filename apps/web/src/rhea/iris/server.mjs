@@ -89,6 +89,7 @@ function refusal(response, url, requestHeaders) {
   const error = new IrisError(403, 'A fonte recusou o acesso a este conteúdo. (' + host + ', HTTP ' + response.status +
     (challenge ? ', desafio de acesso confirmado pela fonte' : ', pode exigir login ou permissão') + '.)' + action);
   if (source.origin === booruMedia && challenge) error.code = 'danbooru_media_challenge';
+  error.anonymousDanbooru = source.origin === danbooru && !requestHeaders?.Authorization;
   return error;
 }
 
@@ -478,9 +479,9 @@ async function streamImage(response, signal, check, background = false) {
   return { body, length: known ? declared : null };
 }
 
-function lookup(target, signal, sauceKey) {
+function lookup(target, signal, sauceKey, account, accountId) {
   return identifyOnline(target, {
-    readJson: url => providerJson(url, signal), readText: url => providerText(url, signal),
+    readJson: sourceReader(signal, account, accountId), readText: url => providerText(url, signal),
     sendJson: (url, form) => providerJson(url, signal, form), sendText: (url, form) => providerText(url, signal, form),
     sauceKey: typeof sauceKey === 'string' && /^[a-f0-9]{40}$/i.test(sauceKey) ? sauceKey : '',
   });
@@ -494,6 +495,25 @@ function danbooruAccount(config, sub) {
         /^[a-z0-9_-]{16,128}$/i.test(account.apiKey ?? '')) return account;
   } catch { /* Invalid bindings leave the provider account disconnected. */ }
   return null;
+}
+
+// Says which part of the stored key was not accepted, never its value.
+function danbooruSetupProblem(config, sub) {
+  if (danbooruAccount(config, sub)) return '';
+  if (typeof config !== 'string' || !config) return 'O segredo RHEA_IRIS_DANBOORU_READ não existe nesta publicação.';
+  let account;
+  try { account = JSON.parse(config); } catch { /* Reported below. */ }
+  if (!account || typeof account !== 'object') {
+    return 'RHEA_IRIS_DANBOORU_READ precisa ser um JSON com "sub", "username" e "apiKey", não apenas a chave.';
+  }
+  if (account.sub !== sub) return 'O "sub" de RHEA_IRIS_DANBOORU_READ não é o desta conta conectada.';
+  return 'O "username" ou o "apiKey" de RHEA_IRIS_DANBOORU_READ está em formato inválido.';
+}
+
+// Danbooru's JSON API gets the owner's key; every other source is read anonymously.
+function sourceReader(signal, account, accountId) {
+  return url => providerJson(url, signal, undefined, account && new URL(url).origin === danbooru
+    ? { ...danbooruAuth(account), 'User-Agent': danbooruAgent(accountId) } : undefined);
 }
 
 const danbooruAuth = account => ({ Authorization: 'Basic ' + btoa(account.username + ':' + account.apiKey) });
@@ -624,7 +644,8 @@ export async function irisRequest(request, {
       const blob = await readBytes(new Response(request.body, { headers: request.headers }), 768 * 1024, request.signal);
       const head = new Uint8Array(await blob.slice(0, 3).arrayBuffer());
       if (head[0] !== 0xff || head[1] !== 0xd8 || head[2] !== 0xff) throw new IrisError(415, 'A miniatura não é uma imagem JPEG.');
-      return json(await lookup({ blob }, request.signal, sauceKey));
+      return json(await lookup({ blob }, request.signal, sauceKey,
+        danbooruAccount(danbooruRead, sub), danbooruUserId));
     }
     const body = await readBytes(new Response(request.body, { headers: request.headers }), 10 * 1024, request.signal);
     let data;
@@ -703,11 +724,13 @@ export async function irisRequest(request, {
       const item = await verify(key, sub, data.token);
       const file = webUrl(item?.file);
       if (!file) throw new IrisError(403, 'A seleção expirou. Analise o endereço novamente.');
-      return json(await lookup({ url: file.href }, request.signal, sauceKey));
+      return json(await lookup({ url: file.href }, request.signal, sauceKey,
+        danbooruAccount(danbooruRead, sub), danbooruUserId));
     }
     if (data?.mode === 'names') {
       if (typeof data.term !== 'string') throw new IrisError(400, 'Digite um nome.');
-      return json({ term: data.term, matches: await otherNames(data.term, { readJson: url => providerJson(url, request.signal) }) });
+      const readJson = sourceReader(request.signal, danbooruAccount(danbooruRead, sub), danbooruUserId);
+      return json({ term: data.term, matches: await otherNames(data.term, { readJson }) });
     }
     if (data?.mode !== 'scan') throw new IrisError(400, 'Operação inválida.');
     const page = webUrl(data.url);
@@ -784,7 +807,10 @@ export async function irisRequest(request, {
     return json({ ...result, items, omissions, hiddenKeys, filtered: (result.filtered ?? 0) + hiddenKeys.length,
       canFavoriteAtSource: Boolean(account && page.origin === danbooru && !gallery) });
   } catch (error) {
-    if (error instanceof IrisError) return json({ error: error.message, code: error.code }, error.status);
+    if (error instanceof IrisError) {
+      const problem = error.anonymousDanbooru ? danbooruSetupProblem(danbooruRead, sub) : '';
+      return json({ error: problem ? error.message + ' ' + problem : error.message, code: error.code }, error.status);
+    }
     if (error instanceof RangeError) return json({ error: 'O conteúdo ultrapassou o limite de tamanho da Íris.' }, 413);
     return json({ error: 'A Íris não conseguiu concluir a leitura da fonte.' }, 502);
   }
