@@ -11,7 +11,7 @@ class DriveSyncTest {
             local("d", "d.jpg", 20), local("e", "taken.jpg", 30), local("f", "f.gif", 10))
         val hashes = mapOf("a" to "x".repeat(32), "b" to "y".repeat(32), "c" to "z".repeat(32),
             "d" to "z".repeat(32), "e" to "w".repeat(32), "f" to "x".repeat(32))
-        val remote = mapOf((false to "42") to listOf(
+        val remote = mapOf<Pair<Boolean, String?>, List<RemoteImage>>((false to "42") to listOf(
             RemoteImage("folder", DriveItem("r1", "Renamed on Drive.jpg", "image/jpeg", "1", 10, "x".repeat(32))),
             RemoteImage("folder", DriveItem("r2", "taken.jpg", "image/jpeg", "1", 99, "q".repeat(32))),
         ))
