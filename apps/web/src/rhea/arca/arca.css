@@ -82,3 +82,10 @@
   100% { transform: translateY(-1.3rem) rotateY(150deg); }
 }
 @media (prefers-reduced-motion: reduce) { .padlock-scene { animation: none; transform: rotateX(-8deg) rotateY(-20deg); } }
+
+/* Quick notes: a field on top and small cards below, two or more per row where they fit. */
+.arca-notes { display: grid; gap: .6rem; margin-block: 1rem; }
+.arca-notes h2 { margin: 0; font-size: 1.25rem; }
+.arca-main .arca-notes textarea { font-family: var(--font-ui); }
+.arca-notes ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); gap: .6rem; margin: 0; padding: 0; list-style: none; }
+.arca-notes li { display: grid; align-content: start; gap: .4rem; min-inline-size: 0; }
