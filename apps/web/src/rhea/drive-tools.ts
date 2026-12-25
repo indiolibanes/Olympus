@@ -1,9 +1,17 @@
 export async function requestDrive(url: string, options?: RequestInit): Promise<Response> {
+  const send = () => fetch(url, {
+    ...options, headers: { Accept: 'application/json', ...options?.headers }, redirect: 'manual', cache: 'no-store',
+  });
   let response: Response;
   try {
-    response = await fetch(url, {
-      ...options, headers: { Accept: 'application/json', ...options?.headers }, redirect: 'manual', cache: 'no-store',
-    });
+    response = await send();
+    // Cloudflare can answer a burst of first requests with a bare 503. Reads are safe to ask once more;
+    // a 503 that carries JSON is the API's own answer and is shown as it is.
+    if (response.status === 503 && (options?.method ?? 'GET') === 'GET' && !options?.signal?.aborted &&
+        !response.headers.get('Content-Type')?.includes('json')) {
+      await new Promise(resolve => setTimeout(resolve, 800));
+      response = await send();
+    }
   } catch {
     throw new Error('Não foi possível alcançar a API do Olympus. Confira a conexão ou entre novamente no Olympus.');
   }
