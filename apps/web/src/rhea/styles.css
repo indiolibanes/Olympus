@@ -314,3 +314,11 @@ main > .intro { margin-block-start: clamp(.8rem, 2.5vw, 1.5rem); }
 #cloud-items .rhea-controls { margin-block-start: .25rem; }
 #assistente .assistant-advanced,
 #assistente .assistant-advanced > summary { background: transparent; }
+
+/* /olympus workspace header: give the title, lede, action and greeting room. */
+main > .intro .intro-mark { margin-block: .75rem 1.25rem; }
+main > .intro h1 { margin-block: 0 1rem; }
+main > .intro .intro-copy > p { margin-block: 0 1.5rem; }
+main > .intro .intro-greeting { gap: .85rem; padding-block-start: 1.75rem; }
+main > .intro .intro-greeting button { margin-block-start: .25rem; }
+main > .intro + * { margin-block-start: 1.5rem; }

@@ -146,3 +146,27 @@
 @media (max-width: 30rem) {
   .welcome .home-marks { gap: .35rem; margin-block: 1rem 1.5rem; }
 }
+
+/* More breathing room: nothing sits flush against its neighbour. */
+.welcome .home-mark-olympus { margin-block: .5rem 1.5rem; }
+.welcome .intro h1 { margin-block: 0 1.25rem; }
+.welcome .home-marks { gap: 1.5rem; margin-block: 1.5rem 2.5rem; }
+.welcome .home-marks li { gap: .75rem; }
+.welcome .intro-copy > p + p { margin-block-start: 1.25rem; }
+.welcome .home-actions { gap: 1rem 1.5rem; margin-block: 2rem 1.5rem; }
+.welcome .home-modules,
+.welcome .home-principles { gap: 1.5rem; margin-block-start: 4rem; }
+.welcome .home-footer { margin-block-start: 4rem; }
+.welcome .home-principle-list { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+.welcome .home-module-grid,
+.welcome .home-principle-list { gap: 1.25rem; }
+.welcome .home-module-grid > li { padding: 1.25rem 1.4rem; }
+.welcome .home-principle-list li { padding: 1.25rem 1.5rem; }
+.welcome .home-assistants { gap: 1rem 1.5rem; margin-block-start: 1.5rem; }
+@media (max-width: 30rem) {
+  .welcome .home-marks { gap: .5rem; margin-block: 1.25rem 2rem; }
+  .welcome .home-modules,
+  .welcome .home-principles,
+  .welcome .home-footer { margin-block-start: 3rem; }
+}
+
