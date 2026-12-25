@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { folderType } from '../src/rhea/drive-files.mjs';
-import { assetLimit, assetPlan } from '../src/rhea/mcp/asset-upload.mjs';
+import { assetLimit, assetPlan, bufferedImportLimit, fetchImport } from '../src/rhea/mcp/asset-upload.mjs';
 import { driveLinks } from '../src/rhea/mcp/drive-link.mjs';
 import { privateMcp } from '../src/rhea/mcp/private.mjs';
 import { fetchGateway } from '../src/rhea/mcp/rhea-mcp.mjs';
@@ -276,4 +276,34 @@ test('a ChatGPT file reference is read only from an allowed host and deduplicate
   }
   world.drive.downloads.set(address, () => new Response(null, { status: 302, headers: { Location: 'https://evil.rhea.test/x' } }));
   assert.match((await save(address)).content[0].text, /did not return the file/);
+});
+
+
+test('unknown-length imports are bounded while 64 MiB known-length imports stay streamed', async () => {
+  const address = 'https://files.oaiusercontent.com/asset';
+  const hosts = ['.oaiusercontent.com'];
+  const makeBody = size => {
+    let remaining = size;
+    const chunk = new Uint8Array(1024 * 1024);
+    return new ReadableStream({ pull(controller) {
+      if (!remaining) { controller.close(); return; }
+      const n = Math.min(remaining, chunk.length);
+      controller.enqueue(chunk.subarray(0, n));
+      remaining -= n;
+    } });
+  };
+  const bounded = await fetchImport(address, hosts, async () => new Response(makeBody(bufferedImportLimit)));
+  assert.equal(bounded.size, bufferedImportLimit);
+  assert.equal(bounded.body.byteLength, bufferedImportLimit);
+  await assert.rejects(fetchImport(address, hosts, async () => new Response(makeBody(bufferedImportLimit + 1))),
+    error => error.status === 413 && /16 MiB/.test(error.message));
+  const streamed = await fetchImport(address, hosts, async () => new Response(makeBody(assetLimit), {
+    headers: { 'Content-Length': String(assetLimit) },
+  }));
+  assert.equal(streamed.size, assetLimit);
+  assert.ok(streamed.body instanceof ReadableStream);
+  await streamed.body.cancel();
+  await assert.rejects(fetchImport(address, hosts, async () => new Response(makeBody(1), {
+    headers: { 'Content-Length': String(assetLimit + 1) },
+  })), error => error.status === 413);
 });

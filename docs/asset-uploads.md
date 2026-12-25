@@ -19,7 +19,7 @@ Identical content already in the destination folder is reported as `ALREADY_STOR
 day is stored again, in that day's folder. The only file the gateway moves to the trash is one it has just uploaded,
 when the stored size or checksum does not match, or when it duplicates a file already there.
 
-Files are limited to 64 MiB.
+Files are limited to 64 MiB for upload links and streamed file references with a trustworthy uncompressed `Content-Length`. File references without that header (or with content encoding) are limited to 16 MiB to avoid exceeding the Worker memory limit. Use a single-use upload link for larger files without a known length.
 
 ## Two transports
 

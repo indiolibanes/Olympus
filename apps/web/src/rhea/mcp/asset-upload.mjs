@@ -9,6 +9,8 @@ import { driveLinks, durableId } from './drive-link.mjs';
 import { digest, json, random, secretValue, timestamp } from './security.mjs';
 
 export const assetLimit = 64 * 1024 ** 2;
+// The Worker cannot safely hold multiple full-size copies of an unknown-length import.
+export const bufferedImportLimit = 16 * 1024 ** 2;
 export const ticketLifetime = 600;
 const api = 'https://www.googleapis.com/drive/v3';
 const assetsFolder = 'Assets';
@@ -167,18 +169,25 @@ export async function fetchImport(address, hosts, fetcher) {
     if (declared > assetLimit) { await cancel(response.body); throw tooLarge(); }
     return { size: declared, body: response.body, type };
   }
-  const chunks = [];
+  // Without a trustworthy size, keep a single bounded buffer rather than copying chunks
+  // through Blob and arrayBuffer (which can exceed the Worker memory limit).
+  const buffer = new Uint8Array(bufferedImportLimit);
   let total = 0;
   const reader = response.body.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.length;
-    if (total > assetLimit) { await reader.cancel(); throw tooLarge(); }
-    chunks.push(value);
-  }
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value.length > bufferedImportLimit - total) {
+        await reader.cancel();
+        throw refuse(413, 'File references without an uncompressed Content-Length are limited to 16 MiB. Use the upload link for files up to 64 MiB.');
+      }
+      buffer.set(value, total);
+      total += value.length;
+    }
+  } finally { reader.releaseLock(); }
   if (!total) throw refuse(400, 'The file is empty.');
-  return { size: total, body: new Uint8Array(await new Blob(chunks).arrayBuffer()), type };
+  return { size: total, body: buffer.subarray(0, total), type };
 }
 
 export function uploadTickets(cfg) {
