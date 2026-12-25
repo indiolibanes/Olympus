@@ -16,6 +16,10 @@ RHEA_MCP_APPROVAL_ORIGIN = "https://workspace.example.com"
 # RHEA_MCP_ASSET_TIMEZONE = "America/Sao_Paulo"
 # RHEA_MCP_IMPORT_HOSTS = ".oaiusercontent.com"
 
+# Optional illustration previews (docs/illustration-previews.md): set RHEA_FULL_DRIVE=true and
+# RHEA_FULL_DRIVE_OWNER_SUB here, and RHEA_FULL_DRIVE_CLIENT_ID / RHEA_FULL_DRIVE_CLIENT_SECRET as Worker
+# secrets, with the same values the Pages project uses. Apply 0009_illustration_previews.sql first.
+
 # Hyperion is opt-in: set RHEA_MCP_EXTERNAL_READ=true only after isolated staging review.
 # Its separate approval and read-only credential records belong in Worker secrets,
 # as specified in docs/mcp-external-read.md. Do not copy them into Pages or source.

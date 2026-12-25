@@ -1,6 +1,7 @@
 import { admission } from './admission.mjs';
 import { assetTool, assetTools, receiveUpload, uploadTickets } from './asset-upload.mjs';
 import { externalRead } from './external-read.mjs';
+import { illustrationAccess } from './illustrations.mjs';
 import { DriveError } from '../drive-files.mjs';
 import { driveLinks, durableId } from './drive-link.mjs';
 import { organizationTools, organizeTool } from './organize.mjs';
@@ -173,7 +174,8 @@ async function mcp(request, cfg, db, fetcher, env) {
   const uploads = canUpload ? assetTools(client) : [];
   const extension = externalRead(env, cfg, grant, fetcher);
   const scopedTools = canOrganize ? [...readTools, ...organizationTools, ...uploads] : canPropose ? [...readTools, ...writeTools] : readTools;
-  const tools = [...scopedTools, ...(extension?.tools ?? [])];
+  const library = await illustrationAccess(env, cfg, grant, fetcher);
+  const tools = [...scopedTools, ...(extension?.tools ?? []), ...(library?.tools ?? [])];
   if (call.method === 'tools/list') return rpc(call.id, { tools: tools.map(item => ({ ...item, name: cfg.names.publicTool(item.name) })) });
   if (call.method !== 'tools/call') return rpcError(call.id, -32601, 'Method not found');
   const internalName = cfg.names.internalTool(call.params?.name);
@@ -192,9 +194,10 @@ async function mcp(request, cfg, db, fetcher, env) {
   await Promise.all([db.audit({ ...audit, result: 'started' }), db.activity(grant.id, timestamp())]);
   try {
     const external = extension?.tools.some(item => item.name === tool.name);
-    const token = external ? null : linkId ? (await driveLinks(cfg, fetcher)?.session(grant.actor, grant.account, linkId))?.session?.token :
+    const illustrations = library?.tools.some(item => item.name === tool.name);
+    const token = external || illustrations ? null : linkId ? (await driveLinks(cfg, fetcher)?.session(grant.actor, grant.account, linkId))?.session?.token :
       await decryptGoogle(cfg.secret, grant.google, grant.actor, grant.account);
-    if (!external && !token) throw new DriveError(401, 'Reconnect the Google Drive account.');
+    if (!external && !illustrations && !token) throw new DriveError(401, 'Reconnect the Google Drive account.');
     const upload = uploads.some(item => item.name === tool.name);
     const permit = async () => {
       const active = await db.access(auth[1]);
@@ -202,6 +205,15 @@ async function mcp(request, cfg, db, fetcher, env) {
         throw new DriveError(403, 'The grant was revoked.');
       }
     };
+    if (illustrations) {
+      const found = await library.call(tool.name, args);
+      if (!await db.access(auth[1])) throw new DriveError(403, 'The grant was revoked.');
+      await db.audit({ ...audit, result: 'succeeded' });
+      // An image goes only in the content list: some clients drop it when structured content is also present.
+      if (found.image) return rpc(call.id, { content: [found.image, { type: 'text', text: JSON.stringify(shield(found.info)) }] });
+      const listing = shield(found);
+      return rpc(call.id, { structuredContent: listing, content: [{ type: 'text', text: JSON.stringify(listing) }] });
+    }
     const result = external ? await extension.call(tool.name, args) :
       upload ? await assetTool(tool.name, args, { cfg, grant, token, fetcher, permit }) : tool.name === 'rhea_wallpaper_pack' ?
       { url: wallpaperLink(cfg.approval, args), next: 'Open the link, check the choices and download the ZIP.' } : tool.annotations.readOnlyHint ? await readTool(tool.name, args, token, fetcher) : canOrganize ?
@@ -217,6 +229,10 @@ async function mcp(request, cfg, db, fetcher, env) {
   } catch (error) {
     const status = error?.status;
     const publicError = error?.code === 'asset_refused' ? error.message :
+      tool.name.startsWith('iris_') && status === 401 ? 'Reconnect the full Drive in Olympus (Meu Drive) and retry.' :
+      tool.name.startsWith('iris_') && status === 415 ? error.message :
+      tool.name.startsWith('iris_') && status === 409 ? 'The Illusts library could not be identified in this Drive.' :
+      tool.name.startsWith('iris_') && (status === 403 || status === 404) ? 'This item is not available in the Illusts library.' :
       hyperion && status === 401 ? 'Reconnect the separately approved Hyperion read-only Google Drive connection.' :
       hyperion && (status === 403 || status === 404) ? 'The resource is unavailable to the separately authorized Hyperion account.' :
       hyperion && status === 429 ? 'Google Drive rate limit. Retry the Hyperion request shortly.' :
