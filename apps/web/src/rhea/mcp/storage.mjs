@@ -79,6 +79,7 @@ export function storage(config) {
     return config.names.validScope(scope) &&
       (scope !== config.names.readPropose || client?.propose) &&
       (scope !== config.names.readOrganize || client?.organize) &&
+      (scope !== config.names.organizeUpload || client?.upload) &&
       await policy.permits(grant.actor, grant.client, scope, Boolean(durableId(grant.google))) && await validLink(grant);
   }
 
@@ -225,6 +226,12 @@ export function storage(config) {
     return Boolean(row && row.scope.split(' ').includes(scope) && await allowedGrant(row));
   }
 
+  async function grantById(id) {
+    const row = await first('SELECT * FROM oauth_grants WHERE id=? AND resource=? AND revoked IS NULL AND expires>?',
+      id, config.resource, timestamp());
+    return row && config.clients.has(row.client) && await allowedGrant(row) ? row : null;
+  }
+
   const activity = (id, time) => run('UPDATE oauth_grants SET last_activity=? WHERE id=?', time, id);
   const events = actor => all('SELECT client,action,result,created FROM rhea_audit WHERE actor=? ORDER BY created DESC LIMIT 20', actor);
 
@@ -249,5 +256,5 @@ export function storage(config) {
     ]);
   }
 
-  return { rate, request, pending, approve, authorizationCode, renew, access, revokeToken, revokeActor, renameActor, disconnectActor, revokeAll, grants, grantActive, activity, events, audit, cleanup };
+  return { rate, request, pending, approve, authorizationCode, renew, access, revokeToken, revokeActor, renameActor, disconnectActor, revokeAll, grants, grantActive, grantById, activity, events, audit, cleanup };
 }

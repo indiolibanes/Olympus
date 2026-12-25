@@ -58,12 +58,16 @@ function accessPolicy(raw, tenantOnly) {
 // Scopes and tool names are stored and published under one namespace. A deployment that already issued
 // `relay:*` grants keeps that contract with RHEA_MCP_NAMESPACE=relay; internal code only sees `rhea_*`.
 export function names(namespace = 'rhea') {
-  const scope = { read: namespace + ':read', propose: namespace + ':propose', organize: namespace + ':organize' };
+  const scope = { read: namespace + ':read', propose: namespace + ':propose', organize: namespace + ':organize',
+    upload: namespace + ':upload' };
   const readPropose = scope.read + ' ' + scope.propose;
   const readOrganize = scope.read + ' ' + scope.organize;
-  const validScope = value => value === scope.read || value === readPropose || value === readOrganize;
-  return { namespace, scope, readPropose, readOrganize, validScope,
-    withinScope: (value, granted) => validScope(granted) && (value === granted || value === scope.read),
+  // Upload creates new files, so it is its own consent on top of organization.
+  const organizeUpload = readOrganize + ' ' + scope.upload;
+  const validScope = value => [scope.read, readPropose, readOrganize, organizeUpload].includes(value);
+  return { namespace, scope, readPropose, readOrganize, organizeUpload, validScope,
+    withinScope: (value, granted) => validScope(granted) && (value === granted || value === scope.read ||
+      (granted === organizeUpload && value === readOrganize)),
     publicTool: name => name.startsWith('hyperion_') ? name : namespace + name.slice(4),
     internalTool: name => {
       if (typeof name !== 'string') return null;
@@ -92,7 +96,8 @@ export function configuration(env) {
           (item.secretHash != null && !secretValue(item.secretHash))) return null;
       clients.set(id, { label: item.label, redirects: item.redirects, secretHash: item.secretHash,
         provider: ['gpt', 'claude', 'gemini', 'antigravity'].includes(item.provider) ? item.provider : null,
-        propose: item.propose === true, organize: item.organize === true, loopbackPort: item.loopbackPort === true });
+        propose: item.propose === true, organize: item.organize === true,
+        upload: item.upload === true && item.organize === true, loopbackPort: item.loopbackPort === true });
     }
     const namespace = env.RHEA_MCP_NAMESPACE ?? 'rhea';
     if (!['rhea', 'relay'].includes(namespace)) return null;
@@ -103,7 +108,13 @@ export function configuration(env) {
       /^[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId) &&
       typeof clientSecret === 'string' && clientSecret && !/\s/.test(clientSecret)
       ? { clientId, clientSecret } : null;
-    return { origin, approval, resource: origin + '/mcp', clients, names: names(namespace), secret: env.RHEA_MCP_KEY, db: env.RHEA_MCP_DB, google, persistent, policy: accessPolicy(env.RHEA_MCP_ACCESS_POLICY, env.RHEA_MCP_TENANT_ONLY === 'true') };
+    const upload = [...clients.values()].some(client => client.upload);
+    const importHosts = (env.RHEA_MCP_IMPORT_HOSTS ?? '.oaiusercontent.com').split(',').map(host => host.trim().toLowerCase())
+      .filter(host => /^\.?[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host));
+    let assetTimeZone = env.RHEA_MCP_ASSET_TIMEZONE ?? 'America/Sao_Paulo';
+    try { new Intl.DateTimeFormat('en-CA', { timeZone: assetTimeZone }); }
+    catch { assetTimeZone = 'America/Sao_Paulo'; }
+    return { origin, approval, resource: origin + '/mcp', clients, upload, importHosts, assetTimeZone, names: names(namespace), secret: env.RHEA_MCP_KEY, db: env.RHEA_MCP_DB, google, persistent, policy: accessPolicy(env.RHEA_MCP_ACCESS_POLICY, env.RHEA_MCP_TENANT_ONLY === 'true') };
   } catch { return null; }
 }
 

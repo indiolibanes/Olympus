@@ -44,6 +44,7 @@ interface Consent {
   redirectPath?: string;
   canOrganize?: boolean;
   canPropose?: boolean;
+  canUpload?: boolean;
   scope?: string;
 }
 
@@ -81,6 +82,7 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
   const deny = byId<HTMLButtonElement>('mcp-deny');
   const allowPropose = byId<HTMLButtonElement>('mcp-allow-propose');
   const allowOrganize = byId<HTMLButtonElement>('mcp-allow-organize');
+  const allowUpload = byId<HTMLButtonElement>('mcp-allow-upload');
   const provision = byId<HTMLFormElement>('mcp-provision');
   const clientSelect = byId<HTMLSelectElement>('mcp-client');
   const inviteCode = byId<HTMLOutputElement>('mcp-invite-code');
@@ -112,7 +114,7 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
   const events: Partial<Record<string, string>> = { oauth_user_review: 'Consentimento', oauth_revoke: 'Revogação', oauth_revoke_all: 'Revogação da conta',
     oauth_revoke_global: 'Revogação da instância', oauth_refresh_replay: 'Reutilização de token de renovação',
     invite_created: 'Convite criado', invite_redeemed: 'Convite aceito', invite_revoked: 'Convite revogado' };
-  const outcomes: Partial<Record<string, string>> = { approved: 'aprovado', approved_organization: 'organização aprovada', denied: 'recusado',
+  const outcomes: Partial<Record<string, string>> = { approved: 'aprovado', approved_organization: 'organização aprovada', approved_upload: 'envio aprovado', denied: 'recusado',
     revoked: 'revogado', started: 'iniciado', succeeded: 'concluído', partially_completed: 'conclusão parcial',
     refused_or_failed: 'recusado ou interrompido' };
 
@@ -204,6 +206,7 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
   function updateProvider() {
     const selected = grants?.filter(item => item.active && item.provider === provider.value) ?? [];
     state.textContent = !grants ? 'A autorização MCP pelo Olympus ainda está indisponível.' : !selected.length ? 'Sem autorização MCP nesta sessão.' :
+      selected.some(item => hasScope(item, 'upload')) ? 'MCP autorizado · leitura, organização e envio até revogação.' :
       selected.some(item => hasScope(item, 'organize')) ? 'MCP autorizado · leitura e organização até revogação.' :
       selected.some(item => hasScope(item, 'propose')) ? 'MCP autorizado · leitura e propostas sujeitas à sua confirmação.' :
         'MCP autorizado · somente leitura.';
@@ -292,7 +295,7 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
   function setReviewControls() {
     const ready = pending !== null && !deciding;
     approve.disabled = !ready || !pending?.account;
-    allowPropose.disabled = allowOrganize.disabled = deny.disabled = !ready;
+    allowPropose.disabled = allowOrganize.disabled = allowUpload.disabled = deny.disabled = !ready;
   }
 
   function clearRequest() {
@@ -396,7 +399,7 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
         heading.textContent = displayName();
         const details = document.createElement('p');
         details.className = 'meta';
-        const permissions = hasScope(grant, 'organize') ? 'Leitura e organização' : hasScope(grant, 'propose') ?
+        const permissions = hasScope(grant, 'upload') ? 'Leitura, organização e envio' : hasScope(grant, 'organize') ? 'Leitura e organização' : hasScope(grant, 'propose') ?
           'Leitura e propostas' : hasScope(grant, 'read') ? 'Somente leitura' : 'Permissões indisponíveis';
         details.textContent = [permissions,
           grant.active ? (grant.persistent ? 'Drive conectado' : 'Até ' + date(grant.expires)) : 'Inativa',
@@ -478,6 +481,7 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
         setReviewControls();
         allowOrganize.hidden = !pending.canOrganize;
         allowPropose.hidden = !pending.canPropose;
+        allowUpload.hidden = !pending.canUpload;
         const legacyPropose = legacy && String(pending.scope ?? '').split(' ').some(scope => /^(rhea|relay):propose$/.test(scope));
         approve.textContent = legacyPropose ? 'Autorizar leitura e propostas' : 'Autorizar leitura';
         if (displayedRequest !== id) {
@@ -488,6 +492,7 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
           (pending.canPropose || legacyPropose ? ' e propor alterações para sua aprovação' : '') +
           (pending.account ? ' na conta ' + pending.account + '.' : '. Conecte sua conta na seção Google Drive.') +
           (pending.canOrganize ? ' Se permitir organização, o conector também poderá criar pastas e mover arquivos dentro da raiz até você revogar.' : '') +
+          (pending.canUpload ? ' Se permitir o envio, ele também poderá gravar arquivos novos na pasta Assets, sem substituir os existentes.' : '') +
           ' O Hyperion, para leitura do Drive inteiro, exige uma autorização separada. Autorize somente se você acabou de iniciar esta conexão na conta desejada. O Olympus exibe o rótulo que você informou e não verifica a conta do assistente.';
       } catch (error) {
         if (current !== revision || id !== requestId) return;
@@ -514,14 +519,15 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
     }
   }
 
-  for (const [control, accepted, organize, propose] of [[approve, true], [allowOrganize, true, true], [allowPropose, true, false, true], [deny, false]] as const) {
+  for (const [control, accepted, organize, propose, upload] of [[approve, true], [allowOrganize, true, true], [allowPropose, true, false, true],
+    [allowUpload, true, false, false, true], [deny, false]] as const) {
     control.addEventListener('click', async () => {
       if (!id || !pending || deciding) return;
       const { proof } = pending;
       deciding = true;
       setReviewControls();
       try {
-        const result = await json<{ callback: string }>('mcp-approve', body({ id, accepted, organize, propose, proof }));
+        const result = await json<{ callback: string }>('mcp-approve', body({ id, accepted, organize, propose, upload, proof }));
         clearRequest();
         location.assign(result.callback);
       } catch (error) {

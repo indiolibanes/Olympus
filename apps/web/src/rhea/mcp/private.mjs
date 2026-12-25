@@ -22,16 +22,17 @@ export function privateMcp(env, origin) {
     if (!client || !cfg.names.validScope(pending.scope) || !await access.permits(actor, pending.client)) return null;
     const canOrganize = Boolean(access.listed(actor) && cfg.google && session?.linkId && client.organize);
     const canPropose = access.listed(actor) && client.propose && pending.scope === cfg.names.readPropose;
+    const canUpload = canOrganize && client.upload;
     const callback = new URL(pending.redirect);
     return { id, client: client.label, label: pending.label, redirectOrigin: callback.origin,
-      redirectPath: callback.pathname, canOrganize, canPropose,
+      redirectPath: callback.pathname, canOrganize, canPropose, canUpload,
       account: access.listed(actor) || session?.linkId ? session?.name ?? null : null,
       proof: await proofFor(cfg, id, actor, session, nonce) };
   }
 
   async function approve(input, actor, session, nonce) {
-    const { id, accepted, proof, organize, propose } = input ?? {};
-    if (typeof accepted !== 'boolean' || !comparable(proof) || organize === true && propose === true) return null;
+    const { id, accepted, proof, organize, propose, upload } = input ?? {};
+    if (typeof accepted !== 'boolean' || !comparable(proof) || [organize, propose, upload].filter(value => value === true).length > 1) return null;
     const pending = await db.pending(id, actor, nonce);
     const client = cfg.clients.get(pending?.client);
     if (!client || !cfg.names.validScope(pending.scope) || !acceptsRedirect(client, pending.redirect) || !await access.permits(actor, pending.client) ||
@@ -39,13 +40,14 @@ export function privateMcp(env, origin) {
     if (accepted && (!session?.token || typeof session.account !== 'string' || session.exp <= timestamp() + 30 ||
         (!access.listed(actor) && !session.linkId))) return { reconnect: true };
     if (organize === true && (!cfg.google || !session?.linkId || !client.organize)) return null;
+    if (upload === true && (!cfg.google || !session?.linkId || !client.upload)) return null;
     if (propose === true && (!client.propose || pending.scope !== cfg.names.readPropose)) return null;
-    const approvedScope = organize === true ? cfg.names.readOrganize :
+    const approvedScope = upload === true ? cfg.names.organizeUpload : organize === true ? cfg.names.readOrganize :
       propose === true ? cfg.names.readPropose : cfg.names.scope.read;
     if (accepted && !await access.permits(actor, pending.client, approvedScope, Boolean(session?.linkId))) return null;
     const result = await db.approve(id, actor, session, accepted, approvedScope, nonce);
     if (result) await db.audit({ actor: await actorTag(actor), client: result.client,
-      action: 'oauth_user_review', result: !accepted ? 'denied' : organize === true ? 'approved_organization' : 'approved' });
+      action: 'oauth_user_review', result: !accepted ? 'denied' : upload === true ? 'approved_upload' : organize === true ? 'approved_organization' : 'approved' });
     return result ? { callback: result.callback } : null;
   }
 
