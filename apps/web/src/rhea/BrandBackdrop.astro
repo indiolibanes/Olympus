@@ -1,24 +1,59 @@
 ---
 // Decorative backdrop for the Olympus home pages: the animated marks of the
-// tools that already have one. Add a file name to `tools` when another one is ready.
+// tools appear at random places, stay a while and fade away. Add an entry to
+// `tools` when another tool gets its animated mark.
 import MotionMark from "./MotionMark.astro";
-const tools = ["iris"];
-const slots = ["a", "b", "c", "d"];
+const tools = [
+  { animated: "/rhea-ui/brands/iris-animated.svg", still: "/rhea-ui/brands/iris.svg" },
+  { animated: "/rhea-ui/brands/rhea-animated.svg", still: "/rhea-ui/rhea-icon.svg" },
+  { animated: "/rhea-ui/brands/arca-animated.svg", still: "/rhea-ui/brands/arca.svg" },
+  { animated: "/rhea-ui/brands/cloud-animated.svg", still: "/rhea-ui/brands/cloud.svg" },
+  { animated: "/rhea-ui/brands/scrinium-animated.svg", still: "/rhea-ui/brands/scrinium.svg" },
+];
 ---
 <div class="brand-backdrop" aria-hidden="true">
-  {tools.map((tool, index) => (
-    <div class={`backdrop-mark backdrop-${slots[index % slots.length]}`}>
-      <MotionMark src={`/rhea-ui/brands/${tool}-animated.svg`} still={`/rhea-ui/brands/${tool}.svg`} width={480} />
+  {tools.map((tool) => (
+    <div class="backdrop-mark">
+      <MotionMark src={tool.animated} still={tool.still} width={480} />
     </div>
   ))}
 </div>
 <style>
   .brand-backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-  .backdrop-mark { position: absolute; inline-size: min(70vmin, 40rem); aspect-ratio: 1; opacity: .2; filter: saturate(.9); }
+  .backdrop-mark {
+    position: absolute; inset-inline-start: var(--bx, 70%); inset-block-start: var(--by, 60%);
+    inline-size: var(--bs, 40vmin); aspect-ratio: 1; opacity: 0;
+    transition: opacity var(--bf, 3s) ease-in-out;
+  }
+  .backdrop-mark.on { opacity: var(--bo, .2); }
   .backdrop-mark :global(img) { inline-size: 100%; block-size: 100%; display: block; }
-  .backdrop-a { inset-block-end: -12vmin; inset-inline-end: -10vmin; }
-  .backdrop-b { inset-block-start: -14vmin; inset-inline-start: -12vmin; }
-  .backdrop-c { inset-block-start: 38vh; inset-inline-start: -16vmin; }
-  .backdrop-d { inset-block-start: 8vh; inset-inline-end: -14vmin; }
-  @media (max-width: 40rem) { .backdrop-mark { opacity: .14; } }
+  /* Reduced motion: no wandering; one still mark rests in a corner. */
+  @media (prefers-reduced-motion: reduce) {
+    .backdrop-mark { transition: none; }
+    .backdrop-mark:first-child { opacity: .14; inline-size: min(70vmin, 40rem); }
+  }
 </style>
+<script>
+  const marks = document.querySelectorAll<HTMLElement>('.backdrop-mark');
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const between = (low: number, high: number) => low + Math.random() * (high - low);
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  async function wander(mark: HTMLElement) {
+    await wait(between(0, 6000));
+    while (!calm.matches) {
+      // A new random place, size and pace for every appearance.
+      const fade = between(2200, 4200);
+      mark.style.setProperty('--bx', `${between(-8, 82).toFixed(1)}%`);
+      mark.style.setProperty('--by', `${between(-8, 74).toFixed(1)}%`);
+      mark.style.setProperty('--bs', `${between(30, 58).toFixed(1)}vmin`);
+      mark.style.setProperty('--bo', between(0.14, 0.24).toFixed(2));
+      mark.style.setProperty('--bf', `${Math.round(fade)}ms`);
+      await wait(60);
+      mark.classList.add('on');
+      await wait(fade + between(2500, 7000));
+      mark.classList.remove('on');
+      await wait(fade + between(1500, 7000));
+    }
+  }
+  if (!calm.matches) marks.forEach((mark) => { void wander(mark); });
+</script>
