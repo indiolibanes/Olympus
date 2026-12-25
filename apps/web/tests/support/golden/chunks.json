@@ -18,6 +18,12 @@
       "brotli": 38034,
       "sha256": "11c5c8544fe6e0b13c2e1e25e2be1ad89f0ed150db7bcd1d44110ee1ed1e4362"
     },
+    "/_astro/BrandBackdrop.IghvIqzb.css": {
+      "bytes": 678,
+      "gzip": 328,
+      "brotli": 264,
+      "sha256": "14424eb83f2007234635dea8a9a3e56e781bc7ce8c06f965c40aca3aa63608a2"
+    },
     "/_astro/CloudListing.Bgky6V2L.js": {
       "bytes": 2246,
       "gzip": 961,
@@ -36,11 +42,11 @@
       "brotli": 4035,
       "sha256": "17bfa4b919249b7268fb68340f3a80b60518975b4f92015cf18d19517fe83056"
     },
-    "/_astro/HomeModules.Bd5F33JB.css": {
-      "bytes": 2640,
-      "gzip": 861,
-      "brotli": 732,
-      "sha256": "f38af3e10a1fb5fae4717f6e99abe1d797f98aec7b43b00c417082cd2fcad5f2"
+    "/_astro/HomeModules.BFy2LVKH.css": {
+      "bytes": 3244,
+      "gzip": 991,
+      "brotli": 844,
+      "sha256": "141224a5b9c6896ebade180a25a8cf4c336acac6f9e5070389043b8a6d815ddc"
     },
     "/_astro/InDevelopment.astro_astro_type_script_index_0_lang.CkC6ad3m.js": {
       "bytes": 501,
@@ -588,7 +594,8 @@
       "/_astro/index.astro_astro_type_script_index_0_lang.BkzMm2fq.js",
       "/_astro/MotionMark.DfKpURXn.css",
       "/_astro/host.DNrjoHoJ.css",
-      "/_astro/HomeModules.Bd5F33JB.css"
+      "/_astro/HomeModules.BFy2LVKH.css",
+      "/_astro/BrandBackdrop.IghvIqzb.css"
     ],
     "/olympus/acervo/": [
       "/rhea-ui/settings.js",
@@ -621,6 +628,7 @@
       "/_astro/lamps.DAOAp01B.css",
       "/_astro/explorer.DRqY6bJK.css",
       "/_astro/_..DTaAmDiG.css",
+      "/_astro/BrandBackdrop.IghvIqzb.css",
       "/_astro/OperationsCenter.astro_astro_type_script_index_0_lang.DpD-lZMq.js",
       "/_astro/ActivityLog.astro_astro_type_script_index_0_lang.C_ujW5A2.js",
       "/_astro/_...preview_.astro_astro_type_script_index_1_lang.DUWVgJrU.js"
@@ -662,6 +670,7 @@
       "/_astro/lamps.DAOAp01B.css",
       "/_astro/explorer.DRqY6bJK.css",
       "/_astro/_..DTaAmDiG.css",
+      "/_astro/BrandBackdrop.IghvIqzb.css",
       "/_astro/OperationsCenter.astro_astro_type_script_index_0_lang.DpD-lZMq.js",
       "/_astro/ActivityLog.astro_astro_type_script_index_0_lang.C_ujW5A2.js",
       "/_astro/_...preview_.astro_astro_type_script_index_1_lang.DUWVgJrU.js"
@@ -730,7 +739,7 @@
       "/_astro/index.astro_astro_type_script_index_0_lang.CruDlONF.js",
       "/_astro/host.DNrjoHoJ.css",
       "/_astro/lamps.DAOAp01B.css",
-      "/_astro/HomeModules.Bd5F33JB.css",
+      "/_astro/HomeModules.BFy2LVKH.css",
       "/_astro/MotionMark.DfKpURXn.css"
     ],
     "/olympus/scrinium/": [
