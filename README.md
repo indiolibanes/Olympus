@@ -307,7 +307,7 @@ See the [MCP gateway security contract](docs/mcp-gateway.md), [Library MCP propo
 
 <p align="center"><strong>Olympus</strong> · <strong>Rhea</strong> · <strong>Íris</strong></p>
 
-Olympus is the platform; Rhea, the lamp face below, remains its mascot. Íris is the visual discovery module. The marks are described in the [visual identity guide](docs/brand/IDENTITY.md).
+The Olympus mark above is animated: a wave of light runs down the summit, a spark circles the ring and the antenna signals upward (static under reduced motion). Olympus is the platform; Rhea, the lamp face below, remains its mascot. Íris is the visual discovery module. The marks are described in the [visual identity guide](docs/brand/IDENTITY.md).
 
 Rhea is the face of the project, and she is not drawn: she is **lit**. A disc of small lamps sits inside a gold ring with one opening at the top. The lamps suggest two eyes and a smile; three more lamps above the opening form her antenna. The ring represents the dedicated workspace folder and its authorized entrance.
 

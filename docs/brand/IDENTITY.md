@@ -4,6 +4,10 @@
 
 Olympus is the platform name; Rhea, the lamp face below, stays as its mascot. The Olympus mark reuses the same lamp disc and open gold ring, with the lamps forming a three-peak summit. Files: [mark](olympus-mark.svg), [animated mark](olympus-mark-animated.svg), [icon](olympus-icon.svg), [wordmark](olympus-wordmark.svg), [banner](olympus-banner.svg).
 
+The animated mark is easy to see at any size: a wave of light runs down the summit lamps from the peak, a bright spark circles the gold ring, a soft halo breathes with the wave, and the three antenna lamps signal upward. Under `prefers-reduced-motion` every animation stops. `docs/brand/olympus-mark-animated.svg` and `apps/web/public/rhea-ui/olympus-mark-animated.svg` must stay identical.
+
+The Olympus homes (`/` and `/olympus`) also show the animated marks of the tools that already have one as a faint decorative backdrop (`BrandBackdrop.astro`; today only Íris). To add another, append its file name to `tools` in that component.
+
 ## Rhea, the mascot
 
 RHEA's mark is a disc of lamps inside an open gold ring. The lamps form eyes

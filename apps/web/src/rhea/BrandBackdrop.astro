@@ -1,0 +1,24 @@
+---
+// Decorative backdrop for the Olympus home pages: the animated marks of the
+// tools that already have one. Add a file name to `tools` when another one is ready.
+import MotionMark from "./MotionMark.astro";
+const tools = ["iris"];
+const slots = ["a", "b", "c", "d"];
+---
+<div class="brand-backdrop" aria-hidden="true">
+  {tools.map((tool, index) => (
+    <div class={`backdrop-mark backdrop-${slots[index % slots.length]}`}>
+      <MotionMark src={`/rhea-ui/brands/${tool}-animated.svg`} still={`/rhea-ui/brands/${tool}.svg`} width={480} />
+    </div>
+  ))}
+</div>
+<style>
+  .brand-backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+  .backdrop-mark { position: absolute; inline-size: min(70vmin, 40rem); aspect-ratio: 1; opacity: .2; filter: saturate(.9); }
+  .backdrop-mark :global(img) { inline-size: 100%; block-size: 100%; display: block; }
+  .backdrop-a { inset-block-end: -12vmin; inset-inline-end: -10vmin; }
+  .backdrop-b { inset-block-start: -14vmin; inset-inline-start: -12vmin; }
+  .backdrop-c { inset-block-start: 38vh; inset-inline-start: -16vmin; }
+  .backdrop-d { inset-block-start: 8vh; inset-inline-end: -14vmin; }
+  @media (max-width: 40rem) { .backdrop-mark { opacity: .14; } }
+</style>
