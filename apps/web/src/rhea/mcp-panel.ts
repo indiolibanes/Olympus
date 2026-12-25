@@ -12,6 +12,7 @@ interface Grant {
   label?: string | null;
   active?: boolean;
   persistent?: boolean;
+  previews?: boolean;
   expires: number;
   lastActivity?: number | null;
 }
@@ -113,7 +114,8 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
   const item = (text: string) => Object.assign(document.createElement('li'), { textContent: text });
   const events: Partial<Record<string, string>> = { oauth_user_review: 'Consentimento', oauth_revoke: 'Revogação', oauth_revoke_all: 'Revogação da conta',
     oauth_revoke_global: 'Revogação da instância', oauth_refresh_replay: 'Reutilização de token de renovação',
-    invite_created: 'Convite criado', invite_redeemed: 'Convite aceito', invite_revoked: 'Convite revogado' };
+    invite_created: 'Convite criado', invite_redeemed: 'Convite aceito', invite_revoked: 'Convite revogado',
+    preview_allowed: 'Ilustrações liberadas', preview_removed: 'Ilustrações bloqueadas' };
   const outcomes: Partial<Record<string, string>> = { approved: 'aprovado', approved_organization: 'organização aprovada', approved_upload: 'envio aprovado', denied: 'recusado',
     revoked: 'revogado', started: 'iniciado', succeeded: 'concluído', partially_completed: 'conclusão parcial',
     refused_or_failed: 'recusado ou interrompido' };
@@ -401,7 +403,7 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
         details.className = 'meta';
         const permissions = hasScope(grant, 'upload') ? 'Leitura, organização e envio' : hasScope(grant, 'organize') ? 'Leitura e organização' : hasScope(grant, 'propose') ?
           'Leitura e propostas' : hasScope(grant, 'read') ? 'Somente leitura' : 'Permissões indisponíveis';
-        details.textContent = [permissions,
+        details.textContent = [permissions, grant.previews ? 'Vê as ilustrações' : null,
           grant.active ? (grant.persistent ? 'Drive conectado' : 'Até ' + date(grant.expires)) : 'Inativa',
           grant.lastActivity ? 'Última atividade: ' + date(grant.lastActivity) : null].filter(Boolean).join(' · ');
         const form = document.createElement('form');
@@ -463,6 +465,23 @@ export function mountMcpPanel({ host, json, request }: AssistantServices) {
           catch (error) { notice.textContent = messageOf(error); revoke.disabled = false; }
         });
         actions.append(rename, revoke);
+        if (grant.previews !== undefined && grant.active && grant.persistent) {
+          const view = document.createElement('button');
+          view.type = 'button';
+          view.className = 'editorial-action';
+          view.textContent = grant.previews ? 'Bloquear ilustrações' : 'Permitir ver ilustrações';
+          view.setAttribute('aria-label', view.textContent + ' em ' + displayName());
+          view.addEventListener('click', async () => {
+            if (!grant.previews && !window.confirm('Permitir que ' + displayName() +
+              ' liste a pasta Illusts e veja cópias reduzidas das imagens? Os originais não são enviados.')) return;
+            view.disabled = true;
+            try {
+              await json('mcp-previews', body({ id: grant.id, allowed: !grant.previews }));
+              await refresh(grant.previews ? 'Acesso às ilustrações bloqueado.' : 'Ilustrações liberadas. Atualize as ferramentas no assistente.');
+            } catch (error) { notice.textContent = messageOf(error); view.disabled = false; }
+          });
+          actions.append(view);
+        }
         row.append(heading, details, actions, form);
         group(providerName).append(row);
       }

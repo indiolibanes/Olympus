@@ -1,6 +1,8 @@
 import { admission } from './admission.mjs';
 import { DriveError } from '../drive-files.mjs';
 import { durableId } from './drive-link.mjs';
+import { previewGrants, setPreviewGrant } from './illustrations.mjs';
+import { mobileDriveConfiguration } from './full-drive-config.mjs';
 import { proposals } from './proposals.mjs';
 import { acceptsRedirect, configuration, digest, proofDigest, secretValue, timestamp } from './security.mjs';
 import { instanceAudit, storage } from './storage.mjs';
@@ -63,6 +65,16 @@ export function privateMcp(env, origin) {
     return Boolean(await db.renameActor(id, actor, name || null));
   }
 
+  // Looking through Illusts uses the owner's full Drive, so only the private owner can switch it on.
+  const previewOwner = actor => cfg.policy.mode === 'private' && access.owner(actor) && Boolean(mobileDriveConfiguration(env, actor));
+
+  async function previews(id, actor, allowed) {
+    if (!previewOwner(actor) || typeof allowed !== 'boolean' || !(await db.grants(actor)).some(grant => grant.id === id)) return null;
+    await setPreviewGrant(cfg.db, actor, id, allowed);
+    await db.audit({ actor: await actorTag(actor), client: '', action: allowed ? 'preview_allowed' : 'preview_removed', result: 'succeeded' });
+    return { allowed };
+  }
+
   async function state(actor) {
     const clients = [];
     for (const [id, client] of cfg.clients) {
@@ -74,6 +86,7 @@ export function privateMcp(env, origin) {
     const link = cfg.google ? await cfg.db.prepare(`SELECT link_id, sealed IS NOT NULL AS connected,
       EXISTS(SELECT 1 FROM rhea_drive_links other WHERE other.account=l.account AND other.actor<>l.actor AND other.sealed IS NOT NULL)
       AS duplicate_account FROM rhea_drive_links l WHERE actor=?`).bind(actor).first() : null;
+    const viewing = previewOwner(actor) ? await previewGrants(cfg.db, actor) : null;
     return {
       mode: cfg.policy.mode, configured: cfg.policy.configured, owner, clients, subject: actor,
       namespace: cfg.names.namespace,
@@ -87,6 +100,7 @@ export function privateMcp(env, origin) {
       grants: (await db.grants(actor)).map(({ id, client, scope, expires, google, label, last_activity, active }) => ({
         id, client: clientLabel(client) ?? 'Olympus', provider: cfg.clients.get(client)?.provider, scope, expires, label,
         lastActivity: last_activity, active, persistent: Boolean(durableId(google)),
+        ...(viewing ? { previews: viewing.has(id) } : {}),
       })),
     };
   }
@@ -127,5 +141,5 @@ export function privateMcp(env, origin) {
     return null;
   }
 
-  return { endpoint: cfg.resource, review, approve, revoke, rename, revokeAll, start, invite, state, proposals: proposals(cfg) };
+  return { endpoint: cfg.resource, review, approve, revoke, rename, revokeAll, start, invite, state, previews, proposals: proposals(cfg) };
 }
