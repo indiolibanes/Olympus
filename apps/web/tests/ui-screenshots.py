@@ -228,6 +228,47 @@ def enter(s, path, state):
     return 'body'
 
 
+def freeze_motion_marks(page):
+    """Freeze only the screenshot's decorative layers, not the motion preference."""
+    page.evaluate("""async () => {
+        // The page clock is already paused. Its randomly scheduled backdrop can
+        // still have different positions, opacity and visible marks at entry.
+        // Capture one representative, fixed composition with all other marks off.
+        for (const [index, mark] of [...document.querySelectorAll('.brand-backdrop .backdrop-mark')].entries()) {
+            mark.style.setProperty('--bx', '70%')
+            mark.style.setProperty('--by', '60%')
+            mark.style.setProperty('--bs', '40vmin')
+            mark.style.setProperty('--bo', '.2')
+            mark.style.setProperty('--bf', '0ms')
+            mark.classList.toggle('on', index === 0)
+        }
+
+        // SVG images run on separate timelines: pausing JS/CSS of the host page
+        // does not pause their own CSS. MotionMark exposes the intended still
+        // artwork as a picture source. Select it for capture only, retaining
+        // layout, dimensions, alternative text and the no-preference media query.
+        const pictures = [...document.querySelectorAll('picture')].filter(picture =>
+            picture.querySelector('img[src$="-animated.svg"]'))
+        for (const picture of pictures) {
+            const source = picture.querySelector('source[media="(prefers-reduced-motion: reduce)"]')
+            if (!source?.srcset) throw new Error('MotionMark is missing its static artwork')
+            source.media = 'all'
+        }
+    }""")
+    # A separate browser task lets picture selection settle before decoding.
+    page.evaluate("""async () => {
+        const pictures = [...document.querySelectorAll('picture')].filter(picture =>
+            picture.querySelector('img[src$="-animated.svg"]'))
+        await Promise.all(pictures.map(async picture => {
+            const source = picture.querySelector('source[media="all"]')
+            const image = picture.querySelector('img')
+            await image.decode()
+            if (image.currentSrc !== new URL(source.srcset, document.baseURI).href)
+                throw new Error('MotionMark did not select the static artwork')
+        }))
+    }""")
+
+
 def capture(h, demo, vp, path, state, tone, name, out):
     api = fixture(path, state, demo)
     mocks = {mega.ENDPOINT+'?': mega.Gateway()} if path == '/olympus/mega' else {}
@@ -238,7 +279,15 @@ def capture(h, demo, vp, path, state, tone, name, out):
         if tone != 'floresta':
             p.add_init_script(f"localStorage.setItem('rhea.appearance.v2', JSON.stringify({{tone:'{tone}'}}))")
         if state == 'no-preference':
-            # Start paused and sample before the first randomized blink or glance.
+            # Seed page-owned randomness before navigation, then keep a fixed
+            # fake-clock sample. Real app behavior is unchanged outside this context.
+            p.add_init_script("""(() => {
+                let seed = 0x1a2b3c4d
+                Math.random = () => {
+                    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+                    return seed / 4294967296
+                }
+            })()""")
             p.clock.pause_at(CLOCK + timedelta(seconds=1))
             assert p.evaluate("matchMedia('(prefers-reduced-motion: no-preference)').matches")
         if state == 'contrast':
@@ -263,6 +312,7 @@ def capture(h, demo, vp, path, state, tone, name, out):
             }""")
         if state == "no-preference":
             p.clock.run_for(900)
+            freeze_motion_marks(p)
         prepare_capture(p, selector, paused=state == "no-preference")
         # The desktop long Iris state has a newly scrolled transfer layer. Chromium
         # can return a partially painted first tile; consume one fixed compositor
