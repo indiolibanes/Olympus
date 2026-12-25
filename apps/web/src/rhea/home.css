@@ -130,3 +130,19 @@
 @keyframes home-rise { from { opacity: 0; transform: translateY(1.25rem) scale(.85); } }
 @keyframes home-float { 50% { transform: translateY(-.4rem); } }
 @media (prefers-reduced-motion: reduce) { .home-marks li { animation: none; } }
+
+/* Olympus home: one vertical rhythm and a centred, symmetric composition. */
+.welcome .home-mark-olympus { margin-block: .25rem 1rem; }
+.welcome .intro h1 { margin-block: 0 .5rem; }
+.welcome .home-marks { gap: 1rem; margin-block: 1.25rem 1.75rem; }
+.welcome .home-marks li { gap: .5rem; }
+.welcome .intro-copy > p { margin-block: 0; }
+.welcome .intro-copy > p + p { margin-block-start: .85rem; }
+.welcome .home-lede { margin-inline: auto; }
+.welcome .home-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem 1rem; margin-block: 1.5rem 1rem; }
+.welcome .home-modules,
+.welcome .home-principles,
+.welcome .home-footer { margin-block-start: 3rem; }
+@media (max-width: 30rem) {
+  .welcome .home-marks { gap: .35rem; margin-block: 1rem 1.5rem; }
+}
