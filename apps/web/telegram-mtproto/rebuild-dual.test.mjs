@@ -69,6 +69,12 @@ async function world(t, { current = 206, selected = 37, requests = 120, backupCo
         }
         return { updates: [{ className: 'UpdateMessageID', randomId: query.randomId, id }] };
       }
+      if (query instanceof Api.messages.DeleteTopicHistory) {
+        assert.equal(query.peer.channelId.toString(), '11111');
+        delete names[query.topMsgId];
+        store[query.topMsgId]?.splice(0);
+        return { offset: 0 };
+      }
       if (query instanceof Api.messages.EditForumTopic) {
         const id = query.peer.channelId.toString() === '22222' ? 18 : query.topicId;
         if (query.title !== undefined) {
@@ -95,7 +101,8 @@ async function world(t, { current = 206, selected = 37, requests = 120, backupCo
         const [id] = query.topics;
         const backup = query.peer.channelId.toString() === '22222';
         const key = backup ? 18 : id;
-        return { topics: [{ className: 'ForumTopic', id, closed: Boolean(closed[key]), title: backup ? names[18] : names[id] }] };
+        const title = backup ? names[18] : names[id];
+        return { topics: title === undefined ? [] : [{ className: 'ForumTopic', id, closed: Boolean(closed[key]), title }] };
       }
       if (query instanceof Api.messages.GetReplies) {
         reads.count++;
@@ -1679,6 +1686,30 @@ test('clears a topic only after comparing it with the backup again, and leaves t
   assert.equal(w.store[18].length, 4);
   assert.equal((await w.call('topicclearpreview', { topicId: 9 })).reason, 'empty');
   assert.equal((await w.call('topicclear', { approval: fresh.approval, confirm: true })).reason, 'changed');
+});
+
+test('removes the older topic and drops [NEW] only when the corrected topic has every file', async t => {
+  const w = await rebuiltWorld(t);
+  // The first publication of the corrected topic is the original's first file.
+  const held = w.store[9].shift();
+  const incomplete = await w.call('topicclearpreview', { topicId: 8 });
+  assert.equal(incomplete.reason, 'not_corrected');
+  assert.equal(incomplete.missingCount, 1);
+  w.store[9].unshift(held);
+
+  const preview = await w.call('topicclearpreview', { topicId: 8 });
+  assert.equal(preview.state, 'rebuild_clear_preview');
+  assert.deepEqual([preview.title, preview.corrected, preview.promote], ['Letter K', { id: 9, title: 'Letter K [NEW]' }, true]);
+  assert.deepEqual(await w.call('topicclear', { approval: preview.approval, confirm: true }),
+    { state: 'rebuild_clear_done', deleted: preview.total, total: preview.total, promoted: true });
+  assert.equal(w.names[8], undefined);
+  assert.equal(w.names[9], 'Letter K');
+  assert.equal(w.store[9].length, 4);
+  assert.equal(w.store[18].length, 4);
+  // The corrected topic keeps working as the letter's reconstruction under its new name.
+  const again = await w.call('topicclearpreview', { topicId: 9 });
+  assert.equal(again.state, 'rebuild_clear_preview');
+  assert.equal(again.corrected, undefined);
 });
 
 test('refuses to clear a topic whose file has no backup copy', async t => {

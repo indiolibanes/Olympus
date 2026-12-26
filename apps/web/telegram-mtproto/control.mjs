@@ -182,16 +182,19 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
     const topicId = preview ? input.topicId : approved.topicId;
     return withClient(saved, async client => {
       const topic = await client.libraryTopic({ topicId,
-        backupTopicFor: async letter => (await completedLetter(config, letter))?.selection.backupTopicId });
+        rebuiltFor: async letter => (await completedLetter(config, letter))?.selection });
       if (topic.blocked) return blocked(topic.blocked);
-      const plan = clearPlan(topic.posts, topic.copies);
+      const plan = clearPlan(topic.posts, topic.copies, topic.replacement);
       const total = plan.ids.length;
-      if (!total) return blocked('empty');
-      if (plan.missing.length) return blocked('uncopied', { missingCount: plan.missing.length, missing: plan.missing.slice(0, 10) });
+      if (!total && !topic.promotable) return blocked('empty');
+      for (const [reason, names] of [['uncopied', plan.missing], ['not_corrected', plan.absent]]) {
+        if (names.length) return blocked(reason, { missingCount: names.length, missing: names.slice(0, 10) });
+      }
       if (preview) {
         const approval = randomBytes(32).toString('base64url');
         clearApproval = { approval, topicId, evidence: plan.evidence, expires: now() + 5 * 60_000 };
-        return { state: 'rebuild_clear_preview', approval, topicId, letter: topic.letter, title: topic.title, total, files: plan.files };
+        return { state: 'rebuild_clear_preview', approval, topicId, letter: topic.letter, title: topic.title, total, files: plan.files,
+          ...(topic.corrected && { corrected: topic.corrected, promote: topic.promotable }) };
       }
       if (plan.evidence !== approved.evidence) return blocked('changed');
       let deleted = 0;
@@ -205,7 +208,11 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
           return { state: 'rebuild_clear_partial', deleted, total };
         }
       }
-      return { state: 'rebuild_clear_done', deleted, total };
+      if (!topic.promotable) return { state: 'rebuild_clear_done', deleted, total };
+      let promoted = false;
+      try { promoted = await topic.promote(); }
+      catch (error) { console.warn('[rhea-telegram] topic promotion was not confirmed', { code: error?.errorMessage }); }
+      return { state: 'rebuild_clear_done', deleted, total, promoted };
     }, { deadline: rebuildDeadline });
   }
 

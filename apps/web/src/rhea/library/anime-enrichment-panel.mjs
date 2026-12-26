@@ -10,7 +10,8 @@ import { rebuildIntakeScan, rebuildLetterPageLimit, rebuildLimit } from './organ
 import { forumLetters, forumPageSize, letterTopicTitle } from './forum-contract.mjs';
 import { discoveredRebuildPair } from './destination-check.mjs';
 import { privateMessageLink, titleSortKey } from './catalog.mjs';
-import { forumEnrichmentSnapshot, forumReadMessage, readSourcePage, referenceStatus, rememberSeriesTopic } from './forum-panel.mjs';
+import { forumEnrichmentSnapshot, forumReadMessage, readSourcePage, referenceStatus, rememberSeriesTopic,
+  seriesLibrarySnapshot } from './forum-panel.mjs';
 import { organizationPublication } from './organization-panel.mjs';
 import { mirrorLimit } from './mirror-contract.mjs';
 import { formatSize } from './sizes.mjs';
@@ -24,6 +25,7 @@ import { episodeCoverage, episodeCoverageLines } from './episode-coverage.mjs';
 import { appendEpisodeAudit } from './episode-audit-view.mjs';
 import { filterWorks, linkPublications, renderFigures, renderOperation, watchOperation } from './operation-view.mjs';
 import { apiPath } from '../host.mjs';
+import { verifyRebuiltTopic } from './topic-verification.mjs';
 
 const root = document.querySelector('[data-rhea-telegram-library]');
 const get = id => root.querySelector('#enrich-' + id);
@@ -1104,18 +1106,46 @@ const clearReasons = {
   backup_missing: 'O tópico de backup desta letra não foi encontrado. Nada será apagado.',
   history: 'O histórico não pôde ser lido por completo. Nada será apagado.',
   empty: 'Esta aba já está vazia.',
-  changed: 'A aba ou o backup mudou desde a conferência. Confira novamente.',
+  changed: 'A aba, o backup ou o tópico corrigido mudou desde a conferência. Confira novamente.',
+  replacement_missing: 'O tópico corrigido desta letra não foi encontrado. Nada será apagado.',
 };
 
 function clearMessage(result) {
   if (result.state === 'rate_limited') { recordTelegramWait(result); return telegramWaitMessage(); }
-  if (result.state === 'rebuild_clear_done') return result.deleted + ' publicações apagadas.';
+  if (result.state === 'rebuild_clear_done') return result.deleted + ' publicações apagadas.' + (result.promoted === true ?
+    ' A aba antiga foi removida e o tópico corrigido perdeu o "[NEW]".' : result.promoted === false ?
+    ' A troca de nome não foi confirmada. Confira as abas desta letra no Telegram.' : '');
   if (result.state === 'rebuild_clear_partial') return result.deleted + ' de ' + result.total +
     ' exclusões confirmadas. Confira a aba antes de tentar novamente.';
   if (result.reason === 'uncopied') return result.missingCount + ' publicações não têm cópia no backup, por exemplo: ' +
     result.missing.slice(0, 3).join('; ') + '. Nada foi apagado.';
+  if (result.reason === 'not_corrected') return result.missingCount + ' arquivos não estão no tópico corrigido, por exemplo: ' +
+    result.missing.slice(0, 3).join('; ') + '. Nada foi apagado.';
   return clearReasons[result.reason] ?? (result.state === 'busy' ?
     'Há uma operação em andamento. Aguarde e tente novamente.' : 'Resultado indisponível. Confira a aba.');
+}
+
+const clearIssues = {
+  name: 'sem o nome do Markdown',
+  order: 'fora de ordem',
+  cover: 'sem capa',
+  letter: 'de outra letra',
+};
+
+// The older topic is only removed when the one that replaces it is completely right. Answers the reason it is
+// not, in the words shown to the person, or nothing.
+async function correctedTopicProblem({ letter, corrected }) {
+  const { channelId, reference } = seriesLibrarySnapshot();
+  if (!channelId || !reference) return 'O Markdown de referência ainda não foi carregado. Toque em Atualizar Markdown e confira de novo.';
+  const read = await inLane(() => readCurrentLetter({ channelId, current: { id: corrected.id } }, new AbortController().signal,
+    page => { clearStatus.textContent = 'Lendo o tópico corrigido: ' + page.posts.length + ' publicações…'; }));
+  if (read.state === 'rate_limited') return telegramWaitMessage();
+  if (!read.complete) return 'O tópico corrigido não pôde ser lido por completo.';
+  const { ok, files, issues } = verifyRebuiltTopic({ letter, posts: read.posts, reference });
+  if (ok) return;
+  if (!files) return 'O tópico corrigido não tem arquivos.';
+  return 'O tópico corrigido ainda não está 100%: ' + Object.entries(issues).filter(([, list]) => list.length)
+    .map(([kind, list]) => list.length + ' ' + clearIssues[kind] + ' (' + list.slice(0, 3).join('; ') + ')').join(' · ') + '.';
 }
 
 get('clear-form').addEventListener('submit', async event => {
@@ -1130,9 +1160,19 @@ get('clear-form').addEventListener('submit', async event => {
       clearStatus.textContent = clearMessage(result);
       return;
     }
+    const problem = result.corrected && await correctedTopicProblem(result);
+    if (problem) {
+      clearStatus.textContent = problem + ' Nada será apagado.';
+      return;
+    }
     clearApproval = result.approval;
+    const corrected = result.corrected && '“' + result.corrected.title + '” · nº ' + result.corrected.id;
     get('clear-summary').textContent = result.title + ' · nº ' + result.topicId + ': ' + result.total +
-      ' publicações (' + result.files + (result.files === 1 ? ' arquivo' : ' arquivos') + '), todas com cópia no backup. A exclusão é definitiva; o backup não é alterado.';
+      ' publicações (' + result.files + (result.files === 1 ? ' arquivo' : ' arquivos') + '), todas com cópia no backup' +
+      (corrected ? '. Os arquivos também estão em ' + corrected + ', com nomes, ordem e capas conferidos' : '') +
+      (result.promote ? '. Esta aba será removida, junto com abas vazias de mesmo nome, e o tópico corrigido passa a se chamar “' +
+        letterTopicTitle(result.letter) + '”' : '') + '. A exclusão é definitiva; o backup não é alterado.';
+    get('clear-submit').textContent = result.promote ? 'Apagar e renomear' : 'Apagar publicações';
     clearStatus.textContent = '';
     clearDialog.showModal();
   } catch {

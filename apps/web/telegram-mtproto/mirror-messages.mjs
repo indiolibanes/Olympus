@@ -624,6 +624,10 @@ export async function openMirror(config, privateChat, peerFor, invoke, download)
     if (hosting) {
       if (side === 'destination' && actualTitle !== hosting.title) reject('topic_name');
     } else if (rebuild) {
+      // A corrected topic that took over "Letter X" is still the recorded one: checks, audits, a later repair
+      // and the cleanup of its sources accept either name.
+      const promoted = (recordedAudit || config.audit || config.cleanup) && (side === 'local' || side === 'previous') &&
+        alphabeticDestination(rebuild.letter, [{ ...entry, title: originalTitle, closed: false }]).state === 'found';
       // With a backup, `local` is the [NEW] topic in the titular group and `destination` is the backup's Letter topic.
       const replacesCurrent = (side === 'local' || (side === 'destination' && !dual)) && !rebuild.useCurrentTopic;
       const role = replacesCurrent || side === 'previous' ? 'replacement' : 'letter';
@@ -633,7 +637,7 @@ export async function openMirror(config, privateChat, peerFor, invoke, download)
       const valid = repairDestination ? actualTitle === draftTitle || repairPublished ||
         (previous?.archived && actualTitle === previous.originalTitle) :
         alphabeticDestination(rebuild.letter, [{ ...entry, title: originalTitle, closed: false }], undefined, role).state === 'found';
-      if (side !== 'intake' && !valid) {
+      if (side !== 'intake' && !valid && !promoted) {
         reject('topic_name');
       }
     } else if (organization) {

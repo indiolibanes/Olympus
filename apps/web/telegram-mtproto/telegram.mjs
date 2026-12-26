@@ -40,7 +40,7 @@ const peerErrors = new Set(['CHANNEL_PRIVATE', 'CHANNEL_INVALID', 'INVITE_HASH_I
   'CHAT_ADMIN_REQUIRED', 'CHAT_WRITE_FORBIDDEN', 'USER_BANNED_IN_CHANNEL']);
 const sessionErrors = new Set(['AUTH_KEY_UNREGISTERED', 'SESSION_REVOKED', 'SESSION_EXPIRED', 'AUTH_KEY_DUPLICATED']);
 const writeMethods = new Set(['messages.SendMedia', 'messages.SendMultiMedia', 'messages.SendMessage', 'messages.ForwardMessages', 'messages.EditMessage',
-  'messages.CreateForumTopic', 'messages.EditForumTopic', 'channels.DeleteMessages', 'upload.SaveFilePart', 'upload.SaveBigFilePart']);
+  'messages.CreateForumTopic', 'messages.EditForumTopic', 'messages.DeleteTopicHistory', 'channels.DeleteMessages', 'upload.SaveFilePart', 'upload.SaveBigFilePart']);
 
 // With keepAliveMs, one authorized connection serves consecutive operations instead of reconnecting for each
 // request, and the owner check and the invite resolution (messages.CheckChatInvite, which Telegram rate-limits
@@ -274,10 +274,10 @@ export function telegramClient(config, makeClient = (session, options) =>
             }
             return result;
           },
-          async libraryTopic({ topicId, backupTopicFor }) {
+          async libraryTopic({ topicId, rebuiltFor }) {
             if (!config.forum || !config.backupForum || !await isOwner()) return { blocked: 'unavailable' };
             return libraryTopic({ invoke, privateChat, peerFor: channel => new Api.InputPeerChannel({ channelId: channel.id,
-              accessHash: channel.accessHash }), forum: config.forum, backupForum: config.backupForum, topicId, backupTopicFor });
+              accessHash: channel.accessHash }), forum: config.forum, backupForum: config.backupForum, topicId, rebuiltFor });
           },
           async ensureLetterDestination({ letter, target, repairOfTopicId }) {
             const backup = target === 'backup';

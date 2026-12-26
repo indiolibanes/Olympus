@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { filenameReference } from '../src/rhea/library/forum-names.mjs';
+import { verifyRebuiltTopic } from '../src/rhea/library/topic-verification.mjs';
+
+const reference = filenameReference(`## S
+
+### Sample Story
+
+[Alpha] Sample Story - 01 [BD].mkv
+[Alpha] Sample Story - 02 [BD].mkv
+
+### Sleepy Days
+
+[Beta] Sleepy Days - 01.mkv
+`);
+const cover = (id, title) => ({ id, kind: 'cover', filename: '', caption: title });
+const file = (id, filename, caption = filename) => ({ id, kind: 'document', filename, caption });
+const good = [
+  cover(1, 'Sample Story'),
+  file(2, '[Alpha] Sample Story - 01 [BD].mkv'),
+  file(3, 'Alpha_Sample_Story_-_02_BD.mkv', '[Alpha] Sample Story - 02 [BD].mkv'),
+  cover(4, 'Sleepy Days'),
+  file(5, '[Beta] Sleepy Days - 01.mkv'),
+];
+const check = posts => verifyRebuiltTopic({ letter: 'S', posts, reference });
+
+test('accepts a topic with the Markdown names, episodes in order and every cover', () => {
+  const result = check(good);
+  assert.deepEqual(result.issues, { name: [], order: [], cover: [], letter: [] });
+  assert.equal(result.ok, true);
+  assert.equal(result.files, 3);
+});
+
+test('reports a flattened name that no caption corrects', () => {
+  const posts = good.map(post => post.id === 3 ? { ...post, caption: '' } : post);
+  const result = check(posts);
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.issues.name, ['Alpha_Sample_Story_-_02_BD.mkv']);
+});
+
+test('reports episodes out of order and a work split by another', () => {
+  const swapped = [good[0], { ...good[2], id: 2 }, { ...good[1], id: 3 }, good[3], good[4]];
+  assert.deepEqual(check(swapped).issues.order, ['Sample Story']);
+  const split = [good[0], good[1], good[3], { ...good[4], id: 3 }, { ...good[2], id: 6 }];
+  assert.equal(check(split).ok, false);
+});
+
+test('reports a work without a cover, a file of another letter and an empty topic', () => {
+  assert.deepEqual(check(good.filter(post => post.id !== 4)).issues.cover, ['Sleepy Days']);
+  const foreign = check([...good, cover(6, 'Zed Unknown Thing'), file(7, '[Beta] Zed Unknown Thing - 01.mkv')]);
+  assert.equal(foreign.ok, false);
+  assert.equal(check([]).ok, false);
+});
