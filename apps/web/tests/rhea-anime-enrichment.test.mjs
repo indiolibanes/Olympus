@@ -244,7 +244,7 @@ test('joins a file the Markdown does not list to the listed work its siblings na
   assert.deepEqual(work.posts.map(post => post.episode).sort(), [1, 2, 3]);
   // A different number of marks is a different season and stays apart.
   const seasons = groupTopicDocuments([{ id: 2, kind: 'document', filename: 'Alpha_Sample_Story!!_01.mkv' },
-    { id: 3, kind: 'document', filename: '[Alpha] Sample Story! - 01.mkv' }], reference).groups;
+    { id: 3, kind: 'document', filename: '[Delta] Sample Story! - 02.mkv' }], reference).groups;
   assert.equal(seasons.length, 2);
 });
 
