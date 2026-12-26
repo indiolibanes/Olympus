@@ -418,6 +418,35 @@ export function mobileDrive(token, fetcher = fetch) {
     return result(updated);
   }
 
+  // The Pixiv collection wins over Danbooru: an artwork already kept there is not stored twice. It is known by
+  // the post link that the duplicate cleanup leaves on the Pixiv file, or by the work and page in the file name.
+  async function pixivKeeper(origins) {
+    const links = origins.filter(link => typeof link === 'string');
+    const found = pattern => links.map(link => pattern.exec(link)).find(Boolean);
+    const post = found(/^https:\/\/(?:danbooru|safebooru)\.donmai\.us\/posts\/([1-9][0-9]{0,19})(?:[?#]|$)/);
+    const media = found(/^https:\/\/i\.pximg\.net\/[^?#]*\/([1-9][0-9]{0,19})_p([0-9]{1,4})(?:[_.][^/]*)?(?:[?#]|$)/);
+    const searches = [];
+    if (post) {
+      const link = 'https://danbooru.donmai.us/posts/' + post[1];
+      searches.push({ q: 'fullText contains ' + quote('"' + link + '"'),
+        keeps: file => descriptionSources(file.description).includes(link) });
+    }
+    if (media) {
+      const name = new RegExp('(?:^|[ _])' + media[1] + '_p' + media[2] + '\\.[a-z0-9]+$', 'i');
+      searches.push({ q: 'name contains ' + quote(media[1]), keeps: file => name.test(file.name) });
+    }
+    for (const { q, keeps } of searches) {
+      const response = await read('/files', { spaces: 'drive', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true',
+        q: "trashed = false and mimeType contains 'image/' and " + q, fields: 'files(' + fields + ',description)', pageSize: '20' });
+      for (const candidate of (response.files ?? []).filter(keeps)) {
+        if (candidate.parents?.length !== 1) continue;
+        const location = await illustrationFolderPath(file, await file(candidate.parents[0]));
+        if (location?.branch.startsWith('Shaft')) return candidate;
+      }
+    }
+    return null;
+  }
+
   async function createFolder({ parent, name }) {
     requireName(name);
     const target = await file(id(parent, true));
@@ -493,7 +522,7 @@ export function mobileDrive(token, fetcher = fetch) {
     throw new DriveError(415, 'Prévia indisponível para esta imagem.');
   }
 
-  return { children, organize, rename, move, trash, createFolder, copy, star, info, preview, authorize, reserveId, matches, sharedDrives: true,
+  return { pixivKeeper, children, organize, rename, move, trash, createFolder, copy, star, info, preview, authorize, reserveId, matches, sharedDrives: true,
     call: (url, options) => driveRequest(url, token, options, fetcher),
     media: idValue => driveRequest(api + '/files/' + id(idValue) + '?alt=media&supportsAllDrives=true', token, {}, fetcher),
   };
@@ -541,6 +570,7 @@ export function irisUploadDrive(service, mappings = { root: null, artists: [] })
   return {
     ...service,
     iris: true,
+    pixivKeeper: origins => service.pixivKeeper(origins),
     async artistTarget(id) {
       const target = await path(id);
       return { id: target.file.id, name: target.file.name, path: target.path, branch: target.branch };
