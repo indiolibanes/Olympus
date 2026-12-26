@@ -223,7 +223,7 @@ class AlphaHomeActivity : Activity() {
                     item.extra?.let { (text, action) -> alphaAdd(alphaChip(text, false, action), 8) }
                 }
                 tiles += tile
-                row.addView(tile, LinearLayout.LayoutParams(0, -1, 1f).apply {
+                row.addView(tile, LinearLayout.LayoutParams(0, if (items.size == columns) -1 else -2, 1f).apply {
                     if (row.childCount > 0) marginStart = alphaDp(10)
                 })
             }

@@ -115,7 +115,8 @@ class CloudActivity : ModuleScreen() {
                     }, 8)
                 }
                 cards += card
-                row.addView(card, LinearLayout.LayoutParams(0, -1, 1f).apply {
+                // A row with an empty place beside it must wrap: matching the parent there measures the card at zero height.
+                row.addView(card, LinearLayout.LayoutParams(0, if (group.size == columns) -1 else -2, 1f).apply {
                     if (row.childCount > 0) marginStart = alphaDp(10)
                 })
             }
