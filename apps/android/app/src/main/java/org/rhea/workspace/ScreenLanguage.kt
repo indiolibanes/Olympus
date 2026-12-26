@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Context
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
@@ -22,17 +23,30 @@ import java.util.WeakHashMap
  * The screen is translated in place, so nothing typed, loaded or unlocked is lost.
  */
 class OlympusApp : Application(), Application.ActivityLifecycleCallbacks {
+    private var started = 0
+    private var leftAt = 0L
+    internal val onScreen get() = started > 0
+    internal fun idleMillis() = if (leftAt == 0L) Long.MAX_VALUE else SystemClock.elapsedRealtime() - leftAt
+
     override fun onCreate() {
         super.onCreate()
         registerActivityLifecycleCallbacks(this)
+        AutoUpdate.schedule(this)
     }
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = ScreenLanguage.watch(activity)
 
-    override fun onActivityStarted(activity: Activity) {}
+    override fun onActivityStarted(activity: Activity) {
+        started++
+    }
     override fun onActivityResumed(activity: Activity) {}
     override fun onActivityPaused(activity: Activity) {}
-    override fun onActivityStopped(activity: Activity) {}
+    override fun onActivityStopped(activity: Activity) {
+        if (--started > 0) return
+        started = 0
+        leftAt = SystemClock.elapsedRealtime()
+        AutoUpdate.afterLeaving(this)
+    }
     override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
     override fun onActivityDestroyed(activity: Activity) {}
 }
