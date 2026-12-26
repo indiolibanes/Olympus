@@ -27,6 +27,7 @@ internal const val accessReturn = "org.rhea.workspace:/oauth/callback"
 
 internal class NativeApiError(
     val status: Int, message: String, val state: String = "", val retryAfter: Int = 0,
+    val code: String = "",
 ) : IOException(message)
 
 internal class RawResponse(val bytes: ByteArray, val header: (String) -> String?)
@@ -176,6 +177,7 @@ internal class NativeAccess(context: Context, private val workspace: AlphaWorksp
             ?: "O workspace recusou a operação (HTTP $status).",
         body?.optString("state").orEmpty(),
         body?.optInt("retryAfter") ?: 0,
+        body?.optString("code").orEmpty(),
     )
 
     suspend fun uploadChunk(path: String, bytes: ByteArray, extras: Map<String, String>): JSONObject =
