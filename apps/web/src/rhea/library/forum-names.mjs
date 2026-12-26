@@ -97,11 +97,24 @@ const shortenedMatch = (key, keys) => {
 
 // Fansub names learned outside the Markdown (InfoAnime's list of Brazilian groups), compared without separators.
 const registeredFansubs = new Set();
+// "Name Studio" also signs releases as "Name".
+const studioAliases = new Set();
 export function registerFansubs(names) {
   for (const name of names ?? []) {
     const key = typeof name === 'string' ? name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '') : '';
     if (key.length >= 2 && key.length <= 64) registeredFansubs.add(key);
+    const alias = /^([\p{L}\p{N}]{3,})[ ._-]+studios?$/iu.exec(typeof name === 'string' ? name.trim() : '')?.[1];
+    if (alias) studioAliases.add(alias.toLowerCase());
   }
+}
+// The short name is also an ordinary word ("Yami_Shibai"): it is the group only in a flattened release name
+// that still has a title of two or more words after it.
+function stripStudioAlias(value) {
+  const [first, second, third] = value.split('_');
+  const word = /^\p{Lu}\p{L}*$/u;
+  return !/\s/u.test(value) && studioAliases.has(first.toLowerCase()) && word.test(second ?? '') &&
+    /^\p{L}/u.test(third ?? '') && !/^(?:s\d+|ep?\d+|special|ova|bd|end)$/iu.test(third) ?
+    value.slice(first.length + 1) : value;
 }
 
 // A release name always starts with the fansub. When Telegram removed the brackets, a leading word that names a
@@ -112,6 +125,8 @@ function stripUnknownFansub(value) {
   if (/^\[[^\[\]]+\]/u.test(value)) return value;
   const named = subWord.exec(value);
   if (named) return value.slice(named[0].length);
+  const studio = stripStudioAlias(value);
+  if (studio !== value) return studio;
   if (!registeredFansubs.size) return value;
   const words = [...value.matchAll(/[^ ._-]+[ ._-]*/gu)].slice(0, 3);
   let consumed = '';
@@ -171,6 +186,7 @@ export function filenameReference(markdown) {
   const byEpisodeHead = new Map();
   const episodeTemplates = [];
   const prefixes = new Set();
+  const written = new Set();
   let parent = '';
   let series = '';
   let section = '';
@@ -279,6 +295,7 @@ export function filenameReference(markdown) {
     if (prefix && /\p{L}/u.test(prefix[1]) && prefix[1].length <= 64) {
       const tag = prefixKey(prefix[1]);
       prefixes.add(tag);
+      if (/^\p{Lu}{2,16}$/u.test(prefix[1])) written.add(prefix[1]);
       const release = tag + '\0' + key.slice(prefix[0].length);
       if (!byRelease.has(release)) byRelease.set(release, new Map());
       byRelease.get(release).set(identity, entry);
@@ -317,6 +334,12 @@ export function filenameReference(markdown) {
     }
     return found.size ? [...found.values()] : undefined;
   };
+  // Telegram can also remove the brackets without leaving a separator ("[EA]Fate" → "EAFate"). Only an
+  // all-capitals tag of the Markdown is read this way, and only when a capitalised word follows it.
+  const glued = [...prefixes].map(prefix => prefix.toUpperCase()).filter(prefix => written.has(prefix))
+    .sort((a, b) => b.length - a.length);
+  const gluedPrefix = glued.length ? new RegExp('^(?:' + glued.join('|') + ')(?=\\p{Lu}\\p{Ll})', 'u') : undefined;
+  const stripGlued = filename => gluedPrefix && !/\s/u.test(filename) ? filename.replace(gluedPrefix, '') : filename;
   return {
     count, catalog,
     catalogMatch(filename) {
@@ -329,7 +352,10 @@ export function filenameReference(markdown) {
       // A repeated row can be annotated in both places if it names the same file in the same work.
       return first && rows.every(entry => entry.series === first.series && entry.name === first.name) ? rows : [];
     },
-    stripPrefix: filename => filename.replace(unbracketed, '').replace(knownFansub, ''),
+    stripPrefix: filename => {
+      const separated = filename.replace(unbracketed, '').replace(knownFansub, '');
+      return separated === filename ? stripGlued(filename) : separated;
+    },
     match(filename) {
       if (!filename) return { reason: 'unmatched' };
       const key = keyFor(filename);

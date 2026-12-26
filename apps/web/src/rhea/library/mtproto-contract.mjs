@@ -254,26 +254,32 @@ export function mtprotoResult(state, extra = {}, operation) {
   const publications = value => Number.isInteger(value) && value >= 0 && value <= rebuildPublicationLimit;
   if (state === 'rebuild_clear_preview') {
     if (operation !== 'rebuildtopicclearpreview' || !approvalToken(extra.approval) || !forumLetter(extra.letter) ||
-        !forumId(extra.topicId) || typeof extra.title !== 'string' || !publications(extra.total) || !extra.total ||
-        !publications(extra.files) || extra.files > extra.total) return mtprotoResult('unavailable');
+        !forumId(extra.topicId) || typeof extra.title !== 'string' || !publications(extra.total) ||
+        (!extra.total && extra.promote !== true) || !publications(extra.files) || extra.files > extra.total ||
+        (extra.corrected !== undefined && (!forumId(extra.corrected?.id) || typeof extra.corrected.title !== 'string'))) {
+      return mtprotoResult('unavailable');
+    }
     Object.assign(body, { approval: extra.approval, letter: extra.letter, topicId: extra.topicId,
-      title: extra.title.slice(0, 128), total: extra.total, files: extra.files });
+      title: extra.title.slice(0, 128), total: extra.total, files: extra.files,
+      ...(extra.corrected && { corrected: { id: extra.corrected.id, title: extra.corrected.title.slice(0, 128) },
+        promote: extra.promote === true }) });
   }
   if (state === 'rebuild_clear_blocked' && ['unavailable', 'permission', 'not_letter', 'no_rebuild', 'backup_missing',
-    'history', 'empty', 'uncopied', 'changed'].includes(extra.reason)) {
+    'history', 'empty', 'uncopied', 'changed', 'replacement_missing', 'not_corrected'].includes(extra.reason)) {
     body.reason = extra.reason;
-    if (extra.reason === 'uncopied' && publications(extra.missingCount) && Array.isArray(extra.missing)) {
+    if (['uncopied', 'not_corrected'].includes(extra.reason) && publications(extra.missingCount) && Array.isArray(extra.missing)) {
       body.missingCount = extra.missingCount;
       body.missing = extra.missing.slice(0, 10).map(name => String(name).slice(0, 120));
     }
   }
   if (['rebuild_clear_done', 'rebuild_clear_partial'].includes(state)) {
-    if (operation !== 'rebuildtopicclear' || !publications(extra.deleted) || !publications(extra.total) || !extra.total ||
-        extra.deleted > extra.total || (state === 'rebuild_clear_done' && extra.deleted !== extra.total)) {
+    if (operation !== 'rebuildtopicclear' || !publications(extra.deleted) || !publications(extra.total) ||
+        (!extra.total && typeof extra.promoted !== 'boolean') || extra.deleted > extra.total || (state === 'rebuild_clear_done' && extra.deleted !== extra.total)) {
       return mtprotoResult('unavailable');
     }
     body.deleted = extra.deleted;
     body.total = extra.total;
+    if (typeof extra.promoted === 'boolean') body.promoted = extra.promoted;
   }
   if (state === 'rebuild_topic_ready') {
     const topic = extra.topic;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { alphabeticDestination, groupTopicDocuments, proposeAnimePreview } from '../src/rhea/library/anime-enrichment.mjs';
-import { filenameReference } from '../src/rhea/library/forum-names.mjs';
+import { filenameReference, registerFansubs } from '../src/rhea/library/forum-names.mjs';
 import { episodeCoverage, episodeCoverageLines } from '../src/rhea/library/episode-coverage.mjs';
 
 const candidate = { titles: ['Re:Zero'], format: 'TV', year: 2026, episodes: 12, studios: ['Fixture studio'] };
@@ -232,4 +232,30 @@ test('Letter T resolves in both authorized groups when Letter L coexists and rep
   assert.equal(alphabeticDestination('T', [{ id: 21, title: 'Letter T', hidden: true }]).state, 'missing');
   assert.equal(alphabeticDestination('T', [{ id: 21, title: 'Letter T', closed: true }, { id: 30, title: 'T' }]).topic.id, 30);
   assert.equal(alphabeticDestination('T', [{ id: 21, title: 'Letter T', closed: true }, { id: 30, title: 'T' }, { id: 31, title: 'Letter T' }]).state, 'ambiguous');
+});
+
+test('joins a file the Markdown does not list to the listed work its siblings name the same way', () => {
+  const reference = filenameReference('### Sample Story!!!\n- `[Alpha] Sample Story!! 01`\n- `[Alpha] Sample Story!! 03`');
+  const posts = ['Alpha_Sample_Story!!_01.mkv', 'Alpha_Sample_Story!!_03.mkv', 'Beta_Sample_Story!!_02_BD_1080p.mkv']
+    .map((filename, index) => ({ id: index + 2, kind: 'document', filename }));
+  const beta = filenameReference('### Another\n- `[Beta] Another 01`\n### Sample Story!!!\n- `[Alpha] Sample Story!! 01`\n- `[Alpha] Sample Story!! 03`');
+  const [work, ...others] = groupTopicDocuments(posts, beta).groups;
+  assert.deepEqual(others, []);
+  assert.deepEqual(work.posts.map(post => post.episode).sort(), [1, 2, 3]);
+  // A different number of marks is a different season and stays apart.
+  const seasons = groupTopicDocuments([{ id: 2, kind: 'document', filename: 'Alpha_Sample_Story!!_01.mkv' },
+    { id: 3, kind: 'document', filename: '[Delta] Sample Story! - 02.mkv' }], reference).groups;
+  assert.equal(seasons.length, 2);
+});
+
+test('reads a studio short name and a glued capitalised tag as the fansub', () => {
+  registerFansubs(['Lumen Studio']);
+  const title = (filename, reference) =>
+    groupTopicDocuments([{ id: 2, kind: 'document', filename }], reference).groups[0]?.title;
+  assert.equal(title('Lumen_Kaito_no_Sora_01_BD_1080p.mkv'), 'Kaito no Sora');
+  assert.equal(title('Lumen_Shibai_01_BD_1080p.mkv'), 'Lumen Shibai');
+  assert.equal(title('Lumen_no_Kuni_01_BD_1080p.mkv'), 'Lumen no Kuni');
+  const reference = filenameReference('### Listed\n- `[QX] Listed 01`\n- `[Gamma] Gamma Story 01`');
+  assert.equal(title('QXKaito_no_Sora_01_BD_1080p.mkv', reference), 'Kaito no Sora');
+  assert.equal(title('GammaKaito_no_Sora_01_BD_1080p.mkv', reference), 'GammaKaito no Sora');
 });

@@ -241,6 +241,7 @@ export function groupTopicDocuments(posts, reference, { unordered = false, linke
       ...(unordered && linked && { evidence: linked.evidence }),
       ...metadata });
   }
+  joinUnlistedFiles(groups);
   splitReleases(groups, reference);
   for (const group of groups.values()) {
     group.posts.sort((a, b) => a.id - b.id);
@@ -258,6 +259,25 @@ export function groupTopicDocuments(posts, reference, { unordered = false, linke
   }
   return { groups: [...groups.values()].sort((a, b) => compareTitleOrder(a.title, b.title) ||
     (a.season ?? 1) - (b.season ?? 1)), sections, unassigned, unassignedPosts, ...(unordered && { conflicts }) };
+}
+
+// A file the Markdown does not list joins the listed work that its siblings already name the same way:
+// "Title!!" in the filenames can be "Title!!!" in the Markdown heading. The written title must be identical,
+// so "K-On!" never joins "K-On!!".
+function joinUnlistedFiles(groups) {
+  const written = group => JSON.stringify([titleKey(group.title, { foldDiacritics: false }), group.season ?? null,
+    group.edition ?? null]);
+  const listed = new Map();
+  for (const group of groups.values()) {
+    if (!group.referenceSeries) continue;
+    listed.set(written(group), listed.has(written(group)) ? null : group);
+  }
+  for (const [key, group] of groups) {
+    const work = !group.referenceSeries && listed.get(written(group));
+    if (!work) continue;
+    work.posts.push(...group.posts);
+    groups.delete(key);
+  }
 }
 
 // The 2022 film follows the regular Go-toubun no Hanayome series in the Telegram catalog.
