@@ -1,5 +1,6 @@
 // Decides whether a reconstructed letter topic is completely right, before the topic it replaces can be removed:
-// names as the Markdown writes them, episodes in order with each work kept together, and a cover for every work.
+// names as the Markdown writes them, episodes in order with each work kept together, and a cover where each work
+// and each season starts.
 import { captionWithReleaseName, hasReleaseCaption } from './catalog-caption-contract.mjs';
 import { titleKey } from './catalog.mjs';
 import { canonicalReleaseName } from './forum-names.mjs';
@@ -13,9 +14,48 @@ const rightName = (post, match) => canonicalReleaseName(post.filename, match) ==
   captionWithReleaseName(match.name, post.caption).length > 1024;
 const rank = post => [post.season ?? 0, post.episode, post.part ?? 0];
 const before = (left, right) => rank(left).map((value, index) => value - rank(right)[index]).find(Boolean) ?? 0;
+const heading = post => titleKey((post.heading || String(post.caption ?? '').split('\n')[0]).replace(/\s*\[[^\]]*[KMGT]B\]\s*$/iu, ''));
+const firstWord = key => key.split(' ')[0];
+const workKey = group => titleKey(group.referenceSeries ?? group.title);
+
+// The files of a season, its specials and a later season are separate groups with covers of their own
+// ("… 2nd Season", "… Specials"), so covers are read where they stand: between one block of files and the next.
+function coverIssues(posts, groupOf) {
+  const missing = [];
+  const headings = new Map();
+  const empty = [];
+  // The last cover with no file under it yet, and the covers since the previous file.
+  let waiting;
+  let since = [];
+  let previous;
+  for (const post of posts) {
+    if (post.kind === 'cover') {
+      if (waiting) empty.push(waiting);
+      waiting = heading(post);
+      headings.set(waiting, (headings.get(waiting) ?? 0) + 1);
+      since.push(post);
+    }
+    if (post.kind !== 'document') continue;
+    const group = groupOf.get(post.id);
+    if (group) {
+      const work = workKey(group);
+      const block = JSON.stringify([work, group.season ?? 1]);
+      if (block !== previous &&
+          !since.some(cover => cover.id === group.header?.id || firstWord(heading(cover)) === firstWord(work))) {
+        missing.push(group.title);
+      }
+      previous = block;
+    }
+    waiting = undefined;
+    since = [];
+  }
+  if (waiting) empty.push(waiting);
+  // A cover with no file under it is only wrong when the topic has the same one elsewhere.
+  return { cover: missing, repeated: empty.filter(key => headings.get(key) > 1) };
+}
 
 export function verifyRebuiltTopic({ letter, posts, reference }) {
-  const issues = { name: [], order: [], cover: [], letter: [] };
+  const issues = { name: [], order: [], cover: [], repeated: [], letter: [] };
   const documents = posts.filter(post => post.kind === 'document').sort((a, b) => a.id - b.id);
   for (const post of documents) {
     const match = reference.match(post.filename ?? '');
@@ -25,23 +65,22 @@ export function verifyRebuiltTopic({ letter, posts, reference }) {
   const plan = planLetterRebuild({ letter, currentPosts: posts, intakeWorks: [], reference, complete: true });
   for (const excluded of plan.excluded) issues.letter.push(excluded.title);
   const position = new Map(documents.map((post, index) => [post.id, index]));
-  const work = group => JSON.stringify([titleKey(group.referenceSeries ?? group.title), group.season ?? null, group.edition ?? null]);
-  const covered = new Set(plan.groups.filter(group => group.header).map(work));
-  const grouped = new Set();
+  const groupOf = new Map();
   for (const group of plan.groups) {
     if (!group.posts.length) continue;
-    for (const post of group.posts) grouped.add(post.id);
+    for (const post of group.posts) groupOf.set(post.id, group);
     const files = group.posts.filter(post => position.has(post.id)).sort((a, b) => a.id - b.id);
     if (!files.length) continue;
     const together = position.get(files.at(-1).id) - position.get(files[0].id) === files.length - 1;
     const numbered = files.filter(post => Number.isFinite(post.episode));
     const ascending = numbered.every((post, index) => !index || before(numbered[index - 1], post) < 0);
     if (!together || !ascending) issues.order.push(group.title);
-    if (!covered.has(work(group))) issues.cover.push(group.title);
   }
+  Object.assign(issues, coverIssues([...posts].sort((a, b) => a.id - b.id), groupOf));
   for (const id of plan.excluded.length ? [] : documents.map(post => post.id)) {
-    if (!grouped.has(id)) issues.order.push(documents[position.get(id)].filename);
+    if (!groupOf.has(id)) issues.order.push(documents[position.get(id)].filename);
   }
-  for (const key of Object.keys(issues)) issues[key] = [...new Set(issues[key])];
+  // Names stay one per file: an upload that cut them short leaves many files with the same one.
+  for (const key of Object.keys(issues)) if (key !== 'name') issues[key] = [...new Set(issues[key])];
   return { ok: documents.length > 0 && Object.values(issues).every(list => !list.length), files: documents.length, issues };
 }

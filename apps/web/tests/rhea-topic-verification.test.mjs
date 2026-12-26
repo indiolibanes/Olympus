@@ -27,7 +27,7 @@ const check = posts => verifyRebuiltTopic({ letter: 'S', posts, reference });
 
 test('accepts a topic with the Markdown names, episodes in order and every cover', () => {
   const result = check(good);
-  assert.deepEqual(result.issues, { name: [], order: [], cover: [], letter: [] });
+  assert.deepEqual(result.issues, { name: [], order: [], cover: [], repeated: [], letter: [] });
   assert.equal(result.ok, true);
   assert.equal(result.files, 3);
 });
@@ -51,4 +51,43 @@ test('reports a work without a cover, a file of another letter and an empty topi
   const foreign = check([...good, cover(6, 'Zed Unknown Thing'), file(7, '[Beta] Zed Unknown Thing - 01.mkv')]);
   assert.equal(foreign.ok, false);
   assert.equal(check([]).ok, false);
+});
+
+const seasons = filenameReference(`## S
+
+### Sample Story
+
+[Alpha] Sample Story - 01 [BD].mkv
+
+#### OVA
+
+[Alpha] Sample Story - OVA [BD].mkv
+
+#### 2nd Season
+
+[Alpha] Sample Story - 13 [BD].mkv
+`);
+const published = [
+  cover(1, 'Sample Story'), file(2, '[Alpha] Sample Story - 01 [BD].mkv'),
+  cover(3, 'Sample Story 2nd Season'), file(4, '[Alpha] Sample Story - 13 [BD].mkv'),
+  cover(5, 'Sample Story: A Side Tale'), file(6, '[Alpha] Sample Story - OVA [BD].mkv'),
+];
+const checkSeasons = posts => verifyRebuiltTopic({ letter: 'S', posts, reference: seasons });
+
+test('accepts seasons and specials under covers with titles of their own', () => {
+  assert.deepEqual(checkSeasons(published).issues, { name: [], order: [], cover: [], repeated: [], letter: [] });
+});
+
+test('reports a season that starts without a cover, another work\'s cover and a repeated cover', () => {
+  assert.equal(checkSeasons(published.filter(post => post.id !== 3)).issues.cover.length, 1);
+  const wrong = checkSeasons(published.map(post => post.id === 1 ? cover(1, 'Solar World') : post));
+  assert.equal(wrong.issues.cover.length, 1);
+  const repeated = checkSeasons([...published, cover(7, 'Sample Story 2nd Season')]);
+  assert.deepEqual(repeated.issues.repeated, ['sample story 2nd season']);
+  assert.equal(repeated.ok, false);
+});
+
+test('counts every file that shares a cut name', () => {
+  const cut = id => file(id, 'Alpha_Sample_Story.mkv', '');
+  assert.equal(check([cover(1, 'Sample Story'), cut(2), cut(3)]).issues.name.length, 2);
 });
