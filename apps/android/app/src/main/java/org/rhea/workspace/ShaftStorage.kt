@@ -181,14 +181,23 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
     /** The chosen folder's own name, for messages. */
     fun label(): String = query(document(root)).firstOrNull()?.name ?: "pasta escolhida"
 
-    /** Images already inside artist folders: the organized library, however Shaft nested it. */
-    suspend fun organized(): List<LocalArtwork> = withContext(Dispatchers.IO) {
-        val folders = artistFolders(children(root), ShaftDocument::name, ShaftDocument::directory, { children(it.id) })
-        folders.flatMap { folder ->
+    /** Every image in the chosen folder, organized or not. */
+    suspend fun illustrations(): List<LocalArtwork> = withContext(Dispatchers.IO) {
+        val found = mutableListOf<LocalArtwork>()
+        val pending = ArrayDeque(listOf(root to label()))
+        val seen = mutableSetOf(root)
+        while (pending.isNotEmpty()) {
             currentCoroutineContext().ensureActive()
-            children(folder.id).filter { !it.directory && isShaftImage(it.name) && (it.size ?: 0) > 0 }
-                .map { LocalArtwork(it.id, folder.name, it.name, requireNotNull(it.size)) }
+            val (id, folder) = pending.removeFirst()
+            for (item in children(id)) {
+                if (item.directory) {
+                    if (!item.name.startsWith(".") && seen.add(item.id)) pending.add(item.id to item.name)
+                } else if (isShaftImage(item.name) && (item.size ?: 0) > 0) {
+                    found.add(LocalArtwork(item.id, folder, item.name, requireNotNull(item.size)))
+                }
+            }
         }
+        found
     }
 
     fun open(id: String): InputStream? = resolver.openInputStream(document(id))

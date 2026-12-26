@@ -30,7 +30,7 @@ import org.json.JSONObject
 
 internal data class DriveItem(val id: String, val name: String, val mime: String, val version: String?, val size: Long?,
     val md5: String? = null, val modified: String = "", val preview: Boolean = false,
-    val width: Int? = null, val height: Int? = null) {
+    val width: Int? = null, val height: Int? = null, val parent: String? = null) {
     val folder get() = mime == "application/vnd.google-apps.folder"
 }
 internal data class DriveListing(
@@ -95,10 +95,12 @@ internal class NativeDrive(context: Context, val workspace: AlphaWorkspace) {
         if (value.isNull("size")) null else value.optLong("size", -1).takeIf { it >= 0 },
         value.optString("md5").takeIf { it.length == 32 },
         value.optString("modifiedAt").takeUnless { it == "null" }.orEmpty(), value.optBoolean("preview"),
-        value.optInt("width").takeIf { it > 0 }, value.optInt("height").takeIf { it > 0 })
+        value.optInt("width").takeIf { it > 0 }, value.optInt("height").takeIf { it > 0 },
+        value.optString("parent").takeUnless { it == "null" || it.isBlank() })
 }
 
 internal object CloudLibraryWork {
+    private const val EVERYTHING_SINCE = "1970-01-01T00:00:00Z"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val pause = AtomicBoolean()
     private val mutable = MutableStateFlow(CloudWorkState())
@@ -249,7 +251,7 @@ internal object CloudLibraryWork {
     }
 
     private suspend fun everything(drive: NativeDrive, account: String?, folder: String = "root", search: String = "",
-        kind: String = ""): DriveListing {
+        kind: String = "", since: String = "", onPage: (Int) -> Unit = {}): DriveListing {
         val files = mutableListOf<DriveItem>()
         val pages = mutableSetOf<String>()
         var page = ""
@@ -258,12 +260,13 @@ internal object CloudLibraryWork {
         do {
             if (pause.get()) throw IOException("Comparação pausada.")
             if (!pages.add(page)) throw IOException("O Drive repetiu uma página.")
-            checked = drive.listing(folder, search, page = page, kind = kind, bulk = true)
+            checked = drive.listing(folder, search, page = page, kind = kind, since = since, bulk = true)
             if (!checked.connected) throw IOException("Reconecte sua conta Google.")
             if (expected != null && expected != checked.account) throw IOException("A conta mudou durante a leitura.")
             expected = checked.account
             files += checked.files
             page = checked.next
+            onPage(files.size)
         } while (page.isNotEmpty())
         return checked.copy(files = files)
     }
@@ -330,42 +333,27 @@ internal object CloudLibraryWork {
         return ShaftStorage(app, Uri.parse(tree))
     }
 
+    /**
+     * Compares every image of the phone folder with everything under Illusts. Drive is read as two flat lists
+     * (folders and images), so no folder is opened or chosen and the number of artists does not slow it down.
+     */
     fun compare(context: Context, drive: NativeDrive) {
         val app = context.applicationContext
         run(app, drive, ShaftStage.CHECKING) {
-            mutable.update { it.copy(progress = "Lendo a biblioteca do celular") }
+            mutable.update { it.copy(progress = "Lendo as imagens do celular") }
             val storage = localStorage(app)
-            val local = storage.organized()
-            if (local.isEmpty()) throw IOException("Não achei pastas de artista \"Nome (ID)\" em ${storage.label()}. " +
-                "Organize e mova antes de comparar.")
-            val (account, shaft) = shaftFolder(drive)
-            val keys = local.map(::syncKey).distinct()
-            val branches = mutableMapOf<Boolean, Branch?>()
-            for (animation in keys.map { it.first }.distinct()) {
-                branches[animation] = shaftBranch(shaft, animation)?.let { branch(drive, account, it) }
+            val local = storage.illustrations()
+            if (local.isEmpty()) throw IOException("Não achei imagens em ${storage.label()}.")
+            val folders = everything(drive, null, kind = "folder", since = EVERYTHING_SINCE) { read ->
+                mutable.update { it.copy(progress = "Lendo o Drive · $read pastas") }
             }
-            var done = 0
-            val gate = Semaphore(6)
-            val remote = coroutineScope {
-                keys.map { key ->
-                    async {
-                        val (animation, artist) = key
-                        // No Ugoira (or Illusts) folder yet only means Drive has nothing of that kind.
-                        val images = branches[animation]?.let { branch ->
-                            branch.loose.map { RemoteImage(branch.root.id, it) } +
-                                branch.artists[artist].orEmpty().flatMap { folder ->
-                                    gate.withPermit { everything(drive, account, folder.id) }.files
-                                        .filter { !it.folder }.map { RemoteImage(folder.id, it) }
-                                }
-                        }.orEmpty()
-                        val read = ++done
-                        mutable.update { it.copy(progress = "Comparando $read de ${keys.size} artistas") }
-                        key to images
-                    }
-                }.awaitAll().toMap()
+            val images = everything(drive, folders.account, kind = "image", since = EVERYTHING_SINCE) { read ->
+                mutable.update { it.copy(progress = "Lendo o Drive · $read imagens") }
             }
+            val remote = illustsImages(folders.files, images.files)
+            mutable.update { it.copy(progress = "Comparando ${local.size} imagens do celular com ${remote.size} do Drive") }
             val plan = withContext(Dispatchers.IO) {
-                planDriveSync(account, local, remote) { file ->
+                planDriveSync(folders.account, local, remote) { file ->
                     if (pause.get()) throw IOException("Comparação pausada.")
                     runCatching { storage.open(file.id)?.use(::contentHash) }.getOrNull()
                 }
