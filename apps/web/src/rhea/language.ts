@@ -1,6 +1,7 @@
 // The home screens are written in Portuguese; a double tap (or double click) on an
 // empty part of the page switches them to English and back, as on the public site.
 // Text that is not in the table stays as written.
+import { gather, mountHomeMotion, scatter } from './home-motion';
 
 const english: Record<string, string> = {
   'Olá, eu sou a Rhea.': "Hi, I'm Rhea.",
@@ -88,7 +89,9 @@ function toggle() {
   if (now - lastAt < 700) return;
   lastAt = now;
   getSelection()?.removeAllRanges();
+  scatter();
   apply(current === 'en' ? 'pt' : 'en');
+  gather();
   try { localStorage.setItem(key, current); } catch { /* The choice just lasts for this page. */ }
 }
 
@@ -116,3 +119,5 @@ addEventListener('pointerup', event => {
 }, { passive: true });
 
 try { if (localStorage.getItem(key) === 'en') apply('en'); } catch { /* Stays in Portuguese. */ }
+
+mountHomeMotion();
