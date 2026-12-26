@@ -36,4 +36,17 @@ class DriveSyncTest {
         assertEquals(listOf("a", "b"), found.map { it.item.id })
         assertEquals("Author (42)", found.first().folderName)
     }
+
+    @Test
+    fun readsAChecksumOnlyOnceWhileTheFileIsUnchanged() {
+        val file = java.io.File.createTempFile("md5", ".tsv").apply { delete(); deleteOnExit() }
+        val artwork = LocalArtwork("primary:a\tb", "Author (42)", "a.jpg", 10, modified = 5)
+        var reads = 0
+        fun HashCache.get(item: LocalArtwork) = hash(item) { reads++; "x".repeat(32) }
+        HashCache(file).apply { get(artwork); save() }
+        assertEquals("x".repeat(32), HashCache(file).get(artwork))
+        assertEquals(1, reads)
+        HashCache(file).get(artwork.copy(modified = 6))
+        assertEquals(2, reads)
+    }
 }

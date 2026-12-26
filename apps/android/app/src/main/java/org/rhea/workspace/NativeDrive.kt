@@ -7,6 +7,8 @@ import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
+import java.io.File
 import java.io.InputStream
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
@@ -340,23 +342,58 @@ internal object CloudLibraryWork {
     fun compare(context: Context, drive: NativeDrive) {
         val app = context.applicationContext
         run(app, drive, ShaftStage.CHECKING) {
-            mutable.update { it.copy(progress = "Lendo as imagens do celular") }
             val storage = localStorage(app)
-            val local = storage.illustrations()
+            val phone = AtomicInteger()
+            val driveFolders = AtomicInteger()
+            val driveImages = AtomicInteger()
+            fun report() = mutable.update {
+                it.copy(progress = "Celular: ${phone.get()} imagens · Drive: ${driveFolders.get()} pastas, " +
+                    "${driveImages.get()} imagens")
+            }
+            report()
+            // The phone and the two Drive lists do not depend on each other, so they are read together.
+            val (local, folders, images) = coroutineScope {
+                val local = async { storage.illustrations { phone.set(it); report() } }
+                val folders = async {
+                    everything(drive, null, kind = "folder", since = EVERYTHING_SINCE) { driveFolders.set(it); report() }
+                }
+                val images = async {
+                    everything(drive, null, kind = "image", since = EVERYTHING_SINCE) { driveImages.set(it); report() }
+                }
+                Triple(local.await(), folders.await(), images.await())
+            }
             if (local.isEmpty()) throw IOException("Não achei imagens em ${storage.label()}.")
-            val folders = everything(drive, null, kind = "folder", since = EVERYTHING_SINCE) { read ->
-                mutable.update { it.copy(progress = "Lendo o Drive · $read pastas") }
-            }
-            val images = everything(drive, folders.account, kind = "image", since = EVERYTHING_SINCE) { read ->
-                mutable.update { it.copy(progress = "Lendo o Drive · $read imagens") }
-            }
+            if (folders.account != images.account) throw IOException("A conta mudou durante a leitura.")
             val remote = illustsImages(folders.files, images.files)
-            mutable.update { it.copy(progress = "Comparando ${local.size} imagens do celular com ${remote.size} do Drive") }
             val plan = withContext(Dispatchers.IO) {
-                planDriveSync(folders.account, local, remote) { file ->
+                val cache = HashCache(File(app.filesDir, "local-md5.tsv"))
+                fun read(file: LocalArtwork) = cache.hash(file) {
                     if (pause.get()) throw IOException("Comparação pausada.")
                     runCatching { storage.open(file.id)?.use(::contentHash) }.getOrNull()
                 }
+                val pending = needingHash(local, remote)
+                val checked = AtomicInteger()
+                val gate = Semaphore(4)
+                val hashes = try {
+                    coroutineScope {
+                        pending.map { file ->
+                            async {
+                                gate.withPermit {
+                                    val hash = read(file)
+                                    val done = checked.incrementAndGet()
+                                    if (done % 20 == 0 || done == pending.size) mutable.update {
+                                        it.copy(progress = "Conferindo o conteúdo: $done de ${pending.size}")
+                                    }
+                                    file.id to hash
+                                }
+                            }
+                        }.awaitAll().toMap()
+                    }
+                } finally {
+                    // A paused or interrupted comparison keeps what was already read.
+                    runCatching(cache::save)
+                }
+                planDriveSync(folders.account, local, remote) { hashes[it.id] }
             }
             mutable.update { it.copy(sync = plan) }
         }

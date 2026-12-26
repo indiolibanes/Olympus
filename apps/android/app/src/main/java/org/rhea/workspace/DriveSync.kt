@@ -1,9 +1,12 @@
 package org.rhea.workspace
 
+import java.io.File
 import java.io.IOException
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
-internal data class LocalArtwork(val id: String, val folder: String, val name: String, val size: Long)
+internal data class LocalArtwork(val id: String, val folder: String, val name: String, val size: Long,
+    val modified: Long = 0)
 internal data class DriveDuplicate(val local: LocalArtwork, val remote: DriveItem, val folderId: String)
 internal data class RemoteImage(val folderId: String, val item: DriveItem, val folderName: String = "")
 
@@ -45,6 +48,39 @@ internal fun isAnimation(name: String) = name.endsWith(".gif", ignoreCase = true
 
 /** Animations live in Shaft/Ugoira and everything else in Shaft/Illusts, each by artist ID. */
 internal fun syncKey(file: LocalArtwork): Pair<Boolean, String?> = isAnimation(file.name) to artistId(file.folder)
+
+/** Only files that share a size with a Drive file or with another local file ever need to be read. */
+internal fun needingHash(local: List<LocalArtwork>, remote: List<RemoteImage>): List<LocalArtwork> {
+    val remoteSizes = remote.mapNotNullTo(mutableSetOf()) { it.item.size }
+    val localSizes = local.groupingBy { it.size }.eachCount()
+    return local.filter { it.size in remoteSizes || localSizes.getValue(it.size) > 1 }
+}
+
+/** Checksums already read on this phone; a file whose size or date changed is read again. */
+internal class HashCache(private val file: File) {
+    private val known = ConcurrentHashMap<String, String>()
+
+    init {
+        if (file.isFile) file.forEachLine { line ->
+            val split = line.lastIndexOf('\t')
+            if (split > 0) known[line.substring(0, split)] = line.substring(split + 1)
+        }
+    }
+
+    private fun key(artwork: LocalArtwork) = "${artwork.id}\t${artwork.size}\t${artwork.modified}"
+
+    fun hash(artwork: LocalArtwork, read: () -> String?): String? {
+        // Without a modification date a changed file could not be told apart.
+        if (artwork.modified <= 0) return read()
+        return known[key(artwork)] ?: read()?.also { known[key(artwork)] = it }
+    }
+
+    fun save() {
+        val temporary = File(file.path + ".tmp")
+        temporary.printWriter().use { out -> known.forEach { (key, hash) -> out.println("$key\t$hash") } }
+        if (!temporary.renameTo(file)) temporary.delete()
+    }
+}
 
 /** A file is a duplicate only when size and content both match. Hashes are read only when sizes match. */
 internal fun planDriveSync(account: String, local: List<LocalArtwork>,
