@@ -1,0 +1,158 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { cloudCatalog } from '../telegram-mtproto/cloud-catalog.mjs';
+import { cloudControl } from '../telegram-mtproto/cloud.mjs';
+import { cloudInput, cloudResult, cloudSeriesPage } from '../src/rhea/cloud/contract.mjs';
+import { buildSeries, episodeOf, parseCover, releaseName, seasonOf } from '../src/rhea/cloud/series.mjs';
+import { captionWithCoverDetails, coverDetails } from '../src/rhea/library/catalog-caption-contract.mjs';
+import { Api, fakeForum } from './support/fake-telegram-cloud.mjs';
+
+const sheet = (id, title, extra = {}) => coverDetails({ provider: 'mal', id, titles: [title, 'Aurora English'], format: 'TV',
+  year: 2020, episodes: 12, studios: ['Example Studio'], genres: ['Drama', 'Fantasy'], status: 'finished_airing', score: 8.25,
+  synopsis: 'A synthetic synopsis.', ...extra }, { extended: true, fansub: 'ExampleSubs' });
+const cover = (title, id, extra) => captionWithCoverDetails(title + ' [1,20 GiB]', sheet(id, title, extra));
+
+test('a cover caption gives the work, its MyAnimeList entry and its sheet', () => {
+  const parsed = parseCover(cover('Aurora Academy 2nd Season', 77));
+  assert.equal(parsed.title, 'Aurora Academy 2nd Season');
+  assert.equal(parsed.malId, 77);
+  assert.equal(parsed.format, 'TV');
+  assert.equal(parsed.year, 2020);
+  assert.equal(parsed.episodes, 12);
+  assert.equal(parsed.score, 8.25);
+  assert.equal(parsed.status, 'Finalizado');
+  assert.deepEqual(parsed.studios, ['Example Studio']);
+  assert.deepEqual(parsed.genres, ['Drama', 'Fantasy']);
+  assert.equal(parsed.synopsis, 'A synthetic synopsis.');
+  assert.deepEqual(parsed.aliases, ['Aurora English']);
+  assert.deepEqual(parseCover('Plain Cover [300 MB]').aliases, []);
+  assert.equal(parseCover('Plain Cover [300 MB]').malId, undefined);
+});
+
+test('the corrected caption name is used only when it is the same name as the file', () => {
+  const caption = '[EX]Aurora_Academy_3rd_13_[1920x1080][HEVC][C8CEF009]';
+  const stored = 'EXAurora_Academy_3rd_13_1920x1080HEVCC8CEF009.mkv';
+  assert.equal(releaseName(stored, caption), caption);
+  assert.equal(releaseName(stored, 'an unrelated note'), 'EXAurora_Academy_3rd_13_1920x1080HEVCC8CEF009');
+});
+
+test('episodes are read from the release forms of the library', () => {
+  const episode = name => episodeOf(name).episode;
+  assert.equal(episode('[EX]Aurora_Academy_3rd_13_[1920x1080][HEVC][C8CEF009]'), 13);
+  assert.equal(episode('[EX]Aurora_Academy_4th_04_V2_[1920x1080][HEVC][0E7204DD]'), 4);
+  assert.equal(episode('[EX]Aurora_Academy_3rd_16_Final_[1920x1080][HEVC][157B1A21]'), 16);
+  assert.equal(episode('[EX]Aurora_Academy_4th_05_[1920x1080][HEVC][E6C47091'), 5);
+  assert.equal(episode('[ExampleSubs] Aurora Academy - 07 [BD 1080p]'), 7);
+  assert.equal(episode('Aurora.Academy.S02E03.1080p'), 3);
+  assert.equal(episodeOf('Aurora.Academy.S02E03.1080p').season, 2);
+  assert.equal(episode('[EX] Aurora Movie [1080p]'), undefined);
+});
+
+test('seasons and editions are told apart from the title', () => {
+  assert.deepEqual(seasonOf('Aurora Academy 4th Season'), { base: 'Aurora Academy', season: 4 });
+  assert.deepEqual(seasonOf('Aurora Academy III'), { base: 'Aurora Academy', season: 3 });
+  assert.deepEqual(seasonOf('Aurora Academy 2'), { base: 'Aurora Academy', season: 2 });
+  assert.deepEqual(seasonOf('Aurora Academy Season 2 Part 2'), { base: 'Aurora Academy', season: 2, part: 2 });
+  assert.deepEqual(seasonOf('Aurora Academy OVA'), { base: 'Aurora Academy', edition: 'OVA' });
+  assert.deepEqual(seasonOf('Aurora 86'), { base: 'Aurora 86' });
+});
+
+test('files belong to the cover above them; unnamed and uncovered ones are reported', () => {
+  const file = (id, name, caption = '') => ({ id, kind: 'file', name, caption, size: 10 });
+  const series = buildSeries([
+    { id: 1, kind: 'cover', caption: cover('Aurora Academy', 70) },
+    file(2, 'EXAurora_Academy_02.mkv', '[EX]Aurora_Academy_02'),
+    file(3, 'EXAurora_Academy_01.mkv', '[EX]Aurora_Academy_01'),
+    { id: 4, kind: 'cover', caption: cover('Aurora Academy: Night Arc', 71) },
+    file(5, '[EX] Aurora Academy Night Arc - 01.mkv'),
+    file(6, 'EXBorealis_01.mkv', '[EX]Borealis_01'),
+    file(7, '[EX] Aurora Academy Night Arc - 02.mkv'),
+  ]);
+  assert.deepEqual(series.map(item => [item.title, item.files.map(row => row.id), item.cover]), [
+    ['Aurora Academy', [3, 2], true],
+    ['Aurora Academy: Night Arc', [5, 7], true],
+    ['Borealis', [6], false],
+  ]);
+  assert.equal(series[0].unordered, true);
+  assert.equal(series[1].unordered, false);
+  assert.equal(series[1].work, series[0].work);
+  assert.equal(series[1].workTitle, 'Aurora Academy');
+  assert.equal(series[0].files[0].fansub, 'EX');
+});
+
+const config = { key: 'f'.repeat(43), cloudViewOnly: true, forum: { channelId: '701' } };
+
+function fixture(episodes = 2) {
+  const forum = fakeForum({ topics: [[2, 'Letter A'], [3, 'Letter A [NEW]']] });
+  const bytes = Buffer.from('episode');
+  forum.add({ id: 10, folder: 3, kind: 'photo', bytes, caption: cover('Aurora Academy', 70) });
+  for (let i = 1; i <= episodes; i++) {
+    const tag = String(i).padStart(3, '0');
+    forum.add({ id: 10 + i, folder: 3, name: 'EXAurora_Academy_' + tag + '.mkv', mime: 'video/x-matroska', bytes,
+      caption: '[EX]Aurora_Academy_' + tag });
+  }
+  let now = 1_700_000_000;
+  const provider = cloudCatalog(config, { Api, now: () => now, privateChat: async () => ({ ...forum.channel, id: 701n }),
+    invoke: query => forum.invoke(query) });
+  const route = cloudControl(config, { saved: async () => 'fixture',
+    withClient: async (_, run) => run({ cloudCatalog: async () => provider }), exclusive: async (_, run) => run() });
+  const call = async query => {
+    const url = new URL('https://fixture.invalid/v1/cloud/series' + query);
+    return (await route(new Request(url), url)).json();
+  };
+  return { forum, call, later: seconds => { now += seconds; } };
+}
+
+test('the connector indexes a whole topic once and serves series and their files', async () => {
+  const { forum, call, later } = fixture(cloudSeriesPage + 5);
+  const list = await call('?folder=3');
+  assert.equal(list.state, 'cloud_series');
+  assert.equal(list.status, 'ready');
+  assert.equal(list.series.length, 1);
+  assert.equal(list.series[0].title, 'Aurora Academy');
+  assert.equal(list.series[0].malId, 70);
+  assert.equal(list.series[0].files, cloudSeriesPage + 5);
+  assert.match(list.series[0].link, /\/701\/10$/);
+  const reads = () => forum.state.log.filter(name => name === 'messages.GetReplies').length;
+  const indexed = reads();
+  assert.ok(indexed >= 3);
+
+  const first = await call('?folder=3&id=10');
+  assert.equal(first.files.length, cloudSeriesPage);
+  assert.equal(first.files[0].episode, 1);
+  assert.equal(first.files[0].name, '[EX]Aurora_Academy_001');
+  assert.equal(first.series[0].synopsis, 'A synthetic synopsis.');
+  const rest = await call('?folder=3&id=10&after=' + first.next);
+  assert.equal(rest.files.length, 5);
+  assert.equal(rest.next, null);
+  assert.equal(reads(), indexed);
+
+  await call('?folder=3&fresh=1');
+  assert.equal(reads(), indexed * 2);
+  later(601);
+  await call('?folder=3');
+  assert.equal(reads(), indexed * 3);
+});
+
+test('series are read only from organized topics with valid input', async () => {
+  const { call } = fixture();
+  assert.equal((await call('?folder=2')).status, 'unavailable');
+  assert.equal((await call('?folder=3&id=999')).status, 'unavailable');
+  assert.equal((await call('')).state, 'invalid_request');
+  assert.equal(cloudInput('series', 'folder=3&fresh=2'), null);
+  assert.equal(cloudInput('series', 'folder=3&q=x'), null);
+  assert.deepEqual(cloudInput('series', 'folder=3&id=4&after=200'), { folder: 3, id: 4, after: 200 });
+});
+
+test('the series answer drops anything outside its shape', async () => {
+  const base = { folder: 3, status: 'ready', checkedAt: 1, next: null, files: [], topic: 'Letter A [NEW]' };
+  const row = { id: 10, title: 'Aurora', link: 'https://t.me/c/701/10', accessHash: '9', malId: -1, format: 'X', files: 1 };
+  const out = await cloudResult('cloud_series', { ...base, series: [row] }, 'series').json();
+  assert.equal(Object.hasOwn(out.series[0], 'accessHash'), false);
+  assert.equal(Object.hasOwn(out.series[0], 'malId'), false);
+  assert.equal(Object.hasOwn(out.series[0], 'format'), false);
+  const colon = await cloudResult('cloud_series', { ...base, series: [{ ...row, title: 'Aurora: Zero / Night?\u202e' }] }, 'series').json();
+  assert.equal(colon.series[0].title, 'Aurora: Zero / Night?');
+  const bad = await cloudResult('cloud_series', { ...base, series: [{ ...row, link: 'https://example.com/10' }] }, 'series').json();
+  assert.equal(bad.state, 'unavailable');
+});

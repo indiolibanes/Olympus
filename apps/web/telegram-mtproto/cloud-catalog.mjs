@@ -1,10 +1,14 @@
-import { catalogTopicLimit, cloudName } from '../src/rhea/cloud/contract.mjs';
+import { catalogTopicLimit, cloudName, cloudSeriesPage } from '../src/rhea/cloud/contract.mjs';
+import { buildSeries, seriesSummary } from '../src/rhea/cloud/series.mjs';
 import { alphabeticDestination, forumFilmSeries, groupTopicDocuments } from '../src/rhea/library/anime-enrichment.mjs';
 import { forumLetters } from '../src/rhea/library/forum-contract.mjs';
 import { archivePart, releaseFansub, stripFansubPrefix } from '../src/rhea/library/forum-names.mjs';
 import { cloudSession } from './cloud.mjs';
 
 const metadataTtl = 30;
+// A topic's series index is read page by page, so it is kept longer than a topic list.
+const seriesTtl = 600;
+const seriesPages = 40;
 const isRequests = title => title.normalize('NFKC').trim().toLowerCase() === 'requests';
 const topicRole = (source, topic) => {
   if (source !== 'archive') return source;
@@ -63,6 +67,7 @@ export function cloudCatalog(config, { Api, invoke, privateChat, now = () => Mat
     ['hosting', config.cloud?.readOnly ? undefined : config.cloud],
   ].filter(([, scope]) => scope));
   const cached = new Map();
+  const indexed = new Map();
 
   function link(key, id) {
     return 'https://t.me/c/' + scopes.get(key).channelId + '/' + id;
@@ -102,7 +107,41 @@ export function cloudCatalog(config, { Api, invoke, privateChat, now = () => Mat
     return snapshot;
   }
 
+  async function indexTopic({ channel, reader }, folder, fresh) {
+    const known = indexed.get(folder);
+    const checkedAt = now();
+    if (!fresh && known?.channelId === String(channel.id) && checkedAt - known.checkedAt < seriesTtl) return known;
+    const messages = [];
+    let before = 0;
+    for (let page = 0; page < seriesPages && before !== null; page++) {
+      const result = await reader.history({ folder, before });
+      messages.push(...result.messages);
+      before = result.next;
+    }
+    const snapshot = { channelId: String(channel.id), checkedAt, series: buildSeries(messages), status: before === null ? 'ready' : 'partial' };
+    indexed.set(folder, snapshot);
+    return snapshot;
+  }
+
   return {
+    // The series of one organized topic, or one of those series with its files.
+    async series({ folder, id, after = 0, fresh }) {
+      const result = await readSource('archive', async peer => {
+        const { topics } = await listTopics('archive', peer);
+        const topic = topics.find(item => item.id === folder && item.role === 'organized');
+        if (!topic || !await peer.reader.topicById(folder)) return { status: 'unavailable' };
+        const index = await indexTopic(peer, folder, fresh);
+        const view = { status: index.status, topic: topic.title };
+        const summary = item => ({ ...seriesSummary(item), link: link('archive', item.id) });
+        if (!id) return { ...view, series: index.series.map(summary) };
+        const item = index.series.find(entry => entry.id === id);
+        if (!item) return { ...view, status: 'unavailable' };
+        const files = item.files.slice(after, after + cloudSeriesPage).map(file => ({ ...file, link: link('archive', file.id) }));
+        return { ...view, series: [{ ...summary(item), synopsis: item.sheet.synopsis }], files,
+          next: after + files.length < item.files.length ? after + files.length : null };
+      });
+      return { state: 'cloud_series', folder, checkedAt: now(), series: [], files: [], next: null, ...result };
+    },
     async inventory({ role } = {}) {
       const sources = [];
       for (const key of role === 'organized' ? ['archive'] : scopes.keys()) {

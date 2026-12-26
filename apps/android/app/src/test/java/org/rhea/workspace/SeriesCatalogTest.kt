@@ -1,0 +1,58 @@
+package org.rhea.workspace
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SeriesCatalogTest {
+    private fun entry(id: Long, title: String, work: String, season: Int? = null, edition: String? = null,
+        year: Int? = null, malId: Long? = id, studios: List<String> = emptyList()) =
+        Series(2, id, title, "https://t.me/c/1/$id", SeriesCatalog.compact(work), work, malId = malId,
+            season = season, edition = edition, year = year, studios = studios, files = 1)
+
+    private val series = listOf(
+        entry(1, "Aurora Academy", "Aurora Academy", year = 2016),
+        entry(2, "Aurora Academy 2nd Season", "Aurora Academy", season = 2, year = 2020),
+        entry(3, "Aurora Academy OVA", "Aurora Academy", edition = "OVA"),
+        entry(4, "K-On!!", "K-On!!", studios = listOf("Example Studio")),
+        entry(5, "Night Parade", "Night Parade"),
+    )
+    private val none: (String) -> MalInfo? = { null }
+    private fun search(query: String, info: (String) -> MalInfo? = none) =
+        SeriesCatalog.search(SeriesCatalog.works(series, info), query, info)
+
+    @Test fun seasonsOfOneTitleAreOneWorkAndAreLabelled() {
+        val works = SeriesCatalog.works(series, none)
+        assertEquals(listOf("Aurora Academy", "K-On!!", "Night Parade"), works.map { it.title })
+        val aurora = works.first().entries
+        assertEquals(listOf("1ª temporada", "2ª temporada", "OVA"), aurora.map { SeriesCatalog.label(it, aurora) })
+    }
+
+    @Test fun myAnimeListRelationsJoinDifferentTitles() {
+        val info: (String) -> MalInfo? = { key -> if (key == "5") MalInfo(5, null, relations = listOf(4)) else null }
+        assertEquals(2, SeriesCatalog.works(series, info).size)
+    }
+
+    @Test fun searchUnderstandsSeasonsSpellingAndOtherNames() {
+        assertEquals(setOf(2L), search("aurora 2 temporada").single().hits)
+        assertEquals(setOf(2L), search("Aurora 2ª temporada").single().hits)
+        assertEquals(setOf(1L), search("aurora s1").single().hits)
+        assertEquals(setOf(3L), search("aurora ova").single().hits)
+        assertEquals(setOf(2L), search("aurora 2020").single().hits)
+        assertEquals("K-On!!", search("kon").first().work.title)
+        assertEquals("Night Parade", search("nigth parade").first().work.title)
+        assertEquals("K-On!!", search("example studio").single().work.title)
+        assertTrue(search("borealis").isEmpty())
+        val info: (String) -> MalInfo? = { key -> if (key == "5") MalInfo(5, null, titles = listOf("Desfile Noturno")) else null }
+        assertEquals("Night Parade", search("desfile", info).single().work.title)
+        assertEquals(3, search("").size)
+    }
+
+    @Test fun pendingWorkAndLetterNamesAreReadable() {
+        assertEquals(listOf("sem capa"), SeriesCatalog.issues(series[0].copy(cover = false, malId = null)))
+        assertEquals(listOf("sem ficha do MAL", "arquivos fora de ordem"),
+            SeriesCatalog.issues(series[0].copy(malId = null, unordered = true)))
+        assertEquals("A", SeriesCatalog.letter("Letter A [NEW]"))
+        assertEquals("0–9", SeriesCatalog.letter("Numbers 0-9 [NEW]"))
+    }
+}

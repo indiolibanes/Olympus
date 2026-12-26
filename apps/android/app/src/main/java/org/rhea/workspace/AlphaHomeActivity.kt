@@ -58,8 +58,8 @@ class AlphaHomeActivity : Activity() {
                 screen(IrisActivity::class.java)),
             Module("Arca", "Senhas e arquivos cifrados", BrandMark.ARCA, AlphaSkin.ARCA,
                 online(screen(ArcaActivity::class.java))),
-            Module("Nuvem", "Seus arquivos no Olympus", BrandMark.CLOUD, AlphaSkin.CLOUD,
-                online(screen(CloudActivity::class.java))),
+            Module("Nuvem", "Séries, capas e fichas do acervo", BrandMark.CLOUD, AlphaSkin.CLOUD,
+                online(screen(SeriesActivity::class.java))),
             Module("Catálogo do Drive", "Todas as imagens do seu Drive", BrandMark.CATALOG, AlphaSkin.DRIVE,
                 online(screen(NativeDriveActivity::class.java) { putExtra("catalog", true) })),
             Module("Scrinium", "Abre o cofre no Obsidian", BrandMark.SCRINIUM, AlphaSkin.SCRINIUM,
@@ -67,8 +67,8 @@ class AlphaHomeActivity : Activity() {
                 extra = if (packageManager.getLaunchIntentForPackage("md.obsidian") != null)
                     "Instalar plugin ↓" to { startActivity(Intent(this, ScriniumSetupActivity::class.java)) }
                     else "Baixar plugin ↓" to ::downloadScrinium),
-            Module("Telegram", "Abre o aplicativo oficial", BrandMark.TELEGRAM, AlphaSkin.TELEGRAM,
-                open = { openInstalled(telegramApps, telegramApps.first(), "Telegram") }),
+            Module("Telegram", "Organizar o acervo e abrir o app", BrandMark.TELEGRAM, AlphaSkin.TELEGRAM,
+                online(screen(BibliotecaActivity::class.java))),
             Module("Conexões MCP", "Assistentes e dispositivos conectados", BrandMark.RHEA, AlphaSkin.RHEA,
                 online(screen(ConnectionsActivity::class.java))),
             Module("MEGA", "Em desenvolvimento", BrandMark.MEGA, AlphaSkin.MEGA,
@@ -299,6 +299,5 @@ class AlphaHomeActivity : Activity() {
 
     companion object {
         const val EXTRA_CONNECTED = "connected"
-        private val telegramApps = listOf("org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram")
     }
 }

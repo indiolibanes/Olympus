@@ -32,7 +32,7 @@ class CloudActivity : ModuleScreen() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setUpModule(BrandMark.CLOUD, "Nuvem", "Seus arquivos, no módulo próprio do Olympus")
+        setUpModule(BrandMark.CLOUD, "Arquivos", "Pastas guardadas na Nuvem")
         cloud = access?.let(::TelegramCloud)
         savedInstanceState?.getLong("folder", 0L)?.takeIf { it != 0L }?.let {
             folder = TelegramCloud.Folder(it, savedInstanceState.getString("title").orEmpty())

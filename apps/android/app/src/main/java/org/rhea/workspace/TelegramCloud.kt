@@ -50,6 +50,21 @@ internal class TelegramCloud(private val access: NativeAccess) {
         value.optString("name").ifEmpty { "arquivo" }, value.optLong("size"), value.optString("mime"),
         value.optString("kind"), value.optLong("date"))
 
+    /** The letters of the organized library. */
+    suspend fun organizedTopics(): List<Folder> {
+        val source = get("catalog", "&role=organized").objects("sources").firstOrNull()
+        if (source == null || source.optString("status") in listOf("unavailable", "blocked")) {
+            throw NativeApiError(409, "O acervo organizado está indisponível no momento.")
+        }
+        return source.objects("topics").map { Folder(it.getLong("id"), it.optString("title")) }
+    }
+
+    suspend fun series(folder: Long, fresh: Boolean): JSONObject =
+        get("series", "&folder=$folder" + if (fresh) "&fresh=1" else "")
+
+    suspend fun seriesFiles(folder: Long, id: Long, after: Int): JSONObject =
+        get("series", "&folder=$folder&id=$id" + if (after > 0) "&after=$after" else "")
+
     suspend fun newFolder(name: String) { post("newfolder", JSONObject().put("name", name)) }
 
     suspend fun remove(file: CloudFile) {
