@@ -102,12 +102,6 @@
       "brotli": 1999,
       "sha256": "2a163ed300f456243d9a03df9a64f11f3987b0fd5775a68e03a581a39cf13ea5"
     },
-    "/_astro/_...entry_.astro_astro_type_script_index_0_lang.CScJU6n8.js": {
-      "bytes": 37676,
-      "gzip": 11711,
-      "brotli": 10688,
-      "sha256": "d7e1d393b902691f0516eb7734eb980b747360703b5dbd015e2c3b98280ae51e"
-    },
     "/_astro/_...entry_.astro_astro_type_script_index_0_lang.CSzw6lEd.js": {
       "bytes": 14264,
       "gzip": 5994,
@@ -131,6 +125,12 @@
       "gzip": 8592,
       "brotli": 7796,
       "sha256": "956c6875c6b68ed06011d2ede867607a7c959428f8b4c4babde6b2471c46131d"
+    },
+    "/_astro/_...entry_.astro_astro_type_script_index_0_lang.Dlu4PwQF.js": {
+      "bytes": 71965,
+      "gzip": 26905,
+      "brotli": 23364,
+      "sha256": "36d04c2e0c0ed0312150b28e5280ecda847a4f04d665e73b733652881c088e8b"
     },
     "/_astro/_...preview_.astro_astro_type_script_index_0_lang.ChvUd2Jy.js": {
       "bytes": 4092,
@@ -162,12 +162,6 @@
       "brotli": 1598,
       "sha256": "323c050e8601cff224192fab0f3e22cc9823d9a427836618738df8aa6ccfbcc1"
     },
-    "/_astro/_..DDS8taVI.css": {
-      "bytes": 12729,
-      "gzip": 3162,
-      "brotli": 2748,
-      "sha256": "ad8e7f9a6a13cd60d10129b08854e37f6bd2a544403ac64762e55c3805cc04d5"
-    },
     "/_astro/_..DTJYXdAK.css": {
       "bytes": 58693,
       "gzip": 10545,
@@ -179,6 +173,12 @@
       "gzip": 1287,
       "brotli": 1085,
       "sha256": "854cae12e289b0d2a880cde94067aa6f4a0d55c99b006d793c45375709f7ce06"
+    },
+    "/_astro/_..rQGh7Mpl.css": {
+      "bytes": 12918,
+      "gzip": 3201,
+      "brotli": 2784,
+      "sha256": "30bd2ef061a97b14a2690141add699b99d964aebf6c2af45fda3078154410817"
     },
     "/_astro/_..thRphOQE.css": {
       "bytes": 2610,
@@ -613,8 +613,8 @@
       "/_astro/MotionMark.DfKpURXn.css",
       "/_astro/host.Bs1KpZ7c.css",
       "/_astro/views.BdlCJwVB.css",
-      "/_astro/_..DDS8taVI.css",
-      "/_astro/_...entry_.astro_astro_type_script_index_0_lang.CScJU6n8.js"
+      "/_astro/_..rQGh7Mpl.css",
+      "/_astro/_...entry_.astro_astro_type_script_index_0_lang.Dlu4PwQF.js"
     ],
     "/olympus/arquivos/": [
       "/rhea-ui/settings.js",
