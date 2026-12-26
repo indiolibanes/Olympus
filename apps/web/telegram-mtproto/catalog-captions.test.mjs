@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api } from 'teleproto';
-import { editCatalogCaptions } from './catalog-captions.mjs';
+import { editCatalogCaptions, isOrganizedTopic } from './catalog-captions.mjs';
 import { inputFor, mtprotoResult } from '../src/rhea/library/mtproto-contract.mjs';
 
 const chat = { id: 100n, accessHash: 25n, creator: true, megagroup: true, forum: true };
@@ -88,4 +88,15 @@ test('appends the MyAnimeList sheet below a cover caption once, keeping its enti
   // A sheet without the entry link, or one that would pass 1024 characters, is refused before Telegram.
   assert.equal(inputFor('catalogcaptions', { ...request, posts: [{ id: 11, kind: 'cover', details: 'Ficha', caption: heading }] }), null);
   assert.equal(inputFor('catalogcaptions', { ...request, posts: [{ id: 11, kind: 'cover', details, caption: 'x'.repeat(1000) }] }), null);
+});
+
+test('only an organized letter accepts a sheet in place', async () => {
+  const topic = title => async query => {
+    assert.ok(query instanceof Api.messages.GetForumTopicsByID);
+    return { topics: [{ className: 'ForumTopic', id: 5, title }] };
+  };
+  assert.equal(await isOrganizedTopic(Api, topic('Letter O [NEW]'), {}, 5), true);
+  assert.equal(await isOrganizedTopic(Api, topic('Letter O'), {}, 5), false);
+  assert.equal(await isOrganizedTopic(Api, topic('Requests'), {}, 5), false);
+  assert.equal(await isOrganizedTopic(Api, async () => ({ topics: [] }), {}, 5), false);
 });

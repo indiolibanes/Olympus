@@ -222,3 +222,14 @@ test('sends only the confirmed public title and keeps cookies and credentials ou
   assert.deepEqual(names.sort(), ['accept', 'content-type']);
   assert.deepEqual(JSON.parse(seen.body).variables, { title: 'Tsuki ga Kirei' });
 });
+
+test('a MyAnimeList lookup with a cover caption also returns the sheet to append', async () => {
+  const env = { RHEA_MAL_CLIENT_ID: 'c'.repeat(32) };
+  const entry = () => Response.json({ id: 75, title: 'Fixture', media_type: 'tv', num_episodes: 12 });
+  const answer = await (await call({ malId: 75, caption: 'Fixture [1,20 GiB]', fansub: 'Fixture Subs' }, entry, { env })).json();
+  assert.match(answer.sheet, /^Ficha técnica · Fixture\n/u);
+  assert.match(answer.sheet, /Fansub: Fixture Subs/u);
+  assert.match(answer.sheet, /https:\/\/myanimelist\.net\/anime\/75$/u);
+  assert.equal(Object.hasOwn(await (await call({ malId: 75 }, entry, { env })).json(), 'sheet'), false);
+  assert.equal((await call({ malId: 75, caption: 'x'.repeat(1025) }, entry, { env })).status, 400);
+});

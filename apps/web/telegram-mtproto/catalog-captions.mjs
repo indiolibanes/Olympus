@@ -1,6 +1,8 @@
 import { Api } from 'teleproto';
 import { captionWithCoverDetails, captionWithReleaseName, hasCoverDetails, hasReleaseCaption } from '../src/rhea/library/catalog-caption-contract.mjs';
 import { belongsToGeneral } from './forum.mjs';
+import { alphabeticDestination } from '../src/rhea/library/anime-enrichment.mjs';
+import { forumLetters } from '../src/rhea/library/forum-contract.mjs';
 
 const refused = new Set(['CHAT_ADMIN_REQUIRED', 'CHAT_WRITE_FORBIDDEN', 'MESSAGE_EDIT_TIME_EXPIRED',
   'MESSAGE_AUTHOR_REQUIRED', 'MEDIA_CAPTION_TOO_LONG', 'MESSAGE_TOO_LONG', 'ENTITY_BOUNDS_INVALID']);
@@ -14,6 +16,16 @@ const belongsTo = (message, { channelId, topicId }) => {
   return topicId === 1 ? belongsToGeneral(message) :
     (message.replyTo?.replyToTopId ?? message.replyTo?.replyToMsgId) === topicId;
 };
+
+// An organized letter is the reconstructed one, titled "… [NEW]": the only place a cover gains its sheet in place.
+export const organizedTitle = (id, title) =>
+  [...forumLetters].some(letter => Boolean(alphabeticDestination(letter, [{ id, title }], undefined, 'replacement').topic));
+
+export async function isOrganizedTopic(Api, invoke, peer, id) {
+  const result = await invoke(new Api.messages.GetForumTopicsByID({ peer, topics: [id] }));
+  const topic = result?.topics?.find(item => item.className === 'ForumTopic' && item.id === id);
+  return Boolean(topic && organizedTitle(id, topic.title));
+}
 
 export async function editCatalogCaptions(chat, peer, input, invoke) {
   if (!chat?.creator || !chat.megagroup || !chat.forum || chat.broadcast || chat.noforwards ||

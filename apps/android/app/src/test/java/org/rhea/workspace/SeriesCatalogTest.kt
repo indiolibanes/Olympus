@@ -55,4 +55,22 @@ class SeriesCatalogTest {
         assertEquals("A", SeriesCatalog.letter("Letter A [NEW]"))
         assertEquals("0–9", SeriesCatalog.letter("Numbers 0-9 [NEW]"))
     }
+
+    @Test fun aTitleWithAYearFindsTheEntryOfThatYear() {
+        assertEquals("Aurora" to 2008, SeriesCatalog.searchTitle("Aurora (2008)"))
+        assertEquals("Aurora 2008" to null, SeriesCatalog.searchTitle("Aurora 2008"))
+        val answers = listOf(Candidate(1, listOf("Aurora"), 2024), Candidate(2, listOf("Aurora!"), 2008),
+            Candidate(3, listOf("Aurora Two"), 2008))
+        assertEquals(2L, SeriesCatalog.exact("Aurora (2008)", answers)?.id)
+        assertEquals(1L, SeriesCatalog.exact("Aurora", answers)?.id)
+        assertEquals(null, SeriesCatalog.exact("Borealis", answers))
+    }
+
+    @Test fun aLetterKeepsOnlyItsWorks() {
+        val works = SeriesCatalog.works(series, none)
+        val all = SeriesCatalog.search(works, "", none)
+        assertEquals(3, SeriesCatalog.inLetter(all, mapOf(2L to "A"), null).size)
+        assertEquals(3, SeriesCatalog.inLetter(all, mapOf(2L to "A"), "A").size)
+        assertTrue(SeriesCatalog.inLetter(all, mapOf(2L to "A"), "B").isEmpty())
+    }
 }

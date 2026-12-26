@@ -643,8 +643,14 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
       if (!saved) return { state: 'disconnected' };
       return withClient(saved, client => client.inventory());
     }
-    // Older copies of the web interface must not edit the source before reconstruction.
-    if (operation === 'catalogcaptions') return { state: 'not_allowed' };
+    // The source letters are not edited before a reconstruction, and older copies of the web interface tried to.
+    // What is allowed is appending the technical sheet to covers of an organized ([NEW]) letter.
+    if (operation === 'catalogcaptions') {
+      if (!input.posts.every(post => post.kind === 'cover')) return { state: 'not_allowed' };
+      if (!saved) return { state: 'disconnected' };
+      if (!config.forum) return { state: 'forum_disabled' };
+      return withClient(saved, client => client.catalogCaptions(input));
+    }
     if (operation === 'forumaccess') {
       if (!saved) return { state: 'not_allowed' };
       const scope = input.origin === 'backup' ? config.backupForum : config.forum;

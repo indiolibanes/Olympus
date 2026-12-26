@@ -28,6 +28,9 @@ class SeriesActivity : ModuleScreen() {
     private var matches = emptyList<Match>()
     private var shown = pageSize
     private var query = ""
+    private var letter: String? = null
+    private var letters = emptyMap<Long, String>()
+    private lateinit var letterRow: LinearLayout
     private var open: Match? = null
     private var expanded = mutableSetOf<Long>()
     private val files = HashMap<Long, MutableList<SeriesFile>>()
@@ -48,6 +51,7 @@ class SeriesActivity : ModuleScreen() {
         store = SeriesStore(applicationContext)
         cloud = access?.let(::TelegramCloud)
         query = savedInstanceState?.getString("query").orEmpty()
+        letter = savedInstanceState?.getString("letter")
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.alphaAdd(content, 10)
     }
@@ -55,7 +59,13 @@ class SeriesActivity : ModuleScreen() {
     override fun onResume() {
         super.onResume()
         if (opened) {
-            fill()
+            // The Biblioteca screen may have completed covers in the meantime.
+            if (store.changed && !busy) scope.launch {
+                store.open()
+                regroupNow()
+                if (open == null) renderCards() else renderWork()
+                fill()
+            } else fill()
             return
         }
         opened = true
@@ -70,6 +80,7 @@ class SeriesActivity : ModuleScreen() {
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
         out.putString("query", query)
+        out.putString("letter", letter)
     }
 
     private fun refresh(fresh: Boolean) = work("Lendo o acervo…") {
@@ -104,8 +115,34 @@ class SeriesActivity : ModuleScreen() {
     }
 
     private fun regroupNow() {
-        works = SeriesCatalog.works(store.letters().flatMap { it.series }, store::info)
-        matches = SeriesCatalog.search(works, query, store::info)
+        val read = store.letters()
+        letters = read.associate { it.topic to SeriesCatalog.letter(it.title) }
+        works = SeriesCatalog.works(read.flatMap { it.series }, store::info)
+        filter()
+    }
+
+    private fun filter() {
+        matches = SeriesCatalog.inLetter(SeriesCatalog.search(works, query, store::info), letters, letter)
+    }
+
+    /** "Todas" and one chip for each letter that has a series. */
+    private fun renderLetters() {
+        if (!::letterRow.isInitialized) return
+        val at = (letterRow.getChildAt(0) as? android.widget.HorizontalScrollView)?.scrollX ?: 0
+        letterRow.removeAllViews()
+        val present = works.flatMap { it.entries }.mapNotNull { letters[it.topic] }.distinct().sorted()
+        if (present.size < 2) return
+        val row = alphaChips((listOf<String?>(null) + present).map { value ->
+            alphaChip(value ?: "Todas", letter == value) {
+                letter = value
+                shown = pageSize
+                filter()
+                renderCards()
+                fill()
+            }.apply { contentDescription = if (value == null) "Todas as letras" else "Letra $value" }
+        })
+        letterRow.addView(row)
+        row.post { row.scrollTo(at, 0) }
     }
 
     /** Asks for the missing MyAnimeList records, the ones on screen first. */
@@ -170,7 +207,7 @@ class SeriesActivity : ModuleScreen() {
                     if (text == query) return
                     query = text
                     shown = pageSize
-                    matches = SeriesCatalog.search(works, query, store::info)
+                    filter()
                     renderCards()
                     fill()
                 }
@@ -182,6 +219,8 @@ class SeriesActivity : ModuleScreen() {
             alphaChip("Biblioteca", false) { startActivity(Intent(this, BibliotecaActivity::class.java)) },
             alphaChip("Arquivos da Nuvem", false) { startActivity(Intent(this, CloudActivity::class.java)) },
         )), 10)
+        letterRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.alphaAdd(letterRow, 10)
         count = alphaText("", 13, alphaSkin().muted)
         content.alphaAdd(count, 10)
         listing = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -191,11 +230,13 @@ class SeriesActivity : ModuleScreen() {
 
     private fun renderCards() {
         if (!::listing.isInitialized) return
+        renderLetters()
         listing.removeAllViews()
         coverViews.clear()
         val entries = matches.sumOf { it.work.entries.size }
         count.text = if (works.isEmpty()) "" else
-            plural(matches.size, "série", "séries") + " · " + plural(entries, "temporada ou edição", "temporadas e edições")
+            plural(matches.size, "série", "séries") + " · " + plural(entries, "temporada ou edição", "temporadas e edições") +
+            (letter?.let { " · letra $it" } ?: "")
         if (matches.isEmpty()) {
             if (!busy) listing.alphaAdd(alphaText(if (works.isEmpty()) "Nenhuma série lida ainda. Toque em ↻ Atualizar."
                 else "Nada encontrado. Tente outro nome, ou “nome 2 temporada”.", 14, alphaSkin().muted), 12)

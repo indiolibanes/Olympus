@@ -28,6 +28,9 @@ private fun JSONObject.strings(name: String): List<String> {
     return (0 until array.length()).map { array.optString(it) }.filter { it.isNotEmpty() }
 }
 
+internal fun candidateOf(value: JSONObject) =
+    Candidate(value.getLong("id"), value.strings("titles"), value.intOrNull("year"))
+
 internal fun seriesFrom(topic: Long, value: JSONObject) = Series(
     topic = topic, id = value.getLong("id"), title = value.getString("title"), link = value.getString("link"),
     work = SeriesCatalog.compact(value.optString("workTitle").ifEmpty { value.getString("title") }),
@@ -53,14 +56,20 @@ private val coverAddress = Regex("^https://cdn\\.myanimelist\\.net/images/anime/
  */
 internal class SeriesStore(context: Context) {
     private val index = File(context.filesDir, "nuvem-series.json")
-    private val records = File(context.filesDir, "nuvem-mal.json")
+    // The second file of records: the first also remembered misses of a stricter title search.
+    private val records = File(context.filesDir, "nuvem-mal-2.json")
     private val covers = File(context.cacheDir, "mal-covers")
     private val raw = LinkedHashMap<Long, JSONObject>()
     private val lookups = HashMap<String, JSONObject>()
     var savedAt = 0L
         private set
+    private var readAt = 0L
+
+    /** True when another screen saved a newer index than the one in memory. */
+    val changed: Boolean get() = index.lastModified() > readAt
 
     suspend fun open() = withContext(Dispatchers.IO) {
+        readAt = index.lastModified()
         runCatching {
             val saved = JSONObject(index.readText())
             val letters = saved.getJSONArray("letters")
@@ -105,11 +114,22 @@ internal class SeriesStore(context: Context) {
             else synchronized(raw) { raw[topic.id] = letter }
         }
         savedAt = if (missed == 0) System.currentTimeMillis() else 0L
-        withContext(Dispatchers.IO) {
-            val letters = synchronized(raw) { JSONArray(raw.values.toList()) }
-            index.writeText(JSONObject().put("savedAt", savedAt).put("letters", letters).toString())
-        }
+        save()
         if (missed > 0) throw IOException("$missed letra(s) não puderam ser lidas agora. Toque em ↻ para tentar de novo.")
+    }
+
+    /** Reads one letter again from Telegram, after something in it was changed. */
+    suspend fun refreshLetter(api: TelegramCloud, topic: Long) {
+        val letter = api.series(topic, true)
+        if (letter.optString("status") == "unavailable") return
+        synchronized(raw) { raw[topic] = letter }
+        save()
+    }
+
+    private suspend fun save() = withContext(Dispatchers.IO) {
+        val letters = synchronized(raw) { JSONArray(raw.values.toList()) }
+        index.writeText(JSONObject().put("savedAt", savedAt).put("letters", letters).toString())
+        readAt = index.lastModified()
     }
 
     fun info(key: String): MalInfo? {
@@ -126,17 +146,21 @@ internal class SeriesStore(context: Context) {
 
     /** Asks MyAnimeList, through the workspace, about one entry. An entry without a match is remembered as such. */
     suspend fun lookUp(access: NativeAccess, item: Series) {
+        val answers = candidates(access, item) ?: return
+        // A search by title is accepted only when a name of the entry is the same title.
+        val found = if (item.malId != null) answers.firstOrNull()
+            else SeriesCatalog.exact(item.title, answers.map(::candidateOf))
+                ?.let { chosen -> answers.first { it.getLong("id") == chosen.id } }
+        synchronized(lookups) { lookups[item.infoKey] = found ?: JSONObject() }
+    }
+
+    /** What MyAnimeList answers about one entry; null when the answer is not a list. */
+    suspend fun candidates(access: NativeAccess, item: Series): List<JSONObject>? {
         val request = JSONObject()
         if (item.malId != null) request.put("malId", item.malId)
-        else request.put("title", item.title.take(120)).put("provider", "mal")
+        else request.put("title", SeriesCatalog.searchTitle(item.title).first.take(120)).put("provider", "mal")
         val answer = access.request("/api/rhea/anime-metadata", request)
-        if (answer.optString("state") != "candidates") return
-        val candidates = answer.objects("candidates")
-        val wanted = SeriesCatalog.compact(item.title)
-        // A search by title is accepted only when a name of the entry is the same title.
-        val found = if (item.malId != null) candidates.firstOrNull()
-            else candidates.firstOrNull { candidate -> candidate.strings("titles").any { SeriesCatalog.compact(it) == wanted } }
-        synchronized(lookups) { lookups[item.infoKey] = found ?: JSONObject() }
+        return if (answer.optString("state") == "candidates") answer.objects("candidates") else null
     }
 
     suspend fun saveInfo() = withContext(Dispatchers.IO) {

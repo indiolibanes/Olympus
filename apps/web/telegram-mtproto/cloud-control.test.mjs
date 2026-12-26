@@ -159,3 +159,19 @@ test('the cloud forum must be its own private supergroup', async () => {
   assert.deepEqual(configuration({ ...env, ...library, ...cloud }).cloud, expected);
   assert.equal(configuration({ ...env, ...library, ...cloud }).invalidCloud, true);
 });
+
+test('a sheet in place is accepted for covers only, never for the files of a letter', async () => {
+  const sent = [];
+  const forumConfig = { channelId: '701', ownerId: '1' };
+  const handle = mtprotoControl({ ...config, forum: forumConfig }, { read: async () => 'saved', write: async () => {}, clear: async () => {} },
+    async (_saved, task) => task({ catalogCaptions: async input => { sent.push(input); return { state: 'catalog_captions',
+      results: input.posts.map(post => ({ id: post.id, outcome: 'updated' })) }; } }));
+  const ask = post => handle(request('/v1/catalogcaptions', { method: 'POST',
+    body: { channelId: '701', topicId: 5, confirm: true, posts: [post] }, headers: { 'Content-Type': 'application/json' } }));
+  const file = await (await ask({ id: 7, filename: 'a.mkv', name: 'A.mkv', caption: '' })).json();
+  assert.equal(file.state, 'not_allowed');
+  assert.equal(sent.length, 0);
+  const cover = await (await ask({ id: 7, kind: 'cover', caption: 'A', details: 'Ficha técnica\nhttps://myanimelist.net/anime/1' })).json();
+  assert.equal(cover.state, 'catalog_captions');
+  assert.equal(sent.length, 1);
+});

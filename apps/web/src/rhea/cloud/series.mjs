@@ -3,7 +3,7 @@
 import { releaseFansub, stripFansubPrefix } from '../library/forum-names.mjs';
 
 const media = /\.(?:mkv|mp4|avi|webm|m4v|mov|ts|rar|zip|7z)$/iu;
-const sizeSuffix = /\s*\[\s*\d+(?:[.,]\d+)?\s*(?:[KMGT]i?B|bytes)\s*\]\s*$/iu;
+const sizeSuffix = /\s*\[\s*(?:tamanho indisponível|\d+(?:[.,]\d+)?\s*(?:[KMGT]i?B|bytes)(?: parcial)?)\s*\]\s*$/iu;
 const formats = { 'Série de TV': 'TV', 'Série curta': 'TV_SHORT', Filme: 'MOVIE', Especial: 'SPECIAL', OVA: 'OVA', ONA: 'ONA',
   'Clipe musical': 'MUSIC' };
 const statuses = ['Finalizado', 'Em exibição', 'Ainda não exibido'];
