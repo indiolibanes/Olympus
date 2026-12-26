@@ -155,3 +155,7 @@
 .arca-trail .arca-actions { margin-inline-start: auto; }
 .arca-main select { inline-size: 100%; min-block-size: 2.75rem; padding: .4rem .75rem; border: 1px solid var(--color-outline); border-radius: .5rem; background: var(--color-bg); color: inherit; font: inherit; }
 .arca-overlay { position: fixed; z-index: 40; inset: .75rem; display: grid; place-items: center; padding: 1rem; border: 3px dashed var(--color-accent); border-radius: 1.25rem; background: color-mix(in srgb, var(--color-bg) 85%, transparent); pointer-events: none; text-align: center; font-size: 1.25rem; }
+
+/* Service logos sit on white, so every brand colour stays legible over the card tones. */
+.arca-logo { display: grid; place-items: center; justify-self: start; inline-size: 2.25rem; block-size: 2.25rem; border-radius: .6rem; background: #fff; }
+.arca-logo svg { inline-size: 1.4rem; block-size: 1.4rem; }

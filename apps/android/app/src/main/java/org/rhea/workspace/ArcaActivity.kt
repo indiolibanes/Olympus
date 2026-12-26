@@ -7,6 +7,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.widget.ImageView
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -404,7 +406,9 @@ class ArcaActivity : ModuleScreen() {
                     } else open(entry)
                 }
             }
-            row.addView(alphaText(if (isFolder) "📁" else if (entry.note) "✎" else if (entry.kind == "text") "¶" else "⎙", 22, Color.WHITE))
+            val logo = if (isFolder || entry.note) null else serviceIcon(entry.title)
+            if (logo != null) row.addView(serviceLogo(logo), LinearLayout.LayoutParams(alphaDp(36), alphaDp(36)))
+            else row.addView(alphaText(if (isFolder) "📁" else if (entry.note) "✎" else if (entry.kind == "text") "¶" else "⎙", 22, Color.WHITE))
             row.addView(alphaText(entry.title, 15, Color.WHITE, weight = true))
             val detail = if (isFolder) {
                 val count = entries.count { !it.note && it.folder == entry.uid }
@@ -424,6 +428,17 @@ class ArcaActivity : ModuleScreen() {
             })
         }
         alphaCascade(rows)
+    }
+
+    /** On white, so every brand colour stays legible over the card tones. */
+    private fun serviceLogo(icon: Int) = ImageView(this).apply {
+        setImageResource(icon)
+        setPadding(alphaDp(7), alphaDp(7), alphaDp(7), alphaDp(7))
+        background = GradientDrawable().apply {
+            setColor(Color.WHITE)
+            cornerRadius = alphaDp(10).toFloat()
+        }
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
     private fun folders() = entries.filter { it.kind == "folder" && it.uid.isNotEmpty() }.associateBy { it.uid }
