@@ -1,0 +1,45 @@
+package org.rhea.workspace
+
+// Glyphs from Simple Icons (CC0); the marks belong to their owners. Bundled so that no request reveals what is stored.
+private val services: List<Pair<Regex, Int>> = listOf(
+    """linkedin""" to R.drawable.service_linkedin,
+    """1password|1pass|1p""" to R.drawable.service_onepassword,
+    """chatgpt|openai|gpt|codex""" to R.drawable.service_openai,
+    """claude|anthropic""" to R.drawable.service_claude,
+    """gemini""" to R.drawable.service_gemini,
+    """youtube""" to R.drawable.service_youtube,
+    """google|gmail""" to R.drawable.service_google,
+    """github""" to R.drawable.service_github,
+    """gitlab""" to R.drawable.service_gitlab,
+    """microsoft|outlook|hotmail""" to R.drawable.service_microsoft,
+    """apple|icloud""" to R.drawable.service_apple,
+    """amazon""" to R.drawable.service_amazon,
+    """cloudflare""" to R.drawable.service_cloudflare,
+    """railway""" to R.drawable.service_railway,
+    """figma""" to R.drawable.service_figma,
+    """notion""" to R.drawable.service_notion,
+    """obsidian""" to R.drawable.service_obsidian,
+    """telegram""" to R.drawable.service_telegram,
+    """whatsapp""" to R.drawable.service_whatsapp,
+    """discord""" to R.drawable.service_discord,
+    """pixiv""" to R.drawable.service_pixiv,
+    """reddit""" to R.drawable.service_reddit,
+    """spotify""" to R.drawable.service_spotify,
+    """netflix""" to R.drawable.service_netflix,
+    """steam""" to R.drawable.service_steam,
+    """facebook""" to R.drawable.service_facebook,
+    """instagram""" to R.drawable.service_instagram,
+    """twitter|x\.com""" to R.drawable.service_twitter,
+    """proton|protonmail""" to R.drawable.service_proton,
+    """mega""" to R.drawable.service_mega,
+    """paypal""" to R.drawable.service_paypal,
+    """mercado ?pago""" to R.drawable.service_mercadopago,
+    """nubank""" to R.drawable.service_nubank,
+    """dropbox""" to R.drawable.service_dropbox,
+    """vercel""" to R.drawable.service_vercel,
+    """supabase""" to R.drawable.service_supabase,
+    """twitch""" to R.drawable.service_twitch,
+).map { (words, icon) -> Regex("(?<![a-z0-9])(?:$words)(?![a-z0-9])", RegexOption.IGNORE_CASE) to icon }
+
+/** The logo of the service an item is named after, or null. */
+internal fun serviceIcon(title: String): Int? = services.firstOrNull { (name, _) -> name.containsMatchIn(title) }?.second

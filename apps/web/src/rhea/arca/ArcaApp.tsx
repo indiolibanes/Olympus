@@ -5,6 +5,7 @@ import {
   type VaultHeader, type ItemMeta,
 } from './crypto.mjs';
 import Padlock3D from './Padlock3D';
+import { serviceIcon } from './service-icons.mjs';
 import Notes, { type Note } from './Notes';
 import Transfer from './Transfer';
 import { droppedFiles, folderMap, folderOf, folderPath, isFolder, trail, type Dropped } from './folders.mjs';
@@ -656,6 +657,11 @@ export default function ArcaApp() {
   const paneOpen = vaultView && (['new', 'settings', 'folder', 'rename'].includes(pane) || Boolean(selected));
   const kind = (item: ItemMeta | null) => !item ? 'Ilegível' : item.kind === 'file' ? 'Arquivo' : 'Bloco';
   const icon = (item: ItemMeta | null) => !item ? '?' : item.kind === 'file' ? '📎' : '🔑';
+  // The logo of the service the item is named after, when there is one.
+  const logo = (item: ItemMeta | null) => {
+    const found = item && serviceIcon(item.title);
+    return found ? <span className="arca-logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill={found.color} d={found.path} /></svg></span> : null;
+  };
 
   return (
     <>
@@ -768,7 +774,7 @@ export default function ArcaApp() {
               {shown.map(entry => (
                 <li key={entry.id}>
                   <button type="button" className="arca-row" style={{ background: tone(entry.id) }} aria-current={pane === entry.id} onClick={() => open(entry.id)}>
-                    <span aria-hidden="true">{icon(entry.meta)}</span>
+                    {logo(entry.meta) ?? <span aria-hidden="true">{icon(entry.meta)}</span>}
                     <span className="arca-item">
                       <strong>{entry.meta?.title ?? 'Item que não pôde ser decifrado'}</strong>
                       {entry.meta && <small>{kind(entry.meta)} · {size(entry.meta.size)}{filter && folderOf(entry, folders) && ' · ' + folderPath(folderOf(entry, folders), folders)}</small>}
@@ -797,6 +803,7 @@ export default function ArcaApp() {
                 </form>
               ) : (
                 <section key={selected.id} className="arca-card arca-detail" style={{ borderTopColor: tone(selected.id) }} aria-label="Detalhes do item">
+                  {logo(selected.meta)}
                   <h2>{meta?.title ?? 'Item que não pôde ser decifrado'}</h2>
                   <p className="arca-note">{kind(selected.meta)}{meta && ' · ' + size(meta.size)}{meta?.name && ' · ' + meta.name}</p>
                   {copyable && <pre className="arca-secret" aria-label="Conteúdo">{revealed?.id === selected.id ? revealed.text : '••••••••••••'}</pre>}
