@@ -532,6 +532,26 @@ async function verifiedPages(page, topicId, { budget, countLimit, stop }, reject
   return reject('history_limit', undefined, 'scan_budget');
 }
 
+// Deletes publications and counts only those Telegram confirms as gone.
+export async function removeMessages(invoke, chat, id) {
+  const channel = new Api.InputChannel({ channelId: chat.id, accessHash: chat.accessHash });
+  await invoke(new Api.channels.DeleteMessages({ channel, id }), { maxRetryCount: 0 });
+  const result = await invoke(new Api.channels.GetMessages({ channel, id: id.map(value => new Api.InputMessageID({ id: value })) }));
+  const absent = new Set(result.messages?.filter(message => message.className === 'MessageEmpty').map(message => message.id));
+  return id.filter(value => absent.has(value)).length;
+}
+
+// Every publication of one topic, verified page by page. The topic's own root message is not a publication.
+export async function topicPublications(invoke, peer, topicId) {
+  const page = (offsetId, limit, maxId = 0) => invoke(new Api.messages.GetReplies({
+    peer, msgId: topicId, offsetId, limit, offsetDate: 0, addOffset: 0, maxId, minId: 0, hash: 0,
+  }));
+  const limit = rebuildPublicationLimit + 1;
+  const { rows } = await verifiedPages(page, topicId, { budget: limit, countLimit: limit, stop: () => false },
+    code => { throw new MirrorPreflightError('source', code); });
+  return rows.filter(message => message.id !== topicId && message.className === 'Message');
+}
+
 export async function openMirror(config, privateChat, peerFor, invoke, download) {
   const dual = Boolean(config.local);
   const hosting = config.hosting;
@@ -631,13 +651,7 @@ export async function openMirror(config, privateChat, peerFor, invoke, download)
         return result?.topics?.some(item => item.className === 'ForumTopic' && item.id === topicId &&
           item.title === entry.title && item.closed) ? 'closed' : 'unverified';
       },
-      async remove(id) {
-        const channel = new Api.InputChannel({ channelId: chat.id, accessHash: chat.accessHash });
-        await invoke(new Api.channels.DeleteMessages({ channel, id }), { maxRetryCount: 0 });
-        const result = await invoke(new Api.channels.GetMessages({ channel, id: id.map(value => new Api.InputMessageID({ id: value })) }));
-        const absent = new Set(result.messages?.filter(message => message.className === 'MessageEmpty').map(message => message.id));
-        return id.filter(value => absent.has(value)).length;
-      },
+      remove: ids => removeMessages(invoke, chat, ids),
       async readIds() {
         const limit = rebuildPublicationLimit + 1;
         const { rows } = await verifiedPages(page, topicId, { budget: limit, countLimit: limit, stop: () => false }, reject);

@@ -15,6 +15,14 @@
     <button id="enrich-cleanup-submit" class="editorial-action" type="button">Apagar da origem</button>
   </div>
 </dialog>
+<dialog id="enrich-clear-dialog" aria-labelledby="enrich-clear-title">
+  <h3 id="enrich-clear-title">Apagar tudo desta aba?</h3>
+  <p id="enrich-clear-summary"></p>
+  <div class="library-actions">
+    <form method="dialog"><button class="editorial-action" autofocus>Voltar</button></form>
+    <button id="enrich-clear-submit" class="editorial-action" type="button">Apagar publicações</button>
+  </div>
+</dialog>
 <div class="library-flow-group" id="anime-enrichment">
   <section class="library-step" id="library-step-letter" data-flow-step="3" aria-labelledby="flow-title-3">
     <header class="library-step-head">
@@ -43,6 +51,15 @@
           <button id="enrich-cleanup-preview" class="editorial-action" type="submit">Conferir publicações</button>
         </form>
         <p id="enrich-cleanup-status" role="status"></p>
+      </details>
+      <details id="enrich-clear-options" class="library-card">
+        <summary>Limpar uma aba da biblioteca</summary>
+        <p>Apaga todas as publicações de uma aba do grupo principal. Só é permitido quando a letra já foi reconstruída e cada publicação tem cópia no grupo de backup.</p>
+        <form id="enrich-clear-form" class="library-form">
+          <label>Aba <select id="enrich-clear-topic" required><option value="">Escolher</option></select></label>
+          <button id="enrich-clear-preview" class="editorial-action" type="submit">Conferir aba</button>
+        </form>
+        <p id="enrich-clear-status" role="status"></p>
       </details>
       <section id="enrich-letter-plans" class="library-card library-card-main" hidden aria-labelledby="enrich-letter-title">
         <h3 id="enrich-letter-title" class="library-card-title" tabindex="-1">Letras prontas para organizar</h3>

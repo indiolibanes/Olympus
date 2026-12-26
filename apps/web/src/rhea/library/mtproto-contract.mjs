@@ -12,6 +12,7 @@ const routes = { status: 'GET', start: 'POST', code: 'POST', password: 'POST', c
   organizepreview: 'POST', organizeapprove: 'POST', organizenext: 'POST', organizestatus: 'POST',
   rebuildpreview: 'POST', rebuildapprove: 'POST', rebuildnext: 'POST', rebuildstatus: 'POST',
   rebuilddestinations: 'POST', rebuildcleanuppreview: 'POST', rebuildcleanup: 'POST',
+  rebuildtopicclearpreview: 'POST', rebuildtopicclear: 'POST',
   rebuildaudit: 'POST', rebuildinspect: 'POST', rebuildpromote: 'POST',
   rebuildcheck: 'POST', rebuildcheckstatus: 'GET', rebuildcheckcancel: 'POST',
   rebuildqueue: 'GET', rebuildcancel: 'POST', rebuildsuspend: 'POST', rebuildresume: 'POST' };
@@ -27,6 +28,7 @@ const statusCodes = {
   mirror_disabled: 409, mirror_ineligible: 409, mirror_changed: 409, mirror_recovery: 409,
   rebuild_topic_ready: 200, rebuild_topic_blocked: 409,
   rebuild_cleanup_preview: 200, rebuild_cleanup_done: 200, rebuild_cleanup_partial: 409, rebuild_cleanup_blocked: 409,
+  rebuild_clear_preview: 200, rebuild_clear_done: 200, rebuild_clear_partial: 409, rebuild_clear_blocked: 409,
   rebuild_cancel_requested: 202, rebuild_cancel_conflict: 409,
   rebuild_suspend_requested: 202, rebuild_suspend_conflict: 409, rebuild_suspended: 409,
   rebuild_inspect: 200, rebuild_inspect_missing: 409, rebuild_inspect_unreadable: 409,
@@ -42,7 +44,8 @@ export function operationAllowed(operation, method) {
 }
 
 export const isRebuildMaintenance = operation =>
-  ['rebuilddestinations', 'rebuildcleanuppreview', 'rebuildcleanup', 'rebuildpromote'].includes(operation);
+  ['rebuilddestinations', 'rebuildcleanuppreview', 'rebuildcleanup', 'rebuildtopicclearpreview', 'rebuildtopicclear',
+    'rebuildpromote'].includes(operation);
 
 export const isRebuildCheck = operation => ['rebuildcheck', 'rebuildcheckstatus', 'rebuildcheckcancel'].includes(operation);
 
@@ -90,6 +93,13 @@ export function inputFor(operation, value) {
   }
   if (operation === 'rebuildcleanup') {
     return value && value.confirm === true && approvalToken(value.approval) && Object.keys(value).length === 2 ?
+      { approval: value.approval, confirm: true } : null;
+  }
+  if (operation === 'rebuildtopicclearpreview') {
+    return forumId(value?.topicId) && value.topicId > 1 && Object.keys(value).length === 1 ? { topicId: value.topicId } : null;
+  }
+  if (operation === 'rebuildtopicclear') {
+    return value?.confirm === true && approvalToken(value.approval) && Object.keys(value).length === 2 ?
       { approval: value.approval, confirm: true } : null;
   }
   if (operation === 'catalogcaptions') return catalogCaptionInput(value);
@@ -237,6 +247,33 @@ export function mtprotoResult(state, extra = {}, operation) {
   if (state.startsWith('rebuild_topic_') && operation !== 'rebuilddestinations') return mtprotoResult('unavailable');
   if (state.startsWith('rebuild_cleanup_') && !['rebuildcleanuppreview', 'rebuildcleanup'].includes(operation)) {
     return mtprotoResult('unavailable');
+  }
+  if (state.startsWith('rebuild_clear_') && !['rebuildtopicclearpreview', 'rebuildtopicclear'].includes(operation)) {
+    return mtprotoResult('unavailable');
+  }
+  const publications = value => Number.isInteger(value) && value >= 0 && value <= rebuildPublicationLimit;
+  if (state === 'rebuild_clear_preview') {
+    if (operation !== 'rebuildtopicclearpreview' || !approvalToken(extra.approval) || !forumLetter(extra.letter) ||
+        !forumId(extra.topicId) || typeof extra.title !== 'string' || !publications(extra.total) || !extra.total ||
+        !publications(extra.files) || extra.files > extra.total) return mtprotoResult('unavailable');
+    Object.assign(body, { approval: extra.approval, letter: extra.letter, topicId: extra.topicId,
+      title: extra.title.slice(0, 128), total: extra.total, files: extra.files });
+  }
+  if (state === 'rebuild_clear_blocked' && ['unavailable', 'permission', 'not_letter', 'no_rebuild', 'backup_missing',
+    'history', 'empty', 'uncopied', 'changed'].includes(extra.reason)) {
+    body.reason = extra.reason;
+    if (extra.reason === 'uncopied' && publications(extra.missingCount) && Array.isArray(extra.missing)) {
+      body.missingCount = extra.missingCount;
+      body.missing = extra.missing.slice(0, 10).map(name => String(name).slice(0, 120));
+    }
+  }
+  if (['rebuild_clear_done', 'rebuild_clear_partial'].includes(state)) {
+    if (operation !== 'rebuildtopicclear' || !publications(extra.deleted) || !publications(extra.total) || !extra.total ||
+        extra.deleted > extra.total || (state === 'rebuild_clear_done' && extra.deleted !== extra.total)) {
+      return mtprotoResult('unavailable');
+    }
+    body.deleted = extra.deleted;
+    body.total = extra.total;
   }
   if (state === 'rebuild_topic_ready') {
     const topic = extra.topic;

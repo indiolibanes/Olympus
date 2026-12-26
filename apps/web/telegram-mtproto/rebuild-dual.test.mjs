@@ -83,12 +83,12 @@ async function world(t, { current = 206, selected = 37, requests = 120, backupCo
       }
       if (query instanceof Api.channels.DeleteMessages) {
         assert.equal(query.channel.channelId.toString(), '11111');
-        for (const topic of [1, 8]) store[topic].splice(0, store[topic].length, ...store[topic].filter(post => !query.id.includes(post.id)));
+        for (const topic of [1, 8, 9]) store[topic].splice(0, store[topic].length, ...store[topic].filter(post => !query.id.includes(post.id)));
         return {};
       }
       if (query instanceof Api.channels.GetMessages) {
         assert.equal(query.channel.channelId.toString(), '11111');
-        const posts = [...store[1], ...store[8]];
+        const posts = [...store[1], ...store[8], ...store[9]];
         return { messages: query.id.map(({ id }) => posts.find(post => post.id === id) ?? { className: 'MessageEmpty', id }) };
       }
       if (query instanceof Api.messages.GetForumTopicsByID) {
@@ -1632,6 +1632,53 @@ test('only deletes publications from the approved letter and closes the empty or
   assert.deepEqual(w.store[1].map(post => post.id), unselected);
   assert.equal(w.store[9].length, 4);
   assert.equal(w.store[18].length, 4);
+});
+
+async function rebuiltWorld(t) {
+  const w = await world(t, { current: 2, selected: 2, requests: 4 });
+  const plan = { ...w.plan, order: [...w.store[8].map(post => post.id), ...w.plan.ids] };
+  await w.enableQueue();
+  const copyPreview = await w.call('preview', plan);
+  assert.equal((await w.call('approve', { ...plan, confirm: true, approval: copyPreview.mirror.approval })).queued, true);
+  for (let i = 0; i < 100 && (await w.queue()).activity.phase !== 'done'; i++) await delay(50);
+  assert.equal((await w.queue()).activity.phase, 'done');
+  return w;
+}
+
+test('clears a topic only after comparing it with the backup again, and leaves the backup untouched', async t => {
+  const w = await rebuiltWorld(t);
+  const preview = await w.call('topicclearpreview', { topicId: 9 });
+  assert.equal(preview.state, 'rebuild_clear_preview');
+  assert.deepEqual([preview.title, preview.letter, preview.total, preview.files], ['Letter K [NEW]', 'K', 4, 4]);
+  assert.equal(w.store[9].length, 4);
+
+  const copy = w.store[18].pop();
+  assert.equal((await w.call('topicclear', { approval: preview.approval, confirm: true })).reason, 'uncopied');
+  assert.equal(w.store[9].length, 4);
+  w.store[18].push(copy);
+  const fresh = await w.call('topicclearpreview', { topicId: 9 });
+  assert.deepEqual(await w.call('topicclear', { approval: fresh.approval, confirm: true }),
+    { state: 'rebuild_clear_done', deleted: 4, total: 4 });
+  assert.equal(w.store[9].length, 0);
+  assert.equal(w.store[18].length, 4);
+  assert.equal((await w.call('topicclearpreview', { topicId: 9 })).reason, 'empty');
+  assert.equal((await w.call('topicclear', { approval: fresh.approval, confirm: true })).reason, 'changed');
+});
+
+test('refuses to clear a topic whose file has no backup copy', async t => {
+  const w = await rebuiltWorld(t);
+  w.store[8].push(doc(1900, '[Fixture] Kestrel extra.mkv', 8));
+  const result = await w.call('topicclearpreview', { topicId: 8 });
+  assert.equal(result.reason, 'uncopied');
+  assert.deepEqual([result.missingCount, result.missing], [1, ['[Fixture] Kestrel extra.mkv']]);
+  assert.equal(w.store[8].length, 3);
+});
+
+test('refuses to clear Requests or a letter that was never reconstructed', async t => {
+  const w = await world(t, { current: 2, selected: 2, requests: 4 });
+  assert.equal((await w.call('topicclearpreview', { topicId: 1 })).state, 'invalid_request');
+  assert.equal((await w.call('topicclearpreview', { topicId: 8 })).reason, 'no_rebuild');
+  assert.equal(w.store[8].length, 2);
 });
 
 test('rebuilds a mixed source with a distant cover and a detached Series note in both destinations', async t => {
