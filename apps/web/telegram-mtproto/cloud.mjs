@@ -135,6 +135,22 @@ export function cloudSession({ Api, invoke, channel, readOnly = false, premium =
       const next = raw.length >= cloudPageSize && last && (!catalogKey || !before || last.id < before) ? last.id : null;
       return { state: 'cloud_files', files, next, ...(catalogKey && { partial: raw.length >= cloudPageSize || raw.some(protectedMedia) }) };
     },
+    // One topic's covers and files with their whole captions, newest first. A cover's sheet ends past the 400
+    // characters a file listing carries.
+    async history({ folder, before = 0, limit = 100 }) {
+      const result = await invoke(new Api.messages.GetReplies({ peer, msgId: folder, offsetId: before, limit,
+        offsetDate: 0, addOffset: 0, maxId: 0, minId: 0, hash: 0 }));
+      const raw = Array.isArray(result.messages) ? result.messages : [];
+      const messages = raw.flatMap(item => {
+        const file = project(item);
+        if (!file || file.folder !== folder) return [];
+        const caption = typeof item.message === 'string' ? item.message.slice(0, 1024) : '';
+        const cover = item.media.photo || (file.kind === 'image' && caption);
+        return [{ id: file.id, kind: cover ? 'cover' : 'file', caption, name: file.name, size: file.size }];
+      });
+      const last = raw.at(-1);
+      return { messages, next: raw.length >= limit && last && (!before || last.id < before) ? last.id : null };
+    },
     // Reads [offset, offset + length) of one file in Telegram's own request sizes (1 MiB, never across a 1 MiB boundary).
     async read({ id, offset, length }) {
       const item = await message(id);
@@ -224,7 +240,7 @@ export function cloudControl(config, { saved, withClient, exclusive, now = Date.
   return async function route(request, url) {
     const operation = /^\/v1\/cloud\/([a-z]+)$/.exec(url.pathname)?.[1];
     if (!operation || cloudOperations[operation] !== request.method) return cloudResult('invalid_request');
-    if (operation === 'catalog' || operation === 'entries') {
+    if (operation === 'catalog' || operation === 'entries' || operation === 'series') {
       if (!config.cloudViewOnly) return cloudResult('cloud_forbidden');
       const input = cloudInput(operation, url.searchParams);
       if (!input) return cloudResult('invalid_request');
@@ -234,7 +250,8 @@ export function cloudControl(config, { saved, withClient, exclusive, now = Date.
         return withClient(token, async client => {
           const catalog = await client.cloudCatalog?.();
           if (!catalog) return { state: 'cloud_unavailable' };
-          return operation === 'catalog' ? catalog.inventory(input) : catalog.entries(input);
+          return operation === 'catalog' ? catalog.inventory(input) : operation === 'series' ? catalog.series(input) :
+            catalog.entries(input);
         });
       });
       return cloudResult(result?.state, result, operation);

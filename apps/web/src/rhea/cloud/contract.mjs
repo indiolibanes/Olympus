@@ -16,18 +16,20 @@ export const cloudResponseLimit = 256 * 1024;
 export const catalogSources = Object.freeze(['archive', 'backup', 'hosting']);
 export const catalogRoles = Object.freeze({ archive: ['original', 'requests', 'organized'], backup: ['backup'], hosting: ['hosting'] });
 export const catalogTopicLimit = 120;
+export const cloudSeriesLimit = 250;
+export const cloudSeriesPage = 200;
 
 const GET = 'GET';
 const POST = 'POST';
 export const cloudOperations = Object.freeze({
   folders: GET, files: GET, newfolder: POST, remove: POST, download: GET,
-  catalog: GET, entries: GET,
+  catalog: GET, entries: GET, series: GET,
   uploadstart: POST, uploadpart: POST, uploadfinish: POST, uploadcancel: POST,
 });
 
 const statuses = {
   unconfigured: 200, disconnected: 200, cloud_folders: 200, cloud_files: 200, cloud_folder: 200,
-  cloud_catalog: 200, cloud_entries: 200,
+  cloud_catalog: 200, cloud_entries: 200, cloud_series: 200,
   cloud_upload: 200, cloud_uploaded: 200, cloud_removed: 200, cloud_cancelled: 200,
   access_required: 401, not_allowed: 403, cloud_not_found: 404, method_not_allowed: 405, invalid_request: 400,
   cloud_too_large: 413, cloud_disabled: 409, cloud_unavailable: 409, cloud_forbidden: 409, cloud_changed: 409,
@@ -103,6 +105,14 @@ export function cloudInput(operation, query, value) {
       const q = cloudName(params.get('q') ?? '', 80);
       return catalogSources.includes(source) && (!params.has('folder') || folder) && before !== null && (folder || q) ?
         { source, ...(role && { role }), ...(folder && { folder }), before, ...(q && { q }) } : null;
+    }
+    case 'series': {
+      if (!only(['folder', 'id', 'after', 'fresh'])) return null;
+      const folder = identifier(params.get('folder'));
+      const id = params.has('id') ? identifier(params.get('id')) : null;
+      const after = params.has('after') ? integer(params.get('after'), 100_000) : 0;
+      if (!folder || (params.has('id') && !id) || after === null || (params.has('fresh') && params.get('fresh') !== '1')) return null;
+      return { folder, ...(id && { id }), ...(after && { after }), ...(params.has('fresh') && { fresh: 1 }) };
     }
     case 'files': {
       if (!only(['folder', 'before', 'q'])) return null;
@@ -203,10 +213,46 @@ function catalogFile(value, source) {
     ...(season !== undefined && { season }), ...(episode !== undefined && { episode }) };
 }
 
+const count = (value, max) => Number.isSafeInteger(value) && value >= 0 && value <= max ? value : undefined;
+// A series title is only ever shown as text, so it keeps the punctuation a filename could not ("Re:Zero").
+const heading = (value, limit = 120) => typeof value !== 'string' ? '' :
+  value.normalize('NFC').replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ')
+    .replace(/\s+/g, ' ').trim().slice(0, limit);
+const names = (values, limit) => (Array.isArray(values) ? values : []).slice(0, limit)
+  .map(item => heading(item)).filter(Boolean);
+const optional = fields => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined && value !== ''));
+
+function seriesRow(value) {
+  if (!value || !cloudId(value.id)) return null;
+  const title = heading(value.title);
+  const link = catalogLink(value.link, value.id);
+  if (!title || !link) return null;
+  const synopsis = typeof value.synopsis === 'string' ? value.synopsis.slice(0, 900) : undefined;
+  return { id: value.id, title, link, work: heading(value.work) || title,
+    workTitle: heading(value.workTitle) || title, studios: names(value.studios, 8), genres: names(value.genres, 8),
+    aliases: names(value.aliases, 6), fansubs: names(value.fansubs, 8), files: count(value.files, 100_000) ?? 0,
+    size: long(value.size) ?? 0, cover: value.cover === true, unordered: value.unordered === true,
+    ...optional({ sheetTitle: heading(value.sheetTitle), malId: count(value.malId, 999_999_999) || undefined,
+      format: ['TV', 'TV_SHORT', 'MOVIE', 'SPECIAL', 'OVA', 'ONA', 'MUSIC'].includes(value.format) ? value.format : undefined,
+      year: count(value.year, 2999) || undefined, episodes: count(value.episodes, 99_999) || undefined,
+      score: typeof value.score === 'number' && value.score > 0 && value.score <= 10 ? value.score : undefined,
+      status: heading(value.status, 40), season: count(value.season, 999), part: count(value.part, 99),
+      edition: ['OVA', 'ONA', 'SPECIAL', 'MOVIE'].includes(value.edition) ? value.edition : undefined, synopsis }) };
+}
+
+function seriesFile(value) {
+  if (!value || !cloudId(value.id)) return null;
+  const name = cloudName(value.name, 180);
+  const link = catalogLink(value.link, value.id);
+  if (!name || !link) return null;
+  return { id: value.id, name, link, size: long(value.size) ?? 0, ...optional({ fansub: cloudName(value.fansub, 80),
+    episode: count(value.episode, 99_999), season: count(value.season, 999), part: count(value.part, 9999) }) };
+}
+
 // The only response bodies the browser ever sees. `operation` pins each state to the route that may produce it.
 const allowed = {
   folders: ['cloud_folders'], files: ['cloud_files'], newfolder: ['cloud_folder'], remove: ['cloud_removed'],
-  catalog: ['cloud_catalog'], entries: ['cloud_entries'],
+  catalog: ['cloud_catalog'], entries: ['cloud_entries'], series: ['cloud_series'],
   uploadstart: ['cloud_upload'], uploadpart: ['cloud_upload'], uploadfinish: ['cloud_uploaded'], uploadcancel: ['cloud_cancelled'],
   download: [],
 };
@@ -238,6 +284,16 @@ export function cloudResult(state, extra = {}, operation) {
     const files = extra.files.map(file => catalogFile(file, source));
     if (files.includes(null) || new Set(files.map(file => file.id)).size !== files.length) return cloudResult('unavailable');
     Object.assign(out, { source, status: coverage, next, files, checkedAt: extra.checkedAt });
+  }
+  if (state === 'cloud_series') {
+    const { folder, status: coverage, next } = extra;
+    if (!cloudId(folder) || !catalogStatus(coverage) || !long(extra.checkedAt) || !(next === null || count(next, 100_000)) ||
+        !Array.isArray(extra.series) || !Array.isArray(extra.files) || extra.files.length > cloudSeriesPage) return cloudResult('unavailable');
+    const series = extra.series.slice(0, cloudSeriesLimit).map(seriesRow);
+    const files = extra.files.map(seriesFile);
+    if (series.includes(null) || files.includes(null)) return cloudResult('unavailable');
+    Object.assign(out, { folder, status: extra.series.length > cloudSeriesLimit ? 'partial' : coverage, series, files, next,
+      topic: cloudName(extra.topic, 128), checkedAt: extra.checkedAt });
   }
   if (state === 'cloud_folders') {
     const folders = Array.isArray(extra.folders) ? extra.folders.map(cloudFolder) : null;
