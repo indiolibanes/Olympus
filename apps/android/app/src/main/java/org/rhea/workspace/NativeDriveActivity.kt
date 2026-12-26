@@ -24,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class NativeDriveActivity : Activity() {
@@ -36,6 +37,9 @@ class NativeDriveActivity : Activity() {
     private var next = ""
     private var notice = ""
     private var lookingUp = false
+    /** Opened from the local library only to compare: the Drive folders are not listed. */
+    private var comparing = false
+    private var comparison: Job? = null
     private var connected = false
     private var authenticating = false
     private var needsAccess = true
@@ -69,6 +73,7 @@ class NativeDriveActivity : Activity() {
         search = savedInstanceState?.getString("search").orEmpty()
         view = savedInstanceState?.getString("view").orEmpty()
         trail.addAll(savedInstanceState?.getStringArrayList("trail").orEmpty())
+        comparing = savedInstanceState?.getBoolean("comparing") ?: intent.getBooleanExtra(EXTRA_COMPARE, false)
         transferAccount = savedInstanceState?.getString("transfer-account")
         transferFolder = savedInstanceState?.getString("transfer-folder")?.let {
             DriveItem(it, "", "application/vnd.google-apps.folder", null, null)
@@ -132,10 +137,11 @@ class NativeDriveActivity : Activity() {
             notice = "Configure o endereço do workspace na tela inicial."
             render()
         } else if (!receive(intent.data)) {
-            refresh()
-            // "Comparar com o Drive" in the local library starts the comparison, not just the browser.
-            if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_COMPARE, false)) {
-                drive?.let { CloudLibraryWork.compare(this, it) }
+            if (!comparing) refresh()
+            else if (savedInstanceState == null) startComparison()
+            else {
+                render()
+                renderWork(CloudLibraryWork.state.value)
             }
         }
     }
@@ -148,6 +154,7 @@ class NativeDriveActivity : Activity() {
         out.putString("search", search)
         out.putString("view", view)
         out.putStringArrayList("trail", ArrayList(trail))
+        out.putBoolean("comparing", comparing)
         out.putString("transfer-account", transferAccount)
         out.putString("transfer-folder", transferFolder?.id)
         out.putString("transfer-file", transferFile?.id)
@@ -157,13 +164,17 @@ class NativeDriveActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (!receive(intent.data)) refresh()
+        if (receive(intent.data)) return
+        if (intent.getBooleanExtra(EXTRA_COMPARE, false)) {
+            comparing = true
+            startComparison()
+        } else if (!comparing) refresh()
     }
 
     private fun receive(uri: Uri?): Boolean {
         if (uri == null || uri.scheme != "org.rhea.workspace" || uri.authority != null) return false
         val api = drive ?: return false
-        if (uri.path == "/drive/connected") { refresh(); return true }
+        if (uri.path == "/drive/connected") { resume(); return true }
         if (uri.path != "/oauth/callback") return false
         intent.data = null
         load?.cancel()
@@ -182,7 +193,7 @@ class NativeDriveActivity : Activity() {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                         .putExtra(AlphaHomeActivity.EXTRA_CONNECTED, true))
                     finish()
-                } else refresh()
+                } else resume()
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -192,6 +203,39 @@ class NativeDriveActivity : Activity() {
             }
         }
         return true
+    }
+
+    private fun resume() {
+        if (comparing) startComparison() else refresh()
+    }
+
+    /** Starts at once; a local reading still running is paused first, because only one job runs at a time. */
+    private fun startComparison() {
+        val api = drive ?: return
+        comparison?.cancel()
+        load?.cancel()
+        lookingUp = false
+        comparison = scope.launch {
+            notice = ""
+            needsAccess = !api.access.isConnected()
+            if (needsAccess) {
+                notifyStatus("Entre no workspace para comparar com o Drive.")
+                return@launch
+            }
+            if (CloudLibraryWork.state.value.stage == null) {
+                val local = ShaftSession.get(applicationContext)
+                while (LibraryWork.current != null) {
+                    // Reading changes nothing, so it can stop. Moving, renaming and deleting are left to finish.
+                    if (local.state.value.stage == ShaftStage.CHECKING) local.pause()
+                    notifyStatus("Encerrando a operação da biblioteca local para comparar…")
+                    delay(300)
+                }
+            }
+            notice = ""
+            render()
+            CloudLibraryWork.compare(this@NativeDriveActivity, api)
+            renderWork(CloudLibraryWork.state.value)
+        }
     }
 
     private fun refresh(append: Boolean = false) {
@@ -376,7 +420,7 @@ class NativeDriveActivity : Activity() {
         status.visibility = if (status.text.isEmpty()) View.GONE else View.VISIBLE
         progress.visibility = if (lookingUp || authenticating) View.VISIBLE else View.GONE
         controls.removeAllViews()
-        val browsing = connected && !workspaceOnly
+        val browsing = connected && !workspaceOnly && !comparing
         tabs.visibility = if (browsing) View.VISIBLE else View.GONE
         find.visibility = if (browsing) View.VISIBLE else View.GONE
         if (!browsing) {
@@ -399,7 +443,7 @@ class NativeDriveActivity : Activity() {
         else if (workspaceOnly) {
             controls.alphaAdd(alphaButton("Voltar aos módulos", primary = true) { finish() }, 8)
             controls.alphaAdd(alphaButton("Entrar novamente", action = ::login), 8)
-        } else if (!connected) {
+        } else if (!connected && !comparing) {
             controls.alphaAdd(alphaButton("Autorizar o Google Drive", primary = true, action = ::authorizeDrive), 8)
             controls.alphaAdd(alphaButton("Atualizar") { refresh() }, 8)
         }
@@ -663,9 +707,12 @@ class NativeDriveActivity : Activity() {
     private fun renderWork(state: CloudWorkState) {
         work.removeAllViews()
         val api = drive ?: return
+        if (comparing && comparison?.isActive == true && state.stage == null) return
         if (state.origin != api.workspace.connectionKey) return
         if (state.stage != null) {
-            val label = if (state.cross != null) "Comparando as coleções"
+            val label = if (comparing && state.sync == null && state.cross == null &&
+                state.stage == ShaftStage.CHECKING) "Comparando com o Drive"
+            else if (state.cross != null) "Comparando as coleções"
             else if (state.stage == ShaftStage.CHECKING) "Preparando a prévia"
             else if (state.sync != null) "Atualizando a biblioteca"
             else if (state.plan != null) "Movendo imagens" else "Transferindo arquivo"
@@ -676,6 +723,15 @@ class NativeDriveActivity : Activity() {
         if (state.notice.isNotBlank()) work.alphaAdd(alphaText(state.notice, 15))
         state.sync?.let { renderSync(api, it) }
         state.cross?.let { renderCross(api, it) }
+        if (comparing) {
+            work.alphaAdd(alphaButton("Comparar de novo", action = ::startComparison), 7)
+            work.alphaAdd(alphaButton("Pixiv × Danbooru") { CloudLibraryWork.cross(this, api) }, 7)
+            work.alphaAdd(alphaButton("Navegar pelo Drive") {
+                comparing = false
+                refresh()
+                renderWork(CloudLibraryWork.state.value)
+            }, 7)
+        }
         val plan = state.plan ?: return
         val folders = plan.ready.groupBy(DriveMove::destination)
         work.alphaAdd(alphaText("${plan.folder.name} · ${images(plan.ready.size)} prontas · ${plan.pending} pendentes · ${plan.excluded} sem destino seguro", 15), 7)
@@ -730,6 +786,7 @@ class NativeDriveActivity : Activity() {
         list("Já no Drive", plan.duplicates.map { label(it.local) })
         list("Repetidas no celular", plan.repeated.map(::label))
         list("Mesmo nome, conteúdo diferente", plan.conflicts.map(::label))
+        list("Fora de pasta de artista, ainda não enviadas", plan.unsorted.map(::label))
         if (plan.upload.isNotEmpty()) work.alphaAdd(alphaButton("Enviar ${images(plan.upload.size)}", primary = true) {
             AlertDialog.Builder(this).setTitle("Enviar ${images(plan.upload.size)}?")
                 .setMessage("Destino: Illusts/Shaft, nas pastas de artista. As duplicadas não serão enviadas.")
