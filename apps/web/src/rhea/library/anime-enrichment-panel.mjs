@@ -1132,7 +1132,7 @@ get('clear-form').addEventListener('submit', async event => {
     }
     clearApproval = result.approval;
     get('clear-summary').textContent = result.title + ' · nº ' + result.topicId + ': ' + result.total +
-      ' publicações (' + result.files + ' arquivos), todas com cópia no backup. A exclusão é definitiva; o backup não é alterado.';
+      ' publicações (' + result.files + (result.files === 1 ? ' arquivo' : ' arquivos') + '), todas com cópia no backup. A exclusão é definitiva; o backup não é alterado.';
     clearStatus.textContent = '';
     clearDialog.showModal();
   } catch {

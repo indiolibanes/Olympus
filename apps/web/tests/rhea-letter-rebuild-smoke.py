@@ -369,6 +369,13 @@ def respond(route):
         receipts = [{'sourceId': id, 'destinationId': 4000 + i} for i, id in enumerate(state['destination_order'])]
         route.fulfill(json={'state': 'mirror_done', 'mirror': {
             'total': len(receipts), 'copies': receipts, 'localCopies': receipts}})
+    elif operation == 'rebuildtopicclearpreview':
+        assert data == {'topicId': 30}
+        route.fulfill(json={'state': 'rebuild_clear_preview', 'approval': 'c' * 43, 'letter': 'K', 'topicId': 30,
+                            'title': 'Letter K', 'total': 2, 'files': 1})
+    elif operation == 'rebuildtopicclear':
+        assert data == {'approval': 'c' * 43, 'confirm': True}
+        route.fulfill(json={'state': 'rebuild_clear_done', 'deleted': 2, 'total': 2})
     elif operation == 'rebuildcleanuppreview':
         assert data == {'letter': 'K', 'source': 'both'}
         route.fulfill(json={'state': 'rebuild_cleanup_preview', 'letter': 'K', 'approval': 'cleanup-fixture',
@@ -557,6 +564,18 @@ def scenario_execute(playwright):
     page.locator('#enrich-cleanup-submit').click()
     expect(page.locator('#enrich-cleanup-status')).to_contain_text('2 exclusões confirmadas')
     assert len(telegram(operation='rebuildcleanup')) == 1
+    page.locator('#enrich-clear-options > summary').click()
+    expect(page.locator('#enrich-clear-topic option')).not_to_have_count(1)
+    page.locator('#enrich-clear-topic').select_option('30')
+    page.locator('#enrich-clear-preview').click()
+    expect(page.locator('#enrich-clear-dialog')).to_be_visible()
+    expect(page.locator('#enrich-clear-summary')).to_contain_text('todas com cópia no backup')
+    assert not telegram(operation='rebuildtopicclear')
+    snap(page, 'clear-dialog')
+    page.locator('#enrich-clear-submit').click()
+    expect(page.locator('#enrich-clear-status')).to_have_text('2 publicações apagadas.')
+    assert len(telegram(operation='rebuildtopicclear')) == 1
+    snap_element(page, '#enrich-clear-options', 'clear-block')
     assert not errors, errors
     browser.close()
 
