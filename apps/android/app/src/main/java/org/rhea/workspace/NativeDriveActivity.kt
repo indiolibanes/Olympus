@@ -557,7 +557,7 @@ class NativeDriveActivity : Activity() {
                     }, LinearLayout.LayoutParams(0, -2, 1f))
                 }
                 shown += card
-                row.addView(card, LinearLayout.LayoutParams(0, -1, 1f).apply {
+                row.addView(card, LinearLayout.LayoutParams(0, if (group.size == columns) -1 else -2, 1f).apply {
                     if (row.childCount > 0) marginStart = alphaDp(8)
                 })
             }
