@@ -3,7 +3,7 @@
 // and each season starts.
 import { captionWithReleaseName, hasReleaseCaption } from './catalog-caption-contract.mjs';
 import { titleKey } from './catalog.mjs';
-import { canonicalReleaseName } from './forum-names.mjs';
+import { canonicalReleaseName, runsByUploadOrder } from './forum-names.mjs';
 import { planLetterRebuild } from './letter-rebuild.mjs';
 
 // What is left of "[Group] Title - 01 [BD].mkv" when the upload removed the brackets and spaces.
@@ -57,7 +57,11 @@ function coverIssues(posts, groupOf) {
 export function verifyRebuiltTopic({ letter, posts, reference }) {
   const issues = { name: [], order: [], cover: [], repeated: [], letter: [] };
   const documents = posts.filter(post => post.kind === 'document').sort((a, b) => a.id - b.id);
+  // Files that repeat one name are right when each carries the name of its own place in the sending order.
+  const inOrder = new Set(runsByUploadOrder(documents, reference).flatMap(run => run.files)
+    .filter(file => hasReleaseCaption(documents.find(post => post.id === file.id).caption, file.name)).map(file => file.id));
   for (const post of documents) {
+    if (inOrder.has(post.id)) continue;
     const match = reference.match(post.filename ?? '');
     const listed = match?.reason === 'exact' && match.series;
     if (listed ? !rightName(post, match) : flattened(post.filename ?? '')) issues.name.push(post.filename);

@@ -53,11 +53,16 @@ function episodesFit(group, candidate) {
     Math.max(...numbers) - Math.min(...numbers) < candidate.episodes;
 }
 
+// The Markdown files a one-off under films, while MyAnimeList may call it an OVA or a special ("Angel's Egg").
+const isFilmItself = (group, candidate) => group.film && candidate.episodes === 1 && !tvFormats.has(candidate.format) &&
+  candidate.titles?.some(alias => typeof alias === 'string' &&
+    compactTitle(alias) === compactTitle(group.referenceSeries ?? group.title));
+
 function formatFits(group, candidate) {
   if (!candidate.format) return true;
   if (group.edition) {
     const kind = editionKind(group.edition);
-    if (kind === 'Movie') return candidate.format === 'MOVIE';
+    if (kind === 'Movie') return candidate.format === 'MOVIE' || isFilmItself(group, candidate);
     if (!kind) return true;
     return !tvFormats.has(candidate.format) || candidate.format === 'ONA';
   }
@@ -67,7 +72,11 @@ function formatFits(group, candidate) {
 // Picks the provider entry for a work without a person in the loop. The exact rule of catalog-import comes first;
 // then a punctuation-insensitive title, a season written in any common form, and finally an entry whose title is
 // the work's title followed by a subtitle. A tie at the best level is left for review instead of guessed.
-export function chooseCandidate(group, candidates = []) {
+export function chooseCandidate(group, found = []) {
+  // Several numbered episodes are a series: a film that shares a name with it is another work.
+  const episodes = new Set(group.posts.map(post => post.episode).filter(Number.isFinite));
+  const candidates = !group.film && !group.edition && episodes.size > 1 ?
+    found.filter(candidate => candidate?.format !== 'MOVIE') : found;
   // The title written in the Markdown section is the strongest evidence.
   if (group.referenceTitle) {
     const wanted = compactTitle(group.referenceTitle);

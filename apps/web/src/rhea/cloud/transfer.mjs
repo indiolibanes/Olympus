@@ -6,6 +6,8 @@ import { cloudStandardMaxBytes } from './contract.mjs';
 export const speedWindow = 6000;
 let counter = 0;
 
+const byName = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
+
 export function createTransfers({ cloud, wait = (ms, signal) => new Promise((resolve, reject) => {
   const timer = setTimeout(resolve, ms);
   signal?.addEventListener('abort', () => { clearTimeout(timer); reject(new DOMException('Cancelado', 'AbortError')); }, { once: true });
@@ -26,6 +28,20 @@ export function createTransfers({ cloud, wait = (ms, signal) => new Promise((res
     emit('change', item);
   }
 
+  // Files of one folder are published in the order of their names, whatever each one takes to arrive: a file that
+  // failed or was paused holds the ones after it until it is sent or cancelled. A file refused before sending does not.
+  const holder = item => items.slice(0, items.indexOf(item)).find(earlier => earlier.direction === 'up' &&
+    earlier.folder === item.folder && (earlier.state === 'paused' || (earlier.state === 'failed' && !earlier.refused)));
+  function markHeld() {
+    for (const item of items) {
+      if (item.direction !== 'up') continue;
+      const after = item.state === 'queued' ? holder(item)?.name : undefined;
+      if (item.after === after) continue;
+      item.after = after;
+      emit('change', item);
+    }
+  }
+
   const settle = (item, state, error) => {
     item.state = state;
     item.speed = 0;
@@ -34,6 +50,7 @@ export function createTransfers({ cloud, wait = (ms, signal) => new Promise((res
     item.error = error;
     item.controller = undefined;
     emit(state === 'done' ? 'done' : 'change', item);
+    markHeld();
   };
 
   async function run(item) {
@@ -84,7 +101,8 @@ export function createTransfers({ cloud, wait = (ms, signal) => new Promise((res
     if (running[direction]) return;
     running[direction] = true;
     try {
-      for (let item; (item = items.find(entry => entry.direction === direction && entry.state === 'queued'));) {
+      for (let item; (item = (markHeld(), items.find(entry =>
+        entry.direction === direction && entry.state === 'queued' && !entry.after)));) {
         await run(item);
         if (item.state === 'cancelled') await finishCancel(item);
       }
@@ -110,11 +128,11 @@ export function createTransfers({ cloud, wait = (ms, signal) => new Promise((res
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     addUploads(files, folder, caption = '', uploadMaxBytes = cloudStandardMaxBytes) {
       const added = [];
-      for (const file of files) {
+      for (const file of [...files].sort((a, b) => byName.compare(a.name, b.name))) {
         const problem = file.size === 0 ? 'O Telegram não aceita arquivos vazios.' :
           file.size > uploadMaxBytes ? cloudMessages.cloud_too_large : undefined;
         added.push(make({ direction: 'up', name: file.name, size: file.size, file, folder: folder.id, folderTitle: folder.title, caption,
-          ...(problem && { state: 'failed', error: problem }) }));
+          ...(problem && { state: 'failed', error: problem, refused: true }) }));
       }
       void pump('up');
       return added;
@@ -124,15 +142,16 @@ export function createTransfers({ cloud, wait = (ms, signal) => new Promise((res
       void pump('down');
       return item;
     },
-    pause(item) { if (item.state === 'running') { item.intent = 'pause'; item.controller?.abort(); } else if (item.state === 'queued') settle(item, 'paused'); },
+    pause(item) { if (item.state === 'running') { item.intent = 'pause'; item.controller?.abort(); } else if (item.state === 'queued') { settle(item, 'paused'); void pump(item.direction); } },
     resume(item) { if (['paused', 'failed'].includes(item.state)) { item.intent = undefined; item.state = 'queued'; item.error = undefined; emit('change', item); void pump(item.direction); } },
     async cancel(item) {
       item.intent = 'cancel';
       if (item.state === 'running') { item.controller?.abort(); return; }
-      if (['queued', 'paused', 'failed'].includes(item.state)) { settle(item, 'cancelled'); await finishCancel(item); }
+      if (['queued', 'paused', 'failed'].includes(item.state)) { settle(item, 'cancelled'); void pump(item.direction); await finishCancel(item); }
     },
     clear(predicate = item => ['done', 'cancelled'].includes(item.state)) {
       for (let index = items.length - 1; index >= 0; index--) if (predicate(items[index])) { const [item] = items.splice(index, 1); emit('change', { ...item, removed: true }); }
+      void pump('up');
     },
     active: direction => items.some(item => (!direction || item.direction === direction) && ['queued', 'running'].includes(item.state)),
   };

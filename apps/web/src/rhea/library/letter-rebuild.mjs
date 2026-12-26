@@ -66,6 +66,40 @@ function findCoverWork(groups, section, end) {
   }
 }
 
+const firstWord = title => titleKey(title ?? '').match(/[\p{L}\p{N}]+/u)?.[0];
+
+// A source topic is written cover first, then its files. When the names disagree (the Markdown calls the work by
+// its series, the cover by its season or special), the files right under a cover that found none are its files.
+function adoptCoverRuns(groups, posts, sections) {
+  const ordered = [...posts].sort((a, b) => a.id - b.id);
+  const boundaries = new Set(sections.map(section => section.id));
+  for (const cover of groups.filter(group => group.header && !group.posts.length)) {
+    const start = ordered.findIndex(post => post.id === cover.header.id);
+    if (start < 0) continue;
+    const run = [];
+    for (const post of ordered.slice(start + 1)) {
+      if (post.kind === 'cover' || boundaries.has(post.id)) break;
+      if (post.kind === 'document') run.push(post.id);
+    }
+    const found = new Map(groups.filter(group => !group.header)
+      .flatMap(group => group.posts.map(post => [post.id, { group, post }])));
+    const word = firstWord(cover.title);
+    if (!run.length || !run.every(id => found.has(id) && firstWord(workTitle(found.get(id).group)) === word)) continue;
+    const owners = [...new Set(run.map(id => found.get(id).group))];
+    const shared = name => owners.every(owner => owner[name] === owners[0][name]) ? owners[0][name] : undefined;
+    cover.posts = run.map(id => found.get(id).post);
+    for (const owner of owners) owner.posts = owner.posts.filter(post => !run.includes(post.id));
+    for (const name of ['season', 'edition', 'film', 'release']) {
+      if (shared(name) !== undefined) cover[name] = shared(name);
+    }
+    // A series heading that only groups several works ("Aria Series") must not name or order this one.
+    const series = shared('referenceSeries');
+    if (series && compact(cover.title).startsWith(compact(series))) cover.referenceSeries = series;
+    cover.missingEpisode = owners.length > 1 || owners[0].missingEpisode;
+    cover.duplicate = owners.some(owner => owner.duplicate);
+  }
+}
+
 function matchesDeclaredSize(bytes, size) {
   const match = /^(\d+(?:[.,]\d+)?)\s*([KMGT])(i?)B$/iu.exec(size ?? '');
   if (!match || !Number.isSafeInteger(bytes) || bytes <= 0) return false;
@@ -282,6 +316,7 @@ export function planLetterRebuild({ letter, currentPosts, intakePosts = [], inta
         ...(file && { referenceTitle: section.title }), posts: file ? [file] : [], origin: 'current' });
     }
   }
+  adoptCoverRuns(current, currentPosts, existing.sections);
   for (let index = current.length - 1; index >= 0; index--) {
     if (!current[index].header && !current[index].posts.length) current.splice(index, 1);
   }

@@ -2,18 +2,30 @@ import { captionWithCoverDetails, captionWithReleaseName, coverDetails, hasRelea
 import { formatSize } from './sizes.mjs';
 import { titleKey } from './catalog.mjs';
 import { fansubOf } from './infoanime-check.mjs';
+import { runsByUploadOrder } from './forum-names.mjs';
+
+// The works of a plan whose files repeat one name and are captioned by the order they were sent in.
+export function orderNamedRuns(plan, originalPosts, reference) {
+  const originals = new Map(originalPosts.map(post => [post.id, post]));
+  return plan.groups.flatMap(group => runsByUploadOrder(
+    group.posts.map(post => originals.get(post.id)).filter(Boolean), reference)
+    .map(run => ({ ...run, title: group.title })));
+}
 
 export function publicationPlan(plan, originalPosts, candidates, reference) {
   const originals = new Map(originalPosts.map(post => [post.id, post]));
   const publications = [];
   const works = new Map();
+  const byOrder = new Map(orderNamedRuns(plan, originalPosts, reference)
+    .flatMap(run => run.files.map(file => [file.id, file.name])));
   for (const group of plan.groups) {
     for (const post of group.posts) {
       const original = originals.get(post.id);
       const match = original?.filename && reference?.match(original.filename);
-      if (match?.reason === 'exact' && match.series && !hasReleaseCaption(original.caption, match.name) &&
-          captionWithReleaseName(match.name, original.caption).length <= 1024) {
-        publications.push({ id: post.id, kind: 'name', text: match.name });
+      const name = byOrder.get(post.id) ?? (match?.reason === 'exact' && match.series ? match.name : undefined);
+      if (name && !hasReleaseCaption(original.caption, name) &&
+          captionWithReleaseName(name, original.caption).length <= 1024) {
+        publications.push({ id: post.id, kind: 'name', text: name });
       }
     }
     const candidate = candidates.get(group.key);
