@@ -294,6 +294,10 @@ export function cloudResult(state, extra = {}, operation) {
     if (series.includes(null) || files.includes(null)) return cloudResult('unavailable');
     Object.assign(out, { folder, status: extra.series.length > cloudSeriesLimit ? 'partial' : coverage, series, files, next,
       topic: cloudName(extra.topic, 128), checkedAt: extra.checkedAt });
+    // The caption is returned exactly as Telegram holds it: the write refuses a cover that changed since.
+    const { channelId, caption } = extra.target ?? {};
+    if (typeof channelId === 'string' && /^[1-9][0-9]{0,18}$/.test(channelId) &&
+        typeof caption === 'string' && caption.length <= 1024) out.target = { channelId, caption };
   }
   if (state === 'cloud_folders') {
     const folders = Array.isArray(extra.folders) ? extra.folders.map(cloudFolder) : null;

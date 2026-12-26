@@ -1,6 +1,6 @@
 import { boundedTelegramJson } from '../../../src/rhea/library/telegram-contract.mjs';
 import { validAniListId, validMalClientId } from '../../../src/rhea/library/anime-lookup.mjs';
-import { validMalCover } from '../../../src/rhea/library/catalog-caption-contract.mjs';
+import { coverDetails, validMalCover } from '../../../src/rhea/library/catalog-caption-contract.mjs';
 import { fetchAiringSchedule } from '../../../src/rhea/library/airing-schedule.mjs';
 
 const mediaFields = `id title { romaji english native } startDate { year }
@@ -132,10 +132,11 @@ export async function animeMetadata({ request, data, env }, fetcher = fetch) {
   let title;
   let aniListId;
   let malId;
+  let cover;
   let provider = 'anilist';
   let sessionClientId;
   try {
-    const input = await boundedTelegramJson(request, 1024);
+    const input = await boundedTelegramJson(request, 8192);
     const keys = Object.keys(input ?? {});
     if (keys.length === 1 && Object.hasOwn(input, 'airing')) {
       const request = input.airing;
@@ -152,6 +153,14 @@ export async function animeMetadata({ request, data, env }, fetcher = fetch) {
     else if (keys.length === 1 && validAniListId(input?.malId)) {
       malId = input.malId;
       provider = 'mal';
+    }
+    // With the caption of a cover, the answer also carries the technical sheet to append below it.
+    else if (validAniListId(input?.malId) && keys.every(key => ['malId', 'caption', 'fansub'].includes(key)) &&
+        typeof input.caption === 'string' && input.caption.length <= 1024 &&
+        (input.fansub === undefined || (typeof input.fansub === 'string' && input.fansub.length <= 120))) {
+      malId = input.malId;
+      provider = 'mal';
+      cover = { caption: input.caption, fansub: input.fansub };
     }
     else if (typeof input?.title === 'string' && keys.every(key => ['title', 'provider', 'malClientId'].includes(key)) &&
         (!Object.hasOwn(input, 'malClientId') || (input.provider === 'mal' && validMalClientId(input.malClientId))) &&
@@ -225,7 +234,9 @@ export async function animeMetadata({ request, data, env }, fetcher = fetch) {
       payload?.data?.Page?.media;
     if (payload?.errors?.length) return failed('graphql_errors', 'provider_error', 502, { status: response.status });
     if (!Array.isArray(entries) || entries.length > 6) return failed('shape', 'provider_error', 502, { status: response.status });
-    return json({ state: 'candidates', candidates: entries.map(useMal ? malCandidate : candidate).filter(Boolean) });
+    const candidates = entries.map(useMal ? malCandidate : candidate).filter(Boolean);
+    const sheet = cover && candidates[0] && coverDetails(candidates[0], { ...cover, extended: true });
+    return json({ state: 'candidates', candidates, ...(sheet && { sheet }) });
   } catch {
     return failed('body', 'provider_unavailable', 503);
   }

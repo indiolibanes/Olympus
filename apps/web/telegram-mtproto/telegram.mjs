@@ -7,7 +7,7 @@ import { computeCheck } from 'teleproto/Password';
 import { StringSession } from 'teleproto/sessions';
 import { readInventory } from './inventory.mjs';
 import { forumReader, topicEmptiness } from './forum.mjs';
-import { editCatalogCaptions } from './catalog-captions.mjs';
+import { editCatalogCaptions, isOrganizedTopic } from './catalog-captions.mjs';
 import { openMirror } from './mirror-messages.mjs';
 import { libraryTopic } from './topic-clear.mjs';
 import { cloudSession } from './cloud.mjs';
@@ -380,7 +380,10 @@ export function telegramClient(config, makeClient = (session, options) =>
               return { state: 'not_allowed' };
             }
             const channel = await privateChat(config.forum);
-            return editCatalogCaptions(channel, channel && peerFor(channel), input, invoke);
+            const peer = channel && peerFor(channel);
+            if (!peer || !input.posts.every(post => post.kind === 'cover') ||
+                !await isOrganizedTopic(Api, invoke, peer, input.topicId)) return { state: 'not_allowed' };
+            return editCatalogCaptions(channel, peer, input, invoke);
           },
           async mirror() {
             if (!config.mirror || !await isOwner()) return null;

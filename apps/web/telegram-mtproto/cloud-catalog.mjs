@@ -137,7 +137,10 @@ export function cloudCatalog(config, { Api, invoke, privateChat, now = () => Mat
         const item = index.series.find(entry => entry.id === id);
         if (!item) return { ...view, status: 'unavailable' };
         const files = item.files.slice(after, after + cloudSeriesPage).map(file => ({ ...file, link: link('archive', file.id) }));
-        return { ...view, series: [{ ...summary(item), synopsis: item.sheet.synopsis }], files,
+        // What a client needs to add the MyAnimeList sheet to this cover, when it has none.
+        const target = item.cover && !item.sheet.malId ?
+          { channelId: String(scopes.get('archive').channelId), caption: item.caption } : undefined;
+        return { ...view, series: [{ ...summary(item), synopsis: item.sheet.synopsis }], files, ...(target && { target }),
           next: after + files.length < item.files.length ? after + files.length : null };
       });
       return { state: 'cloud_series', folder, checkedAt: now(), series: [], files: [], next: null, ...result };

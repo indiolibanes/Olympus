@@ -1,9 +1,11 @@
 package org.rhea.workspace
 
+import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
 import android.widget.LinearLayout
 import java.io.IOException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The library in Telegram: what each letter holds, what still needs organizing, and the way into Telegram. */
@@ -52,7 +54,7 @@ class BibliotecaActivity : ModuleScreen() {
     private fun render() {
         content.removeAllViews()
         content.alphaAdd(alphaButton("Acessar Telegram", primary = true, action = ::openTelegramApp))
-        content.alphaAdd(alphaButton("Organizar no navegador (conferir, reparar, limpar)") {
+        content.alphaAdd(alphaButton("Reconstruir e reparar no navegador") {
             workspace?.let { openWorkspacePage(it, AlphaDestination.TELEGRAM) }
         }, 8)
         content.alphaAdd(alphaButton("Ver séries na Nuvem") {
@@ -89,6 +91,11 @@ class BibliotecaActivity : ModuleScreen() {
         panel.addView(head)
         if (expanded != letter.topic) return panel
         if (wrong.isEmpty()) panel.alphaAdd(alphaText("Todas as séries têm capa, ficha e arquivos em ordem.", 13), 10)
+        val bare = letter.series.filter { it.cover && it.malId == null }
+        if (bare.isNotEmpty()) {
+            panel.alphaAdd(alphaButton(if (bare.size == 1) "Preencher 1 ficha do MAL"
+                else "Preencher ${bare.size} fichas do MAL", primary = true) { find(letter, bare) }, 10)
+        }
         for ((item, issues) in wrong) {
             panel.alphaAdd(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -100,8 +107,99 @@ class BibliotecaActivity : ModuleScreen() {
                 addView(alphaText(item.title, 14))
                 addView(alphaText(issues.joinToString(", "), 12, alphaSkin().muted))
             }, 6)
+            if (item.cover && item.malId == null) {
+                panel.alphaAdd(alphaButton("Escolher a ficha de ${item.title}") { pick(letter, item) }, 4)
+            }
         }
         return panel
+    }
+
+    /** Looks for each cover without a sheet and asks before anything is written. */
+    private fun find(letter: Letter, bare: List<Series>) = work("Procurando no MyAnimeList…") {
+        val api = access ?: return@work
+        val found = mutableListOf<PendingSheet>()
+        val missed = mutableListOf<String>()
+        bare.forEachIndexed { index, item ->
+            say("Procurando no MyAnimeList… ${index + 1} de ${bare.size}")
+            if (store.info(item.infoKey) == null) {
+                patiently { store.lookUp(api, item) }
+                delay(350)
+            }
+            val info = store.info(item.infoKey)
+            if (info == null) missed.add(item.title)
+            else found.add(PendingSheet(item, info.id, info.titles.firstOrNull() ?: item.title, null))
+        }
+        store.saveInfo()
+        say("")
+        confirm(letter, found, missed)
+    }
+
+    /** Offers every answer of MyAnimeList, for a title it could not match by itself. */
+    private fun pick(letter: Letter, item: Series) = work("Procurando no MyAnimeList…") {
+        val api = access ?: return@work
+        val answers = patiently { store.candidates(api, item) }.orEmpty()
+        if (isFinishing) return@work
+        if (answers.isEmpty()) {
+            say("O MyAnimeList não devolveu nenhuma ficha para “${item.title}”.")
+            return@work
+        }
+        val choices = answers.map(::candidateOf)
+        val labels = choices.map { (it.titles.firstOrNull() ?: "#${it.id}") + (it.year?.let { year -> " ($year)" } ?: "") }
+        say("")
+        AlertDialog.Builder(this)
+            .setTitle("Qual é “${item.title}”?")
+            .setItems(labels.toTypedArray()) { _, which ->
+                val chosen = choices[which]
+                confirm(letter, listOf(PendingSheet(item, chosen.id, chosen.titles.firstOrNull() ?: item.title, chosen.year)),
+                    emptyList())
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun confirm(letter: Letter, found: List<PendingSheet>, missed: List<String>) {
+        if (isFinishing) return
+        val message = buildString {
+            if (found.isNotEmpty()) {
+                append("A ficha será acrescentada abaixo do nome destas capas no Telegram. Nada é apagado.\n\n")
+                for (sheet in found) {
+                    append("• ${sheet.item.title} → ${sheet.malTitle}")
+                    sheet.year?.let { append(" ($it)") }
+                    append('\n')
+                }
+            }
+            if (missed.isNotEmpty()) {
+                append("\nSem correspondência exata (use “Escolher a ficha”):\n")
+                for (title in missed) append("• $title\n")
+            }
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Fichas da letra " + SeriesCatalog.letter(letter.title))
+            .setMessage(message)
+        if (found.isEmpty()) dialog.setPositiveButton("Entendi", null)
+        else dialog.setPositiveButton("Gravar ${found.size}") { _, _ -> write(letter, found) }
+            .setNegativeButton("Cancelar", null)
+        dialog.show()
+    }
+
+    private fun write(letter: Letter, found: List<PendingSheet>) = work("Gravando fichas…") {
+        val api = access ?: return@work
+        val telegram = cloud ?: return@work
+        val written = try {
+            SheetWriter.write(telegram, api, letter.topic, found) { done ->
+                say("Gravando fichas… ${done + 1} de ${found.size}")
+            }
+        } catch (error: NativeApiError) {
+            // What was written before the failure is shown; running again only completes the rest.
+            runCatching { store.refreshLetter(telegram, letter.topic) }
+            render()
+            throw if (error.state == "busy") NativeApiError(error.status,
+                "O leitor está em outra operação. Tente de novo em instantes.") else error
+        }
+        store.refreshLetter(telegram, letter.topic)
+        render()
+        say(if (written == found.size) "$written ficha(s) gravada(s)."
+            else "$written de ${found.size} ficha(s) gravada(s). As demais não foram alteradas; tente de novo.")
     }
 
     private fun openTelegramApp() {

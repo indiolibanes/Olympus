@@ -25,6 +25,9 @@ internal data class MalInfo(
 internal data class Work(val key: String, val title: String, val entries: List<Series>)
 internal data class Match(val work: Work, val hits: Set<Long> = emptySet())
 
+/** A MyAnimeList answer to a title, as far as choosing one of them needs. */
+internal data class Candidate(val id: Long, val titles: List<String>, val year: Int? = null)
+
 internal object SeriesCatalog {
     private val marks = Regex("\\p{Mn}+")
     private val separators = Regex("[^\\p{L}\\p{N}]+")
@@ -186,6 +189,27 @@ internal object SeriesCatalog {
             else scores.maxOf { it.second } to Match(work, scores.map { it.first }.toSet())
         }.sortedByDescending { it.first }.map { it.second }
     }
+
+    private val yearNote = Regex("\\s*\\(((?:19|20)\\d{2})\\)\\s*$")
+
+    /** The title to ask MyAnimeList for, and the year a release name added to it: "Aurora (2008)". */
+    fun searchTitle(title: String): Pair<String, Int?> {
+        val year = yearNote.find(title) ?: return title to null
+        return title.removeRange(year.range).trim() to year.groupValues[1].toInt()
+    }
+
+    /** The answer whose name is the title; the year decides between two of the same name. Null when none is. */
+    fun exact(title: String, candidates: List<Candidate>): Candidate? {
+        val (name, year) = searchTitle(title)
+        val wanted = setOf(compact(name), compact(title))
+        val named = candidates.filter { candidate -> candidate.titles.any { compact(it) in wanted } }
+        return named.firstOrNull { year != null && it.year == year } ?: named.firstOrNull()
+    }
+
+    /** The matches with an entry in the chosen letter; every match when no letter is chosen. */
+    fun inLetter(matches: List<Match>, letters: Map<Long, String>, letter: String?): List<Match> =
+        if (letter == null) matches
+        else matches.filter { match -> match.work.entries.any { letters[it.topic] == letter } }
 
     fun letter(topic: String): String {
         val name = topic.replace(Regex("\\s*\\[\\s*new\\s*]\\s*$", RegexOption.IGNORE_CASE), "").trim()

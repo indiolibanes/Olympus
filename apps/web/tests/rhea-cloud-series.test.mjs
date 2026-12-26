@@ -156,3 +156,18 @@ test('the series answer drops anything outside its shape', async () => {
   const bad = await cloudResult('cloud_series', { ...base, series: [{ ...row, link: 'https://example.com/10' }] }, 'series').json();
   assert.equal(bad.state, 'unavailable');
 });
+
+test('a heading keeps no size note, whatever the organizer wrote there', () => {
+  for (const note of ['[1,20 GiB]', '[tamanho indisponível]', '[9,43 GB parcial]']) {
+    assert.equal(parseCover('Aurora Academy ' + note).title, 'Aurora Academy');
+  }
+});
+
+test('the cover to complete is returned with its caption exactly as stored', async () => {
+  const base = { folder: 3, status: 'ready', checkedAt: 1, next: null, files: [], series: [], topic: 'Letter A [NEW]' };
+  const target = { channelId: '701', caption: 'Aurora: Zero [1,20 GiB]\n\nnote?' };
+  assert.deepEqual((await cloudResult('cloud_series', { ...base, target }, 'series').json()).target, target);
+  for (const wrong of [{ ...target, channelId: 'x' }, { ...target, caption: 'x'.repeat(1025) }, undefined]) {
+    assert.equal(Object.hasOwn(await cloudResult('cloud_series', { ...base, target: wrong }, 'series').json(), 'target'), false);
+  }
+});
