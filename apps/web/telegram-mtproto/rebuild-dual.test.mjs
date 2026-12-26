@@ -705,6 +705,22 @@ test('identifies the cover itself when a reply pulls the cover ahead of its plan
     relatedPostId: 1002, movedPostId: 1000, sourceTopicId: 8 });
 });
 
+test('splits an album when the approved order places another post between its members', async t => {
+  const w = await world(t, { current: 4, selected: 0, requests: 0 });
+  const [first, second, third, fourth] = w.store[8];
+  first.groupedId = second.groupedId = third.groupedId = 55n;
+  const order = [first.id, second.id, fourth.id, third.id];
+  const completed = await runToEnd(w, { ...w.plan, order, blockIds: [first.id] });
+  assert.equal(completed.state, 'mirror_done', JSON.stringify(completed.issue));
+  assert.deepEqual(w.sends, { 9: order, 18: order });
+  for (const topic of [9, 18]) {
+    const [a, b, middle, last] = w.store[topic].slice(-4).map(message => message.groupedId ?? null);
+    assert.ok(a !== null && a === b, 'the contiguous members stay in one album');
+    assert.equal(middle, null);
+    assert.equal(last, null);
+  }
+});
+
 test('keeps the planned cover position when a file from an earlier work replies to it', async t => {
   const w = await world(t, { current: 4, selected: 0, requests: 0 });
   const [cover, file, otherCover, sameWorkReply] = w.store[8];

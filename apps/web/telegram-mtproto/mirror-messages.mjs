@@ -304,10 +304,22 @@ function rebuildTimeline(current, incoming, { order, coverIds = [], blockIds, ex
   }
   const albums = new Map();
   const units = new Map();
+  const stretches = new Map();
+  let lastAlbum = null;
   // A single original album can contain more than one edition or fansub. Each planned block gets its own
-  // output album, with its own cover or release label first and archive parts in the approved order.
+  // output album, with its own cover or release label first and archive parts in the approved order. When the
+  // approved order places other posts between members of an album (episodes 13–16 between 12 and 17), each
+  // stretch becomes its own album, so the order is kept.
+  function outputAlbum(post) {
+    const album = post.album === null ? null : post.album + ':' + blockById.get(post.id);
+    const continues = album === lastAlbum;
+    lastAlbum = album;
+    if (album === null) return null;
+    if (!continues) stretches.set(album, (stretches.get(album) ?? 0) + 1);
+    return stretches.get(album) === 1 ? album : album + ':' + stretches.get(album);
+  }
   for (const post of blockIds ? order.map(id => byId.get(id)) : posts) {
-    const album = post.album !== null && blockIds ? post.album + ':' + blockById.get(post.id) : post.album;
+    const album = blockIds ? outputAlbum(post) : post.album;
     if (album !== null && !albums.has(album)) albums.set(album, []);
     const unit = album === null ? [] : albums.get(album);
     // A later work's cover cannot precede its block just to receive a reply from an earlier work.
