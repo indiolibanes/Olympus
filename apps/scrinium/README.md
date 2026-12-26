@@ -23,7 +23,7 @@ overwrite or rewrite a Drive revision. Uploads exceeding 5 MiB use
 resumable chunks. The browser requests Google's non-redirect progress
 acknowledgement and never invents progress or a receipt.
 
-The Obsidian plugin version remains 0.5.2. The editor uses the same
+The Obsidian plugin version is 0.5.3. The editor uses the same
 .zip.age format, profile and revision metadata.
 
 ## Automatic convergence

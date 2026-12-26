@@ -15,5 +15,6 @@ a physical Android device has not been qualified.
 
 ## Files
 
-`rhea-drive-backup/` is the built plugin as delivered by its owner, published unchanged.
+`rhea-drive-backup/` is the built plugin as delivered by its owner. Since 0.5.3 it is edited here: the
+restore errors are shown as written and a first-run guide was added. A new delivery must keep both changes.
 `licenses/` holds the notices of the bundled libraries.

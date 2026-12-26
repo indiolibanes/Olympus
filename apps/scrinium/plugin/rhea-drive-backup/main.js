@@ -19634,6 +19634,10 @@ var Scrinium = class extends import_obsidian3.Plugin {
     this.tab = new ScriniumSettings(this);
     this.addSettingTab(this.tab);
     this.mountSyncIndicator();
+    this.addCommand({id:"start-guide",name:"Começar (guia)",callback:()=>new StartModal(this).open()});
+    this.app.workspace?.onLayoutReady?.(()=>{
+      if(!this.stopped && !this.settings.realAnchor && !this.settings.autoPaused)new StartModal(this).open();
+    });
     const identity=await this.storedIdentity();
     if(identity && this.connected() && !this.settings.autoPaused)this.startAutoReal(identity);
     else this.setSyncState("pending",this.settings.autoPaused?"Sincronização automática bloqueada.":identity?"Conecte o Google Drive.":"Vincule a chave deste cofre.");
@@ -19920,6 +19924,7 @@ var Scrinium = class extends import_obsidian3.Plugin {
     const identity=await this.storedIdentity();
     if(identity && !this.settings.autoPaused)this.startAutoReal(identity);
     new import_obsidian3.Notice("Google Drive conectado ao " + pluginName + ".");
+    if(!this.settings.realAnchor)new StartModal(this).open();
   }
   async disconnect() {
     this.deviceStorage();
@@ -20141,7 +20146,7 @@ var Scrinium = class extends import_obsidian3.Plugin {
       ScriniumSync.revisions(service,location,profiles[0],true,true).then(rows=>rows.map(row=>({...row,legacy:true})))
     ]));
     const revisions=[...new Map(lists.flat().map(row=>[row.id,row])).values()].sort((a,b)=>b.name.localeCompare(a.name)).slice(0,30);
-    if(!revisions.length)throw Error("Nenhum backup encontrado para esta chave.");
+    if(!revisions.length)throw Error("Nenhum backup encontrado para esta chave no cofre “"+name+"”. O nome da pasta do cofre precisa ser igual ao do aparelho que fez o backup.");
     return revisions;
   }
   async restoreDrive(identity, record) {
@@ -21604,24 +21609,57 @@ function safeSyncMessage(error) {
   const known=["A última revisão deste aparelho está ausente do Drive.","Uma revisão anterior está ausente do Drive.",
     "A revisão confirmada mudou no Drive.","O histórico do Drive contém um ciclo.","O histórico de revisões está incompleto.",
     "O nome do cofre mudou. Confira o vínculo.","Esta conta ou pasta não corresponde ao vínculo do cofre.",
-    "A chave não corresponde ao vínculo confirmado.","Tempo de espera do Drive esgotado."];
-  return known.includes(error?.message)?error.message:"Não foi possível sincronizar. As alterações continuam no aparelho; confira a conexão e tente novamente.";
+    "A chave não corresponde ao vínculo confirmado.","Tempo de espera do Drive esgotado.",
+    "A lista de backups no Drive ficou incompleta.","O cofre precisa ter um nome."];
+  // These are our own sentences, safe to show: they say what to do, which "check the connection" does not.
+  const ours=/^(Conecte o Google Drive|Chave de recuperação inválida|Nenhum backup encontrado|A autorização do Google expirou|Sem resposta do serviço de conexão|O serviço de conexão|Este Obsidian não oferece)/;
+  return known.includes(error?.message)||ours.test(error?.message??"")?error.message:"Não foi possível sincronizar. As alterações continuam no aparelho; confira a conexão e tente novamente.";
 }
 
 // Restore never uses the remembered key automatically. The user types it once,
 // then selects an authenticated revision; all output goes to a new folder.
+// First run: one screen, one next step.
+var StartModal=class extends import_obsidian3.Modal {
+  constructor(owner){super(owner.app);this.owner=owner;}
+  onOpen(){
+    shieldScriniumModal(this);
+    const connected=this.owner.connected();
+    this.titleEl.setText("Scrinium · "+(connected?"passo 2 de 2":"passo 1 de 2"));
+    const action=(text,run,primary)=>{
+      const button=this.contentEl.createEl("button",{text,cls:primary?"mod-cta":""});
+      button.onclick=()=>{this.close();void this.owner.run(run);};
+    };
+    if(!connected){
+      this.contentEl.createEl("p",{text:"Conecte a sua conta Google. O navegador abre, você confirma e volta ao Obsidian."});
+      action("Conectar o Google Drive",()=>this.owner.connect(this.owner.connectionOrigin()),true);
+      return;
+    }
+    this.contentEl.createEl("p",{text:"Já tem um cofre em outro aparelho? Cole a chave de recuperação dele (começa com AGE-SECRET-KEY-, não é a senha do Google). O nome deste cofre precisa ser igual ao do outro."});
+    action("Já tenho um cofre: colar a chave",()=>this.owner.openRealUnlock(true),true);
+    action("É o meu primeiro cofre",()=>this.owner.openRealSetup(),false);
+  }
+  onClose(){this.contentEl.empty();}
+};
+
 var RestoreKeyModal=class extends import_obsidian3.Modal {
   constructor(owner){super(owner.app);this.owner=owner;}
   onOpen(){
     shieldScriniumModal(this);this.titleEl.setText("Restaurar backup");
-    this.contentEl.createEl("p",{text:"Informe a chave de recuperação do backup. A restauração cria uma nova pasta e não substitui o cofre atual."});
-    const input=this.contentEl.createEl("input",{type:"password",attr:{autocomplete:"off",spellcheck:"false",autocapitalize:"off","aria-label":"Chave de recuperação"}});
+    this.contentEl.createEl("p",{text:"Cole a chave de recuperação (começa com AGE-SECRET-KEY-). Não é a senha do Google. A restauração cria uma nova pasta e não substitui o cofre atual."});
+    if(!this.owner.connected()){
+      this.contentEl.createEl("p",{text:"Antes, conecte o Google Drive neste aparelho. Depois volte a Restaurar backup."});
+      this.contentEl.createEl("button",{text:"Conectar o Google Drive"}).onclick=()=>{
+        this.close();void this.owner.run(()=>this.owner.connect(this.owner.connectionOrigin()));
+      };
+      return;
+    }
+    const input=this.contentEl.createEl("input",{type:"password",attr:{autocomplete:"off",spellcheck:"false",autocapitalize:"off","aria-label":"Chave de recuperação",placeholder:"AGE-SECRET-KEY-…"}});
     this.input=input;
     const status=this.contentEl.createEl("p",{attr:{role:"status","aria-live":"polite"}});
     const button=this.contentEl.createEl("button",{text:"Conferir backups"});
     button.onclick=()=>{
       if(this.owner.busy || !input.value.trim())return;
-      const identity=input.value.trim();input.value="";button.disabled=true;
+      const identity=input.value.trim();button.disabled=true;status.setText("Procurando os backups…");
       void this.owner.run(async()=>{
         try{
           const rows=await this.owner.listRestoreRevisions(identity);
