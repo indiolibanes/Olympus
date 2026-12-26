@@ -7,7 +7,7 @@ The Olympus Android alpha prioritizes native tools while keeping explicit access
 | Local library and Shaft | Android Storage Access Framework, on-device artist organization and Drive comparison |
 | Google Drive | Native browsing with folder cards and file thumbnails, views, search, upload, download and rename |
 | Drive catalog | Native thumbnail grid of every image, over the full Drive connection that exists once the Google account is linked |
-| Íris | Native gallery reading, selection, save to the device or to the artist folder in Drive, identification; artist comparison (what the source has against Drive and phone, offering only what is missing); ZIPs and followed lists stay hosted |
+| Íris | Native gallery reading, selection, save to the device or to the artist folder in Drive, identification; artist comparison starting from the artists in the Shaft folders (what the source has against Drive and phone, offering only what is missing); Pixiv × Danbooru duplicates in Drive without reading the phone; followed Danbooru tags, ZIP download and wallpaper packs. No Íris feature opens the web page |
 | Language | Double tap on an empty part of a screen switches Portuguese and English; notifications and web pages stay as they are |
 | Arca | Native vault: the same PBKDF2 and AES-256-GCM format as the web, encrypted and decrypted on the device |
 | Cloud (Nuvem) | Native folders, search, upload, download and removal through the workspace connector |
@@ -41,7 +41,7 @@ The CI APK is a **debug-signed distribution candidate for alpha testing**, not a
 
 - Install and open on a physical or emulated Android device; verify branding and tap targets.
 - Configure a deployed workspace, log in through the browser, and open each hosted module directly.
-- With a dedicated test account, verify upload/download, MEGA shared browsing, Íris scan, save and Drive send, Cloud upload/download, Arca create/unlock across web and Android, catalog thumbnails, and MCP grant/revocation.
+- With a dedicated test account, verify upload/download, MEGA shared browsing, Íris scan, save, Drive send, artist list, Pixiv × Danbooru, followed tags, ZIP and wallpaper packs, Cloud upload/download, Arca create/unlock across web and Android, catalog thumbnails, and MCP grant/revocation.
 - Exercise native local file share and illustration organization using copied test files in arbitrary granted folders (internal or SD card), including rename-only, preview, pause/resume, and the legacy Pictures/ShaftImages layout. Verify return from native OAuth with a configured Access provider.
 - Verify the Scrinium companion and Scriptorium against the actual host.
 - Do not claim production acceptance based on compilation alone. Backend services and real credentials are intentionally not part of the public build.

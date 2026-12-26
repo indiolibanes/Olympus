@@ -39,6 +39,8 @@ class NativeDriveActivity : Activity() {
     private var lookingUp = false
     /** Opened from the local library only to compare: the Drive folders are not listed. */
     private var comparing = false
+    /** Opened from Íris to compare the two Drive collections; nothing on the phone is read. */
+    private var crossing = false
     private var comparison: Job? = null
     private var connected = false
     private var authenticating = false
@@ -73,7 +75,9 @@ class NativeDriveActivity : Activity() {
         search = savedInstanceState?.getString("search").orEmpty()
         view = savedInstanceState?.getString("view").orEmpty()
         trail.addAll(savedInstanceState?.getStringArrayList("trail").orEmpty())
-        comparing = savedInstanceState?.getBoolean("comparing") ?: intent.getBooleanExtra(EXTRA_COMPARE, false)
+        crossing = savedInstanceState?.getBoolean("crossing") ?: intent.getBooleanExtra(EXTRA_CROSS, false)
+        comparing = savedInstanceState?.getBoolean("comparing")
+            ?: (crossing || intent.getBooleanExtra(EXTRA_COMPARE, false))
         transferAccount = savedInstanceState?.getString("transfer-account")
         transferFolder = savedInstanceState?.getString("transfer-folder")?.let {
             DriveItem(it, "", "application/vnd.google-apps.folder", null, null)
@@ -155,6 +159,7 @@ class NativeDriveActivity : Activity() {
         out.putString("view", view)
         out.putStringArrayList("trail", ArrayList(trail))
         out.putBoolean("comparing", comparing)
+        out.putBoolean("crossing", crossing)
         out.putString("transfer-account", transferAccount)
         out.putString("transfer-folder", transferFolder?.id)
         out.putString("transfer-file", transferFile?.id)
@@ -165,7 +170,8 @@ class NativeDriveActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (receive(intent.data)) return
-        if (intent.getBooleanExtra(EXTRA_COMPARE, false)) {
+        if (intent.getBooleanExtra(EXTRA_COMPARE, false) || intent.getBooleanExtra(EXTRA_CROSS, false)) {
+            crossing = intent.getBooleanExtra(EXTRA_CROSS, false)
             comparing = true
             startComparison()
         } else if (!comparing) refresh()
@@ -233,7 +239,8 @@ class NativeDriveActivity : Activity() {
             }
             notice = ""
             render()
-            CloudLibraryWork.compare(this@NativeDriveActivity, api)
+            if (crossing) CloudLibraryWork.cross(this@NativeDriveActivity, api)
+            else CloudLibraryWork.compare(this@NativeDriveActivity, api)
             renderWork(CloudLibraryWork.state.value)
         }
     }
@@ -710,9 +717,9 @@ class NativeDriveActivity : Activity() {
         if (comparing && comparison?.isActive == true && state.stage == null) return
         if (state.origin != api.workspace.connectionKey) return
         if (state.stage != null) {
-            val label = if (comparing && state.sync == null && state.cross == null &&
+            val label = if (comparing && !crossing && state.sync == null && state.cross == null &&
                 state.stage == ShaftStage.CHECKING) "Comparando com o Drive"
-            else if (state.cross != null) "Comparando as coleções"
+            else if (state.cross != null || crossing && state.stage == ShaftStage.CHECKING) "Comparando as coleções"
             else if (state.stage == ShaftStage.CHECKING) "Preparando a prévia"
             else if (state.sync != null) "Atualizando a biblioteca"
             else if (state.plan != null) "Movendo imagens" else "Transferindo arquivo"
@@ -725,8 +732,9 @@ class NativeDriveActivity : Activity() {
         state.cross?.let { renderCross(api, it) }
         if (comparing) {
             work.alphaAdd(alphaButton("Comparar de novo", action = ::startComparison), 7)
-            work.alphaAdd(alphaButton("Pixiv × Danbooru") { CloudLibraryWork.cross(this, api) }, 7)
+            if (!crossing) work.alphaAdd(alphaButton("Pixiv × Danbooru") { CloudLibraryWork.cross(this, api) }, 7)
             work.alphaAdd(alphaButton("Navegar pelo Drive") {
+                crossing = false
                 comparing = false
                 refresh()
                 renderWork(CloudLibraryWork.state.value)
@@ -811,6 +819,7 @@ class NativeDriveActivity : Activity() {
 
     companion object {
         const val EXTRA_COMPARE = "compare"
+        const val EXTRA_CROSS = "cross"
         private const val RETURN_HOME = "return-home"
     }
 }

@@ -14,13 +14,18 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.text.Editable
+import android.text.TextWatcher
+import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.ProgressBar
 import android.graphics.Color
 import android.widget.TextView
 import java.io.IOException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Íris on the phone: read a gallery, choose illustrations, keep them on the device or in the Drive. */
@@ -40,6 +45,10 @@ class IrisActivity : ModuleScreen() {
     private var awaitingSave = emptyList<IrisItem>()
     private var finishedSeen = 0
     private var comparison: Comparison? = null
+    private var follow: Followed? = null
+    /** Newest post per followed tag in the list on screen, kept until it is marked as seen. */
+    private var news: Map<String, Long>? = null
+    private var awaitingZip = emptyList<IrisItem>()
     private val tiles = mutableMapOf<String, Pair<View, TextView>>()
     private lateinit var field: EditText
     private lateinit var options: LinearLayout
@@ -58,15 +67,15 @@ class IrisActivity : ModuleScreen() {
         hideAi = preferences.getBoolean("hide-ai", false)
 
         body.alphaAdd(alphaChips(listOf(
-            alphaChip("Comparar artista", false, ::askArtist),
+            alphaChip("Comparar artistas", false, ::askArtist),
+            alphaChip("Pixiv × Danbooru", false) {
+                startActivity(Intent(this, NativeDriveActivity::class.java)
+                    .putExtra(NativeDriveActivity.EXTRA_CROSS, true))
+            },
+            alphaChip("Listas", false, ::showFollowing),
+            alphaChip("Wallpapers", false) { startActivity(Intent(this, WallpaperActivity::class.java)) },
             alphaChip("Biblioteca local", false) {
                 startActivity(Intent(this, ShaftMigrationActivity::class.java).putExtra("iris-theme", true))
-            },
-            alphaChip("Listas e ZIP na web", false) {
-                workspace?.let { openWorkspacePage(it, AlphaDestination.IRIS) }
-            },
-            alphaChip("Pacotes de wallpapers", false) {
-                workspace?.let { openWorkspacePage(it, AlphaDestination.IRIS_WALLPAPERS) }
             },
         )), 14)
         field = alphaField("Endereço do perfil, post ou busca").apply {
@@ -151,19 +160,80 @@ class IrisActivity : ModuleScreen() {
         getSystemService(android.view.inputmethod.InputMethodManager::class.java)
             .hideSoftInputFromWindow(field.windowToken, 0)
         comparison = null
+        news = null
+        follow = null
         work("Lendo a fonte…", replace = true) { read(address, null) }
     }
 
-    private class WorkQueue(val ids: List<String>)
+    /** Pages still to be read, one work each. */
+    private class WorkQueue(val pages: List<String>)
 
     /** The outcome of a comparison, kept above the list of what is missing. */
     private class Comparison(val name: String, val query: ArtistQuery, val gap: ArtistGap, val notes: List<String>,
         val missingPosts: List<IrisItem> = emptyList(), val newerPosts: List<IrisItem> = emptyList())
 
+    /** The artists already in the Shaft folders, so comparing is one tap. A typed link goes straight. */
     private fun askArtist() {
-        artistQuery(field.text.toString())?.let { compare(it); return }
+        val typed = field.text.toString().trim()
+        if (typed.startsWith("https://")) artistQuery(typed)?.let { compare(it); return }
+        hideKeyboard()
+        work("Procurando os artistas do Shaft…", replace = true) {
+            var note = ""
+            val onDrive = try {
+                drive?.let { IrisDrive(it).shaftArtists() }.orEmpty()
+            } catch (error: IOException) {
+                if (error is NativeApiError && error.status == 401) throw error
+                note = "O Drive não foi conferido: " + (error.message ?: "sem resposta")
+                emptyList()
+            }
+            val artists = knownArtists(onDrive, phoneArtistFolders(this, phoneTrees()))
+            say(note)
+            if (artists.isEmpty()) typeArtist() else pickArtist(artists)
+        }
+    }
+
+    private fun pickArtist(artists: List<KnownArtist>) {
+        var shown = artists
+        val adapter = ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, mutableListOf())
+        fun label(artist: KnownArtist) = artist.name + " · " +
+            listOfNotNull("Drive".takeIf { artist.onDrive }, "celular".takeIf { artist.onPhone }).joinToString(" e ")
+        fun filter(text: String) {
+            val wanted = plainName(text)
+            shown = artists.filter { wanted.isEmpty() || wanted in plainName(it.name) || it.id.startsWith(wanted) }
+            adapter.clear()
+            adapter.addAll(shown.map(::label))
+        }
+        filter("")
+        val find = alphaField("Buscar artista").apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(text: Editable?) = filter(text?.toString().orEmpty())
+            })
+        }
+        val list = ListView(this).apply { this.adapter = adapter }
+        val view = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(alphaDp(20), alphaDp(4), alphaDp(20), 0)
+            addView(find, LinearLayout.LayoutParams(-1, -2))
+            addView(list, LinearLayout.LayoutParams(-1, resources.displayMetrics.heightPixels / 2))
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("Comparar artistas · ${artists.size}").setView(view)
+            .setNegativeButton("Fechar", null)
+            .setNeutralButton("Outro artista…") { _, _ -> typeArtist() }.create()
+        list.setOnItemClickListener { _, _, position, _ ->
+            val artist = shown.getOrNull(position) ?: return@setOnItemClickListener
+            dialog.dismiss()
+            artistQuery(artist.id)?.let(::compare)
+        }
+        dialog.show()
+    }
+
+    private fun typeArtist() {
         val input = alphaField("Link do artista, ID do Pixiv ou tag do Danbooru").apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            artistQuery(field.text.toString())?.let { setText(field.text) }
         }
         AlertDialog.Builder(this).setTitle("Comparar artista")
             .setMessage("Confiro o que você já tem no Drive e no celular e mostro só o que falta.")
@@ -177,6 +247,117 @@ class IrisActivity : ModuleScreen() {
                 if (query == null) say("Não reconheci o artista. Use o link do perfil, o ID do Pixiv ou a tag do Danbooru.")
                 else compare(query)
             }.show()
+    }
+
+    private fun hideKeyboard() {
+        getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            .hideSoftInputFromWindow(field.windowToken, 0)
+    }
+
+    /** Followed Danbooru tags, the native version of the web list. */
+    private fun showFollowing() {
+        val store = FollowStore(this)
+        val rows = store.all()
+        val view = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(alphaDp(20), alphaDp(8), alphaDp(20), alphaDp(8))
+        }
+        view.addView(alphaText(if (rows.isEmpty()) "Acompanhe tags do Danbooru e veja só o que é novo."
+            else "Toque em uma tag para deixar de acompanhar.", 14, alphaSkin().muted))
+        lateinit var dialog: AlertDialog
+        if (rows.isNotEmpty()) view.alphaAdd(alphaButton("Atualizar novidades", primary = true) {
+            dialog.dismiss()
+            updateFollowing()
+        }, 10)
+        view.alphaAdd(alphaButton("Adicionar links") { dialog.dismiss(); addLinks() }, 8)
+        for (row in rows) view.alphaAdd(alphaButton("✕  " + row.tag.replace('_', ' ')) {
+            dialog.dismiss()
+            AlertDialog.Builder(this).setTitle("Deixar de acompanhar?").setMessage(row.tag)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Remover") { _, _ -> store.remove(row.url); showFollowing() }.show()
+        }, 8)
+        dialog = AlertDialog.Builder(this).setTitle("Listas · ${rows.size}")
+            .setView(android.widget.ScrollView(this).apply { addView(view) })
+            .setNegativeButton("Fechar", null).create()
+        dialog.show()
+    }
+
+    private fun addLinks() {
+        val input = alphaField("Um perfil ou busca de tag do Danbooru por linha").apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or
+                InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 3
+            val typed = field.text.toString().trim()
+            if (followLinks(typed).first.isNotEmpty()) setText(typed)
+        }
+        AlertDialog.Builder(this).setTitle("Acompanhar links")
+            .setView(LinearLayout(this).apply {
+                setPadding(alphaDp(20), 0, alphaDp(20), 0)
+                addView(input, LinearLayout.LayoutParams(-1, -2))
+            })
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Acompanhar") { _, _ -> follow(input.text.toString()) }.show()
+    }
+
+    private fun follow(text: String) {
+        val (links, refused) = followLinks(text)
+        if (links.isEmpty()) {
+            say("Use um perfil ou uma busca de uma tag do Danbooru.")
+            return
+        }
+        work("Acompanhando…", replace = true) {
+            val api = source ?: return@work
+            val store = FollowStore(this)
+            var added = 0
+            var skipped = refused.size
+            for ((index, link) in links.take(MAX_FOLLOWED).withIndex()) {
+                if (index > 0) delay(1000)
+                try {
+                    if (store.add(api.followable(link))) added++ else skipped++
+                } catch (error: NativeApiError) {
+                    if (error.status in listOf(401, 403, 429)) throw error
+                    skipped++
+                }
+            }
+            say(counted(added, "tag adicionada", "tags adicionadas") +
+                if (skipped > 0) " · $skipped repetidas ou não aceitas" else "")
+        }
+    }
+
+    private fun updateFollowing() {
+        hideKeyboard()
+        work("Consultando o Danbooru…", replace = true) {
+            val api = source ?: return@work
+            comparison = null
+            follow = null
+            val latest = mutableMapOf<String, Long>()
+            val found = mutableListOf<NewPost>()
+            var failed = 0
+            for ((index, row) in FollowStore(this).all().withIndex()) {
+                if (index > 0) delay(1000)
+                try {
+                    val (posts, newest) = api.newPosts(row)
+                    found += posts.filterNot { (hideAdult && it.adult) || (hideAi && it.ai) }
+                    latest[row.url] = newest
+                } catch (error: NativeApiError) {
+                    if (error.status in listOf(401, 403, 429)) throw error
+                    failed++
+                }
+            }
+            val pages = found.sortedByDescending { it.postId }.map { it.page }.distinct()
+            news = latest
+            url = "following"
+            label = "Novidades · ${pages.size}"
+            items = emptyList()
+            next = null
+            omitted = 0
+            canFavorite = false
+            selected.clear()
+            renderResults(animate = false)
+            if (pages.isNotEmpty()) readQueue(WorkQueue(pages))
+            say(if (failed > 0) "A consulta ficou incompleta: $failed sem resposta."
+                else if (pages.isEmpty()) "Nenhuma ilustração nova." else "")
+        }
     }
 
     /** Folders the person already granted: the download destination and the organized library. */
@@ -193,6 +374,8 @@ class IrisActivity : ModuleScreen() {
         work("Comparando o artista…", replace = true) {
             val api = source ?: return@work
             comparison = null
+            news = null
+            follow = null
             url = ""
             items = emptyList()
             next = null
@@ -296,7 +479,8 @@ class IrisActivity : ModuleScreen() {
             items = if (onlyNewer) found.newerPosts else found.missingPosts
             renderResults(animate = true)
         } else {
-            val queue = WorkQueue(if (onlyNewer) found.gap.newer else found.gap.missing)
+            val queue = WorkQueue((if (onlyNewer) found.gap.newer else found.gap.missing)
+                .map { "https://www.pixiv.net/artworks/$it" })
             work("Buscando o que falta…", replace = true) { readQueue(queue) }
         }
     }
@@ -304,14 +488,14 @@ class IrisActivity : ModuleScreen() {
     /** Pixiv is read work by work, a few at a time, so the list grows only when asked. */
     private suspend fun readQueue(queue: WorkQueue) {
         val api = source ?: return
-        val batch = queue.ids.take(WORKS_PER_STEP)
+        val batch = queue.pages.take(WORKS_PER_STEP)
         var done = 0
         val found = mutableListOf<IrisItem>()
         try {
-            for (id in batch) {
+            for (address in batch) {
                 say("Buscando o que falta… ${done + 1} de ${batch.size}")
                 try {
-                    val page = api.scan("https://www.pixiv.net/artworks/$id", null, hideAdult, hideAi, deleted)
+                    val page = api.scan(address, null, hideAdult, hideAi, deleted)
                     found += page.items
                     if (page.items.isEmpty()) omitted++
                 } catch (error: NativeApiError) {
@@ -322,7 +506,7 @@ class IrisActivity : ModuleScreen() {
             }
         } finally {
             items = (items + found).distinctBy { it.historyKey }
-            val rest = queue.ids.drop(done)
+            val rest = queue.pages.drop(done)
             next = if (rest.isEmpty()) null else WorkQueue(rest)
             renderResults(animate = false)
         }
@@ -371,6 +555,7 @@ class IrisActivity : ModuleScreen() {
         label = page.label
         next = page.next
         canFavorite = page.canFavorite
+        follow = page.follow
         renderResults(animate = before == null)
     }
 
@@ -384,6 +569,24 @@ class IrisActivity : ModuleScreen() {
         results.alphaAdd(alphaText(label, 19, weight = true).apply { alphaHeading() }, 8)
         results.alphaAdd(alphaText(images(items.size) + if (omitted > 0) " · $omitted fora pelos filtros ou pela fonte" else "",
             13, alphaSkin().muted), 2)
+        follow?.let { row ->
+            results.alphaAdd(alphaButton("Acompanhar esta tag") {
+                say(if (FollowStore(this).add(row)) "Agora acompanhando ${row.tag}."
+                    else "Esta tag já está na lista, ou a lista chegou ao limite.")
+            }, 8)
+        }
+        news?.let { latest ->
+            results.alphaAdd(alphaButton("Marcar como vistas") {
+                FollowStore(this).seen(latest)
+                news = null
+                url = ""
+                items = emptyList()
+                next = null
+                selected.clear()
+                renderResults(animate = false)
+                say("Novidades marcadas como vistas.")
+            }, 8)
+        }
         val views = mutableListOf<View>()
         for (item in items) {
             val tile = tile(item)
@@ -391,7 +594,7 @@ class IrisActivity : ModuleScreen() {
             results.alphaAdd(tile, 8)
         }
         next?.let { marker ->
-            val more = if (marker is WorkQueue) "Carregar mais (${marker.ids.size} obras)" else "Carregar mais"
+            val more = if (marker is WorkQueue) "Carregar mais (${marker.pages.size} obras)" else "Carregar mais"
             results.alphaAdd(alphaButton(more) {
                 work("Lendo mais…") { if (marker is WorkQueue) readQueue(marker) else read(url, marker) }
             }, 14)
@@ -476,6 +679,7 @@ class IrisActivity : ModuleScreen() {
         })
         if (count > 0) {
             chips += alphaChip("Salvar no celular ($count)", true) { save(chosen()) }
+            chips += alphaChip("Baixar ZIP ($count)", true) { pickZip(chosen()) }
             val archivable = chosen().count { it.archivable }
             if (archivable > 0) chips += alphaChip("Enviar ao Drive ($archivable)", true) {
                 send(chosen().filter { it.archivable })
@@ -539,6 +743,15 @@ class IrisActivity : ModuleScreen() {
     @Deprecated("Result from the system folder picker.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == CREATE_ZIP) {
+            val pending = awaitingZip
+            awaitingZip = emptyList()
+            val target = data?.data?.takeIf { resultCode == RESULT_OK && it.scheme == "content" } ?: return
+            val api = source
+            if (api != null && pending.isNotEmpty()) IrisTransfers.zip(this, api, pending, target)
+            else say("A seleção se perdeu. Selecione as imagens novamente.")
+            return
+        }
         if (requestCode != PICK_FOLDER) return
         val pending = awaitingSave
         awaitingSave = emptyList()
@@ -554,6 +767,15 @@ class IrisActivity : ModuleScreen() {
         say("Pasta de destino definida.")
         renderActions()
         if (pending.isNotEmpty()) save(pending)
+    }
+
+    private fun pickZip(chosen: List<IrisItem>) {
+        awaitingZip = chosen.filter { it.token.isNotEmpty() }
+        val name = cleanDocumentName("iris-" + label.replace(Regex("[^\\p{L}\\p{N}]+"), "-").trim('-').take(80) + ".zip")
+        runCatching {
+            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/zip").putExtra(Intent.EXTRA_TITLE, name), CREATE_ZIP)
+        }.onFailure { say("O seletor de arquivos do Android está indisponível.") }
     }
 
     private fun details(item: IrisItem) {
@@ -682,6 +904,7 @@ class IrisActivity : ModuleScreen() {
 
     private companion object {
         const val PICK_FOLDER = 501
+        const val CREATE_ZIP = 502
         const val WORKS_PER_STEP = 8
         val DRIVE_TONE = 0xFF7FB2FF.toInt()
         val WARN_TONE = 0xFFF6CB73.toInt()

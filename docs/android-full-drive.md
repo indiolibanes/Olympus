@@ -53,8 +53,8 @@ Android 15 and later can limit foreground data-sync time.
 
 The native Íris view uses a translucent violet gradient and exposes both local
 organization and online discovery. Telegram, image catalog and MCP also have
-native query screens. Advanced hosted-only actions are explicitly labeled as
-web actions. The initial browser consent is necessary for secure OAuth; routine
+native query screens. Íris keeps all its tools inside the app. Advanced
+hosted-only actions elsewhere are explicitly labeled as web actions. The initial browser consent is necessary for secure OAuth; routine
 native actions use the API instead of a browser page.
 
 No changes to the RHEA-scoped folder or Hyperion's distinct MCP read-only grant
