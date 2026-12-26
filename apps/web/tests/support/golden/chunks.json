@@ -587,18 +587,6 @@
       "gzip": 946,
       "brotli": 801,
       "sha256": "f4d2c01cd572fd15c5d5c8b18c605e6c5e2d93d311d75bb20a269edef94f7f2e"
-    },
-    "/_astro/AnimeEnrichment.astro_astro_type_script_index_0_lang.Di8p4VTh.js": {
-      "bytes": 131960,
-      "gzip": 43887,
-      "brotli": 38783,
-      "sha256": "f472f449b238a2f5c7ea363aba5c6e6beb3846ce425539f43c82ec06e04548b8"
-    },
-    "/_astro/solar-scene.Bc1E_mB9.js": {
-      "bytes": 556824,
-      "gzip": 138707,
-      "brotli": 114118,
-      "sha256": "3c86abf98999d5cf48cccc8f2ba402a04c83350d72c39c41e89ce57b0fc134a3"
     }
   },
   "routes": {
@@ -839,9 +827,6 @@
     ],
     "/_astro/UploadBatches.CaOUpSAl.js": [
       "/_astro/tools.BU6O6agx.js"
-    ],
-    "/_astro/solar-scene.Bc1E_mB9.js": [
-      "/_astro/AnimeEnrichment.astro_astro_type_script_index_0_lang.Di8p4VTh.js"
     ]
   }
 }
