@@ -96,6 +96,10 @@ export async function archiveBackgroundItem({ links, mappings }, job, item, save
   });
   const service = irisUploadDrive(drive, mappings);
   const receipt = file => ({ file, historyKey: source.historyKey, at: Date.now() });
+  if (!item.reservation && source.platform === 'danbooru') {
+    const keeper = await service.pixivKeeper([source.page, source.source]);
+    if (keeper) return { ...receipt(publicFile(keeper)), path: 'Acervo do Pixiv (já estava lá)' };
+  }
   if (item.reservation) {
     const { target, type } = item.reservation;
     const location = await service.authorize(target, true, type);

@@ -1,6 +1,7 @@
 package org.rhea.workspace
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -33,18 +34,18 @@ class ScriniumSetupActivity : Activity() {
         super.onCreate(savedInstanceState)
         val body = alphaRoot()
         alphaModuleHeader(body, BrandMark.SCRINIUM, "Scrinium", "Instalar no Obsidian deste aparelho")
-        step(body, "1. Prepare o cofre",
-            "No Obsidian, crie um cofre com exatamente o mesmo nome do cofre do seu outro aparelho, " +
-                "em “Armazenamento do dispositivo” (não em “Armazenamento do app”), e abra-o uma vez.")
-        body.alphaAdd(alphaButton("Abrir o Obsidian", action = ::openObsidian), 8)
-        step(body, "2. Instale o plugin", "Volte aqui e escolha a pasta desse cofre.")
+        step(body, "1. Instale",
+            "Toque no botão, escolha a pasta do seu cofre e confirme. O Olympus cria a pasta oculta .obsidian, " +
+                "se faltar, e põe o plugin no lugar certo. Ainda não tem cofre? Crie uma pasta nova na própria " +
+                "tela de escolha, com o mesmo nome do cofre do seu outro aparelho.")
         body.alphaAdd(alphaButton("Escolher a pasta do cofre", primary = true, action = ::pickVault), 8)
         status = alphaText("", 14).apply { accessibilityLiveRegion = TextView.ACCESSIBILITY_LIVE_REGION_POLITE }
         body.alphaAdd(status, 12)
-        step(body, "3. Ligue no Obsidian",
-            "Feche e reabra o Obsidian. Em Configurações → Plugins da comunidade, ative os plugins da comunidade " +
-                "e confira se o Scrinium está ligado.")
-        step(body, "4. Traga o seu cofre",
+        step(body, "2. Ligue no Obsidian",
+            "No Obsidian, abra essa pasta como cofre (se já estava aberto, feche e reabra). Quando ele perguntar, " +
+                "confie no autor e ative os plugins da comunidade: essa confirmação só o Obsidian pode pedir.")
+        body.alphaAdd(alphaButton("Abrir o Obsidian", action = ::openObsidian), 8)
+        step(body, "3. Traga o seu cofre",
             "Nas configurações do Scrinium: “Conectar” com a mesma conta Google; depois “Vincular chave”, cole a chave " +
                 "de recuperação (do seu gerenciador de senhas), deixe a opção de anexos igual à do outro aparelho e toque " +
                 "em “Vincular e sincronizar”. A chave fica só no Obsidian; o Olympus nunca a pede.")
@@ -77,11 +78,25 @@ class ScriniumSetupActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         val tree = data?.data?.takeIf { requestCode == PICK_VAULT && resultCode == RESULT_OK && it.scheme == "content" } ?: return
         status.text = "Instalando…"
-        scope.launch {
-            status.text = withContext(Dispatchers.IO) {
-                runCatching { install(tree) }.getOrElse { "Não foi possível instalar nessa pasta. Escolha a pasta do cofre de novo." }
-            }
+        scope.launch { finish(tree, createConfig = false) }
+    }
+
+    /** Without [createConfig], a folder that was never opened in Obsidian is confirmed first. */
+    private suspend fun finish(tree: Uri, createConfig: Boolean) {
+        val answer = withContext(Dispatchers.IO) {
+            runCatching { install(tree, createConfig) }
+                .getOrElse { "Não foi possível instalar nessa pasta. Escolha a pasta do cofre de novo." }
         }
+        if (answer != null) {
+            status.text = answer
+            return
+        }
+        status.text = ""
+        AlertDialog.Builder(this).setTitle("Usar esta pasta como cofre?")
+            .setMessage("Ela ainda não foi aberta no Obsidian. O Olympus vai criar a pasta .obsidian dentro dela.")
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Instalar") { _, _ -> scope.launch { finish(tree, createConfig = true) } }
+            .show()
     }
 
     private class Child(val id: String, val name: String, val folder: Boolean)
@@ -112,10 +127,10 @@ class ScriniumSetupActivity : Activity() {
         contentResolver.openOutputStream(DocumentsContract.buildDocumentUriUsingTree(tree, id), "wt")!!.use { it.write(bytes) }
     }
 
-    private fun install(tree: Uri): String {
+    private fun install(tree: Uri, createConfig: Boolean): String? {
         val root = DocumentsContract.getTreeDocumentId(tree)
         val config = children(tree, root).firstOrNull { it.folder && it.name == ".obsidian" }?.id
-            ?: return "Essa pasta não é um cofre do Obsidian. Abra o cofre no Obsidian uma vez e escolha a pasta dele."
+            ?: if (createConfig) create(tree, root, ".obsidian", Document.MIME_TYPE_DIR) else return null
         val plugin = folder(tree, folder(tree, config, "plugins"), PLUGIN_ID)
         PLUGIN_FILES.forEach { name -> write(tree, plugin, name, assets.open("$PLUGIN_ID/$name").use { it.readBytes() }) }
         val listed = children(tree, config).firstOrNull { !it.folder && it.name == "community-plugins.json" }
@@ -126,6 +141,6 @@ class ScriniumSetupActivity : Activity() {
             write(tree, config, "community-plugins.json", enabled.toString(2).toByteArray(Charsets.UTF_8))
         }
         val vault = root.substringAfter(':').trimEnd('/').substringAfterLast('/')
-        return "✓ Scrinium instalado no cofre “$vault”. Confira se o nome é igual ao do outro aparelho e siga os passos 3 e 4."
+        return "✓ Scrinium instalado no cofre “$vault”. Agora siga os passos 2 e 3."
     }
 }

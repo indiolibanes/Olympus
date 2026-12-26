@@ -342,6 +342,12 @@ export async function saveIrisArchive(job, files, { signal, progress, onConfirme
         await queue(target.id + '/' + name, () => send(target));
       } catch (error) {
         signal.throwIfAborted();
+        // Already kept in the Pixiv collection: nothing to upload, and nothing to retry.
+        if (error.data?.code === 'owned_on_pixiv') {
+          summary.prior++;
+          onConfirmed?.(entry);
+          return;
+        }
         await recordActivity('iris', account, action, { key: 'failed:' + key + ':' + Date.now(), at: Date.now(),
           name, to: path, result: 'failed', note: error.message });
         if (nameConflict(error)) {

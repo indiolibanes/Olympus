@@ -34,6 +34,7 @@ internal class IrisItem(value: JSONObject) {
     val title = value.text("title")
     val name = value.text("name")
     val page = value.text("page")
+    val source = value.text("source")
     val size = value.optLong("size")
     val postId = value.optLong("postId")
     val md5 = value.text("md5")
@@ -265,10 +266,17 @@ internal class IrisDrive(private val drive: NativeDrive) {
     /** False when a file with this name is already in the artist folder. */
     suspend fun send(item: IrisItem, file: IrisDownload): Boolean {
         val parent = lookup.withLock { destination(item, file.mime) }
-        val reservation = access.request("/api/rhea/mobile-drive-iris-reserve", JSONObject().put("parent", parent)
-            .put("name", file.name).put("size", file.bytes.size).put("mimeType", file.mime)
-            .put("origins", org.json.JSONArray().apply { if (item.page.startsWith("https://")) put(item.page) }),
-            headers()).getString("reservation")
+        val origins = org.json.JSONArray()
+        listOf(item.page, item.source).distinct().filter { it.startsWith("https://") }.forEach { origins.put(it) }
+        val reservation = try {
+            access.request("/api/rhea/mobile-drive-iris-reserve", JSONObject().put("parent", parent)
+                .put("name", file.name).put("size", file.bytes.size).put("mimeType", file.mime)
+                .put("origins", origins), headers()).getString("reservation")
+        } catch (error: NativeApiError) {
+            // Already kept in the Pixiv collection: nothing to upload.
+            if (error.code == "owned_on_pixiv") return false
+            throw error
+        }
         val start = try {
             access.request("/api/rhea/mobile-drive-iris-start", JSONObject(),
                 headers() + ("X-Rhea-Reservation" to reservation))

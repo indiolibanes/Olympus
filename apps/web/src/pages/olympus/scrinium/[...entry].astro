@@ -52,8 +52,11 @@ const page = '/olympus/scrinium';
             <div class="scrinium-actions">
               <a class="scrinium-open" href="/rhea/scrinium/web/">Abrir Scriptorium</a>
               <a class="scrinium-open scrinium-obsidian" href="obsidian://open" data-obsidian>Abrir Obsidian</a>
-              <a class="scrinium-open scrinium-plugin" href="https://github.com/indiolibanes/Olympus/releases/tag/scrinium-0.5.2" target="_blank" rel="noopener noreferrer">Baixar plugin ↓</a>
+              <button class="scrinium-open scrinium-plugin" type="button" data-install hidden>Instalar no Obsidian</button>
+              <a class="scrinium-open scrinium-plugin" data-download href="https://github.com/indiolibanes/Olympus/releases/tag/scrinium-0.5.2" target="_blank" rel="noopener noreferrer">Baixar plugin ↓</a>
             </div>
+            <p class="scrinium-help" data-help>Para instalar em um clique, use o Chrome ou o Edge no computador (no celular, o app Olympus). Aqui: baixe o zip, extraia em <code>pasta-do-cofre/.obsidian/plugins/</code> (crie as pastas que faltarem) e ative o Scrinium no Obsidian.</p>
+            <p class="scrinium-help" data-result role="status" hidden></p>
             <p class="scrinium-get" role="status" hidden>O Obsidian não abriu? <a href="https://obsidian.md/download" target="_blank" rel="noopener noreferrer">Baixar o Obsidian</a></p>
           </div>
           <picture>
@@ -74,6 +77,41 @@ const page = '/olympus/scrinium';
     </div>
   </div>
   <script>
+    import { installScrinium } from '../../../rhea/scrinium-install.mjs';
+
+    const button = document.querySelector('button[data-install]');
+    const help = document.querySelector('[data-help]');
+    const result = document.querySelector('[data-result]');
+    const say = text => { result.textContent = text; result.hidden = false; };
+    if (button && 'showDirectoryPicker' in window) {
+      button.hidden = false;
+      document.querySelector('[data-download]').hidden = true;
+      help.textContent = 'Clique em “Instalar”, escolha a pasta do seu cofre e confirme. A pasta oculta .obsidian é criada se faltar.';
+      button.addEventListener('click', async () => {
+        let vault;
+        try { vault = await window.showDirectoryPicker({ id: 'scrinium-vault', mode: 'readwrite' }); }
+        catch (error) {
+          if (error.name !== 'AbortError') say('O navegador não liberou essa pasta. Escolha a pasta do cofre.');
+          return;
+        }
+        button.disabled = true;
+        say('Instalando…');
+        try {
+          const files = Object.fromEntries(await Promise.all(Object.entries({
+            'main.js': import('../../../../../scrinium/plugin/rhea-drive-backup/main.js?raw'),
+            'manifest.json': import('../../../../../scrinium/plugin/rhea-drive-backup/manifest.json?raw'),
+            'styles.css': import('../../../../../scrinium/plugin/rhea-drive-backup/styles.css?raw'),
+          }).map(async ([name, module]) => [name, (await module).default])));
+          const done = await installScrinium(vault, files, () => confirm('“' + vault.name +
+            '” ainda não foi aberta no Obsidian. Criar .obsidian e instalar mesmo assim?'));
+          say(done ? 'Pronto: Scrinium instalado em “' + vault.name + '”. No Obsidian, abra essa pasta como cofre (ou reabra) e confirme a ativação dos plugins da comunidade.'
+            : 'Nada foi alterado.');
+        } catch {
+          say('Não foi possível instalar nessa pasta. Clique em “Instalar” e escolha a pasta do cofre de novo.');
+        } finally { button.disabled = false; }
+      });
+    }
+
     // A page cannot ask whether an app is installed. If nothing takes the focus after
     // obsidian://, assume it is missing, open the download page and keep a link in view.
     const link = document.querySelector('a[data-obsidian]');
@@ -152,6 +190,9 @@ const page = '/olympus/scrinium';
     font-weight: 750;
     text-decoration: none;
   }
+  button.scrinium-open { border: 1px solid #4fa89a; font: inherit; font-weight: 750; cursor: pointer; }
+  .scrinium-open[hidden] { display: none; }
+  .scrinium-hero .scrinium-help { margin-block: .75rem 0; max-inline-size: 52ch; font-size: .95rem; overflow-wrap: anywhere; }
   .scrinium-get a { color: inherit; }
   .scrinium-hero .scrinium-get { margin-block: .75rem 0; }
   .scrinium-open:hover { background: #f9e3be; }
