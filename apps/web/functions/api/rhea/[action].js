@@ -266,7 +266,12 @@ async function reserveUpload(env, request, sub, session, service) {
   if (service.iris && !/^image\/(?:jpeg|png|gif|webp|avif)$/.test(file.mimeType)) {
     throw new RheaError(415, 'A Íris só envia arquivos de imagem.');
   }
-  const parent = (await service.authorize(input.parent ?? null, true, file.mimeType)).file.id;
+  const target = await service.authorize(input.parent ?? null, true, file.mimeType);
+  const parent = target.file.id;
+  if (service.iris && target.branch === 'Danbooru' && Array.isArray(input.origins) &&
+      await service.pixivKeeper(input.origins.slice(0, 4))) {
+    throw new RheaError(409, 'Esta ilustração já está no acervo do Pixiv.', 'owned_on_pixiv');
+  }
   const id = await service.reserveId();
   const origins = service.iris && Array.isArray(input.origins) ? input.origins.slice(0, 4)
     .filter(value => typeof value === 'string' && value.length <= 240 && /^https:\/\/[^\s]+$/.test(value))
