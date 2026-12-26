@@ -766,3 +766,68 @@ No Obsidian, abra essa pasta como cofre (se já estava aberto, feche e reabra). 
 Usar esta pasta como cofre?	Use this folder as a vault?
 Ela ainda não foi aberta no Obsidian. O Olympus vai criar a pasta .obsidian dentro dela.	It has never been opened in Obsidian. Olympus will create the .obsidian folder inside it.
 Instalar	Install
+Comparar artistas	Compare artists
+Comparar artistas · {}	Compare artists · {}
+Listas	Lists
+Listas · {}	Lists · {}
+Procurando os artistas do Shaft…	Looking for the Shaft artists…
+Buscar artista	Search artist
+Outro artista…	Another artist…
+{} · Drive e celular	{} · Drive and phone
+{} · celular	{} · phone
+Acompanhe tags do Danbooru e veja só o que é novo.	Follow Danbooru tags and see only what is new.
+Toque em uma tag para deixar de acompanhar.	Tap a tag to stop following it.
+Atualizar novidades	Check for new posts
+Adicionar links	Add links
+Deixar de acompanhar?	Stop following?
+Remover	Remove
+Um perfil ou busca de tag do Danbooru por linha	One Danbooru profile or tag search per line
+Acompanhar links	Follow links
+Acompanhar	Follow
+Acompanhando…	Following…
+Use um perfil ou uma busca de uma tag do Danbooru.	Use a Danbooru profile or a single tag search.
+{} tag adicionada	{} tag added
+{} tags adicionadas	{} tags added
+{} repetidas ou não aceitas	{} repeated or not accepted
+Consultando o Danbooru…	Asking Danbooru…
+Novidades · {}	New · {}
+A consulta ficou incompleta: {} sem resposta.	The check is incomplete: {} without an answer.
+Nenhuma ilustração nova.	No new illustration.
+Acompanhar esta tag	Follow this tag
+Agora acompanhando {}.	Now following {}.
+Esta tag já está na lista, ou a lista chegou ao limite.	This tag is already listed, or the list is full.
+Marcar como vistas	Mark as seen
+Novidades marcadas como vistas.	New posts marked as seen.
+Baixar ZIP ({})	Download ZIP ({})
+Montando o ZIP	Building the ZIP
+Montando o ZIP…	Building the ZIP…
+{} no ZIP	{} in the ZIP
+O arquivo final não pôde ser fechado.	The final file could not be closed.
+A seleção se perdeu. Selecione as imagens novamente.	The selection was lost. Select the images again.
+Uma imagem por personagem, para o celular e o tablet	One image per character, for phone and tablet
+Peça como quiser: 15 para o celular e 10 para o tablet, de Genshin	Ask in your words: 15 for celular and 10 for tablet, from Genshin
+Só estas personagens (separadas por vírgula)	Only these characters (comma separated)
+Celular	Phone
+Escolher	Choose
+Celular e tablet	Phone and tablet
+Escolher pasta	Choose folder
+Pasta de imagens definida.	Image folder set.
+O Android não liberou essa pasta. Escolha outra.	Android did not allow that folder. Choose another.
+Toque em Escolher pasta para liberar as imagens do aparelho.	Tap Choose folder to allow the images on this device.
+Lendo imagens do aparelho… {} de {}	Reading images on this device… {} of {}
+Procurando imagens…	Looking for images…
+Lendo {}… {} imagens	Reading {}… {} images
+Não foram encontradas imagens nas fontes selecionadas.	No image was found in the selected sources.
+Conferindo seus favoritos e os metadados…	Checking your favorites and the metadata…
+Não há personagens reconhecidas. Informe os nomes e tente novamente.	No character was recognised. Type the names and try again.
+Lendo as etiquetas do Danbooru… {} de {}	Reading Danbooru tags… {} of {}
+Reconhecendo metadados do Pixiv… {} de {}	Reading Pixiv metadata… {} of {}
+Tirar	Take out
+Aparelho	Device
++18 / restrita	+18 / restricted
+Sensível	Sensitive
+Livre (metadados)	General (metadata)
+Sem classificação	Unrated
+A seleção se perdeu. Toque em Escolher novamente.	The selection was lost. Tap Choose again.
+Baixando {} de {}: {}…	Downloading {} of {}: {}…
+ZIP pronto com {}.	ZIP ready with {}.

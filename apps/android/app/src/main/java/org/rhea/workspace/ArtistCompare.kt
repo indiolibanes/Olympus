@@ -118,3 +118,58 @@ internal suspend fun phoneHashes(context: Context, files: List<PhoneFile>, sizes
             }.getOrNull()
         }
     }
+
+/** An artist already kept in a Shaft folder, offered for comparison without typing. */
+internal data class KnownArtist(val id: String, val name: String, val onDrive: Boolean, val onPhone: Boolean)
+
+/**
+ * [drive] pairs a Shaft folder name with the Pixiv id the workspace recorded for it, if any;
+ * [phone] is folder names. The id in "Name (123)" identifies the artist when nothing was recorded.
+ */
+internal fun knownArtists(drive: List<Pair<String, String?>>, phone: List<String>): List<KnownArtist> {
+    val found = linkedMapOf<String, KnownArtist>()
+    fun add(folder: String, recorded: String?, onDrive: Boolean) {
+        val suffix = artistId(folder)
+        val id = recorded?.takeIf { shaftPixivId.matches(it) } ?: suffix ?: return
+        val name = (if (suffix != null) folder.substringBeforeLast(" (") else folder).trim()
+        val before = found[id]
+        found[id] = KnownArtist(id, before?.name ?: name.ifEmpty { id },
+            onDrive || before?.onDrive == true, !onDrive || before?.onPhone == true)
+    }
+    drive.forEach { (folder, recorded) -> add(folder, recorded, true) }
+    phone.forEach { add(it, null, false) }
+    return found.values.sortedBy { it.name.lowercase(Locale.ROOT) }
+}
+
+/** Artist folders ("Name (123)") inside the folders this app may read. Files are not opened. */
+internal suspend fun phoneArtistFolders(context: Context, trees: List<Uri>): List<String> =
+    withContext(Dispatchers.IO) {
+        val found = linkedSetOf<String>()
+        val seen = mutableSetOf<String>()
+        for (tree in trees) {
+            var folders = listOf(DocumentsContract.getTreeDocumentId(tree))
+            var depth = 0
+            while (folders.isNotEmpty() && depth++ < 4 && seen.size < 20_000) {
+                val next = mutableListOf<String>()
+                for (folder in folders) {
+                    currentCoroutineContext().ensureActive()
+                    if (!seen.add(tree.authority + "/" + folder)) continue
+                    runCatching {
+                        context.contentResolver.query(
+                            DocumentsContract.buildChildDocumentsUriUsingTree(tree, folder),
+                            arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME,
+                                Document.COLUMN_MIME_TYPE), null, null, null)?.use {
+                            while (it.moveToNext()) {
+                                val id = it.getString(0) ?: continue
+                                val name = it.getString(1) ?: continue
+                                if (it.getString(2) != Document.MIME_TYPE_DIR || name.startsWith(".")) continue
+                                if (artistId(name) != null) found += name else next += id
+                            }
+                        }
+                    }
+                }
+                folders = next
+            }
+        }
+        found.toList()
+    }

@@ -21,6 +21,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.zip.Deflater
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import org.json.JSONObject
 
 private fun JSONObject.text(name: String) = if (isNull(name)) "" else optString(name)
@@ -41,6 +44,7 @@ internal class IrisItem(value: JSONObject) {
     val platform = value.text("platform")
     val adult = value.opt("adult") == true
     val ai = value.opt("ai") == true
+    val sourceDeleted = value.opt("sourceDeleted") == true
     val artists = value.objects("artists").map { Artist(it.text("name"), it.text("id")) }
     val label get() = title.ifEmpty { artists.firstOrNull()?.name?.replace('_', ' ').orEmpty() }.ifEmpty { name }
         .ifEmpty { "Ilustração" }
@@ -49,7 +53,7 @@ internal class IrisItem(value: JSONObject) {
 }
 
 internal class IrisPage(val label: String, val items: List<IrisItem>, val next: Any?, val omitted: Int,
-    val canFavorite: Boolean)
+    val canFavorite: Boolean, val follow: Followed?)
 
 internal class IrisDownload(val name: String, val mime: String, val bytes: ByteArray)
 
@@ -62,7 +66,55 @@ internal class IrisSource(private val access: NativeAccess) {
         val result = access.request(PATH, data)
         return IrisPage(result.text("label"), result.objects("items").map(::IrisItem),
             if (result.isNull("next")) null else result.get("next"),
-            result.optJSONArray("omissions")?.length() ?: 0, result.optBoolean("canFavoriteAtSource"))
+            result.optJSONArray("omissions")?.length() ?: 0, result.optBoolean("canFavoriteAtSource"), follow(result))
+    }
+
+    private fun follow(result: JSONObject): Followed? = result.optJSONObject("follow")?.let {
+        val latest = it.optLong("latestId", -1)
+        if (latest < 0) null else Followed(it.text("tag"), it.text("url"), latest)
+    }
+
+    /** The tag behind a profile or search, with its newest post as the starting point. */
+    suspend fun followable(url: String): Followed {
+        val result = access.request(PATH, JSONObject().put("mode", "scan").put("url", url)
+            .put("followPreview", true).put("latestOnly", true).put("hideAdult", false).put("hideAi", false))
+        return follow(result) ?: throw IOException("A fonte não retornou uma tag válida para acompanhar.")
+    }
+
+    /** Posts newer than the last one seen, and the newest id of this answer. */
+    suspend fun newPosts(row: Followed): Pair<List<NewPost>, Long> {
+        val result = access.request(PATH, JSONObject().put("mode", "scan").put("url", row.url)
+            .put("after", row.after).put("hideAdult", false).put("hideAi", false))
+        val posts = result.objects("items").map {
+            NewPost(it.text("page"), it.optLong("postId"), it.opt("adult") == true, it.opt("ai") == true)
+        }.filter { it.postId > row.after && it.page.startsWith("https://") }
+        return posts to (follow(result)?.after ?: row.after)
+    }
+
+    suspend fun wallpaperCharacters(work: String): Pair<List<WallCharacter>, Set<String>> {
+        val result = access.request(PATH, JSONObject().put("mode", "wallpaper-characters").put("work", work))
+        val liked = result.optJSONArray("liked")
+        return result.objects("characters").map {
+            WallCharacter(it.text("tag"), it.text("name"), it.optBoolean("favorite"), it.optInt("total"))
+        } to (0 until (liked?.length() ?: 0)).map { liked!!.getString(it) }.toSet()
+    }
+
+    suspend fun wallpaperPosts(ids: List<String>): Map<String, WallPost> {
+        val result = access.request(PATH, JSONObject().put("mode", "wallpaper-posts")
+            .put("ids", org.json.JSONArray(ids)))
+        return result.objects("posts").associate {
+            it.optLong("id").toString() to WallPost(it.text("rating"), it.text("tag_string"),
+                it.text("tag_string_general"), it.text("tag_string_character"))
+        }
+    }
+
+    suspend fun wallpaperPixiv(id: String): WallPixiv {
+        val result = access.request(PATH, JSONObject().put("mode", "wallpaper-pixiv").put("id", id))
+        val tags = result.optJSONArray("tags")
+        return WallPixiv((0 until (tags?.length() ?: 0)).flatMap { index ->
+            val value = tags!!.opt(index)
+            if (value is JSONObject) listOf(value.text("tag"), value.text("en"), value.text("text")) else listOf(value.toString())
+        }.filter { it.isNotEmpty() }, result.text("rating"))
     }
 
     /** The artist's name and every work id, newest first, from one light reading of the profile. */
@@ -111,6 +163,8 @@ internal class IrisSource(private val access: NativeAccess) {
         const val MAX_FILE = 60_000_000
     }
 }
+
+internal class NewPost(val page: String, val postId: Long, val adult: Boolean, val ai: Boolean)
 
 /**
  * Sends originals to the same artist folders the web Íris uses: Illusts/Danbooru or Illusts/Shaft,
@@ -210,6 +264,37 @@ internal class IrisDrive(private val drive: NativeDrive) {
             for (folder in folders) result += filePages(folder.id).filterNot { it.folder }
         }
         result
+    }
+
+    /** Every artist folder of the Shaft collection, with the Pixiv id recorded for it when there is one. */
+    suspend fun shaftArtists(): List<Pair<String, String?>> = lookup.withLock {
+        val all = library()
+        val recorded = (mappings ?: access.request("/api/rhea/mobile-drive-iris-targets", JSONObject(), headers())
+            .objects("artists").also { mappings = it })
+            .filter { it.text("pixiv").isNotEmpty() }.associate { it.text("folder") to it.text("pixiv") }
+        listOfNotNull(all["Shaft/Illusts"], all["Shaft/Ugoira"])
+            .flatMap { folderPages(it.id) }.map { it.name to recorded[it.id] }
+    }
+
+    /** Images of the whole Illusts collection, with the pixel size Drive reports. */
+    suspend fun illustrations(progress: (String, Int) -> Unit): Pair<String, List<WallFile>> = lookup.withLock {
+        val roots = folderPages(search = "Illusts").filter { it.name.trim().equals("Illusts", ignoreCase = true) }
+        val queue = ArrayDeque(roots.map { it to 0 })
+        if (queue.isEmpty()) throw IOException("A pasta Illusts precisa existir no Meu Drive.")
+        val seen = mutableSetOf<String>()
+        val found = mutableListOf<WallFile>()
+        while (queue.isNotEmpty() && found.size < 60_000) {
+            val (folder, depth) = queue.removeFirst()
+            if (!seen.add(folder.id)) continue
+            progress(folder.name, found.size)
+            for (item in filePages(folder.id)) {
+                if (item.folder) { if (depth < 5) queue.add(item to depth + 1) }
+                else if (item.mime.startsWith("image/") && item.width != null && item.height != null) {
+                    found += WallFile(item.id, item.name, folder.name, item.width, item.height, true, item.version.orEmpty())
+                }
+            }
+        }
+        account to found
     }
 
     /** Shaft/Ugoira is made on the first animation instead of being required beforehand. */
@@ -377,8 +462,49 @@ internal object IrisTransfers {
         return true
     }
 
+    /** One ZIP at [target], laid out by artist like the web download, with the origin of every file. */
+    fun zip(context: Context, source: IrisSource, items: List<IrisItem>, target: Uri) {
+        val app = context.applicationContext
+        val paths = ArchivePaths()
+        val origins = org.json.JSONArray()
+        val writing = Mutex()
+        var zip: ZipOutputStream? = null
+        var files = 0
+        batch(context, "Montando o ZIP", false, items, { saved -> "${images(saved)} no ZIP" }, end = {
+            val open = zip
+            if (open != null) {
+                open.putNextEntry(ZipEntry("origens.json"))
+                open.write(JSONObject().put("arquivos", origins).toString(2).toByteArray())
+                open.closeEntry()
+                open.close()
+            }
+            if (files == 0) runCatching { DocumentsContract.deleteDocument(app.contentResolver, target) }
+        }) { item ->
+            val file = source.original(item)
+            writing.withLock {
+                withContext(Dispatchers.IO) {
+                    val open = zip ?: ZipOutputStream(app.contentResolver.openOutputStream(target, "wt")
+                        ?: throw IOException("O local escolhido não está disponível.")).also {
+                        // Images are already compressed.
+                        it.setLevel(Deflater.NO_COMPRESSION)
+                        zip = it
+                    }
+                    val path = paths.path(file.name, item.platform, item.artists.map { it.name to it.id },
+                        item.sourceDeleted, item.adult, item.ai)
+                    open.putNextEntry(ZipEntry(path))
+                    open.write(file.bytes)
+                    open.closeEntry()
+                    origins.put(JSONObject().put("arquivo", path).put("pagina", item.page).put("fonte", item.source))
+                    files++
+                }
+            }
+            mark(app, "phone", item)
+            true
+        }
+    }
+
     private fun batch(context: Context, label: String, drive: Boolean, items: List<IrisItem>, summary: (Int) -> String,
-        step: suspend (IrisItem) -> Boolean) {
+        end: () -> Unit = {}, step: suspend (IrisItem) -> Boolean) {
         if (mutable.value.running || items.isEmpty()) return
         val operation = LibraryWork.start(context, "Íris · $label", IrisActivity::class.java, ::cancel)
         if (operation == null) {
@@ -422,6 +548,8 @@ internal object IrisTransfers {
                 }.joinAll()
                 cancelled = false
             } finally {
+                val broken = runCatching(end).isFailure
+                if (broken) { failed++; reason = "O arquivo final não pôde ser fechado." }
                 val notice = buildString {
                     append(summary(completed))
                     if (failed > 0) append(" · ").append(counted(failed, "falha", "falhas")).append(": ").append(reason)
