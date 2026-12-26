@@ -1128,8 +1128,9 @@ function clearMessage(result) {
 const clearIssues = {
   name: 'sem o nome do Markdown',
   order: 'fora de ordem',
-  cover: 'sem capa',
-  letter: 'de outra letra',
+  cover: 'sem capa antes',
+  repeated: 'capas repetidas',
+  letter: 'obras ou capas de outra letra',
 };
 
 // The older topic is only removed when the one that replaces it is completely right. Answers the reason it is
@@ -1145,7 +1146,7 @@ async function correctedTopicProblem({ letter, corrected }) {
   if (ok) return;
   if (!files) return 'O tópico corrigido não tem arquivos.';
   return 'O tópico corrigido ainda não está 100%: ' + Object.entries(issues).filter(([, list]) => list.length)
-    .map(([kind, list]) => list.length + ' ' + clearIssues[kind] + ' (' + list.slice(0, 3).join('; ') + ')').join(' · ') + '.';
+    .map(([kind, list]) => list.length + ' ' + clearIssues[kind] + ' (' + [...new Set(list)].slice(0, 3).join('; ') + ')').join(' · ') + '.';
 }
 
 get('clear-form').addEventListener('submit', async event => {
