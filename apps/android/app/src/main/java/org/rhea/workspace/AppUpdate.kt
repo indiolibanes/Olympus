@@ -131,15 +131,21 @@ internal object AutoUpdate {
     fun schedule(context: Context) {
         if (BuildConfig.OLYMPUS_BUILD == 0 || Build.VERSION.SDK_INT < 31) return
         val scheduler = context.getSystemService(JobScheduler::class.java)
-        if (scheduler.getPendingJob(PERIODIC_JOB) != null) return
-        scheduler.schedule(job(context, PERIODIC_JOB).setPeriodic(6 * 60 * 60_000L).setPersisted(true).build())
+        // This runs while the app starts: a refused schedule must never keep it from opening.
+        runCatching {
+            if (scheduler.getPendingJob(PERIODIC_JOB) == null) {
+                scheduler.schedule(job(context, PERIODIC_JOB).setPeriodic(6 * 60 * 60_000L).setPersisted(true).build())
+            }
+        }
     }
 
     /** One more look shortly after the app leaves the screen, which is the best moment to install. */
     fun afterLeaving(context: Context) {
         if (BuildConfig.OLYMPUS_BUILD == 0 || Build.VERSION.SDK_INT < 31) return
-        context.getSystemService(JobScheduler::class.java)
-            .schedule(job(context, AFTER_LEAVING_JOB).setMinimumLatency(QUIET_MILLIS + 10_000).build())
+        runCatching {
+            context.getSystemService(JobScheduler::class.java)
+                .schedule(job(context, AFTER_LEAVING_JOB).setMinimumLatency(QUIET_MILLIS + 10_000).build())
+        }
     }
 
     private fun job(context: Context, id: Int) =
