@@ -181,21 +181,28 @@ internal class ShaftStorage(private val context: Context, private val tree: Uri)
     /** The chosen folder's own name, for messages. */
     fun label(): String = query(document(root)).firstOrNull()?.name ?: "pasta escolhida"
 
-    /** Every image in the chosen folder, organized or not. */
-    suspend fun illustrations(): List<LocalArtwork> = withContext(Dispatchers.IO) {
+    /** Every image in the chosen folder, organized or not. Folders of one level are read side by side. */
+    suspend fun illustrations(onFound: (Int) -> Unit = {}): List<LocalArtwork> = withContext(Dispatchers.IO) {
         val found = mutableListOf<LocalArtwork>()
-        val pending = ArrayDeque(listOf(root to label()))
+        var level = listOf(root to label())
         val seen = mutableSetOf(root)
-        while (pending.isNotEmpty()) {
-            currentCoroutineContext().ensureActive()
-            val (id, folder) = pending.removeFirst()
-            for (item in children(id)) {
-                if (item.directory) {
-                    if (!item.name.startsWith(".") && seen.add(item.id)) pending.add(item.id to item.name)
-                } else if (isShaftImage(item.name) && (item.size ?: 0) > 0) {
-                    found.add(LocalArtwork(item.id, folder, item.name, requireNotNull(item.size)))
+        val gate = Semaphore(6)
+        while (level.isNotEmpty()) {
+            val listed = coroutineScope {
+                level.map { (id, folder) -> async { folder to gate.withPermit { children(id) } } }.awaitAll()
+            }
+            val next = mutableListOf<Pair<String, String>>()
+            for ((folder, items) in listed) {
+                for (item in items) {
+                    if (item.directory) {
+                        if (!item.name.startsWith(".") && seen.add(item.id)) next.add(item.id to item.name)
+                    } else if (isShaftImage(item.name) && (item.size ?: 0) > 0) {
+                        found.add(LocalArtwork(item.id, folder, item.name, requireNotNull(item.size), item.modified ?: 0))
+                    }
                 }
             }
+            onFound(found.size)
+            level = next
         }
         found
     }
