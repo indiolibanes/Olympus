@@ -9,6 +9,7 @@ import { readInventory } from './inventory.mjs';
 import { forumReader, topicEmptiness } from './forum.mjs';
 import { editCatalogCaptions } from './catalog-captions.mjs';
 import { openMirror } from './mirror-messages.mjs';
+import { libraryTopic } from './topic-clear.mjs';
 import { cloudSession } from './cloud.mjs';
 import { cloudCatalog } from './cloud-catalog.mjs';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -272,6 +273,11 @@ export function telegramClient(config, makeClient = (session, options) =>
               }));
             }
             return result;
+          },
+          async libraryTopic({ topicId, backupTopicFor }) {
+            if (!config.forum || !config.backupForum || !await isOwner()) return { blocked: 'unavailable' };
+            return libraryTopic({ invoke, privateChat, peerFor: channel => new Api.InputPeerChannel({ channelId: channel.id,
+              accessHash: channel.accessHash }), forum: config.forum, backupForum: config.backupForum, topicId, backupTopicFor });
           },
           async ensureLetterDestination({ letter, target, repairOfTopicId }) {
             const backup = target === 'backup';

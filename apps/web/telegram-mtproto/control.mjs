@@ -1,5 +1,6 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { boundedTelegramJson } from '../src/rhea/library/telegram-contract.mjs';
+import { clearPlan } from './topic-clear.mjs';
 import { acceptsInput, inputFor, isRebuildCheck, isRebuildMaintenance, mtprotoResult, operationAllowed } from '../src/rhea/library/mtproto-contract.mjs';
 import { stagingControl } from './staging.mjs';
 import { cloudControl } from './cloud.mjs';
@@ -55,6 +56,7 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
   const hostingQueue = config.cloudMirror ? cloudRebuildQueue(config, now) : undefined;
   let organization;
   let cleanupApproval;
+  let clearApproval;
   let pending;
   // The lane serializes Telegram work. `holder` names what holds it: 'check' (read-only destination check),
   // 'background' (reconstruction or hosting batch), 'maintenance' (local journal work) or 'request' (an HTTP
@@ -169,6 +171,43 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
   }
 
   const countVerified = result => (result.mirror?.copies?.length ?? 0) + (result.mirror?.localCopies?.length ?? 0);
+
+  // "Limpar aba": the preview reads both groups; the write reads them again and deletes only what did not change.
+  async function clearTopic(operation, input, saved) {
+    const preview = operation === 'rebuildtopicclearpreview';
+    const blocked = (reason, extra) => ({ state: 'rebuild_clear_blocked', reason, ...extra });
+    const approved = clearApproval;
+    clearApproval = undefined;
+    if (!preview && (!approved || approved.expires <= now() || approved.approval !== input.approval)) return blocked('changed');
+    const topicId = preview ? input.topicId : approved.topicId;
+    return withClient(saved, async client => {
+      const topic = await client.libraryTopic({ topicId,
+        backupTopicFor: async letter => (await completedLetter(config, letter))?.selection.backupTopicId });
+      if (topic.blocked) return blocked(topic.blocked);
+      const plan = clearPlan(topic.posts, topic.copies);
+      const total = plan.ids.length;
+      if (!total) return blocked('empty');
+      if (plan.missing.length) return blocked('uncopied', { missingCount: plan.missing.length, missing: plan.missing.slice(0, 10) });
+      if (preview) {
+        const approval = randomBytes(32).toString('base64url');
+        clearApproval = { approval, topicId, evidence: plan.evidence, expires: now() + 5 * 60_000 };
+        return { state: 'rebuild_clear_preview', approval, topicId, letter: topic.letter, title: topic.title, total, files: plan.files };
+      }
+      if (plan.evidence !== approved.evidence) return blocked('changed');
+      let deleted = 0;
+      for (let offset = 0; offset < total; offset += 100) {
+        const ids = plan.ids.slice(offset, offset + 100);
+        try {
+          const count = await topic.remove(ids);
+          deleted += count;
+          if (count !== ids.length) return { state: 'rebuild_clear_partial', deleted, total };
+        } catch {
+          return { state: 'rebuild_clear_partial', deleted, total };
+        }
+      }
+      return { state: 'rebuild_clear_done', deleted, total };
+    }, { deadline: rebuildDeadline });
+  }
 
   function scheduleHosting(delay = 1000) {
     if (!hostingQueue) return;
@@ -512,7 +551,7 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
       organization = queuedPlan = undefined;
       checkingSavedBlock = false;
       clearTimeout(queueTimer);
-      cleanupApproval = undefined;
+      cleanupApproval = clearApproval = undefined;
       await store.clear();
       if (saved) {
         try {
@@ -524,7 +563,7 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
       return { state: 'disconnected' };
     }
     // Status and approval bookkeeping never touch Telegram; a batch needs reads and writes; everything else reads.
-    const batch = (isRebuildMaintenance(operation) && operation !== 'rebuildcleanuppreview') || operation === 'catalogcaptions' || operation === 'rebuildnext' || operation === 'organizenext' || operation === 'mirrornext';
+    const batch = (isRebuildMaintenance(operation) && !['rebuildcleanuppreview', 'rebuildtopicclearpreview'].includes(operation)) || operation === 'catalogcaptions' || operation === 'rebuildnext' || operation === 'organizenext' || operation === 'mirrornext';
     const held = operation === 'rebuildstatus' || operation === 'organizestatus' || operation === 'mirrorstatus' ? 0 :
       batch ? waitFor('read', 'write') : waitFor('read');
     if (held > now()) return { state: 'rate_limited', retryAt: held, retryAfter: Math.ceil((held - now()) / 1000) };
@@ -552,6 +591,7 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
       if (!saved) return { state: 'disconnected' };
       if (!config.rebuildEnabled) return { state: 'not_allowed' };
       if (executingRebuild || queuedPlan || queueLoading || cancellation) return { state: 'busy' };
+      if (operation === 'rebuildtopicclearpreview' || operation === 'rebuildtopicclear') return clearTopic(operation, input, saved);
       if (operation === 'rebuilddestinations') {
         return withClient(saved, client => client.ensureLetterDestination(input), { deadline: rebuildDeadline });
       }

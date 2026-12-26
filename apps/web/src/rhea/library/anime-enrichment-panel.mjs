@@ -1059,6 +1059,105 @@ get('cleanup-submit').addEventListener('click', async () => {
   }
 });
 
+const clearTopicSelect = get('clear-topic');
+const clearPreview = get('clear-preview');
+const clearDialog = get('clear-dialog');
+const clearStatus = get('clear-status');
+let clearApproval;
+
+async function loadClearTopics() {
+  clearStatus.textContent = 'Lendo as abas do grupo principal…';
+  const titles = new Set([...forumLetters].flatMap(letter => [letterTopicTitle(letter), letterTopicTitle(letter, true)]));
+  const topics = [];
+  let cursor = null;
+  for (let page = 0; page < 12; page++) {
+    const data = await maintenance('forumtopics', { cursor });
+    if (data.state !== 'forum_topics') {
+      if (data.state === 'rate_limited') recordTelegramWait(data);
+      throw new Error('topics_unavailable');
+    }
+    topics.push(...data.forum.topics.filter(topic => titles.has(topic.title)));
+    cursor = data.forum.next;
+    if (!cursor) break;
+  }
+  topics.sort((a, b) => a.title.localeCompare(b.title, 'pt-BR') || a.id - b.id);
+  const placeholder = Object.assign(node('option', 'Escolher'), { value: '' });
+  // Titles can repeat in the group, so the topic number tells them apart.
+  clearTopicSelect.replaceChildren(placeholder,
+    ...topics.map(topic => Object.assign(node('option', topic.title + ' · nº ' + topic.id), { value: String(topic.id) })));
+  clearStatus.textContent = '';
+}
+
+get('clear-options').addEventListener('toggle', () => {
+  if (get('clear-options').open && clearTopicSelect.options.length === 1) {
+    void inLane(loadClearTopics).catch(() => {
+      clearStatus.textContent = 'As abas não ficaram disponíveis. Feche e abra este bloco para tentar de novo.';
+    });
+  }
+});
+
+const clearReasons = {
+  unavailable: 'Não foi possível acessar o grupo principal e o de backup.',
+  permission: 'A conta conectada não pode apagar publicações neste grupo.',
+  not_letter: 'Somente abas de letras podem ser limpas.',
+  no_rebuild: 'Esta letra ainda não tem uma reconstrução concluída com backup. Nada será apagado.',
+  backup_missing: 'O tópico de backup desta letra não foi encontrado. Nada será apagado.',
+  history: 'O histórico não pôde ser lido por completo. Nada será apagado.',
+  empty: 'Esta aba já está vazia.',
+  changed: 'A aba ou o backup mudou desde a conferência. Confira novamente.',
+};
+
+function clearMessage(result) {
+  if (result.state === 'rate_limited') { recordTelegramWait(result); return telegramWaitMessage(); }
+  if (result.state === 'rebuild_clear_done') return result.deleted + ' publicações apagadas.';
+  if (result.state === 'rebuild_clear_partial') return result.deleted + ' de ' + result.total +
+    ' exclusões confirmadas. Confira a aba antes de tentar novamente.';
+  if (result.reason === 'uncopied') return result.missingCount + ' publicações não têm cópia no backup, por exemplo: ' +
+    result.missing.slice(0, 3).join('; ') + '. Nada foi apagado.';
+  return clearReasons[result.reason] ?? (result.state === 'busy' ?
+    'Há uma operação em andamento. Aguarde e tente novamente.' : 'Resultado indisponível. Confira a aba.');
+}
+
+get('clear-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const topicId = Number(clearTopicSelect.value);
+  if (!topicId || clearPreview.disabled || clearDialog.open) return;
+  clearPreview.disabled = true;
+  clearStatus.textContent = 'Comparando a aba com o backup…';
+  try {
+    const result = await inLane(() => maintenance('rebuildtopicclearpreview', { topicId }));
+    if (result.state !== 'rebuild_clear_preview') {
+      clearStatus.textContent = clearMessage(result);
+      return;
+    }
+    clearApproval = result.approval;
+    get('clear-summary').textContent = result.title + ' · nº ' + result.topicId + ': ' + result.total +
+      ' publicações (' + result.files + ' arquivos), todas com cópia no backup. A exclusão é definitiva; o backup não é alterado.';
+    clearStatus.textContent = '';
+    clearDialog.showModal();
+  } catch {
+    clearStatus.textContent = 'A conferência não ficou disponível. Tente novamente.';
+  } finally {
+    clearPreview.disabled = false;
+  }
+});
+
+get('clear-submit').addEventListener('click', async () => {
+  if (!clearDialog.open || !clearApproval) return;
+  const approval = clearApproval;
+  clearApproval = undefined;
+  clearDialog.close();
+  clearPreview.disabled = true;
+  clearStatus.textContent = 'Apagando as publicações…';
+  try {
+    clearStatus.textContent = clearMessage(await inLane(() => maintenance('rebuildtopicclear', { approval, confirm: true })));
+  } catch {
+    clearStatus.textContent = 'A resposta se perdeu. Confira a aba antes de repetir.';
+  } finally {
+    clearPreview.disabled = false;
+  }
+});
+
 const letterLabel = letter => letter === '#' ? letterTopicTitle(letter) : 'Letra ' + letter;
 
 function startRebuild(local, letter, confirmed, audit = false) {
