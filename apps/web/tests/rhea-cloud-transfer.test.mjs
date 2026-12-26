@@ -30,7 +30,7 @@ test('uploads run one at a time, in order, and report completion', async () => {
 
 test('empty and oversized files fail up front with a reason', () => {
   const { transfers } = setup({ upload: async () => assert.fail('must not run') });
-  const [empty, huge] = transfers.addUploads([file('vazio', 0), file('enorme', 3000 * 1024 * 1024)], folder);
+  const [huge, empty] = transfers.addUploads([file('vazio', 0), file('enorme', 3000 * 1024 * 1024)], folder);
   assert.deepEqual([empty.state, huge.state], ['failed', 'failed']);
   assert.match(empty.error, /vazios/);
   assert.match(huge.error, /limite de envio da conta/);
@@ -136,4 +136,52 @@ test('speed and remaining time follow the last few seconds', async () => {
   time = 1000; report(2000);
   assert.equal(item.speed, 2000);
   assert.equal(item.eta, 4);
+});
+
+test('a batch is sent in the order of its names, with numbers read as numbers', async () => {
+  const sent = [];
+  const cloud = { async upload({ file }) { sent.push(file.name); return { id: 1 }; } };
+  const { transfers } = setup(cloud);
+  const added = transfers.addUploads([file('Show - 10.mkv', 1), file('Show - 2.mkv', 1), file('Show - 1.mkv', 1)], folder);
+  await until(() => added.every(item => item.state === 'done'));
+  assert.deepEqual(sent, ['Show - 1.mkv', 'Show - 2.mkv', 'Show - 10.mkv']);
+});
+
+test('a file that failed holds the later ones of its folder until it is sent or cancelled', async () => {
+  const sent = [];
+  let fail = true;
+  const cloud = { async upload({ file }) {
+    if (file.name === 'a' && fail) throw new CloudError('unavailable');
+    sent.push(file.name);
+    return { id: 1 };
+  } };
+  const { transfers } = setup(cloud);
+  const [a, b] = transfers.addUploads([file('a', 1), file('b', 1)], folder);
+  const [other] = transfers.addUploads([file('c', 1)], { id: 3, title: 'Outra' });
+  await until(() => other.state === 'done');
+  assert.equal(a.state, 'failed');
+  assert.equal(b.state, 'queued');
+  assert.equal(b.after, 'a');
+  assert.deepEqual(sent, ['c']);
+  fail = false;
+  transfers.resume(a);
+  await until(() => b.state === 'done');
+  assert.deepEqual(sent, ['c', 'a', 'b']);
+  assert.equal(b.after, undefined);
+});
+
+test('cancelling the file that holds the queue lets the later ones go', async () => {
+  const cloud = { async upload({ file }) { if (file.name === 'a') throw new CloudError('unavailable'); return { id: 1 }; } };
+  const { transfers } = setup(cloud);
+  const [a, b] = transfers.addUploads([file('a', 1), file('b', 1)], folder);
+  await until(() => a.state === 'failed');
+  await transfers.cancel(a);
+  await until(() => b.state === 'done');
+});
+
+test('a file refused before sending does not hold the queue', async () => {
+  const cloud = { async upload() { return { id: 1 }; } };
+  const { transfers } = setup(cloud);
+  const [, b] = transfers.addUploads([file('a', 0), file('b', 1)], folder);
+  await until(() => b.state === 'done');
 });

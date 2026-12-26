@@ -106,6 +106,7 @@ export function updateQueueItem(row, item, now = Date.now()) {
     if (item.eta !== undefined) parts.push('faltam ' + formatEta(item.eta));
   } else if (item.state === 'done') parts.push(cloudFormatSize(item.size), item.folderTitle ?? '');
   else if (item.state === 'failed') parts.push(item.error ?? stateLabels.failed);
+  else if (item.state === 'queued' && item.after) parts.push('Aguardando “' + item.after + '”, para manter a ordem');
   else parts.push(stateLabels[item.state], cloudFormatSize(item.size));
   meta.textContent = parts.filter(Boolean).join(' · ');
   const actions = row.querySelector('.tc-actions');

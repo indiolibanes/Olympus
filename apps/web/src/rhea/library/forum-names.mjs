@@ -1,3 +1,4 @@
+import { hasReleaseCaption } from './catalog-caption-contract.mjs';
 import { readSeriesAnnotation } from './series-annotations.mjs';
 
 const extension = /\.(?:mkv|mp4|webm|avi|ass|srt|m4v|mov|ts)$/i;
@@ -84,6 +85,9 @@ const withoutSpaces = value => value.replace(/ /gu, '');
 // reference name only when a good part of the name is there and a real piece is missing, so "… 01" never becomes "… 01v2".
 const truncationMinimum = 40;
 const truncationLoss = 8;
+const runMinimum = 24;
+// A trailing code of letters and digits that is not a resolution ("[A25H4]").
+const releaseCode = /[\s_-]*\[(?!\d{3,4}[pi]\])(?=[a-z0-9]*\d)(?=[a-z0-9]*[a-z])[a-z0-9]{4,8}\]$/iu;
 
 // A filename shortened by a client keeps its beginning: accept it when it is the start of exactly one reference
 // name, covers most of it and still includes the episode number.
@@ -334,6 +338,19 @@ export function filenameReference(markdown) {
     }
     return found.size ? [...found.values()] : undefined;
   };
+  // A release code is too short to count as a shortened name ("… TEST-KUN - [A25H4]" → "… TEST_KUN").
+  const uncodedEntries = filename => {
+    const key = foldedKey(filename);
+    if (key.length < truncationMinimum) return undefined;
+    const found = new Map();
+    for (const entries of byFolded.values()) {
+      for (const entry of entries.values()) {
+        const bare = entry.name.replace(releaseCode, '');
+        if (bare !== entry.name && foldedKey(bare) === key) found.set(entry.name, entry);
+      }
+    }
+    return found.size ? [...found.values()] : undefined;
+  };
   // Telegram can also remove the brackets without leaving a separator ("[EA]Fate" → "EAFate"). Only an
   // all-capitals tag of the Markdown is read this way, and only when a capitalised word follows it.
   const glued = [...prefixes].map(prefix => prefix.toUpperCase()).filter(prefix => written.has(prefix))
@@ -351,6 +368,25 @@ export function filenameReference(markdown) {
       const first = rows[0];
       // A repeated row can be annotated in both places if it names the same file in the same work.
       return first && rows.every(entry => entry.series === first.series && entry.name === first.name) ? rows : [];
+    },
+    // An upload that cut names short can leave every episode of a release with the same one
+    // ("Fansub_Title.mkv" eleven times). The names of that release, from episode 1 on, or nothing.
+    episodeRun(filename) {
+      const key = transportKey(filename);
+      if (key.length < runMinimum) return undefined;
+      const found = new Map();
+      for (const [candidate, entries] of byTransport) {
+        if (!candidate.startsWith(key + ' ')) continue;
+        const number = /^(\d{1,3})(?= |$)/u.exec(candidate.slice(key.length + 1))?.[1];
+        if (!number) continue;
+        for (const entry of entries.values()) {
+          if (found.has(Number(number)) && found.get(Number(number)) !== entry.name) return undefined;
+          found.set(Number(number), entry.name);
+        }
+      }
+      const names = [...found.keys()].sort((a, b) => a - b);
+      return names.length > 1 && names.every((number, index) => number === index + 1) ?
+        names.map(number => found.get(number)) : undefined;
     },
     stripPrefix: filename => {
       const separated = filename.replace(unbracketed, '').replace(knownFansub, '');
@@ -436,9 +472,31 @@ export function filenameReference(markdown) {
       const truncated = truncatedEntries(filename);
       if (truncated?.length === 1) return { ...truncated[0], reason: 'exact', truncated: true };
       if (truncated?.length > 1) return { reason: 'ambiguous', truncated: true };
+      const uncoded = uncodedEntries(filename);
+      if (uncoded?.length === 1) return { ...uncoded[0], reason: 'exact', truncated: true };
+      if (uncoded?.length > 1) return { reason: 'ambiguous', truncated: true };
       return { reason: 'unmatched' };
     },
   };
+}
+
+// Files that repeat one name are matched to the episodes of that release by the order they were sent in, only when
+// there is exactly one file for every episode and no caption already says otherwise. The person confirms it.
+export function runsByUploadOrder(documents, reference) {
+  const repeated = new Map();
+  for (const post of [...documents].sort((a, b) => a.id - b.id)) {
+    if (!post.filename) continue;
+    if (!repeated.has(post.filename)) repeated.set(post.filename, []);
+    repeated.get(post.filename).push(post);
+  }
+  const runs = [];
+  for (const [filename, posts] of repeated) {
+    const names = posts.length > 1 ? reference?.episodeRun?.(filename) : undefined;
+    if (names?.length !== posts.length || posts.some((post, index) =>
+      names.some((name, other) => other !== index && hasReleaseCaption(post.caption, name)))) continue;
+    runs.push({ filename, files: posts.map((post, index) => ({ id: post.id, name: names[index] })) });
+  }
+  return runs;
 }
 
 export function canonicalReleaseName(filename, referenceMatch) {

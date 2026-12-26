@@ -17,7 +17,7 @@ import { mirrorLimit } from './mirror-contract.mjs';
 import { formatSize } from './sizes.mjs';
 import { catalogMetadataLink } from './catalog-import.mjs';
 import { validMalCover } from './catalog-caption-contract.mjs';
-import { publicationPlan } from './rebuild-publications.mjs';
+import { orderNamedRuns, publicationPlan } from './rebuild-publications.mjs';
 import { importRelations, relatedWorks } from './metadata-relations.mjs';
 import { importMetadata } from './metadata-import.mjs';
 import { crossCheck } from './infoanime-check.mjs';
@@ -1519,7 +1519,12 @@ function renderReviewSummary(plan, sourceCount) {
     sourceCount ? '' : (current ?
     currentState === 'closed' ? 'O tópico anterior está vazio e fechado.' : 'O tópico atual está vazio.' : '') +
     ' A cópia usa apenas publicações de ' + source.title + '.');
+  const orderNamed = orderNamedRuns(plan, [...source.posts, ...(rebuildInventory?.posts ?? [])], source.reference)
+    .map(({ title, files }) => title + ' (' + files.length + ' arquivos com o mesmo nome: 1º #' + files[0].id +
+      ', ' + Math.ceil(files.length / 2) + 'º #' + files[Math.ceil(files.length / 2) - 1].id +
+      ', último #' + files.at(-1).id + ')');
   const notes = [
+    ['Legendas pela ordem de envio: confira os episódios antes de autorizar', orderNamed],
     ['Permanecem na origem', plan.excluded.map(({ title, letter, sharesAlbum }) =>
       title + (sharesAlbum ? ' (compartilha um álbum)' : ' (' + letterLabel(letter) + ')'))],
     ['Publicações incluídas para completar álbuns', plan.includedAlbumPosts.map(id => '#' + id)],
@@ -1532,6 +1537,7 @@ function renderReviewSummary(plan, sourceCount) {
     ['Arquivos sem título reconhecível', plan.unassignedPosts.map(post => '#' + post.id + ' ' + (post.filename || '(sem nome)'))],
   ].filter(([, entries]) => entries.length);
   get('plan-review').hidden = !notes.length;
+  if (orderNamed.length) get('plan-review').open = true;
   get('plan-notes').replaceChildren(...notes.map(([title, entries]) => {
     const section = node('section');
     const list = reviewNameList(entries);
