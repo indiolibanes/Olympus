@@ -1,7 +1,7 @@
 {
   "id": "rhea-drive-backup",
   "name": "Scrinium",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "minAppVersion": "1.11.4",
   "description": "Sincroniza e restaura cópias cifradas do cofre, com plugins, temas e configurações, pelo Google Drive.",
   "author": "Kauê Alencar",
