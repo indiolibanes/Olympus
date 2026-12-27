@@ -25,3 +25,9 @@
 !telegram-mtproto/mirror.mjs
 !telegram-mtproto/mirror-messages.mjs
 !src/rhea/library/mirror-contract.mjs
+!telegram-mtproto/rebuild-prepare.mjs
+!src/rhea/library/letter-rebuild.mjs
+!src/rhea/library/unordered-recognition.mjs
+!src/rhea/library/rebuild-publications.mjs
+!src/rhea/library/sizes.mjs
+!src/rhea/library/infoanime-check.mjs

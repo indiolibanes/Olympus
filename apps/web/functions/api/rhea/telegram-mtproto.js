@@ -1,3 +1,6 @@
+import { driveFiles } from '../../../src/rhea/drive-files.mjs';
+import { readTelegramReference } from '../../../src/rhea/telegram-reference.mjs';
+import { forumLetter } from '../../../src/rhea/library/forum-contract.mjs';
 import { catalogCaptionRequestLimit } from '../../../src/rhea/library/catalog-caption-contract.mjs';
 import { isForumOperation } from '../../../src/rhea/library/forum-contract.mjs';
 import { isMirrorOperation } from '../../../src/rhea/library/mirror-contract.mjs';
@@ -5,6 +8,27 @@ import { isOrganizationOperation, isRebuildOperation, rebuildDeadline, rebuildRe
   rebuildResponseLimit } from '../../../src/rhea/library/organization-contract.mjs';
 import { boundedTelegramJson } from '../../../src/rhea/library/telegram-contract.mjs';
 import { acceptsInput, inputFor, isRebuildCheck, isRebuildCheckStep, isRebuildMaintenance, mtprotoResult, operationAllowed, overviewLimit } from '../../../src/rhea/library/mtproto-contract.mjs';
+import { driveSession } from './[action].js';
+import { infoAnime } from './infoanime.js';
+
+// A letter is only copied with the names in the owner's Markdown, which lives in Drive and is read here.
+export async function preparationSources({ request, data, env }, actor) {
+  const session = await driveSession(env, request, actor);
+  if (!session) return { reason: 'drive' };
+  let reference;
+  try {
+    reference = new TextDecoder('utf-8', { fatal: true }).decode(await readTelegramReference(driveFiles(session.token)));
+  } catch {
+    return { reason: 'reference' };
+  }
+  // The fansub list only helps to read flattened file names: the review goes on without it.
+  let fansubs = [];
+  try {
+    const list = await (await infoAnime({ data, request: new Request(new URL('/api/rhea/infoanime?op=fansubs', request.url)) })).json();
+    fansubs = (list.fansubs ?? []).filter(name => typeof name === 'string' && name.length <= 128);
+  } catch { /* Unavailable list. */ }
+  return { reference, fansubs };
+}
 
 export function connector(env) {
   try {
@@ -19,7 +43,7 @@ export function connector(env) {
   }
 }
 
-export async function mtprotoPage({ request, data, env }, fetcher = fetch) {
+export async function mtprotoPage({ request, data, env }, fetcher = fetch, sources = preparationSources) {
   const actor = data.cloudflareAccess?.JWT?.payload?.sub;
   if (typeof actor !== 'string' || !actor) return mtprotoResult('access_required');
   const url = new URL(request.url);
@@ -34,6 +58,8 @@ export async function mtprotoPage({ request, data, env }, fetcher = fetch) {
   const organize = isOrganizationOperation(operation) || checkSubmit;
   const rebuild = isRebuildOperation(operation);
   const queue = operation === 'rebuildqueue';
+  const preparing = operation === 'rebuildprepare';
+  const prepared = preparing || operation === 'rebuildpreparestatus';
   const check = isRebuildCheck(operation);
   const cancel = operation === 'rebuildcancel';
   const resume = operation === 'rebuildresume';
@@ -42,12 +68,12 @@ export async function mtprotoPage({ request, data, env }, fetcher = fetch) {
   const captions = operation === 'catalogcaptions';
   const covers = operation === 'covercleanup' || operation === 'coverfix';
   const maintenance = isRebuildMaintenance(operation);
-  if (staging || forum || mirror || organize || check || queue || cancel || resume || suspend || inspect || captions || covers || maintenance) {
+  if (staging || forum || mirror || organize || check || queue || cancel || resume || suspend || inspect || captions || covers || maintenance || prepared) {
     const origin = request.headers.get('Origin');
     const sameOrigin = origin === url.origin ||
       ((!origin || origin === 'null') && request.headers.get('Sec-Fetch-Site') === 'same-origin');
     if (!sameOrigin) return mtprotoResult('not_allowed');
-    if ((operation === 'stagecopy' || forum || organize || checkStep || cancel || resume || suspend || inspect || captions || covers || maintenance || operation === 'mirrorapprove') && !/^application\/json(?:[; ]|$)/i.test(request.headers.get('Content-Type') ?? '')) {
+    if ((operation === 'stagecopy' || forum || organize || checkStep || cancel || resume || suspend || inspect || captions || covers || maintenance || preparing || operation === 'mirrorapprove') && !/^application\/json(?:[; ]|$)/i.test(request.headers.get('Content-Type') ?? '')) {
       return mtprotoResult('invalid_request');
     }
   }
@@ -68,11 +94,24 @@ export async function mtprotoPage({ request, data, env }, fetcher = fetch) {
         return mtprotoResult('invalid_request');
       }
     }
-    input = inputFor(operation, value);
+    if (preparing) {
+      input = forumLetter(value?.letter) && Object.keys(value).length === 1 ? { letter: value.letter } : null;
+    } else input = inputFor(operation, value);
   } catch {
     return mtprotoResult('invalid_request');
   }
   if (!input) return mtprotoResult('invalid_request');
+  if (preparing) {
+    let found;
+    try {
+      found = await sources({ request, data, env }, actor);
+    } catch {
+      return mtprotoResult('unavailable');
+    }
+    if (found.reason) return mtprotoResult('rebuild_prepare_blocked', found, operation);
+    input = inputFor(operation, { ...input, reference: found.reference, fansubs: found.fansubs.slice(0, 5000) });
+    if (!input) return mtprotoResult('invalid_request');
+  }
   try {
     const result = await fetcher(config.origin + '/v1/' + operation, {
       method: request.method, redirect: 'manual', signal: AbortSignal.timeout(rebuild || resume || maintenance || inspect ? rebuildDeadline + 5000 : 26_000),
@@ -82,7 +121,7 @@ export async function mtprotoPage({ request, data, env }, fetcher = fetch) {
       ...(acceptsBody ? { body: JSON.stringify(input) } : {}),
     });
     if (result.status >= 300 && result.status < 400) return mtprotoResult('unavailable');
-    const payload = await boundedTelegramJson(result, rebuild || checkSubmit || queue ? rebuildResponseLimit : overviewLimit);
+    const payload = await boundedTelegramJson(result, rebuild || checkSubmit || queue || prepared ? rebuildResponseLimit : overviewLimit);
     if ((payload?.state === 'stage_preview' && operation !== 'stagepreview') ||
       (typeof payload?.state === 'string' && payload.state.startsWith('stage_') && !staging)) return mtprotoResult('unavailable');
     if ((typeof payload?.state === 'string' && payload.state.startsWith('forum_') && !forum) ||
