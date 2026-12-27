@@ -42,9 +42,28 @@ export function intakeLetterBatches(groups) {
     .map(({ letter, series, files }) => ({ letter, series: series.size, files }));
 }
 
+// The owner files "Shin Seiki Evangelion" under E and "Hagane no Renkinjutsushi: FULLMETAL ALCHEMIST" under F:
+// a long title word with the tab's letter that every file also carries keeps the work in the tab, and so do the
+// other covers of the same series.
+function homeInLetter(groups, letter) {
+  const base = group => /^([^:]+):/u.exec(group.title)?.[1].trim().toLowerCase();
+  const homes = new Map();
+  const outside = groups.filter(group => group.header && forumTitleLetter(workTitle(group)) !== letter);
+  for (const group of outside) {
+    const word = longWords(group.title).find(long => forumTitleLetter(long) === letter && group.posts.length && namedIn(long, group.posts));
+    if (!word) continue;
+    group.sortTitle = group.title.slice(Math.max(0, group.title.toLowerCase().indexOf(word)));
+    if (base(group)) homes.set(base(group), group.sortTitle);
+  }
+  for (const group of outside) {
+    if (!group.sortTitle && homes.has(base(group))) group.sortTitle = homes.get(base(group)) + ' ' + group.title;
+  }
+}
+const groupLetter = group => forumTitleLetter(group.sortTitle ?? group.title);
+
 const season = group => group.season ?? 1;
 // Alphabetical by title, then by season: a later season of a work already in the letter goes right after it.
-const workTitle = group => forumFilmSeries(group.title) ?? group.referenceSeries ?? group.title;
+const workTitle = group => group.sortTitle ?? forumFilmSeries(group.title) ?? group.referenceSeries ?? group.title;
 const compareWork = (a, b) => compareTitleOrder(workTitle(a), workTitle(b)) ||
   Number(Boolean(forumFilmSeries(a.title))) - Number(Boolean(forumFilmSeries(b.title))) ||
   Number(Boolean(a.edition)) - Number(Boolean(b.edition)) || season(a) - season(b) || compareTitleOrder(a.title, b.title);
@@ -68,9 +87,24 @@ function findCoverWork(groups, section, end) {
 
 const firstWord = title => titleKey(title ?? '').match(/[\p{L}\p{N}]+/u)?.[0];
 
+const longWords = title => titleKey(title ?? '').match(/\p{L}{8,}/gu) ?? [];
+const namedIn = (word, posts) => posts.every(post => compact(post.filename ?? '').includes(compact(word)));
+// Within 2% of the size written on the cover, read as decimal or binary units: release sizes are rounded by hand.
+function fillsCover(posts, cover) {
+  const size = cover.declaredSize ?? /\[\s*(\d+(?:[.,]\d+)?\s*[KMGT]i?B)\s*\]/iu.exec(cover.caption ?? '')?.[1];
+  const match = /^(\d+(?:[.,]\d+)?)\s*([KMGT])(i?)B$/iu.exec(size ?? '');
+  const bytes = posts.reduce((sum, post) => sum + (post.sizeBytes ?? Number.NaN), 0);
+  if (!match || !Number.isFinite(bytes)) return false;
+  const amount = Number(match[1].replace(',', '.'));
+  const exponent = 'KMGT'.indexOf(match[2].toUpperCase()) + 1;
+  return (match[3] ? [1024] : [1000, 1024]).some(base => Math.abs(bytes / base ** exponent - amount) <= amount * 0.02);
+}
+
 // A source topic is written cover first, then its files. When the names disagree (the Markdown calls the work by
-// its series, the cover by its season or special), the files right under a cover that found none are its files.
+// its series, the cover by its season or special, or each uses another translation), the files right under a
+// cover that found none are its files — when they share its first word or a long one, or add up to its size.
 function adoptCoverRuns(groups, posts, sections) {
+  const sources = new Map(posts.map(post => [post.id, post]));
   const ordered = [...posts].sort((a, b) => a.id - b.id);
   const boundaries = new Set(sections.map(section => section.id));
   for (const cover of groups.filter(group => group.header && !group.posts.length)) {
@@ -84,7 +118,10 @@ function adoptCoverRuns(groups, posts, sections) {
     const found = new Map(groups.filter(group => !group.header)
       .flatMap(group => group.posts.map(post => [post.id, { group, post }])));
     const word = firstWord(cover.title);
-    if (!run.length || !run.every(id => found.has(id) && firstWord(workTitle(found.get(id).group)) === word)) continue;
+    if (!run.length || !run.every(id => found.has(id))) continue;
+    const files = run.map(id => sources.get(id));
+    if (!run.every(id => firstWord(workTitle(found.get(id).group)) === word) &&
+        !longWords(cover.title).some(long => namedIn(long, files)) && !fillsCover(files, sources.get(cover.header.id))) continue;
     const owners = [...new Set(run.map(id => found.get(id).group))];
     const shared = name => owners.every(owner => owner[name] === owners[0][name]) ? owners[0][name] : undefined;
     cover.posts = run.map(id => found.get(id).post);
@@ -355,8 +392,10 @@ export function planLetterRebuild({ letter, currentPosts, intakePosts = [], inta
   for (const [work, cover] of movedCovers) {
     if (!work.posts.length) current.push(cover);
   }
-  const allGroups = [...current, ...incoming.filter(group => group.posts.length)].sort((a, b) =>
-    Number(forumTitleLetter(a.title) !== letter) - Number(forumTitleLetter(b.title) !== letter) ||
+  const gathered = [...current, ...incoming.filter(group => group.posts.length)];
+  homeInLetter(gathered, letter);
+  const allGroups = gathered.sort((a, b) =>
+    Number(groupLetter(a) !== letter) - Number(groupLetter(b) !== letter) ||
     compareWork(a, b) || Number(Boolean(b.header)) - Number(Boolean(a.header)) || startId(a) - startId(b));
   for (const group of allGroups) {
     // Keep documents without a reliable episode number in their original block order.
@@ -412,7 +451,7 @@ export function planLetterRebuild({ letter, currentPosts, intakePosts = [], inta
       title: group.title, letter: forumTitleLetter(workTitle(group)), ...(!foreign.has(group) && { sharesAlbum: true }),
     })), checks: {
     incomplete: !complete,
-    outOfLetter: groups.filter(group => forumTitleLetter(group.title) !== letter).length,
+    outOfLetter: groups.filter(group => groupLetter(group) !== letter).length,
     unclassified: loose.length,
     protectedGroups: groups.filter(group => group.posts.some(post => post.protected)).length,
   } };
