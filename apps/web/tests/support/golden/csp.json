@@ -113,7 +113,8 @@
     "img-src": [
       "'self'",
       "blob:",
-      "data:"
+      "data:",
+      "https://cdn.myanimelist.net"
     ],
     "manifest-src": [
       "'self'"

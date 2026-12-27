@@ -180,7 +180,7 @@ function Cover({ item, records }: { item: SeriesEntry; records: RecordStore }) {
 
 function Card({ match, records, onOpen }: { match: Match; records: RecordStore; onOpen: (match: Match) => void }) {
   const { work, hits } = match;
-  const item = work.entries.find(entry => hits.includes(entry.id)) ?? work.entries[0];
+  const item = work.entries.find(entry => hits.includes(entry.id)) ?? work.entries[0]!;
   const summary = work.entries.length > 1 ? work.entries.length + ' temporadas e edições' :
     [item.year, plural(item.files, 'arquivo', 'arquivos')].filter(Boolean).join(' · ');
   return (
@@ -302,7 +302,7 @@ function SeriesLibrary() {
   const visible = matches.slice(0, shown);
 
   useEffect(() => {
-    setOnScreen(work ? work.entries : matches.slice(0, shown).map(match => match.work.entries[0]));
+    setOnScreen(work ? work.entries : matches.slice(0, shown).map(match => match.work.entries[0]!));
   }, [work, matches, shown]);
 
   useEffect(() => {
@@ -369,8 +369,8 @@ function SeriesLibrary() {
       match.hits.length === 1 ? match.work.entries.find(item => item.id === match.hits[0]) : undefined;
     setExpanded(new Set(only ? [only.id] : []));
     if (only && !files.has(only.id)) void load(only, 0);
-    history.pushState({ series: match.work.entries[0].id }, '');
-    setOpen(match.work.entries[0].id);
+    history.pushState({ series: match.work.entries[0]!.id }, '');
+    setOpen(match.work.entries[0]!.id);
   }
 
   function update() {
