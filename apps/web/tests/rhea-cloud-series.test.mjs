@@ -4,7 +4,7 @@ import { cloudCatalog } from '../telegram-mtproto/cloud-catalog.mjs';
 import { cloudControl } from '../telegram-mtproto/cloud.mjs';
 import { cloudInput, cloudResult, cloudSeriesPage } from '../src/rhea/cloud/contract.mjs';
 import { buildSeries, episodeOf, parseCover, releaseName, seasonOf, seriesSummary } from '../src/rhea/cloud/series.mjs';
-import { captionWithCoverDetails, coverDetails } from '../src/rhea/library/catalog-caption-contract.mjs';
+import { captionWithCoverDetails, coverDetails, coverDetailsLimit } from '../src/rhea/library/catalog-caption-contract.mjs';
 import { Api, fakeForum } from './support/fake-telegram-cloud.mjs';
 
 const sheet = (id, title, extra = {}) => coverDetails({ provider: 'mal', id, titles: [title, 'Aurora English'], format: 'TV',
@@ -296,4 +296,12 @@ test('two encodes of one season are not episodes out of order', () => {
   const unordered = names => buildSeries([published(1, 'Aurora', 1), ...files(2, names)])[0].unordered;
   assert.equal(unordered(['Aurora 2nd - 13 [BD 1080p HEVC DUAL].mkv', 'Aurora_2nd_01_[1920x1080][BDRIP][Hi10p].mkv']), false);
   assert.equal(unordered(['Aurora 2nd - 13 [BD 1080p HEVC DUAL].mkv', 'Aurora 2nd - 01 [BD 1080p HEVC DUAL].mkv']), true);
+});
+
+test('a sheet with a long synopsis stays within the limit the reader accepts', () => {
+  for (let size = 700; size < 900; size += 1) {
+    const sheet = coverDetails({ provider: 'mal', id: 40295, titles: ['Another World'], synopsis: 'a'.repeat(size) }, { extended: true });
+    assert.ok(sheet.length <= coverDetailsLimit);
+  }
+  assert.ok(coverDetails({ provider: 'mal', id: 1, titles: ['A'], synopsis: 'a'.repeat(2000) }, { extended: true }).length <= coverDetailsLimit);
 });

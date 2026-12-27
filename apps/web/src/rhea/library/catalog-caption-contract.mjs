@@ -85,7 +85,7 @@ export function coverDetails(candidate, { caption = '', fansub, extended = false
     lines.splice(index, 1);
   }
   const synopsis = extended && clean(candidate.synopsis);
-  const room = Math.min(coverDetailsLimit - sheet().length, 1024 - captionWithCoverDetails(caption, sheet()).length) - 10;
+  const room = Math.min(coverDetailsLimit - sheet().length, 1024 - captionWithCoverDetails(caption, sheet()).length) - 11;
   if (synopsis && room > 40) lines.splice(-1, 0, { text: 'Sinopse: ' +
     (synopsis.length <= room ? synopsis : synopsis.slice(0, room).replace(/[\uD800-\uDBFF]$/u, '').trimEnd() + '…') });
   return sheet();
