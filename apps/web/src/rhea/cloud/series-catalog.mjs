@@ -5,6 +5,10 @@ export const normalizeName = text => String(text ?? '').normalize('NFKD').replac
   .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 export const compactTitle = text => normalizeName(text).replaceAll(' ', '');
 
+// One spelling for the ways release names romanize the same title.
+export const foldName = text => compactTitle(text).replace(/^gotoubun/u, '5toubun').replace(/comedy/gu, 'come')
+  .replace(/ou/gu, 'o').replace(/uu/gu, 'u');
+
 export const infoKey = item => item.malId ? String(item.malId) : 't:' + compactTitle(item.title);
 
 export function letterOf(topicTitle) {
@@ -13,6 +17,17 @@ export function letterOf(topicTitle) {
   const letter = /^(?:letter|letra)\s+(\S)$/iu.exec(name)?.[1].toUpperCase() ?? name;
   // The B shelf is named with a beta.
   return letter === '\u0392' ? 'B' : letter;
+}
+
+// The files of one entry by release group, in the order they arrive.
+export function byFansub(files) {
+  const groups = new Map();
+  for (const file of files) {
+    const key = file.fansub ?? '';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(file);
+  }
+  return [...groups];
 }
 
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -179,9 +194,13 @@ export function searchTitle(title) {
 }
 
 // The answer whose name is the title; the year decides between two of the same name.
-export function exactCandidate(title, candidates) {
+export function exactCandidate(title, candidates, aliases = []) {
   const { name, year } = searchTitle(title);
-  const wanted = new Set([compactTitle(name), compactTitle(title)]);
-  const named = candidates.filter(candidate => (candidate.titles ?? []).some(other => wanted.has(compactTitle(other))));
-  return named.find(candidate => year && candidate.year === year) ?? named[0];
+  // The entry's own title decides first; another name of it only when no answer has the title.
+  for (const names of [[name, title], aliases]) {
+    const wanted = new Set(names.map(foldName).filter(Boolean));
+    const named = candidates.filter(candidate => (candidate.titles ?? []).some(other => wanted.has(foldName(other))));
+    if (named.length) return named.find(candidate => year && candidate.year === year) ?? named[0];
+  }
+  return undefined;
 }

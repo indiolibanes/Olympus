@@ -37,6 +37,16 @@ internal object SeriesCatalog {
 
     fun compact(text: String): String = normalize(text).replace(" ", "")
 
+    private val numeral = Regex("^gotoubun")
+
+    /** One spelling for the ways release names romanize the same title, as on the web. */
+    fun fold(text: String): String = compact(text).replace(numeral, "5toubun").replace("comedy", "come")
+        .replace("ou", "o").replace("uu", "u")
+
+    /** The files of one entry by release group, in the order they arrive. */
+    fun byFansub(files: List<SeriesFile>): List<Pair<String, List<SeriesFile>>> =
+        files.groupBy { it.fansub }.toList()
+
     private val entryOrder = compareBy<Series>({ it.edition != null }, { it.season ?: 1 }, { it.year ?: 9999 },
         { it.part ?: 0 }, { it.title.lowercase(Locale.ROOT) }, { it.id })
 
@@ -199,11 +209,15 @@ internal object SeriesCatalog {
     }
 
     /** The answer whose name is the title; the year decides between two of the same name. Null when none is. */
-    fun exact(title: String, candidates: List<Candidate>): Candidate? {
+    fun exact(title: String, candidates: List<Candidate>, aliases: List<String> = emptyList()): Candidate? {
         val (name, year) = searchTitle(title)
-        val wanted = setOf(compact(name), compact(title))
-        val named = candidates.filter { candidate -> candidate.titles.any { compact(it) in wanted } }
-        return named.firstOrNull { year != null && it.year == year } ?: named.firstOrNull()
+        // The entry's own title decides first; another name of it only when no answer has the title.
+        for (names in listOf(listOf(name, title), aliases)) {
+            val wanted = names.map(::fold).filter { it.isNotEmpty() }.toSet()
+            val named = candidates.filter { candidate -> candidate.titles.any { fold(it) in wanted } }
+            if (named.isNotEmpty()) return named.firstOrNull { year != null && it.year == year } ?: named.first()
+        }
+        return null
     }
 
     /** The matches with an entry in the chosen letter; every match when no letter is chosen. */

@@ -1,6 +1,7 @@
 // The organized library as series, read from what each letter topic already holds: a cover whose caption names
 // the work and carries its MyAnimeList sheet, followed by that work's files. Pure functions, no Telegram.
 import { releaseFansub, stripFansubPrefix } from '../library/forum-names.mjs';
+import { foldName } from './series-catalog.mjs';
 
 const media = /\.(?:mkv|mp4|avi|webm|m4v|mov|ts|rar|zip|7z)$/iu;
 const sizeSuffix = /\s*\[\s*(?:tamanho indisponível|\d+(?:[.,]\d+)?\s*(?:[KMGT]i?B|bytes)(?: parcial)?)\s*\]\s*$/iu;
@@ -111,53 +112,138 @@ export function seasonOf(title = '') {
 const order = (a, b) => (a.fansub ?? '').localeCompare(b.fansub ?? '') || (a.season ?? 0) - (b.season ?? 0) ||
   (a.episode ?? Infinity) - (b.episode ?? Infinity) || (a.part ?? 0) - (b.part ?? 0) || a.id - b.id;
 
-function fileEntry(message) {
+// Groups whose names arrive without brackets when Telegram or a browser drops them.
+const groups = ['Eternal Animes', 'EA', 'EmmidSubs', 'Akogare Fansub', 'Kyoshiro&Nippon', 'Yami', 'FsnGuildSubvision'];
+const signatures = new Map([['ea', 'Eternal Animes'], ['kyoshiro&nippon', 'Kyoshiro & Nippon'],
+  ['kiyoterufansub', 'Kiyoteru Fansub']]);
+const fansubName = name => signatures.get(name.toLowerCase()) ?? name;
+const escape = value => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+// A short all-capitals signature may be glued to the title ("EAAurora"); any other group needs a separator.
+const groupPattern = name => new RegExp('^' + name.split(/[ _.]+/u).map(escape).join('[ _.]+') +
+  (/^\p{Lu}{2,3}$/u.test(name) ? '(?:[ _.-]+|(?=\\p{Lu}\\p{Ll}))' : '[ _.-]+'), 'u');
+
+// "EmmidSubs_&_Eternal_Animes_Title": the groups in front of a bracket-less name, and what follows them.
+function leadingGroups(release, known) {
+  if (release.startsWith('[')) return undefined;
+  const found = [];
+  let rest = release;
+  for (;;) {
+    const match = known.map(name => ({ name, text: groupPattern(name).exec(rest)?.[0] }))
+      .filter(item => item.text && item.text.length < rest.length)
+      .sort((a, b) => b.text.length - a.text.length)[0];
+    if (!match) break;
+    found.push(fansubName(match.name));
+    rest = rest.slice(match.text.length);
+    const joint = /^&[ _.]+/u.exec(rest);
+    if (!joint) break;
+    rest = rest.slice(joint[0].length);
+  }
+  return found.length ? { fansub: [...new Set(found)].join(' & '), rest } : undefined;
+}
+
+// Where the release details start in a name that lost its brackets.
+const technical = /\s(?:BD|BDRip|BluRay|WEBRip|DVDRip|FULLHD|\d{3,4}p|\d{3,4}x\d*\S*|x26[45]|HEVC)(?=\s|$).*$/iu;
+// "… 01 The Chosen …": a zero-padded number inside the name is the episode, followed by its own title.
+const paddedEpisode = /\s0(\d)(?:v\d)?(?=\s|$)/u;
+
+function fileEntry(message, known) {
   const release = releaseName(message.name, message.caption);
   const parsed = episodeOf(release);
-  const fansub = releaseFansub(release);
-  const title = bare(stripFansubPrefix(release));
+  const signed = leadingGroups(release, known);
+  const tag = signed?.fansub ?? releaseFansub(release);
+  const fansub = tag && fansubName(tag);
+  const stripped = (signed?.rest ?? stripFansubPrefix(release)).replace(/^(?:ESPECIAL|OVA)(?=\p{Lu}\p{Ll})/u, '');
+  let text = bare(stripped).replace(technical, '');
+  const padded = paddedEpisode.exec(text);
+  if (padded) text = text.slice(0, padded.index).replace(/(?:\s(?:Epis[óo]dio|Episode|EP?)|[\s\-–:])+$/iu, '');
+  const named = episodeOf(text);
+  const episode = parsed.episode ?? (padded ? Number(padded[1]) : named.episode);
+  // Only a whole video is a safe duplicate: the parts of a split archive can share a name and a size.
+  const copy = message.size > 0 && /\.(?:mkv|mp4|avi|webm|m4v|mov|ts)$/iu.test(message.name) ?
+    compactName(release) + '|' + message.size : undefined;
   return { id: message.id, name: release, size: message.size, ...(fansub && { fansub }),
-    title: episodeOf(title).title, corrected: release !== message.name.replace(media, ''),
-    ...(parsed.episode !== undefined && { episode: parsed.episode }), ...(parsed.season !== undefined && { season: parsed.season }),
+    title: named.title, corrected: release !== message.name.replace(media, ''), copy,
+    ...(episode !== undefined && { episode }), ...(parsed.season !== undefined && { season: parsed.season }),
     ...(parsed.part !== undefined && { part: parsed.part }) };
 }
 
 const block = (id, cover, caption) => ({ id, title: cover.title, sheet: cover, caption, files: [], cover: Boolean(caption !== null) });
 
-function matches(target, title) {
-  const word = firstWord(title);
-  return [target.title, target.sheet.sheetTitle, ...(target.sheet.aliases ?? [])].some(name => name && firstWord(name) === word);
+const coverNames = item => [item.title, item.sheet.sheetTitle, ...(item.sheet.aliases ?? [])].filter(Boolean);
+const filler = new Set(['no', 'the', 'wa', 'ga', 'to', 'ni', 'wo', 'of', 'movie', 'season', 'ova', 'special']);
+const words = value => new Set(String(value).normalize('NFKD').toLowerCase().split(/[^\p{L}\p{N}\p{M}]+/u)
+  .map(word => foldName(word).replace(/(?<=.{4})s$/u, '')).filter(word => word && !filler.has(word)));
+
+// Whether a file under a cover is a file of that work, however its release spells the title.
+function belongs(target, file) {
+  const title = foldName(file.title);
+  if (title.length < 3 || !/\p{L}/u.test(file.title)) return true;
+  const whole = foldName(file.name);
+  const own = words(file.title);
+  // An extra of the work ("… 23 OVA …") is posted with it under a name that only shares its beginning.
+  const extra = /(?<![\p{L}\p{N}])(?:OVA|OAD|Specials?|Especial|NCOP|NCED)(?![\p{L}\p{N}])/iu.test(file.name.replace(/_/gu, ' '));
+  return coverNames(target).some(name => {
+    if (extra && foldName(firstWord(name)) === foldName(firstWord(file.title))) return true;
+    const keys = [foldName(name), foldName(seasonOf(name).base)];
+    return keys.some(key => key.length < 3 || whole.includes(key.slice(0, 12)) || key.startsWith(title)) ||
+      [...words(name)].filter(word => own.has(word)).length >= 2;
+  });
+}
+
+function knownGroups(messages) {
+  const found = new Set(groups);
+  for (const message of messages) {
+    if (message.kind === 'cover') {
+      for (const name of parseCover(message.caption).fansubs) found.add(name);
+    } else {
+      const tag = /^\[([^\[\]]{2,40})\]/u.exec(releaseName(message.name ?? '', message.caption))?.[1].trim();
+      if (tag && /\p{L}/u.test(tag)) found.add(tag.replace(/_/gu, ' '));
+    }
+  }
+  return [...found].filter(name => name.length >= 2);
 }
 
 // `messages` are `{ id, kind: 'cover' | 'file', caption, name, size }` of one topic. A file belongs to the cover
-// above it; a file that names another work with its corrected name, or has no cover at all, is listed on its own.
+// above it unless it names another work: it is then filed with that work's cover, or listed on its own.
 export function buildSeries(messages) {
+  const sorted = [...messages].sort((a, b) => a.id - b.id);
+  const known = knownGroups(sorted);
   const blocks = [];
-  const loose = new Map();
+  const under = [];
   let current;
-  for (const message of [...messages].sort((a, b) => a.id - b.id)) {
+  for (const message of sorted) {
     if (message.kind === 'cover') {
       const cover = parseCover(message.caption);
       if (!cover.title) continue;
-      current = blocks.find(item => item.cover && (cover.malId ? item.sheet.malId === cover.malId :
-        compactName(item.title) === compactName(cover.title))) ?? null;
+      current = blocks.find(item => cover.malId ? item.sheet.malId === cover.malId :
+        foldName(item.title) === foldName(cover.title)) ?? null;
       if (!current) blocks.push(current = block(message.id, cover, message.caption ?? ''));
       continue;
     }
-    if (message.kind !== 'file') continue;
-    const file = fileEntry(message);
-    let target = current;
-    if (!target || (file.corrected && file.title.length > 2 && !matches(target, file.title))) {
-      const key = compactName(file.title) || String(file.id);
-      target = blocks.find(item => compactName(item.title) === key) ?? loose.get(key);
+    if (message.kind === 'file') under.push({ file: fileEntry(message, known), cover: current });
+  }
+
+  // A cover none of whose files match it keeps them all: its file names are another name of the work.
+  const matched = new Set(under.filter(({ file, cover }) => cover && belongs(cover, file)).map(({ cover }) => cover));
+  const loose = new Map();
+  for (const { file, cover } of under) {
+    let target = cover;
+    if (!target || (!belongs(target, file) && (file.corrected || matched.has(target)))) {
+      const key = foldName(file.title) || String(file.id);
+      target = blocks.find(item => coverNames(item).some(name => foldName(name) === key)) ?? loose.get(key);
       if (!target) {
         loose.set(key, target = block(file.id, { title: file.title || file.name, studios: [], genres: [], aliases: [], fansubs: [],
           synopsis: '' }, null));
         blocks.push(target);
       }
+    } else if (!matched.has(target) && file.title.length > 2 && foldName(file.title) !== foldName(target.title)) {
+      (target.otherNames ??= new Set()).add(file.title);
     }
+    // A repeated upload of the same video is listed once.
+    if (file.copy && target.files.some(other => other.copy === file.copy)) continue;
     target.files.push(file);
   }
+  blocks.sort((a, b) => a.id - b.id);
 
   for (const item of blocks) {
     const previous = new Map();
@@ -169,6 +255,7 @@ export function buildSeries(messages) {
       return last !== undefined && file.episode < last;
     });
     item.files.sort(order);
+    for (const file of item.files) delete file.copy;
     Object.assign(item, seasonOf(item.title), { title: item.title });
     item.edition ??= ['OVA', 'ONA', 'SPECIAL', 'MOVIE'].includes(item.sheet.format) ? item.sheet.format : undefined;
   }
@@ -178,7 +265,7 @@ export function buildSeries(messages) {
   for (const item of blocks) {
     const parent = bases.find(base => base.length < item.base.length && item.base.toLowerCase().startsWith(base.toLowerCase()) &&
       /^\s*[:\-–!?]/u.test(item.base.slice(base.length)));
-    item.work = compactName(parent ?? item.base) || compactName(item.title);
+    item.work = foldName(parent ?? item.base) || compactName(item.title);
     item.workTitle = parent ?? item.base;
   }
   return blocks;
@@ -186,14 +273,16 @@ export function buildSeries(messages) {
 
 export function seriesSummary(item) {
   const { sheet, files } = item;
-  const fansubs = [...new Set([...files.map(file => file.fansub), ...sheet.fansubs].filter(Boolean))].slice(0, 8);
+  const fansubs = [...new Set([...files.map(file => file.fansub), ...sheet.fansubs].filter(Boolean)
+    .map(fansubName))].slice(0, 8);
+  const aliases = [...new Set([...sheet.aliases, ...(item.otherNames ?? [])])].slice(0, 6);
   return { id: item.id, title: item.title, work: item.work, workTitle: item.workTitle,
     ...(sheet.sheetTitle && sheet.sheetTitle !== item.title && { sheetTitle: sheet.sheetTitle }),
     ...(sheet.malId && { malId: sheet.malId }), ...(sheet.format && { format: sheet.format }),
     ...(sheet.year && { year: sheet.year }), ...(sheet.episodes && { episodes: sheet.episodes }),
     ...(sheet.score && { score: sheet.score }), ...(sheet.status && { status: sheet.status }),
     ...(item.season !== undefined && { season: item.season }), ...(item.part !== undefined && { part: item.part }),
-    ...(item.edition && { edition: item.edition }), studios: sheet.studios, genres: sheet.genres, aliases: sheet.aliases,
+    ...(item.edition && { edition: item.edition }), studios: sheet.studios, genres: sheet.genres, aliases,
     fansubs, files: files.length, size: files.reduce((total, file) => total + (file.size ?? 0), 0),
     cover: item.cover, unordered: item.unordered };
 }
