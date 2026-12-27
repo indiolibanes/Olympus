@@ -12,6 +12,7 @@ export const coverDetailsLimit = 900;
 const malLink = /https:\/\/myanimelist\.net\/anime\/\d{1,9}/u;
 const details = value => typeof value === 'string' && value.length <= coverDetailsLimit && value.trim() &&
   malLink.test(value) && !/[\x00-\x09\x0b-\x1f\x7f\u2028\u2029]/u.test(value);
+export const validCoverDetails = details;
 export const hasCoverDetails = value => /myanimelist\.net\/anime\/\d/u.test(value ?? '');
 export const captionWithCoverDetails = (caption, sheet) => caption ? caption + '\n\n' + sheet : sheet;
 const validPost = post => post && Object.keys(post).length === 4 && forumId(post.id) && caption(post.caption) && (

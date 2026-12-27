@@ -202,6 +202,10 @@ const filmCover = item => item.sheet.format === 'MOVIE' || saysFilm(item.title) 
 const coverKeys = item => new Set(coverNames(item).map(name => nameKey(name, filmCover(item))));
 const fileKey = file => nameKey(file.title, saysFilm(file.title));
 // The same work whether or not the caption writes "1st Season" or "Movie".
+// How a release was encoded, as its filename tells it: "HEVC DUAL" and "Hi10p" copies of a season are not one run.
+const encoding = name => [...String(name ?? '').replace(/_/gu, ' ').matchAll(
+  /(?<![\p{L}\p{N}])(?:HEVC|x26[45]|H26[45]|Hi10p?|10 ?bits?|BDRip|BD|WEB|DUAL|FLAC|\d{3,4}p|\d{3,4}x\d{3,4})(?![\p{L}\p{N}])/giu)]
+  .map(match => match[0].toLowerCase()).sort().join(' ');
 const workKey = title => foldName(String(title ?? '').replace(filmWords, ' ').replace(/(?<![\p{L}\p{N}])1st[ _]season/giu, ' '));
 
 // A work published under two covers is one entry. The cover that stays has the MyAnimeList sheet and, between
@@ -315,7 +319,7 @@ export function buildSeries(messages) {
     item.unordered = item.files.some(file => {
       // Films and extras are numbered apart from the episodes, and so is each title a release group uses.
       if (file.episode === undefined || saysFilm(file.name) || extraWords.test(file.name.replace(/_/gu, ' '))) return false;
-      const key = (file.fansub ?? '') + '/' + (file.season ?? '') + '/' + foldName(file.title);
+      const key = (file.fansub ?? '') + '/' + (file.season ?? '') + '/' + foldName(file.title) + '/' + encoding(file.name);
       const last = previous.get(key);
       previous.set(key, file.episode);
       return last !== undefined && file.episode < last;

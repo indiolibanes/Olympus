@@ -11,6 +11,7 @@ import { editCatalogCaptions, isOrganizedTopic } from './catalog-captions.mjs';
 import { openMirror } from './mirror-messages.mjs';
 import { libraryTopic, rewriteTargets } from './topic-clear.mjs';
 import { removeRepeatedCovers } from './cover-cleanup.mjs';
+import { replaceCover } from './cover-fix.mjs';
 import { cloudSession } from './cloud.mjs';
 import { cloudCatalog } from './cloud-catalog.mjs';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -399,6 +400,15 @@ export function telegramClient(config, makeClient = (session, options) =>
                 !(chat.creator || chat.adminRights?.deleteMessages) ||
                 !await isOrganizedTopic(Api, invoke, peer, input.topicId)) return { state: 'not_allowed' };
             return removeRepeatedCovers({ invoke, chat, peer, topicId: input.topicId, ids: input.ids });
+          },
+          async coverFix(input) {
+            if (!config.rebuildEnabled || !await isOwner()) return { state: 'not_allowed' };
+            const chat = await privateChat(config.forum, { refresh: true });
+            const peer = chat && peerFor(chat);
+            if (!peer || !chat.megagroup || !chat.forum || chat.broadcast || chat.noforwards ||
+                !await isOrganizedTopic(Api, invoke, peer, input.topicId)) return { state: 'not_allowed' };
+            return replaceCover({ invoke, chat, peer, topicId: input.topicId, id: input.id, title: input.title,
+              details: input.details, image: input.image });
           },
           async mirror() {
             if (!config.mirror || !await isOwner()) return null;

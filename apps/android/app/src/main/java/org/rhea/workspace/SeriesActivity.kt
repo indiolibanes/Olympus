@@ -1,5 +1,6 @@
 package org.rhea.workspace
 
+import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
 import android.text.Editable
@@ -17,6 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 /** The Nuvem: the organized library as works and seasons, with their MyAnimeList covers and records. */
 class SeriesActivity : ModuleScreen() {
@@ -395,6 +397,7 @@ class SeriesActivity : ModuleScreen() {
             panel.alphaAdd(alphaText("A organizar: " + it.joinToString(", "), 12, alphaSkin().accent), 8)
         }
         panel.alphaAdd(alphaButton("Abrir no Telegram", primary = true) { openInTelegram(item.link) }, 10)
+        panel.alphaAdd(alphaButton("Corrigir capa…") { askCover(item) }, 8)
         val loaded = files[item.id]
         if (loaded == null) {
             if (item.id in loading) panel.alphaAdd(alphaText("Lendo os arquivos…", 13, alphaSkin().muted), 8)
@@ -408,6 +411,66 @@ class SeriesActivity : ModuleScreen() {
         }
         nextFiles[item.id]?.let { panel.alphaAdd(alphaButton("Carregar mais arquivos") { loadFiles(item.id, it) }, 8) }
         return panel
+    }
+
+    /** For a cover published with the wrong work: the name, the sheet and the picture come from MyAnimeList. */
+    private fun askCover(item: Series) {
+        val field = alphaField("Nome, número ou link no MyAnimeList").apply { setText(item.title) }
+        AlertDialog.Builder(this).setTitle("Corrigir capa").setView(field)
+            .setPositiveButton("Buscar") { _, _ -> searchCover(item, field.text.toString().trim().take(200)) }
+            .setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun searchCover(item: Series, query: String) = work("Buscando no MyAnimeList…") {
+        val api = access ?: return@work
+        if (query.isEmpty()) return@work
+        val number = Regex("(?:myanimelist\\.net/anime/|^)(\\d{1,9})").find(query)?.groupValues?.get(1)?.toLong()
+        val request = if (number != null) JSONObject().put("malId", number)
+            else JSONObject().put("title", query.take(120)).put("provider", "mal")
+        val answer = patiently { api.request("/api/rhea/anime-metadata", request) }
+        val found = if (answer.optString("state") == "candidates") {
+            answer.objects("candidates").filter { it.optString("cover").isNotEmpty() }
+        } else emptyList()
+        say("")
+        if (found.isEmpty()) {
+            say("Nada encontrado no MyAnimeList. Tente outro nome ou cole o link.")
+            return@work
+        }
+        val names = found.map { candidate ->
+            candidate.getJSONArray("titles").getString(0) +
+                candidate.optInt("year").takeIf { it > 0 }?.let { " ($it)" }.orEmpty()
+        }
+        AlertDialog.Builder(this@SeriesActivity).setTitle("Qual é a capa certa?")
+            .setItems(names.toTypedArray()) { _, index -> confirmCover(item, found[index]) }
+            .setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun confirmCover(item: Series, choice: JSONObject) {
+        val title = choice.getJSONArray("titles").getString(0)
+        AlertDialog.Builder(this).setTitle("Trocar a capa?")
+            .setMessage("Nome, ficha e imagem de “${item.title}” serão substituídos por “$title” no Telegram.")
+            .setPositiveButton("Trocar") { _, _ -> replaceCover(item, choice, title) }
+            .setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun replaceCover(item: Series, choice: JSONObject, title: String) = work("Trocando a capa…") {
+        val api = access ?: return@work
+        val telegram = cloud ?: return@work
+        val wanted = JSONObject().put("malId", choice.getLong("id")).put("caption", title)
+        val sheet = patiently { api.request("/api/rhea/anime-metadata", wanted) }.optString("sheet")
+        val body = JSONObject().put("topicId", item.topic).put("id", item.id).put("title", title)
+            .put("details", sheet).put("image", choice.getString("cover")).put("confirm", true)
+        val answer = patiently { api.request("/api/rhea/telegram-mtproto?op=coverfix", body) }
+        if (answer.optString("state") != "cover_fixed") {
+            throw NativeApiError(409, "A capa não foi trocada. Atualize e tente de novo.", answer.optString("state"))
+        }
+        store.refreshLetter(telegram, item.topic)
+        files.clear()
+        nextFiles.clear()
+        regroupNow()
+        expanded.forEach(::loadFiles)
+        renderWork()
+        say("Capa trocada.")
     }
 
     private fun fansubHeading(fansub: String, count: Int): View =

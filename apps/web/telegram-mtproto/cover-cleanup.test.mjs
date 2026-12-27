@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api } from 'teleproto';
 import { publication, removeRepeatedCovers } from './cover-cleanup.mjs';
+import { replaceCover } from './cover-fix.mjs';
 import { inputFor, mtprotoResult, operationAllowed } from '../src/rhea/library/mtproto-contract.mjs';
 import { captionWithCoverDetails, coverDetails } from '../src/rhea/library/catalog-caption-contract.mjs';
 
@@ -65,4 +66,34 @@ test('the request names the topic and the covers, and must be confirmed', () => 
   }
   assert.equal(mtprotoResult('covers_removed', { removed: 1 }, 'covercleanup').status, 200);
   assert.equal(mtprotoResult('covers_removed', { removed: 1 }, 'inventory').status, 503);
+});
+
+test('a cover is replaced only when the message is a cover of that topic, keeping the size of its files', async () => {
+  const rows = new Map([photo(10, 'Aurora [1,20 GiB]'), video(11, 'Aurora - 01.mkv')]
+    .map(row => [row.id, { ...row, peerId: { channelId: 701n } }]));
+  const edits = [];
+  const invoke = async query => {
+    if (query.className === 'channels.GetMessages') return { messages: query.id.map(({ id }) => rows.get(id)).filter(Boolean) };
+    if (query.className === 'messages.EditMessage') {
+      edits.push(query);
+      rows.set(query.id, { ...rows.get(query.id), message: query.message });
+      return {};
+    }
+    throw new Error('unexpected ' + query.className);
+  };
+  const details = coverDetails({ provider: 'mal', id: 2, titles: ['Borealis'] });
+  const image = 'https://cdn.myanimelist.net/images/anime/1/2.jpg';
+  const fix = id => replaceCover({ invoke, chat: { id: 701n, accessHash: 1n },
+    peer: new Api.InputPeerChannel({ channelId: 701n, accessHash: 1n }), topicId: topic, id, title: 'Borealis', details, image });
+  assert.deepEqual(await fix(11), { state: 'cover_refused' });
+  assert.deepEqual(await fix(99), { state: 'cover_refused' });
+  assert.equal(edits.length, 0);
+  assert.deepEqual(await fix(10), { state: 'cover_fixed' });
+  assert.equal(edits[0].message.split('\n')[0], 'Borealis [1,20 GiB]');
+  assert.equal(edits[0].media.url, image);
+  const request = { topicId: 3, id: 10, title: 'Borealis', details, image, confirm: true };
+  assert.deepEqual(inputFor('coverfix', request), request);
+  assert.equal(inputFor('coverfix', { ...request, image: 'https://example.invalid/a.jpg' }), null);
+  assert.equal(inputFor('coverfix', { ...request, title: 'a\nb' }), null);
+  assert.equal(inputFor('coverfix', { ...request, confirm: false }), null);
 });
