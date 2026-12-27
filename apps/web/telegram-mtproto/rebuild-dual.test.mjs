@@ -39,6 +39,7 @@ async function world(t, { current = 206, selected = 37, requests = 120, backupCo
   const sends = { 9: [], 18: [], ...(hosting && { 27: [] }) };
   const reads = { count: 0 };
   const attempts = [];
+  const deletions = [];
   const telegramReceipts = new Map();
   const fault = { sendFlood: 0, backupSendFlood: 0, accessRevoked: false, pauseAfter: -1, loseReceipt: false, readFlood: 0, omitReceipt: false, hidePublicationReads: 0, shortReceipt: false };
   const names = { 8: 'Letter K', 9: 'Letter K [NEW]', 18: 'Letter K', ...titles };
@@ -88,13 +89,16 @@ async function world(t, { current = 206, selected = 37, requests = 120, backupCo
         return { updates: [] };
       }
       if (query instanceof Api.channels.DeleteMessages) {
-        assert.equal(query.channel.channelId.toString(), '11111');
-        for (const topic of [1, 8, 9]) store[topic].splice(0, store[topic].length, ...store[topic].filter(post => !query.id.includes(post.id)));
+        const backup = query.channel.channelId.toString() === '22222';
+        assert.ok(backup || query.channel.channelId.toString() === '11111');
+        deletions.push({ backup, ids: [...query.id] });
+        for (const topic of backup ? [18] : [1, 8, 9]) store[topic].splice(0, store[topic].length, ...store[topic].filter(post => !query.id.includes(post.id)));
         return {};
       }
       if (query instanceof Api.channels.GetMessages) {
-        assert.equal(query.channel.channelId.toString(), '11111');
-        const posts = [...store[1], ...store[8], ...store[9]];
+        const backup = query.channel.channelId.toString() === '22222';
+        assert.ok(backup || query.channel.channelId.toString() === '11111');
+        const posts = backup ? [...store[18]] : [...store[1], ...store[8], ...store[9]];
         return { messages: query.id.map(({ id }) => posts.find(post => post.id === id) ?? { className: 'MessageEmpty', id }) };
       }
       if (query instanceof Api.messages.GetForumTopicsByID) {
@@ -199,7 +203,7 @@ async function world(t, { current = 206, selected = 37, requests = 120, backupCo
       headers: { Authorization: 'Bearer ' + config.key, 'X-Rhea-Access-Subject': subject },
       body: JSON.stringify({ job, confirm }) }))).json();
   return { plan, call, queue, currentTransport: () => activeTransport, forum, operations, checkStatus, cancel, config, store, sends, reads, fault, names, closed, picked, restart: () => { adapter = start(); }, enableQueue: () => adapter.resumeRebuilds(), advance: ms => { clock += ms; },
-    attempts, journal: join(directory, 'letter-rebuild-pilot.jsonl') };
+    attempts, deletions, journal: join(directory, 'letter-rebuild-pilot.jsonl') };
 }
 
 async function awaitCheck(world, phase) {
@@ -212,6 +216,156 @@ async function awaitCheck(world, phase) {
   } while (Date.now() < until);
   assert.fail('Check did not reach phase ' + phase + ': ' + JSON.stringify(response));
 }
+
+// An earlier copy of the letter: the same documents, already sitting in a destination.
+const copyOf = (post, id, topic, channel = 11111n) => ({ ...post, id, peerId: { channelId: channel },
+  replyTo: { replyToMsgId: topic } });
+
+async function occupiedLetter(t, options = {}) {
+  const w = await world(t, { checks: true, current: 2, selected: 2, requests: 2, ...options });
+  w.plan.order = [...w.store[8].map(post => post.id), ...w.picked];
+  const sources = [...w.store[8], ...w.store[1]];
+  w.store[18].push(...sources.map((post, i) => copyOf(post, 5000 + i, 18, 22222n)));
+  w.store[9].push(copyOf(sources[0], 900, 9));
+  await w.enableQueue();
+  return w;
+}
+
+async function finished(w) {
+  const until = Date.now() + 15_000;
+  let status;
+  do {
+    w.advance(4001);
+    await delay(100);
+    status = await w.call('status', w.plan);
+  } while (status.state !== 'mirror_done' && Date.now() < until);
+  assert.equal(status.state, 'mirror_done', JSON.stringify(status));
+}
+
+test('one authorization empties destinations whose files all have a titular copy and rewrites the letter', async t => {
+  const w = await occupiedLetter(t, { titles: { 18: 'Letra K' } });
+  const untouched = structuredClone({ 8: w.store[8].map(post => post.id), 1: w.store[1].map(post => post.id) });
+  await w.call('check', { selection: w.plan });
+  const blocked = (await awaitCheck(w, 'blocked')).check;
+  assert.equal(blocked.clearable, true);
+  assert.equal(blocked.reason.code, 'destination_not_empty');
+  assert.deepEqual(blocked.topics.map(({ group, title, total, files, missing }) => ({ group, title, total, files, missing })), [
+    { group: 'main', title: 'Letter K [NEW]', total: 1, files: 1, missing: 0 },
+    { group: 'backup', title: 'Letra K', total: 4, files: 4, missing: 0 },
+  ]);
+  assert.equal(JSON.stringify(blocked).includes('"ids"'), false);
+  assert.deepEqual(w.deletions, [], 'checking never deletes');
+
+  assert.equal((await w.call('checkapprove', { run: 'b'.repeat(64), confirm: true })).state, 'rebuild_check_conflict');
+  assert.equal((await w.call('checkapprove', { run: blocked.run })).state, 'invalid_request');
+  assert.deepEqual(w.deletions, []);
+  const approved = await w.call('checkapprove', { run: blocked.run, confirm: true });
+  assert.equal(approved.state, 'rebuild_check');
+  assert.equal(approved.check.authorized, true);
+  await finished(w);
+  assert.equal((await w.checkStatus()).state, 'rebuild_check_idle');
+  assert.deepEqual(w.deletions.map(({ backup, ids }) => ({ backup, ids: ids.toSorted() })),
+    [{ backup: false, ids: [900] }, { backup: true, ids: [5000, 5001, 5002, 5003] }]);
+  assert.deepEqual({ 8: w.store[8].map(post => post.id), 1: w.store[1].map(post => post.id) }, untouched);
+  assert.deepEqual(w.sends[9], w.plan.order);
+  assert.deepEqual(w.sends[18], w.plan.order);
+});
+
+test('a file that exists only in a destination keeps every topic as it is', async t => {
+  const w = await occupiedLetter(t);
+  w.store[18].push(doc(5100, '[Fixture] Only in the backup.mkv', 18, 22222n));
+  await w.call('check', { selection: w.plan });
+  const blocked = (await awaitCheck(w, 'blocked')).check;
+  assert.equal(blocked.clearable, undefined);
+  assert.equal(blocked.topics[1].missing, 1);
+  assert.deepEqual(blocked.topics[1].examples, ['[Fixture] Only in the backup.mkv']);
+  assert.equal((await w.call('checkapprove', { run: blocked.run, confirm: true })).state, 'rebuild_check_conflict');
+  assert.deepEqual(w.deletions, []);
+
+  // Once that file has its copy, the same plan is read again without rebuilding the selection.
+  w.store[8].push(copyOf(w.store[18].at(-1), 1900, 8));
+  w.store[18].pop();
+  w.store[8].pop();
+  const retried = await w.call('checkretry', { run: blocked.run, confirm: true });
+  assert.equal(retried.state, 'rebuild_check');
+  assert.notEqual(retried.check.run, blocked.run);
+  assert.equal((await awaitCheck(w, 'blocked')).check.clearable, true);
+  assert.deepEqual(w.deletions, []);
+});
+
+test('a file that reaches a destination after the authorization stops the rewrite before any deletion', async t => {
+  const w = await occupiedLetter(t);
+  await w.call('check', { selection: w.plan });
+  const blocked = (await awaitCheck(w, 'blocked')).check;
+  w.store[18].push(doc(5100, '[Fixture] Added later.mkv', 18, 22222n));
+  await w.call('checkapprove', { run: blocked.run, confirm: true });
+  const stopped = (await awaitCheck(w, 'blocked')).check;
+  assert.equal(stopped.authorized, undefined);
+  assert.equal(stopped.clearable, undefined);
+  assert.equal(stopped.topics[1].missing, 1);
+  assert.deepEqual(w.deletions, []);
+  assert.deepEqual(w.sends, { 9: [], 18: [] });
+  await assert.rejects(stat(w.journal), { code: 'ENOENT' });
+});
+
+test('an authorization survives a reader restart and a Telegram cooldown', async t => {
+  const w = await occupiedLetter(t);
+  await w.call('check', { selection: w.plan });
+  const blocked = (await awaitCheck(w, 'blocked')).check;
+  w.fault.readFlood = 30;
+  await w.call('checkapprove', { run: blocked.run, confirm: true });
+  assert.equal((await awaitCheck(w, 'waiting')).check.authorized, true);
+  assert.deepEqual(w.deletions, []);
+  w.advance(30_001);
+  w.restart();
+  await w.enableQueue();
+  await finished(w);
+  assert.equal((await w.checkStatus()).state, 'rebuild_check_idle');
+  assert.deepEqual(w.sends[18], w.plan.order);
+});
+
+test('cancelling an authorization that has not started keeps the topics', async t => {
+  const w = await occupiedLetter(t);
+  await w.call('check', { selection: w.plan });
+  const blocked = (await awaitCheck(w, 'blocked')).check;
+  w.fault.readFlood = 30;
+  await w.call('checkapprove', { run: blocked.run, confirm: true });
+  await awaitCheck(w, 'waiting');
+  assert.equal((await w.call('checkcancel', { run: blocked.run, confirm: true })).check.phase, 'cancelled');
+  w.advance(30_001);
+  w.restart();
+  await w.enableQueue();
+  const status = (await w.checkStatus()).check;
+  assert.equal(status.phase, 'cancelled');
+  assert.equal(status.authorized, undefined);
+  assert.deepEqual(w.deletions, []);
+});
+
+test('without permission to delete, an occupied destination is reported and left alone', async t => {
+  const w = await world(t, { checks: true, current: 2, selected: 2, requests: 2 });
+  w.plan.order = [...w.store[8].map(post => post.id), ...w.picked];
+  w.fault.adminRights = { postMessages: true, manageTopics: true };
+  w.store[18].push(copyOf(w.store[8][0], 5000, 18, 22222n));
+  await w.enableQueue();
+  await w.call('check', { selection: w.plan });
+  const blocked = (await awaitCheck(w, 'blocked')).check;
+  assert.equal(blocked.clearable, undefined);
+  assert.equal(blocked.topics[0].missing, 0);
+  assert.deepEqual(w.deletions, []);
+});
+
+test('a ready check is authorized from the same screen, without rebuilding the selection', async t => {
+  const w = await world(t, { checks: true, current: 2, selected: 2, requests: 2 });
+  w.plan.order = [...w.store[8].map(post => post.id), ...w.picked];
+  await w.enableQueue();
+  await w.call('check', { selection: w.plan });
+  const ready = (await awaitCheck(w, 'ready')).check;
+  assert.equal(ready.total, 4);
+  assert.equal((await w.call('checkapprove', { run: ready.run, confirm: true })).state, 'rebuild_check');
+  await finished(w);
+  assert.deepEqual(w.deletions, []);
+  assert.deepEqual(w.sends[9], w.plan.order);
+});
 
 test('a saved destination check completes without a connected browser and does not authorize the reconstruction', async t => {
   const w = await world(t, { checks: true, current: 2, selected: 2, requests: 2 });

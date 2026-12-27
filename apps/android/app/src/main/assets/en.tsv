@@ -879,15 +879,8 @@ O Telegram pediu uma pausa. Aguarde antes de tentar de novo.	Telegram asked for 
 A reconstrução mudou. Confira o estado atualizado antes de continuar.	The reconstruction changed. Check the updated state before going on.
 A situação da conferência mudou. Confira o estado atualizado.	The check changed. See the updated state.
 O leitor não confirmou a operação. Confira o estado atualizado.	The reader did not confirm the operation. See the updated state.
-Conferência dos destinos	Destination check
 Cancelar conferência	Cancel check
 Cancelando a conferência no leitor…	Cancelling the check on the reader…
-Na fila do leitor. Pode fechar o app.	In the reader queue. You can close the app.
-Em andamento no leitor. Pode fechar o app.	Running on the reader. You can close the app.
-O Telegram pediu uma pausa. O leitor retoma sozinho.	Telegram asked for a pause. The reader resumes by itself.
-Conferência concluída. Falta revisar e autorizar.	Check finished. Review and authorization are still missing.
-Conferência cancelada.	Check cancelled.
-A conferência parou.	The check stopped.
 Solicitando a suspensão…	Asking to pause…
 Conferindo o registro e os tópicos do Telegram…	Checking the record and the Telegram topics…
 Publicar a versão reparada?	Publish the repaired version?
@@ -897,3 +890,89 @@ Arquivar o registro pendente?	Archive the pending record?
 Cancelar a reconstrução da letra {}?	Cancel the reconstruction of letter {}?
 O envio em curso pode terminar. O leitor interrompe os próximos envios, preserva as publicações já feitas e libera outra reconstrução.	The current send may finish. The reader stops the next ones, keeps the posts already made and frees another reconstruction.
 Solicitando o encerramento…	Asking to close…
+Copiando	Copying
+Em pausa	Paused by Telegram
+Conferindo	Checking
+Parada	Stopped
+Pausando	Pausing
+Pausada	Paused
+Cancelando	Cancelling
+Arquivada	Archived
+Concluída	Finished
+Cancelada	Cancelled
+Atenção	Attention
+Conferir	Check
+Autorizar	Authorize
+✓ Conferir	✓ Check
+✓ Autorizar	✓ Authorize
+1. Conferir	1. Check
+2. Autorizar	2. Authorize
+2. Copiar	2. Copy
+3. Copiar	3. Copy
+Reescrevendo	Rewriting
+Reescrita autorizada	Rewrite authorized
+O leitor confere as cópias, esvazia o que for preciso e começa a copiar. Pode fechar o app.	The reader checks the copies, empties what is needed and starts copying. You can close the app.
+Conferindo os destinos	Checking the destinations
+Nada é alterado nesta etapa. Pode fechar o app.	Nothing changes in this step. You can close the app.
+O Telegram pediu uma pausa	Telegram asked for a pause
+O leitor retoma sozinho em {}.	The reader resumes by itself in {}.
+O leitor retoma sozinho.	The reader resumes by itself.
+Falta autorizar	Needs authorization
+Autorize a cópia	Authorize the copy
+Os destinos estão livres para {} publicações.	The destinations are free for {} posts.
+Respostas que perdem a capa que respondiam: {}.	Replies that lose the cover they answered: {}.
+Conferência cancelada	Check cancelled
+Confira de novo quando quiser.	Check again whenever you like.
+Termine ou cancele a cópia pendente antes de autorizar.	Finish or cancel the pending copy before authorizing.
+Há uma cópia arquivada desta letra	There is an archived copy of this letter
+Retome a cópia arquivada em vez de reescrever.	Resume the archived copy instead of rewriting.
+Autorize a reescrita	Authorize the rewrite
+Os tópicos abaixo já têm arquivos, e todos têm cópia no grupo titular. O leitor esvazia e escreve de novo, na ordem certa. Você não precisa apagar nada.	The topics below already have files, and all of them have a copy in the main group. The reader empties and writes them again, in the right order. You do not need to delete anything.
+Conferir de novo	Check again
+Um destino já tem arquivos	A destination already has files
+Confira de novo para o leitor verificar as cópias e liberar a autorização.	Check again so the reader can verify the copies and allow the authorization.
+Há arquivos sem cópia	Some files have no copy
+Nada é apagado enquanto eles existirem só no destino. Guarde-os no grupo titular e monte a seleção de novo na página web.	Nothing is deleted while they exist only in the destination. Keep them in the main group and build the selection again on the web page.
+A conta não pode apagar nesse grupo	The account cannot delete in that group
+Dê à conta a permissão Apagar mensagens e confira de novo.	Give the account the Delete messages permission and check again.
+O leitor não esvazia este tópico sozinho	The reader does not empty this topic by itself
+Nada foi apagado. Confira o tópico no Telegram e tente de novo.	Nothing was deleted. See the topic on Telegram and try again.
+A origem mudou desde a seleção	The source changed since the selection
+Monte a seleção desta letra de novo na página web.	Build the selection of this letter again on the web page.
+Falta um dos tópicos	One of the topics is missing
+O leitor não encontrou um dos tópicos previstos.	The reader did not find one of the expected topics.
+Um tópico está fechado	A topic is closed
+Reabra o tópico no Telegram e confira de novo.	Reopen the topic on Telegram and check again.
+O nome de um tópico mudou	A topic was renamed
+Devolva o nome ao tópico e confira de novo.	Give the topic its name back and check again.
+O grupo não respondeu	The group did not answer
+Confira se a conta continua no grupo.	Make sure the account is still in the group.
+O Telegram não confirmou o histórico	Telegram did not confirm the history
+Confira de novo em instantes.	Check again shortly.
+A conferência parou	The check stopped
+Confira de novo.	Check again.
+O leitor informou o código {}.	The reader reported the code {}.
+{} de {} arquivos sem cópia no grupo titular	{} of {} files without a copy in the main group
+{} publicações, nenhuma com arquivo	{} posts, none with a file
+1 arquivo, com cópia no grupo titular	1 file, with a copy in the main group
+{} arquivos, todos com cópia no grupo titular	{} files, all with a copy in the main group
+grupo titular	main group
+Autorizar reescrita	Authorize rewrite
+Autorizar cópia	Authorize copy
+Cancelar reescrita	Cancel rewrite
+Registro pendente	Pending record
+✓ Letra {} copiada	✓ Letter {} copied
+{} publicações conferidas	{} posts checked
+{} publicações conferidas no grupo e no backup	{} posts checked in the group and the backup
+Uma nova letra ainda é preparada na página web.	A new letter is still prepared on the web page.
+{}: {} publicações serão apagadas e escritas de novo.	{}: {} posts will be deleted and written again.
+O leitor confere as cópias outra vez antes de apagar.	The reader verifies the copies again before deleting.
+O leitor vai copiar {} publicações para os destinos.	The reader will copy {} posts to the destinations.
+Autorizar a reescrita da letra {}?	Authorize the rewrite of letter {}?
+Autorizar a cópia da letra {}?	Authorize the copy of letter {}?
+Autorizando no leitor…	Authorizing on the reader…
+Conferindo os destinos…	Checking the destinations…
+Abrir	Open
+Letra {}	Letter {}
+↻ Atualizar	↻ Refresh
+✓ 1 arquivo, com cópia no grupo titular	✓ 1 file, with a copy in the main group

@@ -3,6 +3,8 @@ package org.rhea.workspace
 import android.app.AlertDialog
 import android.content.res.ColorStateList
 import android.os.Bundle
+import android.view.Gravity
+import android.view.View
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import java.io.IOException
@@ -35,8 +37,20 @@ private fun activityFrom(value: JSONObject) = RebuildActivity(
     estimate = value.optInt("estimate"), issue = issueFrom(value.optJSONObject("issue")),
 )
 
-private fun checkFrom(value: JSONObject) = RebuildCheck(value.text("letter"), value.text("phase"),
-    value.text("run"), value.optLong("retryAt"))
+private fun topicFrom(value: JSONObject) = RebuildTopic(
+    group = value.text("group"), title = value.text("title"), topicId = value.optLong("topicId"),
+    channelId = value.text("channelId"), total = value.optInt("total"), files = value.optInt("files"),
+    missing = value.optInt("missing"),
+    examples = value.optJSONArray("examples")?.let { names -> (0 until names.length()).map(names::optString) }.orEmpty(),
+)
+
+private fun checkFrom(value: JSONObject) = RebuildCheck(
+    letter = value.text("letter"), phase = value.text("phase"), run = value.text("run"),
+    retryAt = value.optLong("retryAt"), reason = issueFrom(value.optJSONObject("reason")),
+    topics = if (value.has("topics")) value.objects("topics").map(::topicFrom) else null,
+    clearable = value.optBoolean("clearable"), total = value.optInt("total"),
+    detached = value.optInt("detached"), authorized = value.optBoolean("authorized"),
+)
 
 /** Follows and controls the reconstruction that the reader runs in the cloud, without opening the browser. */
 class ReconstructionActivity : ModuleScreen() {
@@ -123,18 +137,27 @@ class ReconstructionActivity : ModuleScreen() {
         render()
     }
 
+    /** What still needs attention comes first; a finished copy takes one line. */
     private fun render() {
         content.removeAllViews()
         if (notice.isNotEmpty()) content.alphaAdd(alphaText(notice, 14, alphaSkin().accent))
         val value = activity
-        if (value != null) content.alphaAdd(panel(value), 8)
-        check?.takeIf { it.phase != "ready" || value?.phase == "idle" }?.let { content.alphaAdd(checkPanel(it), 10) }
+        val waiting = check
+        val unfinished = value != null && (value.pending || value.canPublish || value.phase == "archived")
+        if (value != null && unfinished) content.alphaAdd(copyCard(value), 8)
+        if (waiting != null) content.alphaAdd(checkCard(waiting, value?.pending == true), 10)
+        if (value != null && !unfinished) {
+            if (value.phase == "done") content.alphaAdd(finishedRow(value), 10)
+            else if (waiting == null) content.alphaAdd(idleCard(value), 8)
+        }
         content.alphaAdd(alphaChips(listOf(alphaChip("↻ Atualizar", false) { open() })), 14)
     }
 
-    private fun panel(value: RebuildActivity) = alphaPanel(16).apply {
-        if (value.letter.isNotEmpty()) addView(alphaText("Letra ${value.letter}", 18, weight = true))
-        alphaAdd(alphaText(rebuildMessage(value), 14), 6)
+    private fun copyCard(value: RebuildActivity) = alphaPanel(16).apply {
+        alphaAdd(heading(if (value.letter.isEmpty()) "Registro pendente" else "Letra ${value.letter}",
+            value.pill, value.canContinue || value.canPublish))
+        alphaAdd(steps(3), 12)
+        alphaAdd(alphaText(rebuildMessage(value), 14), 12)
         if (value.total > 0) {
             alphaAdd(alphaText("${value.percent}%", 30, alphaSkin().accent, weight = true), 10)
             alphaAdd(bar(value.percent, 100), 2)
@@ -152,16 +175,101 @@ class ReconstructionActivity : ModuleScreen() {
         if (value.canSuspend) alphaAdd(alphaButton("Pausar") { pauseCopy(value.job) }, 12)
         if (value.canContinue) alphaAdd(alphaButton("Verificar e retomar", primary = true) { resumeCopy(value.job) }, 12)
         if (value.canPublish) alphaAdd(alphaButton("Publicar versão reparada", primary = true) { publish(value) }, 12)
-        if (value.phase == "done" && value.channelId.isNotEmpty()) {
-            alphaAdd(alphaButton("Abrir no Telegram") {
-                openInTelegram("https://t.me/c/${value.channelId}/${value.topicId}")
-            }, 8)
-        }
         if (value.canCancel) {
             alphaAdd(alphaButton(if (value.letter.isEmpty()) "Arquivar registro" else "Cancelar reconstrução") {
                 confirmCancel(value)
             }, 8)
         }
+    }
+
+    private fun checkCard(value: RebuildCheck, copyPending: Boolean) = alphaPanel(16).apply {
+        val state = checkStep(value, copyPending, System.currentTimeMillis())
+        alphaAdd(heading("Letra ${value.letter}", state.pill, state.primary != null))
+        alphaAdd(steps(state.step), 12)
+        alphaAdd(alphaText(state.headline, 17, weight = true), 14)
+        alphaAdd(alphaText(state.detail, 14, alphaSkin().muted), 4)
+        value.topics.orEmpty().forEach { alphaAdd(topicRow(it), 10) }
+        state.primary?.let { alphaAdd(actionButton(value, it, primary = true), 14) }
+        state.secondary?.let { alphaAdd(actionButton(value, it, primary = false), 8) }
+    }
+
+    private fun actionButton(value: RebuildCheck, action: CheckAction, primary: Boolean) = when (action) {
+        CheckAction.AUTHORIZE -> alphaButton(if (value.clearable) "Autorizar reescrita" else "Autorizar cópia", primary) {
+            confirmAuthorization(value)
+        }
+        CheckAction.RETRY -> alphaButton("Conferir de novo", primary) {
+            command("rebuildcheckretry", JSONObject().put("run", value.run), "Conferindo os destinos…",
+                "rebuild_check")
+        }
+        CheckAction.CANCEL -> alphaButton(if (value.authorized) "Cancelar reescrita" else "Cancelar conferência", primary) {
+            command("rebuildcheckcancel", JSONObject().put("run", value.run), "Cancelando a conferência no leitor…",
+                "rebuild_check_cancelled")
+        }
+    }
+
+    private fun heading(title: String, pill: String, asks: Boolean) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(alphaText(title, 22, weight = true), LinearLayout.LayoutParams(0, -2, 1f))
+        val skin = alphaSkin()
+        addView(alphaText(pill, 12, if (asks) skin.onAccent else skin.accent, weight = true).apply {
+            background = alphaBackground(if (asks) skin.accent else skin.background, AlphaShape.TAG)
+            setPadding(alphaDp(8), alphaDp(4), alphaDp(8), alphaDp(4))
+        })
+    }
+
+    /** Check, authorize, copy: the bar of each step fills as the letter gets there. */
+    private fun steps(current: Int) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        val skin = alphaSkin()
+        listOf("Conferir", "Autorizar", "Copiar").forEachIndexed { index, label ->
+            val number = index + 1
+            val column = LinearLayout(this@ReconstructionActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(View(context).apply {
+                    background = alphaBackground(if (number <= current) skin.accent else skin.rule, AlphaShape.TAG)
+                }, LinearLayout.LayoutParams(-1, alphaDp(4)))
+                alphaAdd(alphaText(if (number < current) "✓ $label" else "$number. $label", 12,
+                    if (number == current) skin.text else skin.muted, weight = number == current), 6)
+            }
+            addView(column, LinearLayout.LayoutParams(0, -2, 1f).apply { if (index > 0) marginStart = alphaDp(6) })
+        }
+    }
+
+    private fun topicRow(topic: RebuildTopic) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = alphaBackground(alphaSkin().background, AlphaShape.CONTROL)
+        setPadding(alphaDp(12), alphaDp(10), alphaDp(12), alphaDp(10))
+        alphaAdd(alphaText(topic.name, 14, weight = true))
+        alphaAdd(alphaText((if (topic.missing > 0) "⚠ " else "✓ ") + topic.summary, 13,
+            if (topic.missing > 0) alphaSkin().accent else alphaSkin().muted), 2)
+        topic.examples.forEach { alphaAdd(alphaText(it, 12, alphaSkin().muted), 2) }
+        if (topic.channelId.isNotEmpty()) {
+            alphaAdd(alphaChip("Abrir no Telegram", false) {
+                openInTelegram("https://t.me/c/${topic.channelId}/${topic.topicId}")
+            }, 8, -2)
+        }
+    }
+
+    private fun finishedRow(value: RebuildActivity) = alphaPanel(14).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(LinearLayout(this@ReconstructionActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(alphaText("✓ Letra ${value.letter} copiada", 15, weight = true))
+            addView(alphaText(if (value.backup == null) "${value.total} publicações conferidas"
+                else "${value.total} publicações conferidas no grupo e no backup", 13, alphaSkin().muted))
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        if (value.channelId.isNotEmpty()) {
+            addView(alphaChip("Abrir", false) {
+                openInTelegram("https://t.me/c/${value.channelId}/${value.topicId}")
+            }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = alphaDp(10) })
+        }
+    }
+
+    private fun idleCard(value: RebuildActivity) = alphaPanel(16).apply {
+        alphaAdd(alphaText(rebuildMessage(value), 15, weight = true))
+        alphaAdd(alphaText("Uma nova letra ainda é preparada na página web.", 13, alphaSkin().muted), 4)
     }
 
     private fun LinearLayout.side(title: String, count: Int, total: Int) {
@@ -176,13 +284,21 @@ class ReconstructionActivity : ModuleScreen() {
             progressTintList = ColorStateList.valueOf(alphaSkin().accent)
         }
 
-    private fun checkPanel(value: RebuildCheck) = alphaPanel(14).apply {
-        addView(alphaText("Conferência dos destinos", 15, weight = true))
-        alphaAdd(alphaText(value.message, 13), 6)
-        if (value.canCancel) alphaAdd(alphaButton("Cancelar conferência") {
-            command("rebuildcheckcancel", JSONObject().put("run", value.run), "Cancelando a conferência no leitor…",
-                "rebuild_check_cancelled")
-        }, 10)
+    private fun confirmAuthorization(value: RebuildCheck) {
+        val message = if (value.clearable) value.topics.orEmpty().joinToString("\n") {
+            "${it.name}: ${it.total} publicações serão apagadas e escritas de novo."
+        } + "\nO leitor confere as cópias outra vez antes de apagar."
+        else "O leitor vai copiar ${value.total} publicações para os destinos."
+        AlertDialog.Builder(this)
+            .setTitle(if (value.clearable) "Autorizar a reescrita da letra ${value.letter}?"
+                else "Autorizar a cópia da letra ${value.letter}?")
+            .setMessage(message)
+            .setPositiveButton("Autorizar") { _, _ ->
+                command("rebuildcheckapprove", JSONObject().put("run", value.run), "Autorizando no leitor…",
+                    "rebuild_check")
+            }
+            .setNegativeButton("Voltar", null)
+            .show()
     }
 
     private fun pauseCopy(job: String) = command("rebuildsuspend", JSONObject().put("job", job),

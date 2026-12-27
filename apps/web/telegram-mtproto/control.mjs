@@ -147,14 +147,16 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
   let measurements;
   const isComplete = log => rebuildActivity(log, false, now(), 0, false).phase === 'done';
   const check = config.rebuildEnabled && config.encryptionKey ?
-    rebuildCheck(config, verifyCheck, until => holdUntil('read', until), now) : undefined;
+    rebuildCheck(config, verifyCheck, { targets: rewriteTargets, clear: clearTargets, approve: approveCheck },
+      until => holdUntil('read', until), now) : undefined;
 
-  async function verifyCheck(plan, checkSignal) {
+  // Every step of a check takes the single Telegram lane, and answers "busy" instead of queueing behind a copy.
+  async function underCheck(operation, task) {
     if (occupied() || inventoryPending() || queuedPlan || queueLoading || cancellationRequest || cancellation) return { state: 'busy' };
-    take('check', 'rebuildpreview');
+    take('check', operation);
     const controller = activeCheck = new AbortController();
     try {
-      const result = await operate('rebuildpreview', plan, { checkSignal: AbortSignal.any([controller.signal, checkSignal]) });
+      const result = await task(controller.signal);
       if (result.state === 'rate_limited' && result.retryAt) holdUntil(scopeOf(result), result.retryAt);
       return result;
     } catch (error) {
@@ -162,12 +164,51 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
         console.info('[rhea-telegram] background reconstruction check yielded to inventory');
         return { state: 'busy' };
       }
-      return handleError(error, 'rebuildpreview');
+      return handleError(error, operation);
     } finally {
       activeCheck = undefined;
       releaseLane();
       if (cancellation) void finishCancellation();
     }
+  }
+
+  function verifyCheck(plan, checkSignal) {
+    return underCheck('rebuildpreview', signal => operate('rebuildpreview', plan,
+      { checkSignal: AbortSignal.any([signal, checkSignal]) }));
+  }
+
+  async function withTargets(operation, plan, checkSignal, task) {
+    return underCheck(operation, async signal => {
+      const saved = await store.read();
+      if (!saved) return { state: 'disconnected' };
+      const both = AbortSignal.any([signal, checkSignal]);
+      return withClient(saved, async client => task(await client.rewriteTargets(plan), both),
+        { deadline: rebuildDeadline, signal: both });
+    });
+  }
+
+  // `blocked` has no state: the check reports the occupied destination itself. A refusal to read is retried.
+  function rewriteTargets(plan, checkSignal) {
+    return withTargets('rebuildpreview', plan, checkSignal, found => found);
+  }
+
+  // Deletes only after reading both sides again: one file without a copy in the titular group keeps every topic.
+  function clearTargets(plan, checkSignal) {
+    return withTargets('rebuildtopicclear', plan, checkSignal, async ({ targets }, signal) => {
+      if (!targets?.every(target => target.allowed && !target.missing.length)) return { state: 'mirror_changed' };
+      for (const target of targets) {
+        for (let offset = 0; offset < target.ids.length; offset += 100) {
+          signal.throwIfAborted();
+          const ids = target.ids.slice(offset, offset + 100);
+          if (await target.remove(ids) !== ids.length) return { state: 'unavailable' };
+        }
+      }
+      return { state: 'cleared' };
+    });
+  }
+
+  function approveCheck(plan, approval) {
+    return underCheck('rebuildapprove', () => operate('rebuildapprove', { ...plan, approval, confirm: true }));
   }
 
   const countVerified = result => (result.mirror?.copies?.length ?? 0) + (result.mirror?.localCopies?.length ?? 0);
@@ -872,10 +913,11 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
           const result = await check.status();
           return mtprotoResult(result.state, result, operation);
         }
-        const cancelCheck = operation === 'rebuildcheckcancel';
-        const input = inputFor(operation, await boundedTelegramJson(request, cancelCheck ? 512 : rebuildRequestLimit).catch(() => null));
+        const steps = { rebuildcheckcancel: check.cancel, rebuildcheckapprove: check.approve, rebuildcheckretry: check.redo };
+        const step = steps[operation];
+        const input = inputFor(operation, await boundedTelegramJson(request, step ? 512 : rebuildRequestLimit).catch(() => null));
         if (!input) return mtprotoResult('invalid_request');
-        const result = await (cancelCheck ? check.cancel(input) : check.submit(input));
+        const result = await (step ?? check.submit)(input);
         return mtprotoResult(result.state, result, operation);
       } catch {
         return mtprotoResult('unavailable');

@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import { Api } from 'teleproto';
 import { forumLetters, letterTopicTitle } from '../src/rhea/library/forum-contract.mjs';
+import { alphabeticDestination } from '../src/rhea/library/anime-enrichment.mjs';
 import { MirrorPreflightError, removeMessages, topicPublications } from './mirror-messages.mjs';
 
 export const topicLetter = title => [...forumLetters].find(letter =>
@@ -117,6 +118,60 @@ export async function libraryTopic({ invoke, privateChat, peerFor, forum, backup
         return (await titled(peer, corrected.id))?.title === letterTopicTitle(letter);
       },
     };
+  } catch (error) {
+    if (error instanceof MirrorPreflightError) return { blocked: 'history' };
+    throw error;
+  }
+}
+
+// The destinations of a letter that already hold publications, each judged against what stays untouched in the
+// titular group: the current letter topic and the selected Requests posts. A file is only "safe" to delete when it
+// is still there. Covers and notes are rewritten by the reconstruction, so the comparison is file by file.
+export async function rewriteTargets({ invoke, privateChat, peerFor, forum, backupForum, selection }) {
+  const open = async scope => {
+    const chat = await privateChat(scope, { refresh: true });
+    return chat?.megagroup && chat.forum && !chat.broadcast ? chat : null;
+  };
+  const chat = await open(forum);
+  const backup = selection.backupTopicId === undefined ? null : await open(backupForum);
+  if (!chat || (selection.backupTopicId !== undefined && !backup)) return { blocked: 'unavailable' };
+  const { letter, currentTopicId, sourceTopicId, replacementTopicId, backupTopicId, useCurrentTopic, repairOfTopicId } = selection;
+  // A repaired copy and a destination that is also a source are never emptied.
+  if (repairOfTopicId || [currentTopicId, sourceTopicId].includes(replacementTopicId)) return { blocked: 'not_clearable' };
+  const sides = [
+    { group: 'main', chat, scope: forum, topicId: replacementTopicId, role: useCurrentTopic ? 'letter' : 'replacement' },
+    ...(backup ? [{ group: 'backup', chat: backup, scope: backupForum, topicId: backupTopicId, role: 'letter' }] : []),
+  ];
+  try {
+    const kept = currentTopicId ? await topicPublications(invoke, peerFor(chat), currentTopicId) : [];
+    const input = new Api.InputChannel({ channelId: chat.id, accessHash: chat.accessHash });
+    for (let offset = 0; offset < selection.ids.length; offset += 100) {
+      const result = await invoke(new Api.channels.GetMessages({ channel: input,
+        id: selection.ids.slice(offset, offset + 100).map(id => new Api.InputMessageID({ id })) }));
+      kept.push(...(result.messages ?? []).filter(message => message.className === 'Message'));
+    }
+    const files = new Set(kept.map(fileKey).filter(Boolean));
+    const targets = [];
+    for (const side of sides) {
+      const peer = peerFor(side.chat);
+      const topic = (await invoke(new Api.messages.GetForumTopicsByID({ peer, topics: [side.topicId] })))
+        .topics?.find(item => item.className === 'ForumTopic' && item.id === side.topicId);
+      // The same names the reconstruction accepts for this destination.
+      if (!topic || alphabeticDestination(letter, [{ ...topic, closed: false }], undefined, side.role).state !== 'found') {
+        return { blocked: 'topic_name' };
+      }
+      const posts = await topicPublications(invoke, peer, side.topicId);
+      if (!posts.length) continue;
+      const missing = posts.filter(post => post.media?.document && !files.has(fileKey(post))).map(label);
+      targets.push({
+        group: side.group, title: topic.title, topicId: side.topicId, channelId: side.scope.channelId,
+        total: posts.length, files: posts.filter(post => post.media?.document).length,
+        missing, ids: posts.map(post => post.id),
+        allowed: Boolean(side.chat.creator || side.chat.adminRights?.deleteMessages),
+        remove: ids => removeMessages(invoke, side.chat, ids),
+      });
+    }
+    return { targets };
   } catch (error) {
     if (error instanceof MirrorPreflightError) return { blocked: 'history' };
     throw error;
