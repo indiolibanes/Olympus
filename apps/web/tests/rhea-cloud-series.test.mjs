@@ -291,3 +291,9 @@ test('only an episode behind another of the same release is out of order', () =>
   assert.equal(unordered(['Aurora - 13.mkv', 'Aurora 2nd - 01.mkv']), false);
   assert.equal(unordered(['Aurora - 13.mkv', 'Aurora Especial - 01.mkv']), false);
 });
+
+test('two encodes of one season are not episodes out of order', () => {
+  const unordered = names => buildSeries([published(1, 'Aurora', 1), ...files(2, names)])[0].unordered;
+  assert.equal(unordered(['Aurora 2nd - 13 [BD 1080p HEVC DUAL].mkv', 'Aurora_2nd_01_[1920x1080][BDRIP][Hi10p].mkv']), false);
+  assert.equal(unordered(['Aurora 2nd - 13 [BD 1080p HEVC DUAL].mkv', 'Aurora 2nd - 01 [BD 1080p HEVC DUAL].mkv']), true);
+});

@@ -40,7 +40,7 @@ export async function mtprotoPage({ request, data, env }, fetcher = fetch) {
   const suspend = operation === 'rebuildsuspend';
   const inspect = operation === 'rebuildinspect';
   const captions = operation === 'catalogcaptions';
-  const covers = operation === 'covercleanup';
+  const covers = operation === 'covercleanup' || operation === 'coverfix';
   const maintenance = isRebuildMaintenance(operation);
   if (staging || forum || mirror || organize || check || queue || cancel || resume || suspend || inspect || captions || covers || maintenance) {
     const origin = request.headers.get('Origin');
@@ -59,7 +59,7 @@ export async function mtprotoPage({ request, data, env }, fetcher = fetch) {
   try {
     let value;
     if (acceptsBody) {
-      value = await boundedTelegramJson(request, checkStep ? 512 : rebuild || checkSubmit ? rebuildRequestLimit : captions ? catalogCaptionRequestLimit : 1536);
+      value = await boundedTelegramJson(request, checkStep ? 512 : rebuild || checkSubmit ? rebuildRequestLimit : captions ? catalogCaptionRequestLimit : operation === 'coverfix' ? 8192 : 1536);
     } else if (request.body) {
       // Workers can expose a zero-byte POST as an empty stream.
       const reader = request.body.getReader();
@@ -101,7 +101,7 @@ export async function mtprotoPage({ request, data, env }, fetcher = fetch) {
         payload.results.length !== input.posts.length || payload.results.some((row, index) => row?.id !== input.posts[index].id))) {
       return mtprotoResult('unavailable');
     }
-    if (typeof payload?.state === 'string' && payload.state.startsWith('covers_') && !covers) return mtprotoResult('unavailable');
+    if (typeof payload?.state === 'string' && /^covers?_/u.test(payload.state) && !covers) return mtprotoResult('unavailable');
     const safe = mtprotoResult(payload?.state, payload ?? {}, operation);
     return safe.status === result.status ? safe : mtprotoResult('unavailable');
   } catch {

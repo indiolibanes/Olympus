@@ -224,7 +224,78 @@ function Files({ files }: { files: SeriesFile[] }) {
   ));
 }
 
-function Entry({ item, work, records, open, list, onToggle, onMore }: {
+type Found = { id: number; titles: string[]; year?: number; cover?: string };
+
+// For a cover published with the wrong work: the name, the sheet and the picture come from the MyAnimeList entry chosen.
+function CoverFix({ item, onFixed }: { item: SeriesEntry; onFixed: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState(item.title);
+  const [found, setFound] = useState<Found[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+
+  async function ask(route: string, body: object) {
+    const response = await fetch(route, {
+      method: 'POST', credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    return response.json().catch(() => ({}));
+  }
+
+  async function search() {
+    setBusy(true);
+    setStatus('');
+    const id = /(?:myanimelist\.net\/anime\/|^\s*)(\d{1,9})/u.exec(query)?.[1];
+    try {
+      const answer = await ask(apiPath('anime-metadata'),
+        id ? { malId: Number(id) } : { title: query.trim().slice(0, 120), provider: 'mal' });
+      const list: Found[] = answer.state === 'candidates' ? answer.candidates : [];
+      setFound(list);
+      if (!list.length) setStatus('Nada encontrado no MyAnimeList. Tente outro nome ou cole o link.');
+    } catch {
+      setStatus('O MyAnimeList não respondeu. Tente de novo.');
+    }
+    setBusy(false);
+  }
+
+  async function use(choice: Found) {
+    const title = choice.titles[0];
+    if (!window.confirm('Trocar a capa de "' + item.title + '" por "' + title + '"? Nome, ficha e imagem serão substituídos no Telegram.')) return;
+    setBusy(true);
+    setStatus('');
+    try {
+      const sheet = (await ask(apiPath('anime-metadata'), { malId: choice.id, caption: title })).sheet;
+      const answer = sheet && choice.cover ? await ask(apiPath('telegram-mtproto') + '?op=coverfix',
+        { topicId: item.topic, id: item.id, title, details: sheet, image: choice.cover, confirm: true }) : {};
+      if (answer.state === 'cover_fixed') {
+        setOpen(false);
+        onFixed();
+      } else setStatus('A capa não foi trocada. Atualize e tente de novo.');
+    } catch {
+      setStatus('A capa não foi trocada. Atualize e tente de novo.');
+    }
+    setBusy(false);
+  }
+
+  if (!open) return <button type="button" className="tc-btn" onClick={() => setOpen(true)}>Corrigir capa…</button>;
+  return (
+    <form className="tc-series-repeated" aria-label={'Corrigir capa · ' + item.title}
+      onSubmit={event => { event.preventDefault(); void search(); }}>
+      <label>Nome, número ou link no MyAnimeList
+        <input type="text" value={query} maxLength={200} onChange={event => setQuery(event.target.value)} />
+      </label>
+      <button type="submit" className="tc-btn" disabled={busy || !query.trim()}>Buscar</button>
+      <button type="button" className="tc-btn" disabled={busy} onClick={() => setOpen(false)}>Cancelar</button>
+      {status && <p role="alert">{status}</p>}
+      {found.map(choice => (
+        <button key={choice.id} type="button" className="tc-btn" disabled={busy || !choice.cover}
+          onClick={() => void use(choice)}>{choice.titles[0] + (choice.year ? ' (' + choice.year + ')' : '')}</button>
+      ))}
+    </form>
+  );
+}
+
+function Entry({ item, work, records, open, list, onToggle, onMore, onFixed }: {
   item: SeriesEntry;
   work: Work;
   records: RecordStore;
@@ -232,6 +303,7 @@ function Entry({ item, work, records, open, list, onToggle, onMore }: {
   list?: FileList;
   onToggle: () => void;
   onMore: (after: number) => void;
+  onFixed: () => void;
 }) {
   const facts = [item.year, item.format && formats[item.format],
     item.episodes && plural(item.episodes, 'episódio', 'episódios'),
@@ -262,6 +334,7 @@ function Entry({ item, work, records, open, list, onToggle, onMore }: {
           {issues.length > 0 && <p className="tc-series-label">{'A organizar: ' + issues.join(', ')}</p>}
           <a className="tc-btn tc-primary tc-open-telegram" href={item.link} target="_blank" rel="noopener noreferrer"
             aria-label={'Abrir no Telegram · ' + item.title}>Abrir no Telegram</a>
+          <CoverFix item={item} onFixed={onFixed} />
           {list && list.items.length > 0 && <Files files={list.items} />}
           {list?.loading && <p className="tc-series-note">Lendo os arquivos…</p>}
           {list?.error && <p role="alert">{list.error}</p>}
@@ -461,7 +534,7 @@ function SeriesLibrary() {
         <h2 className="tc-series-heading">{work.title}</h2>
         <ul className="tc-series-entries">
           {work.entries.map(item => (
-            <Entry key={item.id} item={item} work={work} records={records} open={expanded.has(item.id)}
+            <Entry onFixed={update} key={item.id} item={item} work={work} records={records} open={expanded.has(item.id)}
               list={files.get(item.id)} onToggle={() => toggle(item)} onMore={after => void load(item, after)} />
           ))}
         </ul>
