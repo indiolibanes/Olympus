@@ -1563,6 +1563,85 @@ def rebuild(harness, viewport):
         assert api.approvals == 1 and api.polls == 2
 
 
+
+class RebuildWithoutIntake(Rebuild):
+    """An existing letter must still have two destinations when Requests has no files for it."""
+
+    order = (601,)
+
+    def __init__(self, backup_mode):
+        super().__init__()
+        self.backup_mode = backup_mode
+        self.forum_posts = [{'id': 501, 'kind': 'document', 'filename': '[Fixture] Tapestry - 01.mkv', 'sizeBytes': 1000}]
+        self.created_backup = 0
+
+    def __call__(self, action, route, request):
+        query = urlsplit(request.url).query
+        data = request.post_data_json if request.post_data else None
+        if action == 'anime-metadata' and request.method == 'POST':
+            raise AssertionError('Reordering existing files must preserve their sheets')
+        if action != 'telegram-mtproto' or request.method != 'POST':
+            return super().__call__(action, route, request)
+        if query == 'op=forumtopics' and data == {'cursor': None, 'scope': 'backup'}:
+            topics = [{'id': 80, 'title': 'Letra "K"', 'hasPublications': False}] if self.backup_mode == 'found' else []
+            body = {'state': 'forum_topics', 'forum': {'channelId': '11111', 'next': None, 'scope': 'backup', 'topics': topics}}
+        elif query == 'op=rebuilddestinations':
+            assert data == {'letter': 'K', 'target': 'backup'} and self.backup_mode != 'found'
+            self.created_backup += 1
+            if self.backup_mode == 'blocked':
+                route.fulfill(status=409, json={'state': 'rebuild_topic_blocked', 'reason': 'permission'})
+                return True
+            body = {'state': 'rebuild_topic_ready', 'channelId': '11111', 'topic': {'id': 80, 'title': 'Letter K'}}
+        elif query == 'op=rebuildcheck':
+            plan = data['selection']
+            assert data == {'selection': plan}
+            assert plan['currentTopicId'] == 30 and plan['replacementTopicId'] == 31 and plan['backupTopicId'] == 80
+            assert plan['sourceTopicId'] == 1 and plan['letter'] == 'K' and plan['ids'] == []
+            assert plan['order'] == list(self.order) and not plan.get('publications')
+            self.plan = plan
+            body = {'state': 'mirror_preview', 'mirror': {
+                'approval': 'C' * 43, 'expiresAt': int(CLOCK.timestamp() * 1000) + 300000,
+                'source': 'Origin', 'destination': 'Backup', 'localDestination': 'Letter K [NEW]',
+                'total': 1, 'posts': [{'id': 601, 'label': 'Sample', 'kind': 'document'}]}}
+        elif query == 'op=rebuildapprove':
+            assert self.authorizing and self.plan and not self.approvals
+            assert data == {**self.plan, 'approval': 'C' * 43, 'confirm': True}
+            self.approvals += 1
+            body = {'state': 'mirror_done', 'mirror': {
+                'total': 1, 'copies': self.receipts(800), 'localCopies': self.receipts(400)}}
+        else:
+            return super().__call__(action, route, request)
+        route.fulfill(json=body)
+        return True
+
+
+def rebuild_without_intake(harness, viewport):
+    for backup_mode in ('found', 'missing', 'blocked'):
+        api = RebuildWithoutIntake(backup_mode)
+        with library(harness, viewport, 'existing letter with ' + backup_mode + ' backup', api) as s:
+            page = s.page
+            page.get_by_role('button', name='Continuar para os tópicos').click()
+            page.locator('#forum-organize').click()
+            page.get_by_role('button', name='Organizar letra K').click()
+            authorize = page.get_by_role('button', name='Autorizar escrita', exact=True)
+            expect(page.locator('#enrich-stage-sheets')).to_contain_text('Preservadas')
+            expect(page.locator('#enrich-backup')).to_be_visible()
+            if backup_mode == 'blocked':
+                expect(page.locator('#enrich-backup-status')).to_contain_text('permissão')
+                expect(authorize).to_be_disabled()
+                assert api.created_backup == 1 and not api.plan and not api.approvals
+                continue
+            expect(page.locator('#enrich-review-backup-topic li')).to_have_count(1)
+            expect(authorize).to_be_enabled(timeout=12000)
+            assert api.plan and api.approvals == 0 and api.created_backup == (backup_mode == 'missing')
+            api.authorizing = True
+            authorize.click()
+            visible_text(page.locator('#enrich-publish-status'), 'Cópia concluída')
+            for side in ('local', 'backup'):
+                expect(page.locator(f'#enrich-progress-{side}-text')).to_have_text('1 de 1 verificadas · concluído')
+            assert api.approvals == 1
+
+
 if __name__ == '__main__':
     with sync_playwright() as pw, Harness(pw) as harness:
         for viewport in VIEWPORTS:
@@ -1591,6 +1670,7 @@ if __name__ == '__main__':
             manual_publication_pause(harness, viewport)
             destination_check_cancel(harness, viewport)
             rebuild(harness, viewport)
+            rebuild_without_intake(harness, viewport)
             metadata_result(harness, viewport)
             recorded_audit(harness, viewport)
             enrollment(harness, viewport)

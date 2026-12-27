@@ -284,6 +284,14 @@ def respond(route):
             route.fulfill(json={'state': 'rebuild_topic_ready', 'channelId': '22222',
                                 'topic': {'id': 42, 'title': 'Letter C [NEW]'}})
             return
+        if data == {'letter': 'X', 'target': 'backup'}:
+            assert state.get('reorder_backup') in ('missing', 'blocked')
+            if state['reorder_backup'] == 'blocked':
+                route.fulfill(status=409, json={'state': 'rebuild_topic_blocked', 'reason': 'permission'})
+            else:
+                route.fulfill(json={'state': 'rebuild_topic_ready', 'channelId': '11111',
+                                    'topic': {'id': 84, 'title': 'Letter X'}})
+            return
         assert data == {'letter': 'K', 'target': 'backup'}
         if state.get('backup_occupied'):
             route.fulfill(status=409, json={'state': 'rebuild_topic_blocked', 'reason': 'occupied'})
@@ -335,6 +343,9 @@ def respond(route):
             route.fulfill(status=409, json={'state': 'mirror_recovery',
                 'issue': {'side': 'journal', 'code': 'rebuild_pending'}})
             return
+        if state.get('reorder_backup'):
+            assert data['backupTopicId'] == 84 and data['ids'] == []
+            assert not data.get('publications')
         state['verified_order'] = order
         state['publications'] = data.get('publications', [])
         state['destination_order'] = [item for id in order for item in ([inserts[id], id] if id in inserts else [id])]
@@ -354,6 +365,8 @@ def respond(route):
     elif operation in ('rebuildapprove', 'rebuildstatus'):
         assert state.get('execute') and data['order'] == state['verified_order']
         assert data.get('publications', []) == state['publications']
+        if state.get('reorder_backup'):
+            assert data['backupTopicId'] == 84 and data['ids'] == []
         if operation == 'rebuildapprove':
             assert data['confirm']
             if state.get('preview_expired') and data['approval'] == 'fixture':
@@ -1035,31 +1048,42 @@ def scenario_create_only(playwright):
 
 
 def scenario_reorder_without_requests(playwright):
-    fresh_state(execute=True, mal_binding=False, local_topics=[
-        {'id': 34, 'title': 'Letter X'}, {'id': 35, 'title': 'Letter X [NEW]'}])
-    TOPICS[34] = [doc(3101, '[Fixture] Xeno Archive - 02 [1080p].mkv'),
-                  doc(3102, '[Fixture] Xeno Archive - 01 [1080p].mkv')]
-    browser, page, errors = launch(playwright)
-    try:
-        open_requests(page)
-        page.get_by_role('button', name='Organizar letra X', exact=True).click()
-        authorize = page.get_by_role('button', name='Autorizar escrita')
-        expect(authorize).to_be_enabled()
-        expect(page.locator('#enrich-review-origins li')).to_have_text(['Letter X'])
-        expect(page.locator('#enrich-review-target li')).to_have_text(['Letter X [NEW]'])
-        expect(page.locator('#enrich-backup')).to_be_hidden()
-        expect(page.locator('#enrich-stage-sheets')).to_contain_text('Preservadas')
-        expect(page.locator('#enrich-plan-sources')).to_contain_text('Nenhum arquivo desta letra foi identificado em Requests')
-        assert state['verified_order'] == [3102, 3101]
-        assert not state['publications'] and not copies() and not lookups
-        authorize.click()
-        advance_until(page, lambda: page.locator('#enrich-write-telegram').is_visible())
-        expect(page.locator('#enrich-write-telegram')).to_have_attribute('href', 'https://t.me/c/22222/35')
-        assert [call[0] for call in copies()] == ['rebuildapprove']
-        assert not ('forumtopics', 'backup', None) in calls and not errors, (calls, errors)
-    finally:
-        browser.close()
-        del TOPICS[34]
+    for backup_mode in ('found', 'missing', 'blocked'):
+        fresh_state(execute=True, mal_binding=False, reorder_backup=backup_mode, local_topics=[
+            {'id': 34, 'title': 'Letter X'}, {'id': 35, 'title': 'Letter X [NEW]'}],
+            backup_topics=[{'id': 84, 'title': 'Letter X', 'hasPublications': False}] if backup_mode == 'found' else [])
+        TOPICS[34] = [doc(3101, '[Fixture] Xeno Archive - 02 [1080p].mkv'),
+                      doc(3102, '[Fixture] Xeno Archive - 01 [1080p].mkv')]
+        browser, page, errors = launch(playwright)
+        try:
+            open_requests(page)
+            page.get_by_role('button', name='Organizar letra X', exact=True).click()
+            authorize = page.get_by_role('button', name='Autorizar escrita')
+            expect(page.locator('#enrich-review-origins li')).to_have_text(['Letter X'])
+            expect(page.locator('#enrich-review-target li')).to_have_text(['Letter X [NEW]'])
+            expect(page.locator('#enrich-backup')).to_be_visible()
+            expect(page.locator('#enrich-stage-sheets')).to_contain_text('Preservadas')
+            expect(page.locator('#enrich-plan-sources')).to_contain_text('Nenhum arquivo desta letra foi identificado em Requests')
+            if backup_mode == 'blocked':
+                expect(page.locator('#enrich-backup-status')).to_contain_text('permissão')
+                expect(authorize).to_be_disabled()
+                assert not telegram(operation='rebuildpreview') and not copies() and not errors
+                continue
+            expect(page.locator('#enrich-review-backup-topic li')).to_have_text('Letter X')
+            expect(authorize).to_be_enabled()
+            assert state['verified_order'] == [3102, 3101]
+            assert not state['publications'] and not copies() and not lookups
+            assert ('forumtopics', 'backup', None) in calls
+            assert len(telegram(operation='rebuilddestinations')) == (backup_mode == 'missing')
+            authorize.click()
+            advance_until(page, lambda: page.locator('#enrich-write-telegram').is_visible())
+            expect(page.locator('#enrich-write-telegram')).to_have_attribute('href', 'https://t.me/c/22222/35')
+            expect(page.locator('#enrich-progress-backup-text')).to_contain_text('2 de 2')
+            assert [call[0] for call in copies()] == ['rebuildapprove']
+            assert not errors, (calls, errors)
+        finally:
+            browser.close()
+            del TOPICS[34]
 
 
 def scenario_empty_current(playwright):
