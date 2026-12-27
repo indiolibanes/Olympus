@@ -8,7 +8,7 @@ import type { Match, SeriesEntry, Work } from './series-catalog.mjs';
 import { recordStore } from './series-records.mjs';
 import type { RecordStore } from './series-records.mjs';
 
-const pageSize = 48;
+const pageSize = 24;
 const formats: Record<string, string> = { TV: 'TV', TV_SHORT: 'Série curta', MOVIE: 'Filme', SPECIAL: 'Especial',
   OVA: 'OVA', ONA: 'ONA', MUSIC: 'Clipe' };
 // Without these the next letter would fail the same way, so the reading stops.
@@ -91,7 +91,7 @@ function useLibrary() {
           }
         }
         if (!signal.aborted) {
-          setStatus(missed ? plural(missed, 'letra não pôde', 'letras não puderam') + ' ser lida agora. Use Atualizar.' :
+          setStatus(missed ? plural(missed, 'letra não pôde ser lida', 'letras não puderam ser lidas') + ' agora. Use ↻ Atualizar.' :
             source.status === 'partial' ? 'A lista de tópicos está parcial.' : '');
         }
       } catch (error) {
@@ -134,7 +134,7 @@ function useRecords(wanted: SeriesEntry[]) {
     const { signal } = stop.current;
     void (async () => {
       let failures = 0;
-      for (let item = next(); item && !signal.aborted && failures < 5; item = next()) {
+      for (let item = next(); item && !signal.aborted && failures < 4; item = next()) {
         try {
           const result = await records.lookUp(item, signal);
           if (result.retryAfter) {
@@ -175,7 +175,9 @@ function Cover({ item, records }: { item: SeriesEntry; records: RecordStore }) {
   return cover && cover !== broken ?
     <img className="tc-cover" src={cover} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
       onError={() => setBroken(cover)} /> :
-    <span className="tc-cover tc-cover-empty" aria-hidden="true">{item.title.slice(0, 1).toUpperCase()}</span>;
+    <span className="tc-cover tc-cover-empty" aria-hidden="true">
+      <svg viewBox="0 0 24 24" focusable="false"><path d="M3 6h6l2 2h10v11H3z" /></svg>
+    </span>;
 }
 
 function Card({ match, records, onOpen }: { match: Match; records: RecordStore; onOpen: (match: Match) => void }) {
@@ -224,20 +226,19 @@ function Entry({ item, work, records, open, list, onToggle, onMore }: {
   const synopsis = list?.synopsis || records.get(item)?.synopsis;
   return (
     <li className="tc-series-entry">
-      <Cover item={item} records={records} />
-      <div className="tc-series-facts">
-        <span className="tc-series-label">{entryLabel(item, work.entries)}</span>
-        <h3>{item.title}</h3>
-        {facts && <p className="tc-series-note">{facts}</p>}
-        {item.studios.length > 0 && <p className="tc-series-note">{item.studios.join(', ')}</p>}
-        <p>{[plural(item.files, 'arquivo', 'arquivos'), item.size > 0 && cloudFormatSize(item.size),
-          item.fansubs.join(', ')].filter(Boolean).join(' · ')}</p>
-        <div className="tc-row">
-          <button type="button" className="tc-btn" aria-expanded={open} onClick={onToggle}>
-            {open ? 'Fechar' : 'Ver arquivos'}
+      <div className="tc-series-head">
+        <Cover item={item} records={records} />
+        <div className="tc-series-facts">
+          <span className="tc-series-label">{entryLabel(item, work.entries)}</span>
+          <h3>{item.title}</h3>
+          {facts && <p className="tc-series-note">{facts}</p>}
+          {item.studios.length > 0 && <p className="tc-series-note">{item.studios.join(', ')}</p>}
+          <p>{[plural(item.files, 'arquivo', 'arquivos'), item.size > 0 && cloudFormatSize(item.size),
+            item.fansubs.join(', ')].filter(Boolean).join(' · ')}</p>
+          {/* The button covers the cover and the facts, so tapping them opens the entry as on the phone. */}
+          <button type="button" className="tc-series-toggle" aria-expanded={open} onClick={onToggle}>
+            {open ? 'Fechar ▴' : 'Ver arquivos ▾'}
           </button>
-          <a className="tc-btn tc-open-telegram" href={item.link} target="_blank" rel="noopener noreferrer"
-            aria-label={'Abrir no Telegram · ' + item.title}>Abrir no Telegram</a>
         </div>
       </div>
       {open && (
@@ -245,6 +246,8 @@ function Entry({ item, work, records, open, list, onToggle, onMore }: {
           {synopsis && <p>{synopsis}</p>}
           {item.genres.length > 0 && <p className="tc-series-note">{item.genres.join(' · ')}</p>}
           {issues.length > 0 && <p className="tc-series-label">{'A organizar: ' + issues.join(', ')}</p>}
+          <a className="tc-btn tc-primary tc-open-telegram" href={item.link} target="_blank" rel="noopener noreferrer"
+            aria-label={'Abrir no Telegram · ' + item.title}>Abrir no Telegram</a>
           {list && list.items.length > 0 &&
             <ul className="tc-series-files">{list.items.map(file => <FileRow key={file.id} file={file} />)}</ul>}
           {list?.loading && <p className="tc-series-note">Lendo os arquivos…</p>}
@@ -342,7 +345,7 @@ function SeriesLibrary() {
     });
     try {
       const page = await cloud.series({ folder: item.topic, id: item.id, after: after || undefined });
-      if (page.status === 'unavailable') throw new Error('Esta capa mudou no Telegram. Use Atualizar.');
+      if (page.status === 'unavailable') throw new Error('Esta capa mudou no Telegram. Use ↻ Atualizar na lista.');
       setFiles(known => {
         const items = known.get(item.id)?.items ?? [];
         return new Map(known).set(item.id, { loading: false, next: page.next, synopsis: page.series[0]?.synopsis,
@@ -402,11 +405,14 @@ function SeriesLibrary() {
       <form className="tc-toolbar" role="search" onSubmit={event => event.preventDefault()}>
         <label className="tc-series-search">
           <span>Buscar</span>
-          <input type="search" maxLength={80} value={query} placeholder="Série, temporada, estúdio…" autoComplete="off"
+          <input type="search" maxLength={80} value={query} placeholder="Buscar série, temporada, estúdio…" autoComplete="off"
             enterKeyHint="search" onChange={event => { setQuery(event.target.value); setShown(pageSize); }} />
         </label>
-        <button type="button" className="tc-btn" onClick={update} disabled={reading}>Atualizar</button>
       </form>
+      <div className="tc-chips">
+        <button type="button" className="tc-chip" onClick={update} disabled={reading}>↻ Atualizar</button>
+        <a className="tc-chip tc-chip-link" href="/olympus/library">Biblioteca</a>
+      </div>
       {present.length > 1 && (
         <nav className="tc-chips" aria-label="Filtrar por letra">
           {[null, ...present].map(value => (
@@ -426,8 +432,10 @@ function SeriesLibrary() {
       <ul className="tc-series-grid" aria-label="Séries do acervo">
         {visible.map(match => <Card key={match.work.key} match={match} records={records} onOpen={enter} />)}
       </ul>
-      {!reading && !matches.length && works.length > 0 &&
-        <p className="tc-empty">Nada encontrado. Tente outro nome, ou “nome 2 temporada”.</p>}
+      {!reading && !matches.length && (
+        <p className="tc-empty">{works.length ? 'Nada encontrado. Tente outro nome, ou “nome 2 temporada”.' :
+          'Nenhuma série lida ainda. Use ↻ Atualizar.'}</p>
+      )}
       {matches.length > shown &&
         <button type="button" className="tc-btn tc-more" onClick={() => setShown(shown + pageSize)}>Mostrar mais</button>}
     </>

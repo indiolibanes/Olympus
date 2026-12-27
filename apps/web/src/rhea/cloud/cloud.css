@@ -236,30 +236,40 @@
 .tc-series-search { display: grid; flex: 1 1 14rem; gap: .3rem; min-inline-size: 0; }
 .tc-series-search input { min-block-size: 2.75rem; padding: .4rem .9rem; border-radius: .85rem; border: 1px solid var(--color-outline-variant);
   background: var(--color-surface-container); color: var(--color-text-primary); font: inherit; min-inline-size: 0; }
-.tc-toolbar .tc-btn { align-self: end; }
 .tc-series-count { margin: 0; color: var(--color-text-muted); font-size: .9rem; }
 .tc-series-grid, .tc-series-entries, .tc-series-files { list-style: none; margin: 0; padding: 0; display: grid; gap: .8rem; }
-.tc-series-grid { grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 46%), 1fr)); }
+/* As many cards in a row as on the phone: two, three or four with the width. */
+.tc-series-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 32.5em) { .tc-series-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 45em) { .tc-series-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.tc-chip-link { display: inline-flex; align-items: center; text-decoration: none; }
 .tc-series-grid > li { display: grid; min-inline-size: 0; }
 .tc-series-card { display: grid; align-content: start; gap: .35rem; inline-size: 100%; min-inline-size: 0; padding: .6rem; font: inherit; text-align: start;
   color: var(--color-text-primary); background: var(--color-surface-container); border: 1px solid var(--color-outline-variant); border-radius: 1rem;
   cursor: pointer; transition: border-color .18s ease, transform .18s ease; }
 .tc-series-card:hover { border-color: var(--tc-blue); transform: translateY(-2px); }
 .tc-cover { display: block; inline-size: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: .7rem; background: var(--color-surface); }
-.tc-cover-empty { display: grid; place-items: center; border: 1px solid var(--color-outline-variant); color: var(--color-text-muted); font-size: 2.4rem; font-weight: 700; }
+.tc-cover-empty { display: grid; place-items: center; border: 1px solid var(--color-outline-variant); color: var(--color-text-muted); }
+.tc-cover-empty svg { inline-size: 45%; fill: currentColor; }
 .tc-series-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; line-height: 1.3; }
 .tc-series-note { margin: 0; color: var(--color-text-muted); font-size: .85rem; overflow-wrap: anywhere; }
 .tc-series-label { margin: 0; color: var(--color-accent); font-size: .85rem; font-weight: 700; }
 .tc-series-heading { margin: 0; overflow-wrap: anywhere; }
-.tc-series-entry { display: grid; grid-template-columns: clamp(5rem, 24vw, 9rem) minmax(0, 1fr); align-items: start; gap: .8rem 1rem; padding: .8rem;
+.tc-series-entry { display: grid; gap: .8rem; min-inline-size: 0; padding: .8rem;
   border: 1px solid var(--color-outline-variant); border-radius: 1rem; background: var(--color-surface-container); }
 .tc-series-facts { display: grid; justify-items: start; gap: .3rem; min-inline-size: 0; }
 .tc-series-facts :is(h3, p) { margin: 0; overflow-wrap: anywhere; }
-.tc-series-more { grid-column: 1 / -1; display: grid; justify-items: start; gap: .6rem; min-inline-size: 0; }
+.tc-series-head { position: relative; display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); align-items: start; gap: .75rem; }
+.tc-series-head .tc-cover { aspect-ratio: 88 / 124; }
+.tc-series-toggle { min-block-size: 2.75rem; padding: 0; border: 0; background: none; color: var(--color-accent); font: inherit; cursor: pointer; }
+.tc-series-toggle::after { content: ''; position: absolute; inset: 0; border-radius: .7rem; }
+.tc-series-toggle:focus-visible { outline: none; }
+.tc-series-toggle:focus-visible::after { outline: 2px solid var(--tc-blue); outline-offset: 2px; }
+.tc-series-more { display: grid; justify-items: start; gap: .6rem; min-inline-size: 0; }
 .tc-series-more p { margin: 0; max-inline-size: 70ch; }
 .tc-series-files { inline-size: 100%; gap: .4rem; }
 .tc-series-file { display: grid; gap: .15rem; min-block-size: 2.75rem; padding: .55rem .8rem; border-radius: .7rem; text-decoration: none;
   color: var(--color-text-primary); background: var(--color-surface); border: 1px solid transparent; }
 .tc-series-file:hover { border-color: var(--tc-blue); }
-.tc-series-name { overflow-wrap: anywhere; font-size: .9rem; }
+.tc-series-name { overflow-wrap: anywhere; font-size: .85rem; color: var(--color-text-muted); }
 .tc-open-telegram { display: inline-flex; align-items: center; }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { cloudFormatSize } from '../src/rhea/cloud/contract.mjs';
 import { entryIssues, entryLabel, exactCandidate, groupWorks, letterOf, searchTitle, searchWorks } from '../src/rhea/cloud/series-catalog.mjs';
 
 const entry = (id, title, more = {}) => ({ id, title, work: title.toLowerCase().replace(/\s.*/u, ''), workTitle: title,
@@ -46,4 +47,9 @@ test('a title with a year is asked without it, and the year chooses the answer',
 
 test('a topic names its letter', () => {
   assert.deepEqual(['Letter O [NEW]', 'Numbers 0-9', 'Letter β', 'Extras'].map(letterOf), ['O', '0–9', 'B', 'Extras']);
+});
+
+// The same cases as the Android SeriesCatalogTest, so both screens write sizes alike.
+test('sizes are written as on the phone', () => {
+  assert.deepEqual([512, 4096, 1572864, 734003200].map(cloudFormatSize), ['512 B', '4,0 KB', '1,5 MB', '700 MB']);
 });

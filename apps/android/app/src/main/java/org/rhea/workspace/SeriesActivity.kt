@@ -5,7 +5,6 @@ import android.os.Bundle
 import android.text.Editable
 import android.text.TextUtils
 import android.text.TextWatcher
-import android.text.format.Formatter
 import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
@@ -34,6 +33,7 @@ class SeriesActivity : ModuleScreen() {
     private var open: Match? = null
     private var expanded = mutableSetOf<Long>()
     private val files = HashMap<Long, MutableList<SeriesFile>>()
+    private val synopses = HashMap<Long, String>()
     private val loading = HashSet<Long>()
     private val nextFiles = HashMap<Long, Int>()
     private var listScroll = 0
@@ -101,6 +101,7 @@ class SeriesActivity : ModuleScreen() {
             failure = error
         }
         files.clear()
+        synopses.clear()
         nextFiles.clear()
         regroupNow()
         if (open == null) {
@@ -237,8 +238,12 @@ class SeriesActivity : ModuleScreen() {
         count.text = if (works.isEmpty()) "" else
             plural(matches.size, "série", "séries") + " · " + plural(entries, "temporada ou edição", "temporadas e edições") +
             (letter?.let { " · letra $it" } ?: "")
+        val shelf = letter?.let { wanted -> works.flatMap { it.entries }.firstOrNull { letters[it.topic] == wanted } }
+        if (shelf != null) {
+            listing.alphaAdd(alphaButton("Ver tópico no Telegram") { openInTelegram(SeriesCatalog.topicLink(shelf)) }, 10, -2)
+        }
         if (matches.isEmpty()) {
-            if (!busy) listing.alphaAdd(alphaText(if (works.isEmpty()) "Nenhuma série lida ainda. Toque em ↻ Atualizar."
+            if (!busy) listing.alphaAdd(alphaText(if (works.isEmpty()) "Nenhuma série lida ainda. Use ↻ Atualizar."
                 else "Nada encontrado. Tente outro nome, ou “nome 2 temporada”.", 14, alphaSkin().muted), 12)
             return
         }
@@ -374,7 +379,7 @@ class SeriesActivity : ModuleScreen() {
                 alphaAdd(alphaText(it.joinToString(", "), 12, alphaSkin().muted), 2)
             }
             alphaAdd(alphaText(listOfNotNull(plural(item.files, "arquivo", "arquivos"),
-                Formatter.formatShortFileSize(this@SeriesActivity, item.size).takeIf { item.size > 0 },
+                SeriesCatalog.formatSize(item.size).takeIf { item.size > 0 },
                 item.fansubs.takeIf { it.isNotEmpty() }?.joinToString(", ")).joinToString(" · "), 12), 4)
             alphaAdd(alphaText(if (item.id in expanded) "Fechar ▴" else "Ver arquivos ▾", 12, alphaSkin().accent), 6)
         }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -382,7 +387,7 @@ class SeriesActivity : ModuleScreen() {
         if (item.id !in expanded) return panel
 
         val info = store.info(item.infoKey)
-        info?.synopsis?.takeIf { it.isNotEmpty() }?.let { panel.alphaAdd(alphaText(it, 13), 12) }
+        (synopses[item.id] ?: info?.synopsis)?.takeIf { it.isNotEmpty() }?.let { panel.alphaAdd(alphaText(it, 13), 12) }
         item.genres.takeIf { it.isNotEmpty() }?.let {
             panel.alphaAdd(alphaText(it.joinToString(" · "), 12, alphaSkin().muted), 8)
         }
@@ -416,7 +421,7 @@ class SeriesActivity : ModuleScreen() {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.MIDDLE
         })
-        addView(alphaText(listOfNotNull(Formatter.formatShortFileSize(this@SeriesActivity, file.size),
+        addView(alphaText(listOfNotNull(SeriesCatalog.formatSize(file.size),
             file.fansub.takeIf { it.isNotEmpty() }).joinToString(" · "), 11, alphaSkin().muted))
     }
 
@@ -430,8 +435,10 @@ class SeriesActivity : ModuleScreen() {
             try {
                 val answer = api.seriesFiles(item.topic, id, after)
                 if (answer.optString("status") == "unavailable") {
-                    throw IOException("Esta capa mudou no Telegram. Toque em ↻ Atualizar na lista.")
+                    throw IOException("Esta capa mudou no Telegram. Use ↻ Atualizar na lista.")
                 }
+                answer.objects("series").firstOrNull()?.optString("synopsis")?.takeIf { it.isNotEmpty() }
+                    ?.let { synopses[id] = it }
                 val list = files.getOrPut(id) { mutableListOf() }
                 list.addAll(answer.objects("files").map(::seriesFileFrom).filter { file -> list.none { it.id == file.id } })
                 if (answer.isNull("next")) nextFiles.remove(id) else nextFiles[id] = answer.getInt("next")
