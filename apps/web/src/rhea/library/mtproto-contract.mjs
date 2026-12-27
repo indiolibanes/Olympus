@@ -15,6 +15,7 @@ const routes = { status: 'GET', start: 'POST', code: 'POST', password: 'POST', c
   rebuildtopicclearpreview: 'POST', rebuildtopicclear: 'POST',
   rebuildaudit: 'POST', rebuildinspect: 'POST', rebuildpromote: 'POST',
   rebuildcheck: 'POST', rebuildcheckstatus: 'GET', rebuildcheckcancel: 'POST',
+  rebuildcheckapprove: 'POST', rebuildcheckretry: 'POST',
   rebuildqueue: 'GET', rebuildcancel: 'POST', rebuildsuspend: 'POST', rebuildresume: 'POST' };
 const statusCodes = {
   unconfigured: 200, disconnected: 200, code: 200, password: 200, connected: 200, inventory: 200,
@@ -47,11 +48,15 @@ export const isRebuildMaintenance = operation =>
   ['rebuilddestinations', 'rebuildcleanuppreview', 'rebuildcleanup', 'rebuildtopicclearpreview', 'rebuildtopicclear',
     'rebuildpromote'].includes(operation);
 
-export const isRebuildCheck = operation => ['rebuildcheck', 'rebuildcheckstatus', 'rebuildcheckcancel'].includes(operation);
+// These name the run the screen showed, so a yes never reaches another plan.
+export const isRebuildCheckStep = operation =>
+  ['rebuildcheckcancel', 'rebuildcheckapprove', 'rebuildcheckretry'].includes(operation);
+export const isRebuildCheck = operation =>
+  ['rebuildcheck', 'rebuildcheckstatus'].includes(operation) || isRebuildCheckStep(operation);
 
 export function acceptsInput(operation) {
   return isRebuildMaintenance(operation) || isForumOperation(operation) || isOrganizationOperation(operation) ||
-    ['rebuildinspect', 'rebuildsuspend', 'rebuildcheck', 'rebuildcheckcancel', 'code', 'password', 'stagecopy', 'mirrorapprove', 'rebuildcancel', 'rebuildresume', 'catalogcaptions'].includes(operation);
+    ['rebuildinspect', 'rebuildsuspend', 'rebuildcheck', 'rebuildcheckcancel', 'rebuildcheckapprove', 'rebuildcheckretry', 'code', 'password', 'stagecopy', 'mirrorapprove', 'rebuildcancel', 'rebuildresume', 'catalogcaptions'].includes(operation);
 }
 
 const approvalToken = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
@@ -59,7 +64,7 @@ const approvalToken = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$
 const jobToken = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 
 export function inputFor(operation, value) {
-  if (operation === 'rebuildcheckcancel') {
+  if (isRebuildCheckStep(operation)) {
     return value?.confirm === true && jobToken(value.run) && Object.keys(value).length === 2 ?
       { run: value.run, confirm: true } : null;
   }
@@ -193,17 +198,33 @@ export function mtprotoResult(state, extra = {}, operation) {
       rebuildcheckstatus: ['rebuild_check_idle', 'rebuild_check_status'],
       rebuildcheck: ['rebuild_check', 'rebuild_check_conflict', 'rebuild_check_cancelled'],
       rebuildcheckcancel: ['rebuild_check_cancelled', 'rebuild_check_cancel_conflict'],
+      rebuildcheckapprove: ['rebuild_check', 'rebuild_check_conflict'],
+      rebuildcheckretry: ['rebuild_check', 'rebuild_check_conflict'],
     }[operation];
     if (!allowed?.includes?.(state)) return mtprotoResult('unavailable');
-    if (state !== 'rebuild_check_idle' && state !== 'rebuild_check_cancel_conflict') {
-      const { id, run, letter, phase, retryAt, reason } = extra.check ?? {};
+    // A conflict after the reader forgot its check carries nothing to describe.
+    if (state !== 'rebuild_check_idle' && state !== 'rebuild_check_cancel_conflict' &&
+        !(state === 'rebuild_check_conflict' && !extra.check)) {
+      const { id, run, letter, phase, retryAt, reason, topics, clearable, total, detached, authorized } = extra.check ?? {};
       if (!jobToken(id) || (run !== undefined && !jobToken(run)) || !forumLetter(letter) ||
           !['queued', 'checking', 'waiting', 'ready', 'blocked', 'cancelled'].includes(phase) ||
           (state === 'rebuild_check_cancelled' && (phase !== 'cancelled' || !run)) ||
           (phase === 'waiting' && (!Number.isSafeInteger(retryAt) || retryAt < 1))) return mtprotoResult('unavailable');
       const issue = phase === 'blocked' ? mirrorIssue(reason) : undefined;
+      const count = value => Number.isSafeInteger(value) && value >= 0 && value <= rebuildPublicationLimit;
+      if (topics !== undefined && !(Array.isArray(topics) && topics.length <= 2 && topics.every(topic =>
+        ['main', 'backup'].includes(topic?.group) && typeof topic.title === 'string' && topic.title.length <= 128 &&
+        forumId(topic.topicId) && /^\d{1,20}$/.test(topic.channelId) && count(topic.total) && count(topic.files) &&
+        count(topic.missing)))) return mtprotoResult('unavailable');
       body.check = { id, ...(run && { run }), letter, phase, ...(phase === 'waiting' && { retryAt }),
-        ...(issue && { reason: { side: issue.side, code: issue.code } }) };
+        ...(issue && { reason: { side: issue.side, code: issue.code, ...(issue.detail === 'archived_rebuild' &&
+          { detail: issue.detail }) } }),
+        ...(topics && { topics: topics.map(({ group, title, topicId, channelId, total, files, missing, examples }) => ({
+          group, title, topicId, channelId, total, files, missing,
+          ...(Array.isArray(examples) && { examples: examples.slice(0, 5).map(name => String(name).slice(0, 120)) }),
+        })) }),
+        ...(clearable === true && { clearable }), ...(authorized === true && { authorized }),
+        ...(count(total) && total > 0 && { total }), ...(count(detached) && detached > 0 && { detached }) };
     }
   }
   if (state.startsWith('rebuild_inspect')) {

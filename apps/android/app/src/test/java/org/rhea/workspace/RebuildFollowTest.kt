@@ -2,6 +2,7 @@ package org.rhea.workspace
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -43,5 +44,37 @@ class RebuildFollowTest {
     @Test fun cancelsOnlyARunningCheck() {
         assertTrue(RebuildCheck("K", "checking", job).canCancel)
         assertFalse(RebuildCheck("K", "ready", job).canCancel)
+    }
+
+    private val occupied = RebuildCheck("O", "blocked", job, reason = RebuildIssue("destination_not_empty", "destination"),
+        topics = listOf(RebuildTopic("backup", "Letter O", total = 5, files = 4)), clearable = true)
+
+    @Test fun asksOnlyForAuthorizationWhenEveryFileHasACopy() {
+        val step = checkStep(occupied, copyPending = false, now = 0)
+        assertEquals(CheckAction.AUTHORIZE, step.primary)
+        assertEquals(2, step.step)
+        assertEquals("Letter O · backup", occupied.topics!!.single().name)
+        assertEquals("4 arquivos, todos com cópia no grupo titular", occupied.topics!!.single().summary)
+        assertNull(checkStep(occupied, copyPending = true, now = 0).primary)
+    }
+
+    @Test fun neverOffersToRewriteOverAFileWithoutACopy() {
+        val unsafe = occupied.copy(clearable = false,
+            topics = listOf(RebuildTopic("backup", "Letter O", total = 5, files = 4, missing = 1)))
+        val step = checkStep(unsafe, copyPending = false, now = 0)
+        assertNull(step.primary)
+        assertEquals("Há arquivos sem cópia", step.headline)
+    }
+
+    @Test fun readsAnOlderOutcomeAgainBeforeAskingAnything() {
+        val step = checkStep(occupied.copy(topics = null, clearable = false), copyPending = false, now = 0)
+        assertEquals(CheckAction.RETRY, step.primary)
+    }
+
+    @Test fun saysAnAuthorizedRewriteIsUnderWay() {
+        val step = checkStep(RebuildCheck("O", "checking", job, authorized = true), copyPending = false, now = 0)
+        assertEquals(3, step.step)
+        assertNull(step.primary)
+        assertEquals(CheckAction.CANCEL, step.secondary)
     }
 }

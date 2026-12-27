@@ -9,7 +9,7 @@ import { readInventory } from './inventory.mjs';
 import { forumReader, topicEmptiness } from './forum.mjs';
 import { editCatalogCaptions, isOrganizedTopic } from './catalog-captions.mjs';
 import { openMirror } from './mirror-messages.mjs';
-import { libraryTopic } from './topic-clear.mjs';
+import { libraryTopic, rewriteTargets } from './topic-clear.mjs';
 import { cloudSession } from './cloud.mjs';
 import { cloudCatalog } from './cloud-catalog.mjs';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -278,6 +278,11 @@ export function telegramClient(config, makeClient = (session, options) =>
             if (!config.forum || !config.backupForum || !await isOwner()) return { blocked: 'unavailable' };
             return libraryTopic({ invoke, privateChat, peerFor: channel => new Api.InputPeerChannel({ channelId: channel.id,
               accessHash: channel.accessHash }), forum: config.forum, backupForum: config.backupForum, topicId, rebuiltFor });
+          },
+          async rewriteTargets(selection) {
+            if (!config.forum || !await isOwner()) return { blocked: 'unavailable' };
+            return rewriteTargets({ invoke, privateChat, peerFor: channel => new Api.InputPeerChannel({ channelId: channel.id,
+              accessHash: channel.accessHash }), forum: config.forum, backupForum: config.backupForum, selection });
           },
           async ensureLetterDestination({ letter, target, repairOfTopicId }) {
             const backup = target === 'backup';
