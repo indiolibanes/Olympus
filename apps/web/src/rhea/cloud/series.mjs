@@ -141,7 +141,7 @@ function leadingGroups(release, known) {
 }
 
 // Where the release details start in a name that lost its brackets.
-const technical = /\s(?:BD|BDRip|BluRay|WEBRip|DVDRip|FULLHD|\d{3,4}p|\d{3,4}x\d{3,4}\S*|x26[45]|HEVC)(?=\s|$).*$/iu;
+const technical = /\s(?:BD|BDRip|BluRay|WEBRip|DVDRip|FULLHD|\d{3,4}p|\d{3,4}x\d*\S*|x26[45]|HEVC)(?=\s|$).*$/iu;
 // "… 01 The Chosen …": a zero-padded number inside the name is the episode, followed by its own title.
 const paddedEpisode = /\s0(\d)(?:v\d)?(?=\s|$)/u;
 
@@ -155,12 +155,13 @@ function fileEntry(message, known) {
   let text = bare(stripped).replace(technical, '');
   const padded = paddedEpisode.exec(text);
   if (padded) text = text.slice(0, padded.index).replace(/(?:\s(?:Epis[óo]dio|Episode|EP?)|[\s\-–:])+$/iu, '');
-  const episode = parsed.episode ?? (padded ? Number(padded[1]) : undefined);
+  const named = episodeOf(text);
+  const episode = parsed.episode ?? (padded ? Number(padded[1]) : named.episode);
   // Only a whole video is a safe duplicate: the parts of a split archive can share a name and a size.
   const copy = message.size > 0 && /\.(?:mkv|mp4|avi|webm|m4v|mov|ts)$/iu.test(message.name) ?
     compactName(release) + '|' + message.size : undefined;
   return { id: message.id, name: release, size: message.size, ...(fansub && { fansub }),
-    title: episodeOf(text).title, corrected: release !== message.name.replace(media, ''), copy,
+    title: named.title, corrected: release !== message.name.replace(media, ''), copy,
     ...(episode !== undefined && { episode }), ...(parsed.season !== undefined && { season: parsed.season }),
     ...(parsed.part !== undefined && { part: parsed.part }) };
 }
@@ -178,7 +179,10 @@ function belongs(target, file) {
   if (title.length < 3 || !/\p{L}/u.test(file.title)) return true;
   const whole = foldName(file.name);
   const own = words(file.title);
+  // An extra of the work ("… 23 OVA …") is posted with it under a name that only shares its beginning.
+  const extra = /(?<![\p{L}\p{N}])(?:OVA|OAD|Specials?|Especial|NCOP|NCED)(?![\p{L}\p{N}])/iu.test(file.name.replace(/_/gu, ' '));
   return coverNames(target).some(name => {
+    if (extra && foldName(firstWord(name)) === foldName(firstWord(file.title))) return true;
     const keys = [foldName(name), foldName(seasonOf(name).base)];
     return keys.some(key => key.length < 3 || whole.includes(key.slice(0, 12)) || key.startsWith(title)) ||
       [...words(name)].filter(word => own.has(word)).length >= 2;

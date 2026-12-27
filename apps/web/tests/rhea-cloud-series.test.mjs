@@ -200,3 +200,12 @@ test('a file of another work leaves the cover above it, and the parts of an arch
   // A cover none of whose files match keeps them, and their title is another name of it.
   assert.deepEqual(seriesSummary(series.find(item => item.id === 8)).aliases, ['Lantern Road']);
 });
+
+test('an extra stays with the work it was posted with, and a cut resolution does not split a title', () => {
+  const extras = buildSeries([{ id: 1, kind: 'cover', caption: 'Borealis: After Story' },
+    upload(2, '[ExampleSubs] Borealis After Story - 01.mkv'), upload(3, '[ExampleSubs] Borealis - 23 OVA.mkv')]);
+  assert.deepEqual(extras.map(item => item.files.length), [2]);
+  const [, apart] = buildSeries([{ id: 1, kind: 'cover', caption: 'Borealis Tide' },
+    upload(2, '[ExampleSubs] Borealis Tide - 01.mkv'), upload(3, 'EALantern_Keepers_21_Final_1920x.mkv')]);
+  assert.deepEqual([apart.title, apart.files[0].episode], ['Lantern Keepers', 21]);
+});
