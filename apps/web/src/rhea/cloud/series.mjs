@@ -275,7 +275,8 @@ function adoptExtrasAbove(blocks, under) {
       const entry = under[index];
       if (entry.position >= position) continue;
       if (entry.position !== position - 1 || !extraWords.test(entry.file.name.replace(/_/gu, ' ')) ||
-          foldName(firstWord(entry.file.title)) !== first) break;
+          // A second release group without brackets can stay in front of the title, so any word may match.
+          !entry.file.name.split(/[^\p{L}\p{N}]+/u).some(word => foldName(word) === first)) break;
       position = entry.position;
       total += entry.file.size ?? 0;
       run.push(entry.file);
