@@ -41,3 +41,12 @@ test('a long title word with the letter of the tab, carried by every file, keeps
   assert.deepEqual(result.excludeIds, []);
   assert.equal(result.checks.outOfLetter, 0);
 });
+
+test('a size written without decimals allows its own rounding, but no more than 5%', () => {
+  const files = gigabytes => [cover('Ookami', '15GB'), document('[Alpha] Red Fox - 01 [BD].mkv', gigabytes / 2),
+    document('[Alpha] Red Fox - 02 [BD].mkv', gigabytes / 2)];
+  next = 0;
+  assert.deepEqual(groups(plan('O', files(14.685))), [['Ookami', 2]]);
+  next = 0;
+  assert.deepEqual(groups(plan('O', files(13.5))), [['Ookami', 0]]);
+});
