@@ -89,7 +89,8 @@ export const entryIssues = item => [
   !item.cover && 'sem capa',
   item.cover && !item.malId && 'sem ficha do MAL',
   item.files === 0 && 'capa sem arquivos',
-  item.unordered && 'arquivos fora de ordem',
+  item.unordered && 'arquivos fora de ordem no Telegram',
+  item.duplicates?.length && 'capa repetida',
 ].filter(Boolean);
 
 const seasonForms = [

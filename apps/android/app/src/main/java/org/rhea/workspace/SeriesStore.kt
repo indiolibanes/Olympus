@@ -42,6 +42,7 @@ internal fun seriesFrom(topic: Long, value: JSONObject) = Series(
     aliases = value.strings("aliases"), fansubs = value.strings("fansubs"), files = value.optInt("files"),
     size = value.optLong("size"), cover = value.optBoolean("cover"), unordered = value.optBoolean("unordered"),
     sheetTitle = value.textOrNull("sheetTitle"),
+    duplicates = value.optJSONArray("duplicates")?.let { list -> List(list.length()) { list.getLong(it) } } ?: emptyList(),
 )
 
 internal fun seriesFileFrom(value: JSONObject) = SeriesFile(value.getLong("id"), value.getString("name"),

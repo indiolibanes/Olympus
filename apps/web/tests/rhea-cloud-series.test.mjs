@@ -221,3 +221,73 @@ test('a group is written as it writes its own name', () => {
     upload(2, '[KiyoteruFansub]Borealis_Tide_01[BD-1080].mp4')]);
   assert.equal(work.files[0].fansub, 'Kiyoteru Fansub');
 });
+
+const files = (from, names, size = 100) => names.map((name, index) => ({ id: from + index, kind: 'file', name, caption: '', size: size + from + index }));
+const shown = series => series.map(item => [item.title, item.files.map(file => file.id)]);
+const published = (id, title, mal, extra) => ({ id, kind: 'cover', caption: cover(title, mal, extra) });
+
+test('a file that carries another cover\'s whole name goes to it, wherever that cover was posted', () => {
+  // Two covers posted above each other's episodes, and a season posted before its own cover.
+  const series = buildSeries([
+    published(1, 'Aurora: Late Story', 2), ...files(2, ['Aurora - 01.mkv', 'Aurora - 02.mkv']),
+    published(4, 'Aurora', 1), ...files(5, ['Aurora Late Story - 01.mkv', 'Aurora Late Story - 02.mkv']),
+    published(7, 'Borealis', 3), ...files(8, ['Borealis - 01.mkv', 'Borealis 2nd Season - 01.mkv']),
+    published(10, 'Borealis 2nd Season', 4),
+  ]);
+  assert.deepEqual(shown(series), [['Aurora: Late Story', [5, 6]], ['Aurora', [2, 3]], ['Borealis', [8]], ['Borealis 2nd Season', [9]]]);
+  assert.ok(series.every(item => !item.unordered && !item.duplicates.length));
+});
+
+test('a later season keeps the files that only repeat the name of the first', () => {
+  const series = buildSeries([
+    published(1, 'Aurora', 1), published(2, 'Aurora 2nd Season', 2), ...files(3, ['Aurora - 13.mkv', 'Aurora - 14.mkv']),
+  ]);
+  assert.deepEqual(shown(series), [['Aurora', []], ['Aurora 2nd Season', [3, 4]]]);
+});
+
+test('a film goes to the film cover, and the cover repeated without a sheet is only marked', () => {
+  const series = buildSeries([
+    published(1, 'Aurora Man', 1), ...files(2, ['Aurora Man - 01.mkv', 'Aurora Man - 02.mkv']),
+    ...files(4, ['Kyoshiro_Aurora_Man_Filme_1_Reze_Hen_WEB_DL_Dual_audio_1080p_1.mkv']),
+    { id: 5, kind: 'cover', caption: 'Aurora Man: Reze-hen [2.2GB]' },
+    published(6, 'Aurora Man Movie: Reze-hen', 2, { format: 'MOVIE' }), ...files(7, ['Aurora Man The Movie Reze Arc.mkv']),
+  ]);
+  assert.deepEqual(shown(series), [['Aurora Man', [2, 3]], ['Aurora Man Movie: Reze-hen', [7, 4]]]);
+  assert.deepEqual(series.map(item => [item.id, item.duplicates, item.unordered]), [[1, [], false], [6, [5], false]]);
+  assert.deepEqual(seriesSummary(series[1]).duplicates, [5]);
+  assert.equal(seriesSummary(series[0]).duplicates, undefined);
+  assert.equal(series[1].files[1].fansub, 'Kyoshiro');
+});
+
+test('a placeholder cover with no files of its own is a repeated cover; a work of another sheet is not', () => {
+  const series = buildSeries([
+    published(1, 'Aurora 2nd Season', 1), ...files(2, ['Aurora 2nd Season - 01.mkv']),
+    published(3, 'Aurora 2nd Season', 1), published(4, 'Borealis', 2), ...files(5, ['Borealis - 01.mkv']),
+    published(6, 'Borealis 1st Season', 3), published(7, 'Cassini Movie', 4),
+  ]);
+  assert.deepEqual(series.map(item => [item.id, item.duplicates]), [[1, [3]], [4, []], [6, []], [7, []]]);
+});
+
+test('a film cover beside its series is not a repeat only because its files are missing', () => {
+  const series = buildSeries([
+    published(1, 'Aurora', 1), ...files(2, ['Aurora - 01.mkv']), published(3, 'Aurora Movie', 2),
+    published(4, 'Borealis', 3), ...files(5, ['Borealis - 01.mkv']), { id: 6, kind: 'cover', caption: 'Borealis Movie [1,20 GiB]' },
+  ]);
+  assert.deepEqual(series.flatMap(item => item.duplicates ?? []), []);
+});
+
+test('a cover published after its only file is found by its long name', () => {
+  const series = buildSeries([
+    published(1, 'Borealis', 1), ...files(2, ['Borealis - 01.mkv', 'ESPECIALAurora_The_Origination_Private_Place_TEST.mkv']),
+    published(4, 'Aurora the Origination: Private Place', 2),
+  ]);
+  assert.deepEqual(shown(series), [['Borealis', [2]], ['Aurora the Origination: Private Place', [3]]]);
+});
+
+test('only an episode behind another of the same release is out of order', () => {
+  const unordered = names => buildSeries([published(1, 'Aurora', 1), ...files(2, names)])[0].unordered;
+  assert.equal(unordered(['Aurora - 02.mkv', 'Aurora - 01.mkv']), true);
+  assert.equal(unordered(['Aurora - 13.mkv', 'Aurora OVA - 01.mkv']), false);
+  assert.equal(unordered(['Aurora - 13.mkv', 'Aurora 2nd - 01.mkv']), false);
+  assert.equal(unordered(['Aurora - 13.mkv', 'Aurora Especial - 01.mkv']), false);
+});

@@ -611,7 +611,7 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
       return { state: 'disconnected' };
     }
     // Status and approval bookkeeping never touch Telegram; a batch needs reads and writes; everything else reads.
-    const batch = (isRebuildMaintenance(operation) && !['rebuildcleanuppreview', 'rebuildtopicclearpreview'].includes(operation)) || operation === 'catalogcaptions' || operation === 'rebuildnext' || operation === 'organizenext' || operation === 'mirrornext';
+    const batch = (isRebuildMaintenance(operation) && !['rebuildcleanuppreview', 'rebuildtopicclearpreview'].includes(operation)) || operation === 'catalogcaptions' || operation === 'covercleanup' || operation === 'rebuildnext' || operation === 'organizenext' || operation === 'mirrornext';
     const held = operation === 'rebuildstatus' || operation === 'organizestatus' || operation === 'mirrorstatus' ? 0 :
       batch ? waitFor('read', 'write') : waitFor('read');
     if (held > now()) return { state: 'rate_limited', retryAt: held, retryAfter: Math.ceil((held - now()) / 1000) };
@@ -691,6 +691,12 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
       if (!saved) return { state: 'disconnected' };
       if (!config.forum) return { state: 'forum_disabled' };
       return withClient(saved, client => client.catalogCaptions(input));
+    }
+    // Repeated covers of an organized letter; the reader reads the topic again before deleting any.
+    if (operation === 'covercleanup') {
+      if (!saved) return { state: 'disconnected' };
+      if (!config.forum) return { state: 'forum_disabled' };
+      return withClient(saved, client => client.coverCleanup(input));
     }
     if (operation === 'forumaccess') {
       if (!saved) return { state: 'not_allowed' };

@@ -232,6 +232,7 @@ function seriesRow(value) {
     workTitle: heading(value.workTitle) || title, studios: names(value.studios, 8), genres: names(value.genres, 8),
     aliases: names(value.aliases, 6), fansubs: names(value.fansubs, 8), files: count(value.files, 100_000) ?? 0,
     size: long(value.size) ?? 0, cover: value.cover === true, unordered: value.unordered === true,
+    ...(Array.isArray(value.duplicates) && { duplicates: value.duplicates.filter(cloudId).slice(0, 8) }),
     ...optional({ sheetTitle: heading(value.sheetTitle), malId: count(value.malId, 999_999_999) || undefined,
       format: ['TV', 'TV_SHORT', 'MOVIE', 'SPECIAL', 'OVA', 'ONA', 'MUSIC'].includes(value.format) ? value.format : undefined,
       year: count(value.year, 2999) || undefined, episodes: count(value.episodes, 99_999) || undefined,

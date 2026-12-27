@@ -40,13 +40,14 @@ export async function mtprotoPage({ request, data, env }, fetcher = fetch) {
   const suspend = operation === 'rebuildsuspend';
   const inspect = operation === 'rebuildinspect';
   const captions = operation === 'catalogcaptions';
+  const covers = operation === 'covercleanup';
   const maintenance = isRebuildMaintenance(operation);
-  if (staging || forum || mirror || organize || check || queue || cancel || resume || suspend || inspect || captions || maintenance) {
+  if (staging || forum || mirror || organize || check || queue || cancel || resume || suspend || inspect || captions || covers || maintenance) {
     const origin = request.headers.get('Origin');
     const sameOrigin = origin === url.origin ||
       ((!origin || origin === 'null') && request.headers.get('Sec-Fetch-Site') === 'same-origin');
     if (!sameOrigin) return mtprotoResult('not_allowed');
-    if ((operation === 'stagecopy' || forum || organize || checkStep || cancel || resume || suspend || inspect || captions || maintenance || operation === 'mirrorapprove') && !/^application\/json(?:[; ]|$)/i.test(request.headers.get('Content-Type') ?? '')) {
+    if ((operation === 'stagecopy' || forum || organize || checkStep || cancel || resume || suspend || inspect || captions || covers || maintenance || operation === 'mirrorapprove') && !/^application\/json(?:[; ]|$)/i.test(request.headers.get('Content-Type') ?? '')) {
       return mtprotoResult('invalid_request');
     }
   }
@@ -100,6 +101,7 @@ export async function mtprotoPage({ request, data, env }, fetcher = fetch) {
         payload.results.length !== input.posts.length || payload.results.some((row, index) => row?.id !== input.posts[index].id))) {
       return mtprotoResult('unavailable');
     }
+    if (typeof payload?.state === 'string' && payload.state.startsWith('covers_') && !covers) return mtprotoResult('unavailable');
     const safe = mtprotoResult(payload?.state, payload ?? {}, operation);
     return safe.status === result.status ? safe : mtprotoResult('unavailable');
   } catch {
