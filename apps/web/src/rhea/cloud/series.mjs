@@ -251,6 +251,43 @@ function knownGroups(messages) {
   return [...found].filter(name => name.length >= 2);
 }
 
+// The size a cover announces for its run, in either decimal or binary units, as [bytes, slack] pairs.
+function declaredSizes(caption) {
+  const match = /\[\s*(\d+(?:[.,]\d+)?)\s*([KMGT])i?B\s*\]/iu.exec(String(caption ?? '').split(/\r?\n/u, 1)[0]);
+  if (!match) return [];
+  const amount = Number(match[1].replace(',', '.'));
+  const power = 'KMGT'.indexOf(match[2].toUpperCase()) + 1;
+  return [1000, 1024].map(base => [amount * base ** power, amount * base ** power * 0.01]);
+}
+
+// A cover of extras posted below its own files: it takes the extras directly above it when together they are
+// the size it announces. Without that exact match the cover stays empty.
+function adoptExtrasAbove(blocks, under) {
+  for (const item of blocks) {
+    if (item.files.length || item.covers?.length !== 1) continue;
+    const sizes = declaredSizes(item.caption);
+    const first = foldName(firstWord(item.title));
+    if (!sizes.length || !first) continue;
+    let position = item.covers[0].position;
+    let total = 0;
+    const run = [];
+    for (let index = under.length - 1; index >= 0; index -= 1) {
+      const entry = under[index];
+      if (entry.position >= position) continue;
+      if (entry.position !== position - 1 || !extraWords.test(entry.file.name.replace(/_/gu, ' ')) ||
+          foldName(firstWord(entry.file.title)) !== first) break;
+      position = entry.position;
+      total += entry.file.size ?? 0;
+      run.push(entry.file);
+      if (sizes.some(([bytes, slack]) => Math.abs(total - bytes) <= slack)) {
+        for (const other of blocks) other.files = other.files.filter(file => !run.includes(file));
+        item.files.push(...run);
+        break;
+      }
+    }
+  }
+}
+
 // `messages` are `{ id, kind: 'cover' | 'file', caption, name, size }` of one topic. A file belongs to the cover
 // above it unless it names another work: it is then filed with that work's cover, or listed on its own.
 export function buildSeries(messages) {
@@ -274,7 +311,7 @@ export function buildSeries(messages) {
     }
     if (message.kind === 'file') {
       if (above) above.files += 1;
-      under.push({ file: fileEntry(message, known), cover: current });
+      under.push({ file: fileEntry(message, known), cover: current, position });
     }
   }
   // Which block each file sat under must survive a merge of repeated covers.
@@ -331,6 +368,7 @@ export function buildSeries(messages) {
     if (file.copy && target.files.some(other => other.copy === file.copy)) continue;
     target.files.push(file);
   }
+  adoptExtrasAbove(blocks, under);
   blocks.sort((a, b) => a.id - b.id);
 
   for (const item of blocks) {
