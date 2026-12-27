@@ -7,7 +7,7 @@ export const overviewLimit = 2 * 1024 * 1024;
 export const inventoryLimit = 500;
 const routes = { status: 'GET', start: 'POST', code: 'POST', password: 'POST', cancel: 'POST',
   inventory: 'POST', disconnect: 'POST', stagepreview: 'POST', stagecopy: 'POST',
-  forumtopics: 'POST', forumpage: 'POST', catalogcaptions: 'POST',
+  forumtopics: 'POST', forumpage: 'POST', catalogcaptions: 'POST', covercleanup: 'POST',
   mirrorstatus: 'POST', mirrorpreview: 'POST', mirrorapprove: 'POST', mirrornext: 'POST',
   organizepreview: 'POST', organizeapprove: 'POST', organizenext: 'POST', organizestatus: 'POST',
   rebuildpreview: 'POST', rebuildapprove: 'POST', rebuildnext: 'POST', rebuildstatus: 'POST',
@@ -24,6 +24,7 @@ const statusCodes = {
   revoke_in_telegram: 409, stale_inventory: 409, busy: 409, rate_limited: 429, unavailable: 503,
   stage_preview: 200, stage_done: 200, stage_disabled: 409, stage_ineligible: 409, stage_changed: 409, stage_recovery: 409,
   catalog_captions: 200,
+  covers_removed: 200, covers_changed: 409,
   forum_topics: 200, forum_page: 200, forum_disabled: 409, forum_unavailable: 409,
   forum_changed: 409, forum_cursor_invalid: 400, forum_general: 409,
   mirror_disabled: 409, mirror_ineligible: 409, mirror_changed: 409, mirror_recovery: 409,
@@ -56,7 +57,7 @@ export const isRebuildCheck = operation =>
 
 export function acceptsInput(operation) {
   return isRebuildMaintenance(operation) || isForumOperation(operation) || isOrganizationOperation(operation) ||
-    ['rebuildinspect', 'rebuildsuspend', 'rebuildcheck', 'rebuildcheckcancel', 'rebuildcheckapprove', 'rebuildcheckretry', 'code', 'password', 'stagecopy', 'mirrorapprove', 'rebuildcancel', 'rebuildresume', 'catalogcaptions'].includes(operation);
+    ['rebuildinspect', 'rebuildsuspend', 'rebuildcheck', 'rebuildcheckcancel', 'rebuildcheckapprove', 'rebuildcheckretry', 'code', 'password', 'stagecopy', 'mirrorapprove', 'rebuildcancel', 'rebuildresume', 'catalogcaptions', 'covercleanup'].includes(operation);
 }
 
 const approvalToken = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
@@ -108,6 +109,11 @@ export function inputFor(operation, value) {
       { approval: value.approval, confirm: true } : null;
   }
   if (operation === 'catalogcaptions') return catalogCaptionInput(value);
+  if (operation === 'covercleanup') {
+    return value?.confirm === true && Object.keys(value).length === 3 && forumId(value.topicId) && Array.isArray(value.ids) &&
+      value.ids.length > 0 && value.ids.length <= 20 && new Set(value.ids).size === value.ids.length &&
+      value.ids.every(id => forumId(id) && id > value.topicId) ? { topicId: value.topicId, ids: [...value.ids], confirm: true } : null;
+  }
   if (['rebuildcancel', 'rebuildsuspend', 'rebuildresume'].includes(operation)) {
     return value?.confirm === true && jobToken(value.job) && Object.keys(value).length === 2 ?
       { job: value.job, confirm: true } : null;
@@ -349,6 +355,12 @@ export function mtprotoResult(state, extra = {}, operation) {
     if (operation !== 'catalogcaptions') return mtprotoResult('unavailable');
     body.results = catalogCaptionResponse(extra.results);
     if (!body.results) return mtprotoResult('unavailable');
+  }
+  if (state === 'covers_removed') {
+    if (operation !== 'covercleanup' || !Number.isInteger(extra.removed) || extra.removed < 0 || extra.removed > 20) {
+      return mtprotoResult('unavailable');
+    }
+    body.removed = extra.removed;
   }
   if (state === 'inventory') {
     const safe = overview(extra.inventory);

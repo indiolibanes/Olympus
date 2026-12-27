@@ -7,6 +7,8 @@ import android.widget.LinearLayout
 import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** The library in Telegram: what each letter holds, what still needs organizing, and the way into Telegram. */
 class BibliotecaActivity : ModuleScreen() {
@@ -100,6 +102,16 @@ class BibliotecaActivity : ModuleScreen() {
             panel.alphaAdd(alphaButton(if (bare.size == 1) "Preencher 1 ficha do MAL"
                 else "Preencher ${bare.size} fichas do MAL", primary = true) { find(letter, bare) }, 10)
         }
+        val repeated = letter.series.filter { it.duplicates.isNotEmpty() }
+        if (repeated.isNotEmpty()) {
+            val count = repeated.sumOf { it.duplicates.size }
+            panel.alphaAdd(alphaButton(if (count == 1) "Apagar 1 capa repetida" else "Apagar $count capas repetidas",
+                primary = true) { askRemoval(letter, repeated) }, 10)
+        }
+        if (letter.series.any { it.unordered }) {
+            panel.alphaAdd(alphaText("Fora de ordem: aqui os episódios já aparecem em ordem. No Telegram, as mensagens " +
+                "não podem ser movidas; só a reconstrução da letra muda a ordem.", 12, alphaSkin().muted), 8)
+        }
         for ((item, issues) in wrong) {
             panel.alphaAdd(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -116,6 +128,33 @@ class BibliotecaActivity : ModuleScreen() {
             }
         }
         return panel
+    }
+
+    private fun askRemoval(letter: Letter, repeated: List<Series>) {
+        val list = repeated.joinToString("\n") { item ->
+            "• ${item.title}" + if (item.duplicates.size > 1) " (${item.duplicates.size} capas)" else ""
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Capas repetidas da letra " + SeriesCatalog.letter(letter.title))
+            .setMessage("Serão apagadas do grupo principal, sem desfazer. A capa mantida e os arquivos ficam.\n\n$list")
+            .setPositiveButton("Apagar") { _, _ -> removeCovers(letter, repeated.flatMap { it.duplicates }.take(20)) }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun removeCovers(letter: Letter, ids: List<Long>) = work("Apagando capas repetidas…") {
+        val api = access ?: return@work
+        val telegram = cloud ?: return@work
+        val body = JSONObject().put("topicId", letter.topic).put("ids", JSONArray(ids)).put("confirm", true)
+        val answer = patiently { api.request("/api/rhea/telegram-mtproto?op=covercleanup", body) }
+        if (answer.optString("state") != "covers_removed") {
+            throw NativeApiError(409, "O leitor do Telegram não apagou as capas. Atualize e tente de novo.",
+                answer.optString("state"))
+        }
+        store.refreshLetter(telegram, letter.topic)
+        render()
+        val removed = answer.optInt("removed")
+        say(if (removed == 1) "1 capa repetida apagada." else "$removed capas repetidas apagadas.")
     }
 
     /** Looks for each cover without a sheet and asks before anything is written. */

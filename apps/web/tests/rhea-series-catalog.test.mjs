@@ -23,7 +23,8 @@ test('seasons are named from their siblings, and what is left to organize is lis
   const [work] = groupWorks(library);
   assert.deepEqual(work.entries.map(item => entryLabel(item, work.entries)), ['1ª temporada', '2ª temporada']);
   assert.deepEqual(entryIssues(library[1]), ['sem ficha do MAL']);
-  assert.deepEqual(entryIssues(library[3]), ['capa sem arquivos', 'arquivos fora de ordem']);
+  assert.deepEqual(entryIssues(library[3]), ['capa sem arquivos', 'arquivos fora de ordem no Telegram']);
+  assert.deepEqual(entryIssues({ ...library[0], duplicates: [9] }).at(-1), 'capa repetida');
 });
 
 test('search understands seasons, studios, years and small typos', () => {

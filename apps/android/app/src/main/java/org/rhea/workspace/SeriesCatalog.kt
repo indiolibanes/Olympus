@@ -11,6 +11,8 @@ internal data class Series(
     val edition: String? = null, val studios: List<String> = emptyList(), val genres: List<String> = emptyList(),
     val aliases: List<String> = emptyList(), val fansubs: List<String> = emptyList(), val files: Int = 0,
     val size: Long = 0, val cover: Boolean = true, val unordered: Boolean = false, val sheetTitle: String? = null,
+    /** Messages that publish this cover a second time, with no file of their own. */
+    val duplicates: List<Long> = emptyList(),
 ) {
     /** What the MyAnimeList record of this entry is stored under. */
     val infoKey: String get() = malId?.toString() ?: ("t:" + SeriesCatalog.compact(title))
@@ -96,7 +98,8 @@ internal object SeriesCatalog {
         "sem capa".takeIf { !item.cover },
         "sem ficha do MAL".takeIf { item.cover && item.malId == null },
         "capa sem arquivos".takeIf { item.files == 0 },
-        "arquivos fora de ordem".takeIf { item.unordered },
+        "arquivos fora de ordem no Telegram".takeIf { item.unordered },
+        "capa repetida".takeIf { item.duplicates.isNotEmpty() },
     )
 
     private class Query(val season: Int?, val edition: String?, val year: Int?, val words: List<String>, val whole: String)

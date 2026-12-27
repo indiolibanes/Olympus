@@ -22,6 +22,7 @@ export interface SeriesEntry {
   size: number;
   cover: boolean;
   unordered: boolean;
+  duplicates?: number[];
   sheetTitle?: string;
   synopsis?: string;
 }

@@ -3,6 +3,7 @@ import { mountReact } from '../foundation/mount';
 import { cloud, CloudError, cloudMessages } from './api.mjs';
 import type { CatalogTopic, SeriesFile } from './api.mjs';
 import { cloudFormatSize } from './contract.mjs';
+import { apiPath } from '../host.mjs';
 import { byFansub, entryIssues, entryLabel, groupWorks, letterOf, searchWorks } from './series-catalog.mjs';
 import type { Match, SeriesEntry, Work } from './series-catalog.mjs';
 import { recordStore } from './series-records.mjs';
@@ -274,6 +275,62 @@ function Entry({ item, work, records, open, list, onToggle, onMore }: {
   );
 }
 
+// Covers published twice for the same work. The reader checks the topic again before it deletes any of them.
+function RepeatedCovers({ series, onRemoved }: { series: SeriesEntry[]; onRemoved: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState('');
+  const repeated = series.filter(item => item.duplicates?.length);
+  const total = repeated.reduce((sum, item) => sum + item.duplicates!.length, 0);
+
+  async function remove() {
+    setBusy(true);
+    let removed = 0;
+    let failed = false;
+    for (const topic of new Set(repeated.map(item => item.topic))) {
+      const ids = repeated.filter(item => item.topic === topic).flatMap(item => item.duplicates!).slice(0, 20);
+      try {
+        const response = await fetch(apiPath('telegram-mtproto') + '?op=covercleanup', {
+          method: 'POST', credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer',
+          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topicId: topic, ids, confirm: true }),
+        });
+        const answer = await response.json().catch(() => ({}));
+        if (answer.state === 'covers_removed') removed += answer.removed;
+        else failed = true;
+      } catch {
+        failed = true;
+      }
+    }
+    setBusy(false);
+    setAsking(false);
+    setResult(plural(removed, 'capa apagada', 'capas apagadas') + '.' +
+      (failed ? ' Parte não pôde ser apagada agora; atualize e tente de novo.' : ''));
+    onRemoved();
+  }
+
+  if (!total) return result ? <p className="tc-hint" role="status">{result}</p> : null;
+  return (
+    <section className="tc-series-repeated" aria-label="Capas repetidas">
+      {result && <p className="tc-hint" role="status">{result}</p>}
+      {!asking ? (
+        <button type="button" className="tc-btn" onClick={() => setAsking(true)}>
+          {'Apagar ' + plural(total, 'capa repetida', 'capas repetidas') + '…'}
+        </button>
+      ) : (
+        <>
+          <p>Estas capas repetidas serão apagadas do grupo principal, sem desfazer. A capa mantida e os arquivos ficam.</p>
+          <ul>{repeated.map(item =>
+            <li key={item.id}>{item.title + ' · ' + plural(item.duplicates!.length, 'capa', 'capas')}</li>)}</ul>
+          <button type="button" className="tc-btn tc-primary" disabled={busy} onClick={() => void remove()}>
+            {busy ? 'Apagando…' : 'Apagar'}
+          </button>
+          <button type="button" className="tc-btn" disabled={busy} onClick={() => setAsking(false)}>Cancelar</button>
+        </>
+      )}
+    </section>
+  );
+}
+
 function initialView() {
   const url = new URL(location.href);
   const asked = url.searchParams.get('letra')?.toUpperCase();
@@ -440,6 +497,8 @@ function SeriesLibrary() {
             letter && 'letra ' + letter].filter(Boolean).join(' · ')}
         </p>
       )}
+      <RepeatedCovers onRemoved={update}
+        series={letter === null ? series : series.filter(item => letters.get(item.topic)?.letter === letter)} />
       {link && <a className="tc-topic-link" href={link} target="_blank" rel="noopener noreferrer">Ver tópico no Telegram</a>}
       <ul className="tc-series-grid" aria-label="Séries do acervo">
         {visible.map(match => <Card key={match.work.key} match={match} records={records} onOpen={enter} />)}

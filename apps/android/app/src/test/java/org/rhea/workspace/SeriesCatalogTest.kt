@@ -50,8 +50,8 @@ class SeriesCatalogTest {
 
     @Test fun pendingWorkAndLetterNamesAreReadable() {
         assertEquals(listOf("sem capa"), SeriesCatalog.issues(series[0].copy(cover = false, malId = null)))
-        assertEquals(listOf("sem ficha do MAL", "arquivos fora de ordem"),
-            SeriesCatalog.issues(series[0].copy(malId = null, unordered = true)))
+        assertEquals(listOf("sem ficha do MAL", "arquivos fora de ordem no Telegram", "capa repetida"),
+            SeriesCatalog.issues(series[0].copy(malId = null, unordered = true, duplicates = listOf(9))))
         assertEquals("A", SeriesCatalog.letter("Letter A [NEW]"))
         assertEquals("0–9", SeriesCatalog.letter("Numbers 0-9 [NEW]"))
         assertEquals("B", SeriesCatalog.letter("Letter \u03b2 [NEW]"))
