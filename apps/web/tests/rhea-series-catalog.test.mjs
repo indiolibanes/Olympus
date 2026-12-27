@@ -73,11 +73,15 @@ test('Rebuild alternate titles select only the corresponding MAL film', () => {
     { titles: ['Evangelion Movie 1: Jo'], year: 2007, id: 1 },
     { titles: ['Evangelion Movie 2: Ha'], year: 2009, id: 2 },
     { titles: ['Evangelion Movie 3: Q'], year: 2012, id: 3 },
+    { titles: ['Evangelion: 3.0+1.0 Thrice Upon a Time'], year: 2021, id: 4 },
   ];
   assert.equal(searchTitle('Evangelion Shin Movie: Ha').name, 'Evangelion Movie 2: Ha');
   assert.equal(exactCandidate('Evangelion Shin Movie: Jo', answers).id, 1);
   assert.equal(exactCandidate('Evangelion Shin Movie: Ha', answers).id, 2);
   assert.equal(exactCandidate('Evangelion Shin Movie: Kyuu', answers).id, 3);
+  assert.equal(exactCandidate('Rebuild of Evangelion 2.22 - You Can (Not) Advance', answers).id, 2);
+  assert.equal(exactCandidate('Evangelion 3.0+1.01 - Thrice Upon a Time', answers).id, 4);
+  assert.equal(exactCandidate('Evangelion 3.0+1.01 - Thrice Upon a Time', [answers[2]]), undefined);
   assert.equal(exactCandidate('Evangelion Shin Movie: Ha', [answers[0], answers[2]]), undefined);
   assert.equal(exactCandidate('Evangelion Shin Movie: Ha', [answers[1], {...answers[1], id: 4}]), undefined);
   assert.equal(exactCandidate('Garupa Pico Oomori', [{titles: ['BanG Dream! Garupa☆Pico: Oomori'], id: 5}]).id, 5);
