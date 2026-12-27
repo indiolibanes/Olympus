@@ -61,7 +61,8 @@ export function byFansub(files) {
 }
 
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-const entryOrder = (a, b) => Number(Boolean(a.edition)) - Number(Boolean(b.edition)) ||
+const entryOrder = (a, b) => (rebuildFilm(a.title) && rebuildFilm(b.title) ? rebuildFilm(a.title) - rebuildFilm(b.title) : 0) ||
+  Number(Boolean(a.edition)) - Number(Boolean(b.edition)) ||
   (a.season ?? 1) - (b.season ?? 1) || (a.year ?? 9999) - (b.year ?? 9999) || (a.part ?? 0) - (b.part ?? 0) ||
   compare(a.title.toLowerCase(), b.title.toLowerCase()) || a.id - b.id;
 
