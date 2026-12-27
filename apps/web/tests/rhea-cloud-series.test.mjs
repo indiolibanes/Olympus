@@ -209,3 +209,15 @@ test('an extra stays with the work it was posted with, and a cut resolution does
     upload(2, '[ExampleSubs] Borealis Tide - 01.mkv'), upload(3, 'EALantern_Keepers_21_Final_1920x.mkv')]);
   assert.deepEqual([apart.title, apart.files[0].episode], ['Lantern Keepers', 21]);
 });
+
+test('a joint signature written with an ampersand is not part of the title', () => {
+  const [, apart] = buildSeries([{ id: 1, kind: 'cover', caption: 'Borealis Tide' },
+    upload(2, '[ExampleSubs] Borealis Tide - 01.mkv'), upload(3, 'Kyoshiro&Nippon_Lantern_Keepers_Episódio_01_1080p_BDRip.mkv')]);
+  assert.deepEqual([apart.title, apart.files[0].fansub, apart.files[0].episode], ['Lantern Keepers', 'Kyoshiro & Nippon', 1]);
+});
+
+test('a group is written as it writes its own name', () => {
+  const [work] = buildSeries([{ id: 1, kind: 'cover', caption: 'Borealis Tide' },
+    upload(2, '[KiyoteruFansub]Borealis_Tide_01[BD-1080].mp4')]);
+  assert.equal(work.files[0].fansub, 'Kiyoteru Fansub');
+});

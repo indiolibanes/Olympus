@@ -113,8 +113,9 @@ const order = (a, b) => (a.fansub ?? '').localeCompare(b.fansub ?? '') || (a.sea
   (a.episode ?? Infinity) - (b.episode ?? Infinity) || (a.part ?? 0) - (b.part ?? 0) || a.id - b.id;
 
 // Groups whose names arrive without brackets when Telegram or a browser drops them.
-const groups = ['Eternal Animes', 'EA', 'EmmidSubs', 'Akogare Fansub', 'Kyoshiro Nippon', 'Yami', 'FsnGuildSubvision'];
-const signatures = new Map([['ea', 'Eternal Animes']]);
+const groups = ['Eternal Animes', 'EA', 'EmmidSubs', 'Akogare Fansub', 'Kyoshiro&Nippon', 'Yami', 'FsnGuildSubvision'];
+const signatures = new Map([['ea', 'Eternal Animes'], ['kyoshiro&nippon', 'Kyoshiro & Nippon'],
+  ['kiyoterufansub', 'Kiyoteru Fansub']]);
 const fansubName = name => signatures.get(name.toLowerCase()) ?? name;
 const escape = value => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 // A short all-capitals signature may be glued to the title ("EAAurora"); any other group needs a separator.
