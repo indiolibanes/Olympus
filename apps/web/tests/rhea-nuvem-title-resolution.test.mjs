@@ -9,12 +9,15 @@ test('Rebuild covers associate with explicitly numbered films rather than neighb
   const file = (id, name) => ({ id, kind: 'file', name, size: 1 });
   const series = buildSeries([
     cover(1, 'Evangelion Shin Movie: Ha'), cover(2, 'Evangelion Shin Movie: Jo'),
-    file(3, '[Example] Evangelion 2.22 [1080p].mkv'),
-    file(4, '[Example] Evangelion 1.11 [1080p].mkv'),
+    file(3, '[Example] Rebuild of Evangelion 2.22 - You Can (Not) Advance (2009) [1080p].mkv'),
+    file(4, '[Example] - Rebuild of Evangelion 1.11 - You Are (Not) Alone (2007) [1080p].mkv'),
     cover(5, 'Evangelion Shin Movie: Kyuu'),
-    file(6, '[Example] Evangelion 3.33 [1080p].mkv'),
+    file(6, '[Example] Evangelion 3.33 - You Can (Not) Redo [1080p].mkv'),
+    file(7, '[Other] Rebuild of Evangelion 3.33 - You Can (Not) Redo (2012) [720p].mkv'),
+    cover(8, 'Evangelion: 3.0+1.0 Thrice Upon a Time'),
+    file(9, '[Example] Evangelion 3.0+1.01 - Thrice Upon a Time [1080p].mkv'),
   ]);
-  assert.deepEqual(series.map(item => [item.id, item.files.map(file => file.id)]), [[1, [3]], [2, [4]], [5, [6]]]);
+  assert.deepEqual(series.map(item => [item.id, item.files.map(file => file.id)]), [[1, [3]], [2, [4]], [5, [6, 7]], [8, [9]]]);
   const works = groupWorks(series.map(seriesSummary));
   assert.equal(works.length, 1);
   assert.equal(works[0].title, 'Evangelion');
