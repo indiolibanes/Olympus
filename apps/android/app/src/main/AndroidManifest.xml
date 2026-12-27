@@ -73,6 +73,8 @@
             android:windowSoftInputMode="stateHidden" />
         <activity android:name=".BibliotecaActivity" android:exported="false" android:theme="@style/RheaAlphaTelegram"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+        <activity android:name=".ReconstructionActivity" android:exported="false" android:theme="@style/RheaAlphaTelegram"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
         <activity android:name=".ScriniumSetupActivity" android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode" android:theme="@style/RheaAlphaScrinium" />
         <activity android:name=".ConnectionsActivity" android:exported="false" android:theme="@style/RheaAlpha" />
