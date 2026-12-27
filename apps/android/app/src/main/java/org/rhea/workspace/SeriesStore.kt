@@ -115,7 +115,10 @@ internal class SeriesStore(context: Context) {
         }
         savedAt = if (missed == 0) System.currentTimeMillis() else 0L
         save()
-        if (missed > 0) throw IOException("$missed letra(s) não puderam ser lidas agora. Toque em ↻ para tentar de novo.")
+        if (missed > 0) {
+            val count = if (missed == 1) "1 letra não pôde ser lida" else "$missed letras não puderam ser lidas"
+            throw IOException("$count agora. Use ↻ Atualizar.")
+        }
     }
 
     /** Reads one letter again from Telegram, after something in it was changed. */

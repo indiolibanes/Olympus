@@ -214,7 +214,26 @@ internal object SeriesCatalog {
     fun letter(topic: String): String {
         val name = topic.replace(Regex("\\s*\\[\\s*new\\s*]\\s*$", RegexOption.IGNORE_CASE), "").trim()
         if (name.startsWith("Numbers", ignoreCase = true)) return "0–9"
-        return Regex("^(?:letter|letra)\\s+(\\S)$", RegexOption.IGNORE_CASE).find(name)?.groupValues?.get(1)
+        val letter = Regex("^(?:letter|letra)\\s+(\\S)$", RegexOption.IGNORE_CASE).find(name)?.groupValues?.get(1)
             ?.uppercase(Locale.ROOT) ?: name
+        // The B shelf is named with a beta.
+        return if (letter == "\u0392") "B" else letter
+    }
+
+    /** The Telegram link of the topic an entry is in: the same group as the entry, at the topic. */
+    fun topicLink(item: Series): String = item.link.substringBeforeLast('/') + "/" + item.topic
+
+    /** A file size written as the web writes it: binary units, one decimal below 100. */
+    fun formatSize(bytes: Long): String {
+        val units = listOf("B", "KB", "MB", "GB")
+        var value = bytes.toDouble()
+        var unit = 0
+        while (value >= 1024 && unit < units.lastIndex) {
+            value /= 1024
+            unit++
+        }
+        val number = if (unit == 0 || value >= 100) Math.round(value).toString()
+            else String.format(Locale.ROOT, "%.1f", value)
+        return number.replace('.', ',') + " " + units[unit]
     }
 }

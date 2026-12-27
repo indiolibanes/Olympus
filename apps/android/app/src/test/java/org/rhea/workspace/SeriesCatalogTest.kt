@@ -54,6 +54,14 @@ class SeriesCatalogTest {
             SeriesCatalog.issues(series[0].copy(malId = null, unordered = true)))
         assertEquals("A", SeriesCatalog.letter("Letter A [NEW]"))
         assertEquals("0–9", SeriesCatalog.letter("Numbers 0-9 [NEW]"))
+        assertEquals("B", SeriesCatalog.letter("Letter \u03b2 [NEW]"))
+    }
+
+    // The same cases as the web's rhea-series-catalog test, so both screens write them alike.
+    @Test fun sizesAndTopicLinksAreWrittenAsOnTheWeb() {
+        assertEquals(listOf("512 B", "4,0 KB", "1,5 MB", "700 MB"),
+            listOf(512L, 4096L, 1572864L, 734003200L).map(SeriesCatalog::formatSize))
+        assertEquals("https://t.me/c/1/2", SeriesCatalog.topicLink(entry(9, "Aurora", "Aurora")))
     }
 
     @Test fun aTitleWithAYearFindsTheEntryOfThatYear() {
