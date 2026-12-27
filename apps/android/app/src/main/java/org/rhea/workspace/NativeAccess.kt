@@ -107,10 +107,13 @@ internal class NativeAccess(context: Context, private val workspace: AlphaWorksp
         renewal.withLock { vault.write("token", null) }
     }
 
-    suspend fun request(path: String, data: JSONObject? = null, extras: Map<String, String> = emptyMap()): JSONObject =
+    /** [readMillis] and [maxChars] widen the defaults for the few answers that are slow or large. */
+    suspend fun request(path: String, data: JSONObject? = null, extras: Map<String, String> = emptyMap(),
+        readMillis: Int = 0, maxChars: Int = RESPONSE_CHARS): JSONObject =
         withContext(Dispatchers.IO) {
             http(apiTarget(path), if (data == null) "GET" else "POST", data = data?.toString(),
-                type = "application/json", bearer = accessToken(), originHeader = origin, extras = extras)
+                type = "application/json", bearer = accessToken(), originHeader = origin, extras = extras,
+                readMillis = readMillis, maxChars = maxChars)
         }
 
     /** PUT and DELETE calls. A 204 answer comes back as an empty object. */
@@ -259,14 +262,18 @@ internal class NativeAccess(context: Context, private val workspace: AlphaWorksp
 
     private fun http(url: String, method: String, data: String? = null, type: String = "application/json",
         bearer: String? = null, originHeader: String? = null, extras: Map<String, String> = emptyMap(),
-        rawBytes: ByteArray? = null): JSONObject {
+        rawBytes: ByteArray? = null, readMillis: Int = 0, maxChars: Int = RESPONSE_CHARS): JSONObject {
         val connection = URI(url).toURL().openConnection() as HttpURLConnection
         try {
             connection.requestMethod = method
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 15_000
             // Large bodies are relayed to Drive or Telegram before the workspace can answer.
-            connection.readTimeout = if ((rawBytes?.size ?: 0) > 256 * 1024) 150_000 else 35_000
+            connection.readTimeout = when {
+                readMillis > 0 -> readMillis
+                (rawBytes?.size ?: 0) > 256 * 1024 -> 150_000
+                else -> 35_000
+            }
             connection.setRequestProperty("Accept", "application/json")
             bearer?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
             originHeader?.let { connection.setRequestProperty("Origin", it) }
@@ -291,7 +298,7 @@ internal class NativeAccess(context: Context, private val workspace: AlphaWorksp
                 while (true) {
                     val count = reader.read(chars)
                     if (count < 0) break
-                    if (result.length + count > 512 * 1024) throw IOException("Resposta do workspace extensa demais.")
+                    if (result.length + count > maxChars) throw IOException("Resposta do workspace extensa demais.")
                     result.append(chars, 0, count)
                 }
                 runCatching { JSONObject(result.toString()) }.getOrNull()
@@ -307,7 +314,10 @@ internal class NativeAccess(context: Context, private val workspace: AlphaWorksp
     private fun now(): Long = System.currentTimeMillis() / 1000
     private fun originOf(uri: URI): String = URI("https", null, uri.host, uri.port, null, null, null).toASCIIString()
 
-    private companion object { val renewal = Mutex() }
+    private companion object {
+        val renewal = Mutex()
+        const val RESPONSE_CHARS = 512 * 1024
+    }
 }
 
 private fun base64(value: ByteArray): String =

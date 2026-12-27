@@ -14,6 +14,7 @@ The Olympus Android alpha prioritizes native tools while keeping explicit access
 | MCP connections | Native list per assistant and device, with local names and revocation; authorization starts in the browser |
 | MEGA | Native shared-link reader |
 | Scrinium, Telegram | Open the official Obsidian and Telegram apps (store page when absent) |
+| Telegram reconstruction | Native follow-up of the copy the reader runs: progress, pause, check and resume, cancel, publish a repaired version and cancel a destination check. Preparing and authorizing a new letter is still hosted |
 | Upload queue, full workspace | Hosted |
 
 The Drive catalog does not change what MCP assistants can read: Hyperion's full-Drive reading for assistants still needs its own approval and read-only credentials. The Arca on Android requires the workspace's persistent Drive connection; a cookie-only web connection is not visible to the app.

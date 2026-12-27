@@ -831,3 +831,69 @@ Sem classificação	Unrated
 A seleção se perdeu. Toque em Escolher novamente.	The selection was lost. Tap Choose again.
 Baixando {} de {}: {}…	Downloading {} of {}: {}…
 ZIP pronto com {}.	ZIP ready with {}.
+Acompanhar reconstrução	Follow reconstruction
+Preparar nova letra (ainda no navegador)	Prepare a new letter (still in the browser)
+Reconstrução	Reconstruction
+A cópia das letras no Telegram	The copy of the letters on Telegram
+Consultando o leitor…	Asking the reader…
+Nenhuma reconstrução em andamento.	No reconstruction in progress.
+Há um registro antigo sem identificação da letra. O leitor não conseguiu comprovar uma execução ativa.	There is an old record without a letter. The reader could not confirm an active run.
+O leitor não conseguiu validar o registro da reconstrução. Arquive-o para liberar uma nova tarefa.	The reader could not validate the reconstruction record. Archive it to free a new task.
+O leitor não conseguiu validar o registro da reconstrução. Verifique o armazenamento no Railway.	The reader could not validate the reconstruction record. Check the storage on Railway.
+Reconstrução em andamento na nuvem. Pode fechar o app.	Reconstruction running in the cloud. You can close the app.
+O Telegram pediu uma pausa. O leitor guarda o progresso e tenta novamente ao fim da espera.	Telegram asked for a pause. The reader keeps the progress and retries after the wait.
+O leitor está conferindo as cópias registradas antes de continuar.	The reader is checking the recorded copies before going on.
+Cópia interrompida. {}	Copy interrupted. {}
+O progresso verificado foi preservado.	The verified progress was kept.
+Cópia arquivada. A fila está livre. Você pode conferir e retomar esta cópia.	Copy archived. The queue is free. You can check and resume this copy.
+Versão reparada conferida. Publique-a para substituir o tópico [NEW].	Repaired version checked. Publish it to replace the [NEW] topic.
+Última reconstrução concluída. A próxima escrita começa com os tópicos vazios.	Last reconstruction finished. The next write starts with empty topics.
+Cancelamento solicitado. O leitor está encerrando a operação.	Cancellation requested. The reader is closing the operation.
+Suspensão solicitada. O envio em curso pode terminar.	Pause requested. The current send may finish.
+Operação suspensa. O leitor preservou o progresso. Use Verificar e retomar para continuar.	Operation paused. The reader kept the progress. Use Check and resume to continue.
+O leitor informou uma situação que este app ainda não conhece.	The reader reported a situation this app does not know yet.
+O histórico de origem mudou desde a autorização.	The source history changed since the authorization.
+O histórico {} diverge das publicações registradas{}.	The history {} differs from the recorded posts{}.
+O Telegram não confirmou o histórico {}.	Telegram did not confirm the history {}.
+O leitor não conseguiu confirmar uma publicação {}.	The reader could not confirm a post {}.
+O Telegram recusou o envio {}: {}.	Telegram refused the send {}: {}.
+O leitor interrompeu as tentativas no mesmo ponto. O progresso foi preservado.	The reader stopped retrying at the same point. The progress was kept.
+O leitor encontrou uma publicação incompatível {}.	The reader found an incompatible post {}.
+Retomada em {}	Resuming in {}
+Aguardando a retomada do leitor…	Waiting for the reader to resume…
+Falta menos de 1 min	Less than 1 min left
+Falta cerca de {} min	About {} min left
+Verificar e retomar	Check and resume
+Publicar versão reparada	Publish repaired version
+Abrir no Telegram	Open in Telegram
+Cancelar reconstrução	Cancel reconstruction
+Arquivar registro	Archive record
+{} de {} verificadas	{} of {} verified
+Painel desconectado. O progresso abaixo é o último confirmado pelo leitor.	Panel disconnected. The progress below is the last one the reader confirmed.
+O Telegram não está conectado. Conecte-o na página web do workspace.	Telegram is not connected. Connect it on the workspace web page.
+O leitor do Telegram não está configurado neste workspace.	The Telegram reader is not configured in this workspace.
+A reconstrução precisa ser habilitada no Railway.	The reconstruction must be enabled on Railway.
+A conta atual não tem acesso à reconstrução.	This account has no access to the reconstruction.
+O leitor está em outra operação. Tente de novo em instantes.	The reader is on another operation. Try again shortly.
+O Telegram pediu uma pausa. Aguarde antes de tentar de novo.	Telegram asked for a pause. Wait before trying again.
+A reconstrução mudou. Confira o estado atualizado antes de continuar.	The reconstruction changed. Check the updated state before going on.
+A situação da conferência mudou. Confira o estado atualizado.	The check changed. See the updated state.
+O leitor não confirmou a operação. Confira o estado atualizado.	The reader did not confirm the operation. See the updated state.
+Conferência dos destinos	Destination check
+Cancelar conferência	Cancel check
+Cancelando a conferência no leitor…	Cancelling the check on the reader…
+Na fila do leitor. Pode fechar o app.	In the reader queue. You can close the app.
+Em andamento no leitor. Pode fechar o app.	Running on the reader. You can close the app.
+O Telegram pediu uma pausa. O leitor retoma sozinho.	Telegram asked for a pause. The reader resumes by itself.
+Conferência concluída. Falta revisar e autorizar.	Check finished. Review and authorization are still missing.
+Conferência cancelada.	Check cancelled.
+A conferência parou.	The check stopped.
+Solicitando a suspensão…	Asking to pause…
+Conferindo o registro e os tópicos do Telegram…	Checking the record and the Telegram topics…
+Publicar a versão reparada?	Publish the repaired version?
+Ela passa a ser o tópico {}. O tópico anterior é preservado.	It becomes the topic {}. The previous topic is kept.
+Conferindo a versão reparada antes de publicar…	Checking the repaired version before publishing…
+Arquivar o registro pendente?	Archive the pending record?
+Cancelar a reconstrução da letra {}?	Cancel the reconstruction of letter {}?
+O envio em curso pode terminar. O leitor interrompe os próximos envios, preserva as publicações já feitas e libera outra reconstrução.	The current send may finish. The reader stops the next ones, keeps the posts already made and frees another reconstruction.
+Solicitando o encerramento…	Asking to close…
