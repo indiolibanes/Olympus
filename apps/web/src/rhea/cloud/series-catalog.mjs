@@ -18,12 +18,19 @@ const rebuildTitles = [
   ['Evangelion Movie 3: Q', 'Evangelion Movie 3: Kyuu', 'Evangelion Shin Movie: Kyuu', 'Evangelion Shin: Kyuu',
     'Evangelion Shin Movie: Q', 'Evangelion Shin Gekijouban: Q', 'Evangelion Shin Gekijouban: Kyuu',
     'Evangelion: 3.0 You Can (Not) Redo', 'Evangelion: 3.33 You Can (Not) Redo', 'Evangelion 3.0', 'Evangelion 3.33'],
+  ['Evangelion: 3.0+1.0 Thrice Upon a Time', 'Evangelion Movie 4: Shin Evangelion Gekijouban',
+    'Shin Evangelion Movie', 'Shin Evangelion Gekijouban', 'Evangelion 3.0+1.01', 'Evangelion 3.0+1.0'],
 ];
 const rebuildNames = new Map(rebuildTitles.flatMap((names, index) =>
   names.map(name => [foldName(name), index])));
 export const rebuildFilm = title => {
-  const index = rebuildNames.get(foldName(String(title ?? '').replace(/\s*\((?:19|20)\d{2}\)\s*$/u, '')));
-  return index === undefined ? undefined : index + 1;
+  const name = String(title ?? '').replace(/\s*\((?:19|20)\d{2}\)\s*$/u, '');
+  const index = rebuildNames.get(foldName(name));
+  if (index !== undefined) return index + 1;
+  // Release titles can use the English Rebuild prefix and home-video version.
+  // Require an explicit version at the beginning of the title; never use a loose franchise match.
+  const version = /^\s*[-–—]?\s*(?:rebuild[ ._]+of[ ._]+)?evangelion[ ._:]+(3[._ ]0\s*\+\s*1[._ ]0[1]?|1[._ ](?:0|11)|2[._ ](?:0|22)|3[._ ](?:0|33))(?=$|[ ._:\-–—(\[])/iu.exec(name)?.[1];
+  return version ? (version.includes('+') ? 4 : Number(version[0])) : undefined;
 };
 const canonicalTitle = title => {
   const film = rebuildFilm(title);
