@@ -293,13 +293,25 @@ export function buildSeries(messages) {
     const own = seasonOf(cover.title);
     return (own.season > 1 || own.part > 1) && foldName(own.base) === foldName(seasonOf(other.title).base);
   };
+  // Season files uploaded late, under the next season's cover: that season has files under its own name, and the
+  // named one already holds this group's run with exactly this episode missing.
+  // The raw name is read here: "Title 2 01" otherwise parses as episode 2 of "Title".
+  const writes = (item, release) => coverNames(item).some(name => new RegExp(
+    name.split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(escape).join('[^\\p{L}\\p{N}]+') + '(?!\\p{N})', 'iu').test(release));
+  const fillsGap = (cover, item, key, file) => {
+    if (file.episode === undefined || !cover || !later(cover, item)) return false;
+    const held = under.filter(entry => entry.cover === item && entry.file.fansub === file.fansub && fileKey(entry.file) === key);
+    return held.length > 0 && !held.some(entry => entry.file.episode === file.episode) &&
+      under.some(entry => entry.cover === cover && writes(cover, entry.file.name));
+  };
   for (const { file, cover } of under) {
     let target = cover;
     // A file that carries another cover's whole name goes to it, wherever that cover was posted.
     const key = fileKey(file);
     const named = file.title.length > 2 ? blocks.filter(item => keys.get(item)?.has(key)) : [];
-    if (named.length === 1 && named[0] !== cover && (orphan.has(named[0]) || saysFilm(file.title) || rebuildFilm(file.title)) &&
-        !(cover && (keys.get(cover)?.has(key) || later(cover, named[0])))) {
+    if (named.length === 1 && named[0] !== cover && (fillsGap(cover, named[0], key, file) ||
+        ((orphan.has(named[0]) || saysFilm(file.title) || rebuildFilm(file.title)) &&
+          !(cover && (keys.get(cover)?.has(key) || later(cover, named[0])))))) {
       target = named[0];
     } else if (!target || (!belongs(target, file) && (file.corrected || matched.has(target)))) {
       const key = foldName(file.title) || String(file.id);
