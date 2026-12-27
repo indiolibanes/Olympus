@@ -8,7 +8,7 @@
 <meta name="color-scheme" content="dark light">
 <title>Scrinium Scriptorium</title>
 <script src="theme.js?v=0600"></script>
-<link rel="stylesheet" href="scriptorium.css?v=0600">
+<link rel="stylesheet" href="scriptorium.css?v=0700">
 <body>
 <svg class="sprite" aria-hidden="true" focusable="false" width="0" height="0">
 <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/></symbol>
@@ -74,9 +74,15 @@
 </div>
 
 <div id="unlock" class="unlock-screen">
-<div class="unlock-card">
-<svg class="seal big" aria-hidden="true"><use href="#i-seal"/></svg>
+<div id="unlock-card" class="unlock-card">
+<div id="padlock" class="padlock" data-open="false" aria-hidden="true"><div class="padlock-scene"><div class="padlock-shackle"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="padlock-body"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><span class="padlock-hole"></span><span class="padlock-key"><b></b></span></div><div class="padlock-shadow"></div></div></div>
 <h1>Scrinium Scriptorium</h1>
+<div id="return" class="return">
+<p id="return-name" class="return-name"></p>
+<p id="return-note" class="return-note"></p>
+<button id="enter" type="button" class="btn primary enter" disabled>Entrar no cofre</button>
+<button id="other" type="button" class="other">Usar outro cofre ou chave</button>
+</div>
 <p class="intro">Seu cofre do Obsidian, aberto com a mesma chave e o mesmo perfil cifrado. Nada sai do navegador sem estar cifrado.</p>
 <a class="plugin-card" href="https://github.com/indiolibanes/Olympus/releases/tag/scrinium-0.5.2" target="_blank" rel="noopener noreferrer"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg><span><strong>Plugin para Obsidian</strong><small>Versão 0.5.2 · baixar no GitHub</small></span></a>
 <div id="connection-slot" class="connection-slot">
@@ -244,6 +250,6 @@
 <script src="scriptorium-editor.js?v=0600" defer></script>
 <script src="scriptorium-inspector.js?v=0600" defer></script>
 <script src="scriptorium.js?v=0600" defer></script>
-<script src="vault.js?v=0600" defer></script>
+<script src="vault.js?v=0700" defer></script>
 </body>
 </html>
