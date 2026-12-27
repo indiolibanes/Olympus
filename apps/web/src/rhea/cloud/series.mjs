@@ -158,13 +158,14 @@ function fileEntry(message, known) {
   const padded = paddedEpisode.exec(text);
   if (padded) text = text.slice(0, padded.index).replace(/(?:\s(?:Epis[óo]dio|Episode|EP?)|[\s\-–:])+$/iu, '');
   const named = episodeOf(text);
+  const rebuild = rebuildFilm(text);
   const episode = parsed.episode ?? (padded ? Number(padded[1]) : named.episode);
   // Only a whole video is a safe duplicate: the parts of a split archive can share a name and a size.
   const copy = message.size > 0 && /\.(?:mkv|mp4|avi|webm|m4v|mov|ts)$/iu.test(message.name) ?
     compactName(release) + '|' + message.size : undefined;
   return { id: message.id, name: release, size: message.size, ...(fansub && { fansub }),
-    title: named.title, corrected: release !== message.name.replace(media, ''), copy,
-    ...(episode !== undefined && { episode }), ...(parsed.season !== undefined && { season: parsed.season }),
+    title: rebuild ? text : named.title, corrected: release !== message.name.replace(media, ''), copy,
+    ...(!rebuild && episode !== undefined && { episode }), ...(!rebuild && parsed.season !== undefined && { season: parsed.season }),
     ...(parsed.part !== undefined && { part: parsed.part }) };
 }
 
