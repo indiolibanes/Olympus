@@ -8,11 +8,10 @@ const css = await read('src/rhea/cloud/cloud.css');
 const modules = Object.fromEntries(await Promise.all((await readdir(new URL('../src/rhea/cloud/', import.meta.url)))
   .filter(name => /\.(?:mjs|tsx?)$/.test(name)).map(async name => [name, await read('src/rhea/cloud/' + name)])));
 
-test('the catalog exposes only the organized browsing controls', () => {
-  const ids = new Set([...page.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]));
-  const controller = modules['organized-catalog.ts'].split(/export async function mountOrganizedCatalog\b/)[1];
-  assert.ok(controller, 'missing organized catalog controller');
-  for (const [, id] of controller.matchAll(/(?<![.\w])get\('([^']+)',/g)) assert.ok(ids.has('tc-catalog-' + id), id);
+test('the catalog browses the organized library as series, by letter', () => {
+  assert.match(modules['organized-catalog.ts'], /import\('\.\/series-view'\)/);
+  assert.match(modules['series-view.tsx'], /aria-label="Filtrar por letra"/);
+  assert.match(modules['series-view.tsx'], /'Todas'/);
   assert.doesNotMatch(page, /tc-catalog-(?:source|origins)|tc-tab-(?:down|up)/);
   assert.match(page, /<h1[^>]*>.*Nuvem<\/h1>/);
 });
@@ -34,9 +33,9 @@ test('the page and its modules stay CSP-clean: no inline styles, markup strings,
 });
 
 test('the controls and live status have accessible names', () => {
-  assert.match(page, /<label><span>Buscar<\/span><input[^>]*type="search"/);
-  assert.match(page, /<label><span>Tópico<\/span><select/);
-  assert.match(page, /id="tc-catalog-status" role="status"/);
+  assert.match(modules['series-view.tsx'], /<span>Buscar<\/span>\s*<input type="search"/);
+  assert.match(modules['series-view.tsx'], /role="status"/);
+  assert.match(page, /role="status"/);
   assert.match(css, /prefers-reduced-motion: reduce/);
   assert.match(css, /:focus-visible/);
 });

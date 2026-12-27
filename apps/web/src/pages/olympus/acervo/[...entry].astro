@@ -20,6 +20,8 @@ export function getStaticPaths() {
 }
 
 const links = [['/olympus/arquivos', 'Drive'], ['/olympus#assistente', 'RHEA'], ['/olympus/mega', 'MEGA'], ['/olympus/iris', 'Íris'], ['/olympus/library', 'Telegram'], ['/olympus/acervo', 'Nuvem'], ['/olympus/gdrive', 'Meu Drive'], ['/olympus/scrinium', 'Scrinium'], ...(host.arca ? [['/olympus/arca', 'Arca']] : [])];
+// Series covers come straight from the MyAnimeList image host; nothing else is loaded from outside.
+Astro.csp?.insertDirective("img-src 'self' data: blob: https://cdn.myanimelist.net");
 const provider = label => label === 'Arca' ? 'arca' : label === 'Scrinium' ? 'scrinium' : label === 'MEGA' ? 'mega' : label === 'Íris' ? 'iris' : label === 'Telegram' ? 'telegram' : label === 'Nuvem' ? 'cloud' : 'drive';
 ---
 <!doctype html>
@@ -66,24 +68,12 @@ const provider = label => label === 'Arca' ? 'arca' : label === 'Scrinium' ? 'sc
         <header class="tc-hero">
           <p class="overline" data-cloud-overline>Acervo de animes</p>
           <h1 class="rhea-branded-heading" data-cloud-label><BrandIcon provider="cloud" />Nuvem</h1>
-          <p data-cloud-intro>Busque séries e episódios nos tópicos organizados e abra os arquivos no Telegram.</p>
+          <p data-cloud-intro>As séries do acervo, por letra, com capas e fichas do MyAnimeList.</p>
         </header>
 
         <PublishedCollection />
         <section hidden class="tc-card tc-catalog" id="tc-catalog" aria-label="Consultar o acervo">
-          <form class="tc-catalog-filters" id="tc-catalog-filters">
-            <label><span>Buscar</span><input id="tc-catalog-query" type="search" maxlength="80" placeholder="Título, episódio ou fansub" autocomplete="off" enterkeyhint="search"></label>
-            <label><span>Tópico</span><select id="tc-catalog-folder" disabled><option value="">Todos os tópicos organizados</option></select></label>
-            <div class="tc-row">
-              <button class="tc-primary" type="submit">Buscar</button>
-              <button class="tc-btn" type="button" id="tc-catalog-refresh">Atualizar tópicos</button>
-            </div>
-          </form>
-          <p class="tc-hint" id="tc-catalog-status" role="status">Carregando os tópicos organizados…</p>
-          <a class="tc-topic-link" id="tc-catalog-topic-link" target="_blank" rel="noopener noreferrer" hidden>Ver tópico no Telegram</a>
-          <ul class="tc-files" id="tc-catalog-list" aria-label="Resultados do acervo"></ul>
-          <p class="tc-empty" id="tc-catalog-empty" hidden></p>
-          <button class="tc-btn tc-more" id="tc-catalog-more" type="button" hidden>Carregar mais</button>
+          <p class="tc-hint" role="status">Carregando o acervo…</p>
         </section>
       </main>
     </div>

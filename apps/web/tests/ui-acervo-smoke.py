@@ -1,5 +1,6 @@
 """Published Acervo and organized fallback, with a loopback-only collection demo."""
 
+import base64
 import os
 import socket
 import subprocess
@@ -46,10 +47,18 @@ class Collection:
         self.fallback = False
 
     def __call__(self, action, route, request):
+        if self.mode == 'cloud_catalog' and action == 'anime-metadata':
+            route.fulfill(json=dict(state='candidates', candidates=[]))
+            return True
         if request.method != 'GET':
             return 'unhandled'
         query = urlsplit(request.url).query
         if action == 'telegram-cloud':
+            if self.mode == 'cloud_catalog' and parse_qs(query) == {'op': ['series'], 'folder': ['7']}:
+                route.fulfill(json=dict(state='cloud_series', folder=7, status='ready', topic='Synthetic collection',
+                                        checkedAt=1700000000, series=[entry(1, 'Synthetic series', 'synthetic')],
+                                        files=[], next=None))
+                return True
             if self.mode not in LEGACY or parse_qs(query) != {'op': ['catalog'], 'role': ['organized']}:
                 return 'unhandled'
             self.fallback = True
@@ -83,203 +92,121 @@ class Collection:
         return True
 
 
-class OrganizedResults(Collection):
-    def __init__(self, base, *, unavailable_page=True):
-        super().__init__(base, 'cloud_catalog')
-        self.pages = []
-        self.unavailable_page = unavailable_page
-
-    def __call__(self, action, route, request):
-        params = parse_qs(urlsplit(request.url).query)
-        if action != 'telegram-cloud' or params.get('op') != ['entries']:
-            return super().__call__(action, route, request)
-        assert request.method == 'GET'
-        before = params.pop('before', [None])[0]
-        assert params == {'op': ['entries'], 'folder': ['7'], 'source': ['archive'], 'role': ['organized']}
-        assert before in (None, '20', '9')
-        self.pages.append(before)
-        if self.unavailable_page and before == '20' and self.pages.count(before) == 1:
-            route.fulfill(json=dict(state='cloud_entries', source='archive', status='unavailable', files=[], next=None))
-            return True
-        key, episode = {None: (21, 1), '20': (18, 2), '9': (8, 3)}[before]
-        file = dict(id=key, source='archive', media=f'fixture-{key}', title='Synthetic series', entryType='episode',
-                    name=f'<b>Fixture {episode}</b>.mp4', season=1, episode=episode, mime='video/mp4',
-                    size=4096, role='organized', link=f'https://example.invalid/entry/{key}')
-        other = dict(file, id=99, role='original', title='Outside the organized topic')
-        route.fulfill(json=dict(state='cloud_entries', source='archive', status='ready',
-                                files=[file, other], next={None: '20', '20': '9', '9': None}[before]))
-        return True
+COVER = 'https://cdn.myanimelist.net/images/anime/1/1.jpg'
+PIXEL = base64.b64decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==')
 
 
-def organized_results(harness, base, viewport):
-    api = OrganizedResults(base)
-    with harness.scenario('Acervo organized results with pagination', viewport, api=api) as s:
-        p = s.page
-        p.goto(harness.base + '/olympus/acervo/')
-        folder = p.locator('#tc-catalog-folder')
-        expect(folder).to_be_enabled()
-        folder.select_option('7')
-        assert parse_qs(urlsplit(p.url).query) == {'topico': ['7']}
-
-        results = p.locator('#tc-catalog-list')
-        work = results.locator('details').filter(has=p.get_by_text('Synthetic series', exact=True))
-        work.locator('summary').first.press('Enter')
-        expect(work).to_have_js_property('open', True)
-        season = work.locator('details')
-        season.locator('summary').press('Enter')
-        expect(season).to_have_js_property('open', True)
-        expect(season.locator('.tc-file-name')).to_have_text('<b>Fixture 1</b>.mp4')
-        expect(season.locator('b')).to_have_count(0)
-        expect(results).not_to_contain_text('Outside the organized topic')
-
-        more = p.locator('#tc-catalog-more')
-        more.click()
-        expect(p.locator('#tc-catalog-status')).to_contain_text('Não foi possível acessar')
-        expect(season.locator('.tc-file-name')).to_have_text('<b>Fixture 1</b>.mp4')
-        expect(more).to_be_visible()
-        more.click()
-        expect(work).to_have_js_property('open', True)
-        expect(season).to_have_js_property('open', True)
-        expect(season.locator('.tc-file-name')).to_have_text(['<b>Fixture 1</b>.mp4', '<b>Fixture 2</b>.mp4'])
-        second_link = season.get_by_role('link', name='Abrir episódio no Telegram · <b>Fixture 2</b>.mp4')
-        expect(second_link).to_have_attribute('href', 'https://example.invalid/entry/18')
-        expect(more).to_be_visible()
-        more.click()
-        expect(season.locator('.tc-file-name')).to_have_text(
-            ['<b>Fixture 1</b>.mp4', '<b>Fixture 2</b>.mp4', '<b>Fixture 3</b>.mp4'])
-        expect(more).to_be_hidden()
-
-        p.locator('#tc-catalog-filters button[type=submit]').click()
-        expect(work).to_have_js_property('open', False)
-        expect(season).to_have_js_property('open', False)
-        expect(p.locator('#tc-catalog-status')).to_have_text('1 arquivo encontrado.')
-        assert api.pages == [None, '20', '20', '9', None]
-        assert any('/organized-view.' in r['url'] for r in s.requests)
-        assert all(r['method'] == 'GET' for r in s.requests if r['url'].startswith(API + '/'))
-        s.assert_clean()
+def entry(number, title, work, **more):
+    base = dict(id=number, title=title, work=work, workTitle=title, link=f'https://example.invalid/entry/{number}',
+                studios=[], genres=[], aliases=[], fansubs=[], files=2, size=4096, cover=True, unordered=False)
+    return {**base, **more}
 
 
-def organized_search_replaces_pagination(harness, base, viewport):
-    api = OrganizedResults(base, unavailable_page=False)
-    with harness.scenario('Acervo fresh search replaces in-flight pagination', viewport, api=api) as s:
-        p = s.page
-        p.goto(harness.base + '/olympus/acervo/')
-        folder = p.locator('#tc-catalog-folder')
-        expect(folder).to_be_enabled()
-        folder.select_option('7')
+class SeriesLibrary(Collection):
+    letters = {
+        7: [entry(10, 'Aurora Academy', 'auroraacademy', malId=1, format='TV', year=2001, studios=['Synthetic Studio']),
+            entry(20, 'Aurora Academy 2nd Season', 'auroraacademy', workTitle='Aurora Academy', season=2),
+            entry(30, '<b>Amber Gate</b>', 'ambergate')],
+        8: [entry(40, 'Blue Tide', 'bluetide')],
+    }
 
-        form = p.locator('#tc-catalog-filters')
-        more = p.locator('#tc-catalog-more')
-        results = p.locator('#tc-catalog-list')
-        status = p.locator('#tc-catalog-status')
-        expect(status).to_have_text('1 arquivo encontrado.')
-        p.evaluate("""() => {
-            const fetchOriginal = window.fetch;
-            window.fetch = async (input, options) => {
-                const response = await fetchOriginal(input, options);
-                if (new URL(input, location.href).searchParams.get('before') !== '20') return response;
-                const body = await response.text();
-                window.organizedPageSignal = options.signal;
-                return new Promise(resolve => {
-                    window.releaseOrganizedPage = () => resolve(new Response(body, response));
-                    document.documentElement.dataset.organizedPageHeld = 'true';
-                });
-            };
-        }""")
-        more.click()
-        expect(p.locator('html')).to_have_attribute('data-organized-page-held', 'true')
-        try:
-            form.locator('button[type=submit]').click()
-            assert p.evaluate('window.organizedPageSignal.aborted'), 'Fresh search must abort pagination'
-            expect(results).to_be_empty()
-        finally:
-            p.evaluate('window.releaseOrganizedPage()')
-
-        expect(status).to_have_text('1 arquivo encontrado.')
-        expect(results.locator('.tc-file-name')).to_have_text('<b>Fixture 1</b>.mp4')
-        expect(more).to_be_visible()
-        expect(more).to_be_enabled()
-        expect(form).not_to_have_attribute('aria-busy', 'true')
-        assert api.pages == [None, '20', None]
-        s.assert_clean()
-
-
-class OrganizedSearch(Collection):
     def __init__(self, base):
         super().__init__(base, 'cloud_catalog')
-        self.searches = []
+        self.pages = []
+        self.lookups = []
 
     def __call__(self, action, route, request):
         params = parse_qs(urlsplit(request.url).query)
-        if action != 'telegram-cloud' or params.get('op') != ['entries']:
+        if action == 'anime-metadata':
+            assert request.method == 'POST'
+            body = request.post_data_json
+            self.lookups.append(body)
+            found = [dict(id=1, titles=['Aurora Academy'], cover=COVER, synopsis='A synthetic synopsis.')]
+            route.fulfill(json=dict(state='candidates', candidates=found if body.get('malId') == 1 else []))
+            return True
+        if action != 'telegram-cloud' or params.get('op') not in (['catalog'], ['series']):
             return super().__call__(action, route, request)
         assert request.method == 'GET'
-        q = params.pop('q')[0]
-        assert params == {'op': ['entries'], 'source': ['archive'], 'role': ['organized']}
-        self.searches.append(q)
-        file = dict(id=len(self.searches), source='archive', media=q, title=q, entryType='film', role='organized',
-                    name=q + '.mp4', mime='video/mp4', size=4096, link='https://example.invalid/entry')
-        result = dict(state='cloud_entries', source='archive', status='ready', files=[file], next=None)
-        if q in ('Repetida', 'Atual') and self.searches.count(q) == 1:
-            return self.held.hold(route, json=result)
-        route.fulfill(json=result)
+        self.fallback = True
+        if params['op'] == ['catalog']:
+            topics = [dict(id=folder, title=title, role='organized', link=f'https://example.invalid/topic/{folder}')
+                      for folder, title in ((8, 'Letter B [NEW]'), (7, 'Letter A [NEW]'))]
+            route.fulfill(json=dict(state='cloud_catalog', checkedAt=1700000000,
+                                    sources=[dict(key='archive', status='ready', topics=topics)]))
+            return True
+        folder = int(params['folder'][0])
+        answer = dict(state='cloud_series', folder=folder, status='ready', topic='Letter', checkedAt=1700000000,
+                      series=self.letters[folder], files=[], next=None)
+        if 'id' in params:
+            after = int(params.get('after', ['0'])[0])
+            self.pages.append(after)
+            answer['series'] = [row for row in self.letters[folder] if row['id'] == int(params['id'][0])]
+            answer['files'] = [dict(id=after + 100, name=f'<i>Fixture {after + 1}</i>', size=2048, episode=after + 1,
+                                    link=f'https://example.invalid/file/{after + 1}')]
+            answer['next'] = None if after else 1
+        route.fulfill(json=answer)
         return True
 
 
-def organized_search(harness, base, viewport):
-    api = OrganizedSearch(base)
-    with harness.scenario('Acervo organized search coalesces and supersedes requests', viewport, api=api) as s:
+def series_library(harness, base, viewport):
+    api = SeriesLibrary(base)
+    cover = lambda route: route.fulfill(body=PIXEL, content_type='image/png')
+    with harness.scenario('Acervo series by letter with MyAnimeList records', viewport, api=api,
+                          mocks={COVER: cover}) as s:
         p = s.page
         p.goto(harness.base + '/olympus/acervo/')
-        submit = p.locator('#tc-catalog-filters button[type=submit]')
-        query = p.locator('#tc-catalog-query')
-        results = p.locator('#tc-catalog-list')
-        expect(submit).to_be_enabled()
+        catalog = p.locator('#tc-catalog')
+        cards = catalog.locator('.tc-series-card')
+        expect(cards).to_have_count(3)
+        expect(cards.locator('.tc-series-title')).to_have_text(['Aurora Academy', '<b>Amber Gate</b>', 'Blue Tide'])
+        expect(catalog.locator('b, i')).to_have_count(0)
+        expect(cards.first.locator('img')).to_have_attribute('src', COVER)
+        expect(catalog.locator('.tc-series-count')).to_have_text('3 séries · 4 temporadas e edições')
+        no_horizontal_overflow(p)
 
-        query.fill('Repetida')
-        with p.expect_request('**/telegram-cloud?*q=Repetida*'):
-            submit.click()
-        for _ in range(2):
-            submit.click()
-        api.held.release()
-        expect(results).to_contain_text('Repetida')
-        assert api.searches == ['Repetida']
+        letters = catalog.get_by_role('navigation', name='Filtrar por letra')
+        expect(letters.get_by_role('button')).to_have_text(['Todas', 'A', 'B'])
+        letters.get_by_role('button', name='B', exact=True).click()
+        expect(cards).to_have_count(1)
+        assert parse_qs(urlsplit(p.url).query) == {'letra': ['B']}
+        expect(catalog.get_by_role('link', name='Ver tópico no Telegram')).to_have_attribute(
+            'href', 'https://example.invalid/topic/8')
+        letters.get_by_role('button', name='Todas').click()
 
-        p.evaluate("""() => {
-            const fetchOriginal = window.fetch;
-            window.fetch = async (input, options) => {
-                const response = await fetchOriginal(input, options);
-                if (new URL(input, location.href).searchParams.get('q') !== 'Antiga') return response;
-                // Hold delivery after the body has arrived to exercise the stale-response guard.
-                const body = await response.text();
-                return new Promise(resolve => {
-                    window.releaseOrganizedSearch = () => resolve(new Response(body, response));
-                    document.documentElement.dataset.organizedResponseHeld = 'true';
-                });
-            };
-        }""")
-        query.fill('Antiga')
-        submit.click()
-        expect(p.locator('html')).to_have_attribute('data-organized-response-held', 'true')
-        query.fill('Atual')
-        submit.click()
-        with p.expect_request('**/telegram-cloud?*q=Atual*'):
-            p.evaluate("window.releaseOrganizedSearch()")
-        p.evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
-        try:
-            expect(results).not_to_contain_text('Antiga')
-            expect(results).to_be_empty()
-        finally:
-            api.held.release()
-        expect(results).to_contain_text('Atual')
-        expect(results).not_to_contain_text('Antiga')
-        expect(p.locator('#tc-catalog-filters')).not_to_have_attribute('aria-busy', 'true')
-        assert api.searches == ['Repetida', 'Antiga', 'Atual']
+        search = catalog.get_by_role('searchbox', name='Buscar')
+        search.fill('academy 2 temporada')
+        expect(cards).to_have_count(1)
+        cards.press('Enter')
+
+        back = catalog.get_by_role('button', name='‹ Todas as séries')
+        expect(back).to_be_focused()
+        entries = catalog.locator('.tc-series-entry')
+        expect(entries.locator('.tc-series-label').first).to_have_text('1ª temporada')
+        expect(entries).to_have_count(2)
+        second = entries.nth(1)
+        expect(second.get_by_role('button', name='Fechar')).to_have_attribute('aria-expanded', 'true')
+        expect(second.locator('.tc-series-name')).to_have_text('<i>Fixture 1</i>')
+        expect(second).to_contain_text('A organizar: sem ficha do MAL')
+        second.get_by_role('button', name='Carregar mais arquivos').click()
+        expect(second.locator('.tc-series-name')).to_have_text(['<i>Fixture 1</i>', '<i>Fixture 2</i>'])
+        expect(second.locator('.tc-series-file').nth(1)).to_have_attribute('href', 'https://example.invalid/file/2')
+        entries.first.get_by_role('button', name='Ver arquivos').click()
+        expect(entries.first).to_contain_text('A synthetic synopsis.')
+        expect(catalog.locator('b, i')).to_have_count(0)
+        no_horizontal_overflow(p)
+
+        back.click()
+        expect(search).to_have_value('academy 2 temporada')
+        expect(cards).to_be_focused()
+        assert api.pages == [0, 1, 0], api.pages
+        assert {'malId': 1} in api.lookups
+        assert any('/series-view.' in r['url'] for r in s.requests)
         s.assert_clean()
 
 
 LEGACY = {'unconfigured': 'A nuvem do Telegram ainda não foi configurada',
-          'disconnected': 'O Telegram não está conectado', 'cloud_catalog': 'Escolha um tópico'}
+          'disconnected': 'O Telegram não está conectado', 'cloud_catalog': ''}
 MESSAGES = {401: 'Collection access is unavailable.', 403: 'Collection access is unavailable.',
             503: UNAVAILABLE, 200: 'No authorized source has been indexed yet.', 'empty': 'No results for these filters.'}
 
@@ -451,16 +378,18 @@ def run(harness, base, viewport, mode):
         else:
             p.goto(harness.base + '/olympus/acervo/')
         if mode in LEGACY:
-            visible_text(p.locator('#tc-catalog-status'), LEGACY[mode])
             if mode == 'cloud_catalog':
-                visible_text(p.locator('#tc-catalog-folder'), 'Synthetic collection')
+                expect(p.locator('#tc-catalog .tc-series-card')).to_have_count(1)
+            else:
+                visible_text(p.locator('#tc-catalog [role=status]'), LEGACY[mode])
             expect(p.locator('[data-published-collection]')).to_be_hidden()
         else:
             published(s, api)
-            assert not any('/organized-view.' in r['url'] for r in s.requests)
+            assert not any('/series-view.' in r['url'] for r in s.requests)
         assert any('/published-results.' in r['url'] for r in s.requests) == (mode in ('catalog', 'volume'))
         assert api.queries and api.fallback == (mode in LEGACY)
-        assert all(r['method'] == 'GET' for r in s.requests if r['url'].startswith(API + '/'))
+        assert all(r['method'] == 'GET' or r['url'] == API + '/anime-metadata'
+                   for r in s.requests if r['url'].startswith(API + '/'))
         s.assert_clean()
 
 
@@ -470,9 +399,7 @@ if __name__ == '__main__':
             for mode in ('catalog', 'volume', *MESSAGES, *LEGACY):
                 print(viewport, mode, flush=True)
                 run(harness, base, viewport, mode)
-            organized_results(harness, base, viewport)
-            organized_search(harness, base, viewport)
-            organized_search_replaces_pagination(harness, base, viewport)
+            series_library(harness, base, viewport)
             published_results_after_pagehide(harness, base, viewport)
             published_root_lifetime(harness, base, viewport)
             for status_code in (403, 409):

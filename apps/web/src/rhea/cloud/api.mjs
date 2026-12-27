@@ -96,6 +96,7 @@ export const cloud = {
   catalog: signal => call('catalog', { signal }),
   catalogEntries: (query, signal) => call('entries', { query, signal }),
   organizedTopics: signal => call('catalog', { query: { role: 'organized' }, signal }),
+  series: (query, signal) => call('series', { query, signal }),
   organizedEntries: (query, signal) => call('entries', { query: { ...query, source: 'archive', role: 'organized' }, signal }),
   folders: signal => call('folders', { signal }),
   files: (query, signal) => call('files', { query, signal }),
