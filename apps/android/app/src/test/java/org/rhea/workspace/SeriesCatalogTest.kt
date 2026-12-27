@@ -81,4 +81,19 @@ class SeriesCatalogTest {
         assertEquals(3, SeriesCatalog.inLetter(all, mapOf(2L to "A"), "A").size)
         assertTrue(SeriesCatalog.inLetter(all, mapOf(2L to "A"), "B").isEmpty())
     }
+
+    // The same cases as the web's rhea-series-catalog test.
+    @Test fun anotherNameFindsAnEntryOnlyWhenItsTitleDoesNot() {
+        val answers = listOf(Candidate(1, listOf("Lantern Keepers", "Deng Long"), null), Candidate(2, listOf("Borealis"), null))
+        assertEquals(1L, SeriesCatalog.exact("Deng", answers, listOf("Lantern Keepers"))?.id)
+        assertEquals(2L, SeriesCatalog.exact("Borealis", answers, listOf("Lantern Keepers"))?.id)
+        assertEquals(3L, SeriesCatalog.exact("Go-toubun no Aurora",
+            listOf(Candidate(3, listOf("5-toubun no Aurora"), null)))?.id)
+    }
+
+    @Test fun theFilesOfAnEntryAreListedByReleaseGroup() {
+        fun file(id: Long, fansub: String) = SeriesFile(id, "file", "https://t.me/c/1/$id", 1, fansub, null, null, null)
+        val groups = SeriesCatalog.byFansub(listOf(file(1, "A"), file(2, ""), file(3, "A")))
+        assertEquals(listOf("A" to listOf(1L, 3L), "" to listOf(2L)), groups.map { it.first to it.second.map { row -> row.id } })
+    }
 }

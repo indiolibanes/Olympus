@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cloudFormatSize } from '../src/rhea/cloud/contract.mjs';
-import { entryIssues, entryLabel, exactCandidate, groupWorks, letterOf, searchTitle, searchWorks } from '../src/rhea/cloud/series-catalog.mjs';
+import { byFansub, entryIssues, entryLabel, exactCandidate, groupWorks, letterOf, searchTitle, searchWorks } from '../src/rhea/cloud/series-catalog.mjs';
 
 const entry = (id, title, more = {}) => ({ id, title, work: title.toLowerCase().replace(/\s.*/u, ''), workTitle: title,
   studios: [], genres: [], aliases: [], fansubs: [], files: 1, cover: true, unordered: false, ...more });
@@ -52,4 +52,17 @@ test('a topic names its letter', () => {
 // The same cases as the Android SeriesCatalogTest, so both screens write sizes alike.
 test('sizes are written as on the phone', () => {
   assert.deepEqual([512, 4096, 1572864, 734003200].map(cloudFormatSize), ['512 B', '4,0 KB', '1,5 MB', '700 MB']);
+});
+
+test('another name of an entry finds it on MyAnimeList only when its title does not', () => {
+  const answers = [{ titles: ['Lantern Keepers', 'Deng Long'], id: 1 }, { titles: ['Borealis'], id: 2 }];
+  assert.equal(exactCandidate('Deng', answers, ['Lantern Keepers']).id, 1);
+  assert.equal(exactCandidate('Borealis', answers, ['Lantern Keepers']).id, 2);
+  assert.equal(exactCandidate('Go-toubun no Aurora', [{ titles: ['5-toubun no Aurora'], id: 3 }]).id, 3);
+});
+
+// The same case as the Android SeriesCatalogTest.
+test('the files of an entry are listed by release group', () => {
+  const files = [{ id: 1, fansub: 'A' }, { id: 2 }, { id: 3, fansub: 'A' }];
+  assert.deepEqual(byFansub(files).map(([fansub, list]) => [fansub, list.map(file => file.id)]), [['A', [1, 3]], ['', [2]]]);
 });

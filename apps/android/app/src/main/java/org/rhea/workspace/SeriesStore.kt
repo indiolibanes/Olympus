@@ -33,7 +33,7 @@ internal fun candidateOf(value: JSONObject) =
 
 internal fun seriesFrom(topic: Long, value: JSONObject) = Series(
     topic = topic, id = value.getLong("id"), title = value.getString("title"), link = value.getString("link"),
-    work = SeriesCatalog.compact(value.optString("workTitle").ifEmpty { value.getString("title") }),
+    work = value.optString("work").ifEmpty { SeriesCatalog.compact(value.getString("title")) },
     workTitle = value.optString("workTitle").ifEmpty { value.getString("title") },
     malId = value.longOrNull("malId"), format = value.textOrNull("format"), year = value.intOrNull("year"),
     episodes = value.intOrNull("episodes"), score = if (value.has("score")) value.optDouble("score") else null,
@@ -152,7 +152,7 @@ internal class SeriesStore(context: Context) {
         val answers = candidates(access, item) ?: return
         // A search by title is accepted only when a name of the entry is the same title.
         val found = if (item.malId != null) answers.firstOrNull()
-            else SeriesCatalog.exact(item.title, answers.map(::candidateOf))
+            else SeriesCatalog.exact(item.title, answers.map(::candidateOf), item.aliases)
                 ?.let { chosen -> answers.first { it.getLong("id") == chosen.id } }
         synchronized(lookups) { lookups[item.infoKey] = found ?: JSONObject() }
     }

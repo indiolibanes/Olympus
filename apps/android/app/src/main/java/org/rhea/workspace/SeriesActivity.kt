@@ -401,12 +401,20 @@ class SeriesActivity : ModuleScreen() {
             else panel.alphaAdd(alphaButton("Ler os arquivos de novo") { loadFiles(item.id); renderWork() }, 8)
             return panel
         }
-        for (file in loaded) panel.alphaAdd(fileRow(file), 6)
+        val groups = SeriesCatalog.byFansub(loaded)
+        for ((fansub, list) in groups) {
+            if (groups.size > 1) panel.alphaAdd(fansubHeading(fansub, list.size), 12)
+            for (file in list) panel.alphaAdd(fileRow(file, groups.size > 1), 6)
+        }
         nextFiles[item.id]?.let { panel.alphaAdd(alphaButton("Carregar mais arquivos") { loadFiles(item.id, it) }, 8) }
         return panel
     }
 
-    private fun fileRow(file: SeriesFile): View = LinearLayout(this).apply {
+    private fun fansubHeading(fansub: String, count: Int): View =
+        alphaText((fansub.ifEmpty { "Sem fansub identificado" }) + " · " + plural(count, "arquivo", "arquivos"), 14,
+            alphaSkin().accent, weight = true).apply { alphaHeading() }
+
+    private fun fileRow(file: SeriesFile, grouped: Boolean): View = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         minimumHeight = alphaDp(52)
         gravity = Gravity.CENTER_VERTICAL
@@ -422,7 +430,7 @@ class SeriesActivity : ModuleScreen() {
             ellipsize = TextUtils.TruncateAt.MIDDLE
         })
         addView(alphaText(listOfNotNull(SeriesCatalog.formatSize(file.size),
-            file.fansub.takeIf { it.isNotEmpty() }).joinToString(" · "), 11, alphaSkin().muted))
+            file.fansub.takeIf { !grouped && it.isNotEmpty() }).joinToString(" · "), 11, alphaSkin().muted))
     }
 
     /** Reads the files of one entry on its own, so it never stops a reading of the library that is running. */

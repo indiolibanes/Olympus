@@ -268,6 +268,8 @@
 .tc-series-more { display: grid; justify-items: start; gap: .6rem; min-inline-size: 0; }
 .tc-series-more p { margin: 0; max-inline-size: 70ch; }
 .tc-series-files { inline-size: 100%; gap: .4rem; }
+.tc-series-group { inline-size: 100%; display: grid; gap: .4rem; }
+.tc-series-group h4 { margin: 0; color: var(--color-accent); font-size: .95rem; overflow-wrap: anywhere; }
 .tc-series-file { display: grid; gap: .15rem; min-block-size: 2.75rem; padding: .55rem .8rem; border-radius: .7rem; text-decoration: none;
   color: var(--color-text-primary); background: var(--color-surface); border: 1px solid transparent; }
 .tc-series-file:hover { border-color: var(--tc-blue); }

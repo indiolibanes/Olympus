@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { cloudCatalog } from '../telegram-mtproto/cloud-catalog.mjs';
 import { cloudControl } from '../telegram-mtproto/cloud.mjs';
 import { cloudInput, cloudResult, cloudSeriesPage } from '../src/rhea/cloud/contract.mjs';
-import { buildSeries, episodeOf, parseCover, releaseName, seasonOf } from '../src/rhea/cloud/series.mjs';
+import { buildSeries, episodeOf, parseCover, releaseName, seasonOf, seriesSummary } from '../src/rhea/cloud/series.mjs';
 import { captionWithCoverDetails, coverDetails } from '../src/rhea/library/catalog-caption-contract.mjs';
 import { Api, fakeForum } from './support/fake-telegram-cloud.mjs';
 
@@ -170,4 +170,33 @@ test('the cover to complete is returned with its caption exactly as stored', asy
   for (const wrong of [{ ...target, channelId: 'x' }, { ...target, caption: 'x'.repeat(1025) }, undefined]) {
     assert.equal(Object.hasOwn(await cloudResult('cloud_series', { ...base, target: wrong }, 'series').json(), 'target'), false);
   }
+});
+
+const under = id => ({ id, kind: 'cover', caption: 'Ryousou 5 Aurora\nOutros títulos: 5 Auroras a Night' });
+const upload = (id, name, size = 10) => ({ id, kind: 'file', name, size, caption: '' });
+
+test('one work keeps every release group, however each name spells it or lost its brackets', () => {
+  const [work, ...others] = buildSeries([under(1),
+    upload(2, 'EmmidSubs_&_Eternal_Animes_Ryousou_5_Aurora_1080p_BluRay.mkv'),
+    upload(3, 'EmmidSubs_&_Eternal_Animes_Ryousou_5_Aurora_1080p_BluRay.mkv'),
+    upload(4, 'EARyosou_5_aurora_03_A_Third_NightBDRIP.mkv'),
+    upload(5, '[EA]Ryosou_5_aurora_02_[BDRIP].mkv'),
+    upload(6, 'EARyosou_5_aurora_01_A_First_NightBDRIP.mkv'),
+    upload(7, '[ExampleSubs]5_auroras_a_night[BD-1080].mp4')]);
+  assert.deepEqual(others, []);
+  assert.deepEqual(work.files.map(file => [file.id, file.fansub, file.episode]), [
+    [2, 'EmmidSubs & Eternal Animes', undefined], [6, 'Eternal Animes', 1], [5, 'Eternal Animes', 2],
+    [4, 'Eternal Animes', 3], [7, 'ExampleSubs', undefined]]);
+});
+
+test('a file of another work leaves the cover above it, and the parts of an archive are all kept', () => {
+  const series = buildSeries([{ id: 1, kind: 'cover', caption: 'Borealis Tide' },
+    upload(2, '[ExampleSubs] Borealis Tide - 01.mkv'), upload(3, 'Yami_Lantern_Keepers_01_BD_1080p.mkv'),
+    upload(4, 'Yami_Lantern_Keepers_01_BD_1080p.mkv'), upload(5, '[ExampleSubs] Borealis Story - 01.mkv'),
+    upload(6, 'Borealis_Tide_BD.rar'), upload(7, 'Borealis_Tide_BD.rar'),
+    { id: 8, kind: 'cover', caption: 'Deng Long' }, upload(9, '[ExampleSubs] Lantern Road - 13.mkv')]);
+  assert.deepEqual(series.map(item => [item.title, item.files.map(file => file.id)]), [
+    ['Borealis Tide', [6, 7, 2]], ['Lantern Keepers', [3]], ['Borealis Story', [5]], ['Deng Long', [9]]]);
+  // A cover none of whose files match keeps them, and their title is another name of it.
+  assert.deepEqual(seriesSummary(series.find(item => item.id === 8)).aliases, ['Lantern Road']);
 });
