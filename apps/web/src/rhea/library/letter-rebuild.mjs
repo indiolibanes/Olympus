@@ -89,7 +89,8 @@ const firstWord = title => titleKey(title ?? '').match(/[\p{L}\p{N}]+/u)?.[0];
 
 const longWords = title => titleKey(title ?? '').match(/\p{L}{8,}/gu) ?? [];
 const namedIn = (word, posts) => posts.every(post => compact(post.filename ?? '').includes(compact(word)));
-// Within 2% of the size written on the cover, read as decimal or binary units: release sizes are rounded by hand.
+// Within the rounding of the size written on the cover ("15GB" is 14.5 to 15.5, never more than 5% away; at
+// least 2%), read as decimal or binary units: release sizes are rounded by hand.
 function fillsCover(posts, cover) {
   const size = cover.declaredSize ?? /\[\s*(\d+(?:[.,]\d+)?\s*[KMGT]i?B)\s*\]/iu.exec(cover.caption ?? '')?.[1];
   const match = /^(\d+(?:[.,]\d+)?)\s*([KMGT])(i?)B$/iu.exec(size ?? '');
@@ -97,7 +98,9 @@ function fillsCover(posts, cover) {
   if (!match || !Number.isFinite(bytes)) return false;
   const amount = Number(match[1].replace(',', '.'));
   const exponent = 'KMGT'.indexOf(match[2].toUpperCase()) + 1;
-  return (match[3] ? [1024] : [1000, 1024]).some(base => Math.abs(bytes / base ** exponent - amount) <= amount * 0.02);
+  const rounding = 0.5 / 10 ** (match[1].split(/[.,]/u)[1]?.length ?? 0);
+  const slack = Math.max(amount * 0.02, Math.min(rounding, amount * 0.05));
+  return (match[3] ? [1024] : [1000, 1024]).some(base => Math.abs(bytes / base ** exponent - amount) <= slack);
 }
 
 // A source topic is written cover first, then its files. When the names disagree (the Markdown calls the work by
