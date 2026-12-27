@@ -3,7 +3,7 @@ import { mountReact } from '../foundation/mount';
 import { cloud, CloudError, cloudMessages } from './api.mjs';
 import type { CatalogTopic, SeriesFile } from './api.mjs';
 import { cloudFormatSize } from './contract.mjs';
-import { entryIssues, entryLabel, groupWorks, letterOf, searchWorks } from './series-catalog.mjs';
+import { byFansub, entryIssues, entryLabel, groupWorks, letterOf, searchWorks } from './series-catalog.mjs';
 import type { Match, SeriesEntry, Work } from './series-catalog.mjs';
 import { recordStore } from './series-records.mjs';
 import type { RecordStore } from './series-records.mjs';
@@ -196,7 +196,7 @@ function Card({ match, records, onOpen }: { match: Match; records: RecordStore; 
   );
 }
 
-function FileRow({ file }: { file: SeriesFile }) {
+function FileRow({ file, grouped }: { file: SeriesFile; grouped: boolean }) {
   const episode = file.episode === undefined ? '' :
     'Episódio ' + file.episode + (file.part === undefined ? '' : ' · parte ' + file.part);
   return (
@@ -204,10 +204,23 @@ function FileRow({ file }: { file: SeriesFile }) {
       <a className="tc-series-file" href={file.link} target="_blank" rel="noopener noreferrer">
         {episode && <strong>{episode}</strong>}
         <span className="tc-series-name">{file.name}</span>
-        <span className="tc-series-note">{[cloudFormatSize(file.size), file.fansub].filter(Boolean).join(' · ')}</span>
+        <span className="tc-series-note">{[cloudFormatSize(file.size), !grouped && file.fansub].filter(Boolean).join(' · ')}</span>
       </a>
     </li>
   );
+}
+
+// Each release group has its own list; an entry of a single group needs no heading.
+function Files({ files }: { files: SeriesFile[] }) {
+  const groups = byFansub(files);
+  if (groups.length < 2) return <ul className="tc-series-files">{files.map(file =>
+    <FileRow key={file.id} file={file} grouped={false} />)}</ul>;
+  return groups.map(([fansub, list]) => (
+    <section key={fansub} className="tc-series-group">
+      <h4>{(fansub || 'Sem fansub identificado') + ' · ' + plural(list.length, 'arquivo', 'arquivos')}</h4>
+      <ul className="tc-series-files">{list.map(file => <FileRow key={file.id} file={file} grouped />)}</ul>
+    </section>
+  ));
 }
 
 function Entry({ item, work, records, open, list, onToggle, onMore }: {
@@ -248,8 +261,7 @@ function Entry({ item, work, records, open, list, onToggle, onMore }: {
           {issues.length > 0 && <p className="tc-series-label">{'A organizar: ' + issues.join(', ')}</p>}
           <a className="tc-btn tc-primary tc-open-telegram" href={item.link} target="_blank" rel="noopener noreferrer"
             aria-label={'Abrir no Telegram · ' + item.title}>Abrir no Telegram</a>
-          {list && list.items.length > 0 &&
-            <ul className="tc-series-files">{list.items.map(file => <FileRow key={file.id} file={file} />)}</ul>}
+          {list && list.items.length > 0 && <Files files={list.items} />}
           {list?.loading && <p className="tc-series-note">Lendo os arquivos…</p>}
           {list?.error && <p role="alert">{list.error}</p>}
           {list && !list.loading && list.error &&

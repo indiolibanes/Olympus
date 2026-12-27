@@ -56,4 +56,5 @@ export function entryLabel(item: SeriesEntry, siblings: SeriesEntry[]): string;
 export function entryIssues(item: SeriesEntry): string[];
 export function searchWorks(works: Work[], text: string, info?: Records): Match[];
 export function searchTitle(title: string): { name: string; year?: number };
-export function exactCandidate<T extends { titles?: string[]; year?: number }>(title: string, candidates: T[]): T | undefined;
+export function byFansub<T extends { fansub?: string }>(files: T[]): [string, T[]][];
+export function exactCandidate<T extends { titles?: string[]; year?: number }>(title: string, candidates: T[], aliases?: string[]): T | undefined;

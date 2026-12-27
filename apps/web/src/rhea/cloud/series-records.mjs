@@ -33,7 +33,7 @@ export function recordStore() {
       if (response.status === 429) return { retryAfter: Math.min(Math.max(Number(answer.retryAfter) || 30, 3), 600) };
       if (!response.ok || answer.state !== 'candidates' || !Array.isArray(answer.candidates)) return { failed: true };
       // A search by title is accepted only when a name of the entry is the same title.
-      const chosen = item.malId ? answer.candidates[0] : exactCandidate(item.title, answer.candidates);
+      const chosen = item.malId ? answer.candidates[0] : exactCandidate(item.title, answer.candidates, item.aliases);
       known.set(infoKey(item), chosen ? record(chosen) : null);
       if (chosen && item.malId) {
         try {
