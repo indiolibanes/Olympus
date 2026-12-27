@@ -1,7 +1,7 @@
 // The organized library as series, read from what each letter topic already holds: a cover whose caption names
 // the work and carries its MyAnimeList sheet, followed by that work's files. Pure functions, no Telegram.
 import { releaseFansub, stripFansubPrefix } from '../library/forum-names.mjs';
-import { foldName } from './series-catalog.mjs';
+import { foldName, rebuildFilm } from './series-catalog.mjs';
 
 const media = /\.(?:mkv|mp4|avi|webm|m4v|mov|ts|rar|zip|7z)$/iu;
 const sizeSuffix = /\s*\[\s*(?:tamanho indisponível|\d+(?:[.,]\d+)?\s*(?:[KMGT]i?B|bytes)(?: parcial)?)\s*\]\s*$/iu;
@@ -178,6 +178,9 @@ const words = value => new Set(String(value).normalize('NFKD').toLowerCase().spl
 
 // Whether a file under a cover is a file of that work, however its release spells the title.
 function belongs(target, file) {
+  const movie = rebuildFilm(file.title);
+  const coverMovie = coverNames(target).map(rebuildFilm).find(Boolean);
+  if (movie && coverMovie) return movie === coverMovie;
   const title = foldName(file.title);
   if (title.length < 3 || !/\p{L}/u.test(file.title)) return true;
   const whole = foldName(file.name);
@@ -197,8 +200,11 @@ const filmWords = /(?<![\p{L}\p{N}])(?:the[ _]movie|movie|filme|gekijouban)(?:[ 
 const extraWords = /(?<![\p{L}\p{N}])(?:OVA|OAD|SP\d{0,2}|Specials?|Especial|Especiais|NCOP|NCED)(?![\p{L}\p{N}])/iu;
 const saysFilm = value => new RegExp(filmWords.source, 'iu').test(value ?? '');
 // The whole name of a work, with films kept apart from the series they share it with.
-const nameKey = (value, film) => (film ? 'film:' : '') + foldName(String(value ?? '').replace(filmWords, ' '));
-const filmCover = item => item.sheet.format === 'MOVIE' || saysFilm(item.title) || saysFilm(item.sheet.sheetTitle);
+const nameKey = (value, film) => {
+  const movie = rebuildFilm(value);
+  return movie ? 'film:evangelion-rebuild:' + movie : (film ? 'film:' : '') + foldName(String(value ?? '').replace(filmWords, ' '));
+};
+const filmCover = item => Boolean(rebuildFilm(item.title)) || item.sheet.format === 'MOVIE' || saysFilm(item.title) || saysFilm(item.sheet.sheetTitle);
 const coverKeys = item => new Set(coverNames(item).map(name => nameKey(name, filmCover(item))));
 const fileKey = file => nameKey(file.title, saysFilm(file.title));
 // The same work whether or not the caption writes "1st Season" or "Movie".
@@ -291,7 +297,7 @@ export function buildSeries(messages) {
     // A file that carries another cover's whole name goes to it, wherever that cover was posted.
     const key = fileKey(file);
     const named = file.title.length > 2 ? blocks.filter(item => keys.get(item)?.has(key)) : [];
-    if (named.length === 1 && named[0] !== cover && (orphan.has(named[0]) || saysFilm(file.title)) &&
+    if (named.length === 1 && named[0] !== cover && (orphan.has(named[0]) || saysFilm(file.title) || rebuildFilm(file.title)) &&
         !(cover && (keys.get(cover)?.has(key) || later(cover, named[0])))) {
       target = named[0];
     } else if (!target || (!belongs(target, file) && (file.corrected || matched.has(target)))) {
@@ -333,6 +339,12 @@ export function buildSeries(messages) {
   // "Kimetsu no Yaiba: Yuukaku-hen" is filed with "Kimetsu no Yaiba" when that work is also in the topic.
   const bases = blocks.map(item => item.base).sort((a, b) => a.length - b.length);
   for (const item of blocks) {
+    if (rebuildFilm(item.title)) {
+      item.work = 'evangelion-rebuild';
+      item.workTitle = 'Evangelion';
+      item.edition = 'MOVIE';
+      continue;
+    }
     const parent = bases.find(base => base.length < item.base.length && item.base.toLowerCase().startsWith(base.toLowerCase()) &&
       /^\s*[:\-–!?]/u.test(item.base.slice(base.length)));
     item.work = foldName(parent ?? item.base) || compactName(item.title);
