@@ -268,6 +268,14 @@ test('a placeholder cover with no files of its own is a repeated cover; a work o
   assert.deepEqual(series.map(item => [item.id, item.duplicates]), [[1, [3]], [4, []], [6, []], [7, []]]);
 });
 
+test('a film cover beside its series is not a repeat only because its files are missing', () => {
+  const series = buildSeries([
+    published(1, 'Aurora', 1), ...files(2, ['Aurora - 01.mkv']), published(3, 'Aurora Movie', 2),
+    published(4, 'Borealis', 3), ...files(5, ['Borealis - 01.mkv']), { id: 6, kind: 'cover', caption: 'Borealis Movie [1,20 GiB]' },
+  ]);
+  assert.deepEqual(series.flatMap(item => item.duplicates ?? []), []);
+});
+
 test('a cover published after its only file is found by its long name', () => {
   const series = buildSeries([
     published(1, 'Borealis', 1), ...files(2, ['Borealis - 01.mkv', 'ESPECIALAurora_The_Origination_Private_Place_TEST.mkv']),

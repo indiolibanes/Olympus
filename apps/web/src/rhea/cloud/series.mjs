@@ -211,9 +211,10 @@ function mergeCovers(blocks) {
     if (item.covers.some(cover => cover.files)) continue;
     const other = blocks.find(entry => entry !== item && workKey(entry.title) === workKey(item.title) &&
       (!item.sheet.malId || item.sheet.malId === entry.sheet.malId) &&
-      // "Title" beside "Title Movie" is one cover twice only when they were posted side by side.
-      (filmCover(entry) === filmCover(item) || entry.covers.some(cover =>
-        item.covers.some(own => Math.abs(cover.position - own.position) === 1))));
+      // Across a film and a series, only a bare cover posted beside the film's sheet is the same cover twice:
+      // "Title Movie" beside "Title" can be a film whose files are missing.
+      (filmCover(entry) === filmCover(item) || (!item.sheet.malId && entry.sheet.malId && filmCover(entry) &&
+        entry.covers.some(cover => item.covers.some(own => Math.abs(cover.position - own.position) === 1)))));
     if (!other) continue;
     other.covers.push(...item.covers);
     blocks.splice(blocks.indexOf(item), 1);
