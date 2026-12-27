@@ -21,6 +21,7 @@ test('Rebuild covers associate with explicitly numbered films rather than neighb
   const works = groupWorks(series.map(seriesSummary));
   assert.equal(works.length, 1);
   assert.equal(works[0].title, 'Evangelion');
+  assert.deepEqual(works[0].entries.map(item => item.id), [2, 1, 5, 8]);
 });
 
 test('an alternate recorded name is queried after an exact title miss', async () => {
