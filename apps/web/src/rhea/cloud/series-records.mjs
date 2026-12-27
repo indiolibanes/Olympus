@@ -23,17 +23,24 @@ export function recordStore() {
     // An entry already asked about, with or without an answer.
     knows: item => known.has(infoKey(item)),
     async lookUp(item, signal) {
-      const request = item.malId ? { malId: item.malId } :
-        { title: searchTitle(item.title).name.slice(0, 120), provider: 'mal' };
-      const response = await fetch(apiPath('anime-metadata'), {
-        method: 'POST', signal, credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer',
-        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request),
-      });
-      const answer = await response.json().catch(() => ({}));
-      if (response.status === 429) return { retryAfter: Math.min(Math.max(Number(answer.retryAfter) || 30, 3), 600) };
-      if (!response.ok || answer.state !== 'candidates' || !Array.isArray(answer.candidates)) return { failed: true };
-      // A search by title is accepted only when a name of the entry is the same title.
-      const chosen = item.malId ? answer.candidates[0] : exactCandidate(item.title, answer.candidates, item.aliases);
+      // Try the caption title first, then bounded alternate names already present in the index.
+      const names = [...new Set([item.title, item.sheetTitle, ...(item.aliases ?? [])]
+        .filter(Boolean).map(title => searchTitle(title).name.slice(0, 120)))].slice(0, 3);
+      const requests = item.malId ? [{ malId: item.malId }] : names.map(title => ({ title, provider: 'mal' }));
+      let chosen;
+      for (const request of requests) {
+        if (signal?.aborted) return { failed: true };
+        const response = await fetch(apiPath('anime-metadata'), {
+          method: 'POST', signal, credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer',
+          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request),
+        });
+        const answer = await response.json().catch(() => ({}));
+        if (response.status === 429) return { retryAfter: Math.min(Math.max(Number(answer.retryAfter) || 30, 3), 600) };
+        if (!response.ok || answer.state !== 'candidates' || !Array.isArray(answer.candidates)) return { failed: true };
+        chosen = item.malId ? answer.candidates.find(candidate => candidate.id === item.malId) :
+          exactCandidate(item.title, answer.candidates, [item.sheetTitle, ...(item.aliases ?? [])].filter(Boolean));
+        if (chosen) break;
+      }
       known.set(infoKey(item), chosen ? record(chosen) : null);
       if (chosen && item.malId) {
         try {

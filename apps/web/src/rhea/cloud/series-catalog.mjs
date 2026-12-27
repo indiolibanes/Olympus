@@ -9,6 +9,36 @@ export const compactTitle = text => normalizeName(text).replaceAll(' ', '');
 export const foldName = text => compactTitle(text).replace(/^gotoubun/u, '5toubun').replace(/comedy/gu, 'come')
   .replace(/ou/gu, 'o').replace(/uu/gu, 'u');
 
+// Explicit title identities, not fuzzy franchise matches: each Rebuild film is a distinct edition.
+const rebuildTitles = [
+  ['Evangelion Movie 1: Jo', 'Evangelion Shin Movie: Jo', 'Evangelion Shin: Jo', 'Evangelion Shin Gekijouban: Jo',
+    'Evangelion: 1.0 You Are (Not) Alone', 'Evangelion: 1.11 You Are (Not) Alone', 'Evangelion 1.0', 'Evangelion 1.11'],
+  ['Evangelion Movie 2: Ha', 'Evangelion Shin Movie: Ha', 'Evangelion Shin: Ha', 'Evangelion Shin Gekijouban: Ha',
+    'Evangelion: 2.0 You Can (Not) Advance', 'Evangelion: 2.22 You Can (Not) Advance', 'Evangelion 2.0', 'Evangelion 2.22'],
+  ['Evangelion Movie 3: Q', 'Evangelion Movie 3: Kyuu', 'Evangelion Shin Movie: Kyuu', 'Evangelion Shin: Kyuu',
+    'Evangelion Shin Movie: Q', 'Evangelion Shin Gekijouban: Q', 'Evangelion Shin Gekijouban: Kyuu',
+    'Evangelion: 3.0 You Can (Not) Redo', 'Evangelion: 3.33 You Can (Not) Redo', 'Evangelion 3.0', 'Evangelion 3.33'],
+  ['Evangelion: 3.0+1.0 Thrice Upon a Time', 'Evangelion Movie 4: Shin Evangelion Gekijouban',
+    'Shin Evangelion Movie', 'Shin Evangelion Gekijouban', 'Evangelion 3.0+1.01', 'Evangelion 3.0+1.0'],
+];
+const rebuildNames = new Map(rebuildTitles.flatMap((names, index) =>
+  names.map(name => [foldName(name), index])));
+export const rebuildFilm = title => {
+  const name = String(title ?? '').replace(/\s*\((?:19|20)\d{2}\)\s*$/u, '');
+  const index = rebuildNames.get(foldName(name));
+  if (index !== undefined) return index + 1;
+  // Release titles can use the English Rebuild prefix and home-video version.
+  // Require an explicit version at the beginning of the title; never use a loose franchise match.
+  const version = /^\s*[-–—]?\s*(?:rebuild[ ._]+of[ ._]+)?evangelion[ ._:]+(3[._ ]0\s*\+\s*1[._ ]0[1]?|1[._ ](?:0|11)|2[._ ](?:0|22)|3[._ ](?:0|33))(?=$|[ ._:\-–—(\[])/iu.exec(name)?.[1];
+  return version ? (version.includes('+') ? 4 : Number(version[0])) : undefined;
+};
+const canonicalTitle = title => {
+  const film = rebuildFilm(title);
+  if (film) return rebuildTitles[film - 1][0];
+  if (foldName(title) === foldName('Garupa Pico Oomori')) return 'BanG Dream! Garupa Pico Oomori';
+  return title;
+};
+
 export const infoKey = item => item.malId ? String(item.malId) : 't:' + compactTitle(item.title);
 
 export function letterOf(topicTitle) {
@@ -31,7 +61,8 @@ export function byFansub(files) {
 }
 
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-const entryOrder = (a, b) => Number(Boolean(a.edition)) - Number(Boolean(b.edition)) ||
+const entryOrder = (a, b) => (rebuildFilm(a.title) && rebuildFilm(b.title) ? rebuildFilm(a.title) - rebuildFilm(b.title) : 0) ||
+  Number(Boolean(a.edition)) - Number(Boolean(b.edition)) ||
   (a.season ?? 1) - (b.season ?? 1) || (a.year ?? 9999) - (b.year ?? 9999) || (a.part ?? 0) - (b.part ?? 0) ||
   compare(a.title.toLowerCase(), b.title.toLowerCase()) || a.id - b.id;
 
@@ -191,15 +222,21 @@ const yearNote = /\s*\(((?:19|20)\d{2})\)\s*$/u;
 // The title to ask MyAnimeList for, and the year a release name added to it: "Aurora (2008)".
 export function searchTitle(title) {
   const year = yearNote.exec(title);
-  return year ? { name: title.slice(0, year.index).trim(), year: Number(year[1]) } : { name: title };
+  return year ? { name: canonicalTitle(title.slice(0, year.index).trim()), year: Number(year[1]) } : { name: canonicalTitle(title) };
 }
 
 // The answer whose name is the title; the year decides between two of the same name.
 export function exactCandidate(title, candidates, aliases = []) {
   const { name, year } = searchTitle(title);
+  const film = rebuildFilm(title);
+  if (film) {
+    const matches = candidates.filter(candidate => (candidate.titles ?? []).some(other => rebuildFilm(other) === film) &&
+      (!year || !candidate.year || candidate.year === year));
+    return matches.length === 1 ? matches[0] : undefined;
+  }
   // The entry's own title decides first; another name of it only when no answer has the title.
   for (const names of [[name, title], aliases]) {
-    const wanted = new Set(names.map(foldName).filter(Boolean));
+    const wanted = new Set(names.flatMap(value => [foldName(value), foldName(canonicalTitle(value))]).filter(Boolean));
     const named = candidates.filter(candidate => (candidate.titles ?? []).some(other => wanted.has(foldName(other))));
     if (named.length) return named.find(candidate => year && candidate.year === year) ?? named[0];
   }

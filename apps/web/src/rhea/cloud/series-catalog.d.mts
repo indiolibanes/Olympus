@@ -50,6 +50,7 @@ type Records = (item: SeriesEntry) => MalRecord | undefined;
 
 export function normalizeName(text: string): string;
 export function compactTitle(text: string): string;
+export function rebuildFilm(title: string): number | undefined;
 export function infoKey(item: SeriesEntry): string;
 export function letterOf(topicTitle: string): string;
 export function groupWorks(series: SeriesEntry[], info?: Records): Work[];
