@@ -22,3 +22,11 @@ test('files stay where they are when the sizes do not add up', () => {
   assert.equal(show.files.length, 3);
   assert.equal(extras.files.length, 0);
 });
+
+test('two release groups without brackets in front of the title do not stop the match', () => {
+  const messages = layout('391MB').map(message => ({ ...message,
+    name: message.name.replace('[Grp] Paper Lantern SP', 'EmmidSubs_&_Other_Paper_Lantern_Especial_') }));
+  const [show, extras] = buildSeries(messages);
+  assert.equal(show.files.length, 1);
+  assert.deepEqual(extras.files.map(file => file.id).sort(), [3, 4]);
+});
