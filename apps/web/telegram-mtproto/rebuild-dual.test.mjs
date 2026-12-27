@@ -271,6 +271,27 @@ test('one authorization empties destinations whose files all have a titular copy
   assert.deepEqual(w.sends[18], w.plan.order);
 });
 
+test('an occupied letter with no new intake is rewritten to both destinations after authorization', async t => {
+  const w = await world(t, { checks: true, current: 2, selected: 1, requests: 1 });
+  w.plan.ids = [];
+  w.plan.order = w.store[8].map(post => post.id);
+  const untouched = structuredClone({ 8: w.plan.order, 1: w.store[1].map(post => post.id) });
+  w.store[9].push(copyOf(w.store[8][0], 900, 9));
+  w.store[18].push(copyOf(w.store[8][1], 5000, 18, 22222n));
+  await w.enableQueue();
+  await w.call('check', { selection: w.plan });
+  const blocked = (await awaitCheck(w, 'blocked')).check;
+  assert.equal(blocked.clearable, true);
+  assert.deepEqual(w.deletions, []);
+  assert.deepEqual(w.sends, { 9: [], 18: [] });
+  assert.equal((await w.call('checkapprove', { run: blocked.run, confirm: true })).state, 'rebuild_check');
+  await finished(w);
+  assert.deepEqual(w.sends, { 9: w.plan.order, 18: w.plan.order });
+  assert.deepEqual(w.deletions.map(({ backup, ids }) => ({ backup, ids })),
+    [{ backup: false, ids: [900] }, { backup: true, ids: [5000] }]);
+  assert.deepEqual({ 8: w.store[8].map(post => post.id), 1: w.store[1].map(post => post.id) }, untouched);
+});
+
 test('a file that exists only in a destination keeps every topic as it is', async t => {
   const w = await occupiedLetter(t);
   w.store[18].push(doc(5100, '[Fixture] Only in the backup.mkv', 18, 22222n));

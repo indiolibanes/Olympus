@@ -42,6 +42,13 @@ test('accepts an optional backup topic and keeps the previous shape valid', () =
   assert.equal(organizationInput('rebuildpreview', { ...plan, backupTopicId: 18, extra: true }), null);
 });
 
+test('supports both destinations when reordering only existing publications', () => {
+  const selection = { ...plan, backupTopicId: 18, ids: [], order: [20, 21] };
+  assert.deepEqual(organizationInput('rebuildpreview', selection), selection);
+  const approval = { ...selection, approval: 'a'.repeat(43), confirm: true };
+  assert.deepEqual(organizationInput('rebuildapprove', approval), approval);
+});
+
 test('exposes the backup configuration and scan budget issues without leaking detail', () => {
   assert.deepEqual(mirrorIssue({ side: 'destination', code: 'backup_unconfigured' }), { side: 'destination', code: 'backup_unconfigured' });
   assert.equal(mirrorIssue({ side: 'source', code: 'backup_unconfigured' }), undefined);
