@@ -120,7 +120,7 @@ function scriniumWebSession({transport, vaultName, includeAttachments, real=fals
   const remoteText = path => decoded(files.get(path));
   const sentText = path => flight.has(path) ? flight.get(path).text : remoteText(path);
   const read = path => drafts.has(path) ? drafts.get(path).text : sentText(path);
-  const notes = () => [...new Set([...files.keys(), ...flight.keys(), ...drafts.keys()])].filter(path => /\.md$/i.test(path)).sort();
+  const notes = () => [...new Set([...files.keys(), ...flight.keys(), ...drafts.keys()])].filter(path => /\.md$/i.test(path) && read(path) !== null).sort();
   const folders = () => {
     if(!real)return ["20 Notes",""];
     const dirs=new Set(["20 Notes",""]);
@@ -146,6 +146,13 @@ function scriniumWebSession({transport, vaultName, includeAttachments, real=fals
   }
   return {
     notes, read, folders, stats,
+    // A conflict copy the person has finished with. The deletion travels like any other change.
+    discard(path) {
+      active();
+      if (!state?.id || !path.startsWith("Conflito Scrinium - ") || !notes().includes(path))
+        throw new Error("Só uma cópia de conflito pode ser excluída aqui.");
+      setDraft(path,null);
+    },
     hasPending: () => !!(drafts.size || flight.size),
     head: () => state?.id,
     // Everything not yet confirmed on Drive, for the encrypted copy kept on this device.
@@ -218,7 +225,8 @@ function scriniumWebSession({transport, vaultName, includeAttachments, real=fals
         for (const [path, draft] of flight) {
           if (draft.base === undefined) base.delete(path);
           else base.set(path,await entry(draft.base));
-          local.set(path,await entry(draft.text));
+          if (draft.text === null) local.delete(path);
+          else local.set(path,await entry(draft.text));
         }
         const rebased = await ScriniumSync.reconcile(base,local,files);
         const snapshot = rebased.files;
