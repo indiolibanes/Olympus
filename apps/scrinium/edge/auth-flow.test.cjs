@@ -423,3 +423,24 @@ test('upload spacing is retained across reload as scoped, non-secret timing meta
   assert.ok(next.timerDelays().some(ms=>ms>=170000 && ms<=180000));
   assert.equal(ui.fixture.records.size,2);
 });
+
+test('A deletion made on one device is applied on the other instead of coming back', async()=>{
+  const ui=setup();
+  const key=await seedAndConnect(ui);
+  const outcome=await ui.run(`(async()=>{
+    const recipient=await identityToRecipient(${JSON.stringify(key)}), transport=fixture.transport;
+    const file=async text=>{const bytes=new TextEncoder().encode(text);return {bytes,digest:await ScriniumSync.digest(bytes)};};
+    const device=(files,removed)=>{let state;return ()=>ScriniumSync.sync({...transport,local:files,state,identity:${JSON.stringify(key)},recipient,
+      vaultName:'Scrinium Web QA',includeAttachments:false,allowed:allowedVaultPath,active(){},readLocal:()=>files,
+      openArchive:(e,m)=>revisionStream(e,m,recipient),async apply(p,b){files.set(p,await file(new TextDecoder().decode(b)));},
+      async remove(p){removed.push(p);files.delete(p);},persist(a){state=a;}});};
+    const first=new Map(), second=new Map(), gone=[], none=[];
+    const one=device(first,gone), two=device(second,none);
+    await one(); await two();
+    second.set('Other.md',await file('kept'));
+    await two(); await one();
+    second.delete('QA.md'); await two(); const result=await one();
+    return JSON.stringify({first:[...first.keys()],second:[...second.keys()],gone,conflicts:result.conflicts});
+  })()`);
+  assert.deepEqual(JSON.parse(outcome),{first:['Other.md'],second:['Other.md'],gone:['QA.md'],conflicts:[]});
+});

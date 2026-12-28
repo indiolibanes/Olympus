@@ -8344,6 +8344,9 @@ var ScriniumSync = (() => {
       if (left?.digest === right?.digest) {
         if (left) merged.set(path, left);
       } else if (!left || !right) {
+        // Deleted on one side and untouched on the other: the deletion (or the old
+        // half of a rename) wins. An edit on the surviving side keeps the file.
+        if ((left ?? right).digest === old && !path.startsWith(".obsidian/")) continue;
         merged.set(path, left ?? right);
         if (old) conflicts.add(path);
       } else if (left.digest === old) {
@@ -8485,7 +8488,7 @@ var ScriniumSync = (() => {
     digest(encode(JSON.stringify([recipient, includeAttachments, vaultName.normalize("NFC")])));
 
   async function sync({ local, state, drive, service, allowed, identity, recipient, includeAttachments, vaultName,
-    active, readLocal, openArchive, publish, apply, persist, beforeCommit = async () => {}, byFolder = false }) {
+    active, readLocal, openArchive, publish, apply, remove, persist, beforeCommit = async () => {}, byFolder = false }) {
     if (await identityToRecipient(identity) !== recipient) throw Error("A chave privada não corresponde à chave pública configurada.");
     const profile = await syncProfile(recipient, includeAttachments, vaultName);
     const root = (await drive.root()).id;
@@ -8557,6 +8560,13 @@ var ScriniumSync = (() => {
         await apply(path, binary(file.bytes), old);
         changed.push(path);
       }
+    }
+    for (const [path, file] of local) {
+      if (result.files.has(path)) continue;
+      active();
+      if (!remove) throw Error("Este aparelho não consegue aplicar uma exclusão. Atualize o Scrinium.");
+      await remove(path, file.digest);
+      changed.push(path);
     }
     await persist({ id, root, profile }, { headSha256:graph.get(id)?.sha256 });
     return { changed, conflicts: [...conflicts] };
@@ -20910,6 +20920,7 @@ var Scrinium = class extends import_obsidian3.Plugin {
       }
       const transport=cachedQaMedia({drive,service},this.realMediaCache??=new Map());
       const pendingWrites=[];
+      const pendingRemovals=[];
       const expectedFiles=new Map(local);
       let uploaded, revision, receipt, lastUploadAt=state?.lastUploadAt??0, conflictPending=state?.conflictPending===true;
       const result=await ScriniumSync.sync({
@@ -20947,6 +20958,11 @@ var Scrinium = class extends import_obsidian3.Plugin {
           pendingWrites.push({path,bytes,expected});
           expectedFiles.set(path,{bytes:new Uint8Array(bytes),digest:await ScriniumSync.digest(bytes)});
         },
+        remove:async(path,expected)=>{
+          if(initialize)throw Error("A primeira revisão não pode alterar o cofre local.");
+          pendingRemovals.push({path,expected});
+          expectedFiles.delete(path);
+        },
         persist:async (anchor,details)=>{
           this.active();
           // A confirmed upload is not enough to activate a new key. Read the
@@ -20965,12 +20981,15 @@ var Scrinium = class extends import_obsidian3.Plugin {
           }
           // Check every target before writing any; avoid silently overriding
           // new local edits. Note writes additionally use Obsidian's process().
-          for(const item of pendingWrites)await this.checkRealWrite(item,includeAttachments);
+          for(const item of [...pendingWrites,...pendingRemovals])await this.checkRealWrite(item,includeAttachments);
+          // Removals go first so a folder can take the place of a removed file.
+          for(const item of pendingRemovals)await this.applyRealRemoval(item,includeAttachments);
           for(const item of pendingWrites)await this.applyRealWrite(item,includeAttachments);
           const reread=await this.readSyncVault(includeAttachments);
           for(const [path,file] of expectedFiles) {
             if(reread.get(path)?.digest!==file.digest)throw Error("O cofre mudou durante a confirmação. Preserve a chave; a revisão cifrada permanece no Drive.");
           }
+          if(pendingRemovals.some(({path})=>reread.has(path)))throw Error("O cofre mudou durante a confirmação. Preserve a chave; a revisão cifrada permanece no Drive.");
           const counts=realCounts(expectedFiles);
           await this.persistReal({...anchor,localDigest:await realFingerprint(expectedFiles),headSha256:receipt?.sha256??details?.headSha256,
             lastUploadAt,conflictPending},recipient,includeAttachments,counts);
@@ -21004,6 +21023,13 @@ var Scrinium = class extends import_obsidian3.Plugin {
       else if(vault.getAbstractFileByPath(path))throw Error("Uma pasta ocupa o caminho de um arquivo.");
     }
     if(current!==expected)throw Error("Um arquivo foi alterado no aparelho durante a sincronização. Nova tentativa necessária.");
+  }
+
+  async applyRealRemoval(item,includeAttachments) {
+    await this.checkRealWrite(item,includeAttachments);
+    const vault=this.realVault(), file=vault.getFileByPath(item.path);
+    // The vault's own .trash folder, so a removed file can always be brought back.
+    if(file)await vault.trash(file,false);
   }
 
   async applyRealWrite(item,includeAttachments) {
