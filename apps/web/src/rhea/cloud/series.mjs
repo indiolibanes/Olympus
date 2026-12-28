@@ -104,7 +104,9 @@ export function seasonOf(title = '') {
   if (season === undefined && !edition) {
     take(/(?<=\p{L}[!?]*)\s([2-9])(?=$|\s*:)/u, match => { season = Number(match[1]); });
   }
-  base = base.replace(/\s*[:\-–]\s*$/u, '').replace(/\s+([:!?])/gu, '$1').trim();
+  // "Title (Movie)" leaves empty brackets once the word is taken.
+  base = base.replace(/\(\s*\)|\[\s*\]/gu, ' ').replace(/\s+/gu, ' ')
+    .replace(/\s*[:\-–]\s*$/u, '').replace(/\s+([:!?])/gu, '$1').trim();
   return { base: base || String(title).trim(), ...(season !== undefined && { season }), ...(part !== undefined && { part }),
     ...(edition && { edition }) };
 }
@@ -114,7 +116,7 @@ const order = (a, b) => (a.fansub ?? '').localeCompare(b.fansub ?? '') || (a.sea
 
 // Groups whose names arrive without brackets when Telegram or a browser drops them.
 const groups = ['Eternal Animes', 'EA', 'EmmidSubs', 'Akogare Fansub', 'Kyoshiro&Nippon', 'Kyoshiro', 'Yami',
-  'FsnGuildSubvision'];
+  'FsnGuildSubvision', 'Dollars Fansub'];
 const signatures = new Map([['ea', 'Eternal Animes'], ['kyoshiro&nippon', 'Kyoshiro & Nippon'],
   ['kiyoterufansub', 'Kiyoteru Fansub']]);
 const fansubName = name => signatures.get(name.toLowerCase()) ?? name;

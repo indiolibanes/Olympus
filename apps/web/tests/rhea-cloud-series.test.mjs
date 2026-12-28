@@ -55,6 +55,7 @@ test('seasons and editions are told apart from the title', () => {
   assert.deepEqual(seasonOf('Aurora Academy Season 2 Part 2'), { base: 'Aurora Academy', season: 2, part: 2 });
   assert.deepEqual(seasonOf('Aurora Academy OVA'), { base: 'Aurora Academy', edition: 'OVA' });
   assert.deepEqual(seasonOf('Aurora 86'), { base: 'Aurora 86' });
+  assert.deepEqual(seasonOf('Aurora (Movie)'), { base: 'Aurora', edition: 'MOVIE' });
 });
 
 test('files belong to the cover above them; unnamed and uncovered ones are reported', () => {
