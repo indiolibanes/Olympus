@@ -75,7 +75,7 @@ export function organizationInput(operation, value) {
         (useCurrentTopic !== undefined && (useCurrentTopic !== true || currentTopicId !== null || backupTopicId === undefined)) ||
         (operation === 'rebuildaudit' && (order === undefined || backupTopicId !== undefined || repairOfTopicId !== undefined)) ||
         (repairOfTopicId !== undefined && (!forumId(repairOfTopicId) || repairOfTopicId === 1 || order === undefined ||
-          backupTopicId !== undefined || [sourceTopicId, currentTopicId, replacementTopicId].includes(repairOfTopicId))) ||
+          useCurrentTopic !== undefined || [sourceTopicId, currentTopicId, replacementTopicId].includes(repairOfTopicId))) ||
         currentTopicId === 1 || replacementTopicId === 1 || (backupTopicId !== undefined && (!forumId(backupTopicId) || backupTopicId === 1)) ||
         new Set([currentTopicId, sourceTopicId, replacementTopicId]).size !== 3 ||
         (beforeId !== null && !forumId(beforeId)) || !forumLetter(letter) ||

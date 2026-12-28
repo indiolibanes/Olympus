@@ -825,7 +825,7 @@ export function mirrorControl(config, now = Date.now, recoveryPath) {
       let previous = await readJournal();
       let result = status(previous);
       if (operation === 'repair-promote') {
-        if (!rebuild?.repairOfTopicId || result.state !== 'mirror_done') return { state: 'rebuild_promote_blocked' };
+        if (local || !rebuild?.repairOfTopicId || result.state !== 'mirror_done') return { state: 'rebuild_promote_blocked' };
         if (previous.promoted) return { state: 'rebuild_promoted' };
         const plan = await inspect(client);
         if ((await verifyResume(previous, client, plan)).state !== 'mirror_progress') return { state: 'rebuild_promote_blocked' };

@@ -86,7 +86,7 @@ export function inputFor(operation, value) {
     return { letter: value.letter, reference: value.reference, fansubs: value.fansubs };
   }
   if (operation === 'rebuilddestinations') {
-    if (value?.target === 'repair') return forumLetter(value.letter) && forumId(value.repairOfTopicId) &&
+    if (['repair', 'repair-backup'].includes(value?.target)) return forumLetter(value.letter) && forumId(value.repairOfTopicId) &&
       value.repairOfTopicId > 1 && Object.keys(value).length === 3 ?
       { letter: value.letter, target: value.target, repairOfTopicId: value.repairOfTopicId } : null;
     return value && forumLetter(value.letter) &&

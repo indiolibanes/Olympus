@@ -55,13 +55,13 @@ async function world(t, { current = 206, selected = 37, requests = 120, backupCo
       }
       if (query instanceof Api.messages.GetForumTopics) {
         const peer = query.peer.channelId.toString();
-        const ids = Object.keys(names).map(Number).filter(id => peer === '33333' ? id === 27 : peer === '22222' ? id === 18 : id !== 18 && id !== 27);
+        const ids = Object.keys(names).map(Number).filter(id => peer === '33333' ? id === 27 : peer === '22222' ? [18, 19].includes(id) : ![18, 19, 27].includes(id));
         return { count: ids.length, topics: ids.map(id => ({ className: 'ForumTopic', id, title: names[id], closed: Boolean(closed[id]) })) };
       }
       if (query instanceof Api.messages.CreateForumTopic) {
         const repair = /\[REPAIR \d+\]$/.test(query.title);
         const peer = query.peer.channelId.toString();
-        const id = peer === '33333' ? 27 : peer === '22222' ? 18 : repair ? 10 : 9;
+        const id = peer === '33333' ? 27 : peer === '22222' ? (repair ? 19 : 18) : repair ? 10 : 9;
         assert.equal(names[id], undefined);
         names[id] = query.title;
         if (repair) {
@@ -77,7 +77,7 @@ async function world(t, { current = 206, selected = 37, requests = 120, backupCo
         return { offset: 0 };
       }
       if (query instanceof Api.messages.EditForumTopic) {
-        const id = query.peer.channelId.toString() === '22222' ? 18 : query.topicId;
+        const id = query.topicId;
         if (query.title !== undefined) {
           if (fault.promotionFailsOnce && id === 10) {
             fault.promotionFailsOnce = false;
@@ -92,20 +92,23 @@ async function world(t, { current = 206, selected = 37, requests = 120, backupCo
         const backup = query.channel.channelId.toString() === '22222';
         assert.ok(backup || query.channel.channelId.toString() === '11111');
         deletions.push({ backup, ids: [...query.id] });
-        for (const topic of backup ? [18] : [1, 8, 9]) store[topic].splice(0, store[topic].length, ...store[topic].filter(post => !query.id.includes(post.id)));
+        for (const topic of backup ? [18, 19] : [1, 8, 9, 10]) {
+          const posts = store[topic];
+          if (posts) posts.splice(0, posts.length, ...posts.filter(post => !query.id.includes(post.id)));
+        }
         return {};
       }
       if (query instanceof Api.channels.GetMessages) {
         const backup = query.channel.channelId.toString() === '22222';
         assert.ok(backup || query.channel.channelId.toString() === '11111');
-        const posts = backup ? [...store[18]] : [...store[1], ...store[8], ...store[9]];
+        const posts = backup ? [...store[18], ...(store[19] ?? [])] : [...store[1], ...store[8], ...store[9], ...(store[10] ?? [])];
         return { messages: query.id.map(({ id }) => posts.find(post => post.id === id) ?? { className: 'MessageEmpty', id }) };
       }
       if (query instanceof Api.messages.GetForumTopicsByID) {
         const [id] = query.topics;
         const backup = query.peer.channelId.toString() === '22222';
-        const key = backup ? 18 : id;
-        const title = backup ? names[18] : names[id];
+        const key = backup && id !== 19 ? 18 : id;
+        const title = names[key];
         return { topics: title === undefined ? [] : [{ className: 'ForumTopic', id, closed: Boolean(closed[key]), title }] };
       }
       if (query instanceof Api.messages.GetReplies) {
@@ -113,7 +116,7 @@ async function world(t, { current = 206, selected = 37, requests = 120, backupCo
         if (query.msgId === 8 && fault.holdLetter) await fault.holdLetter(options?.abortSignal);
         if (fault.readFlood) { const seconds = fault.readFlood; fault.readFlood = 0; throw new FloodWaitError({ capture: seconds, request: query }); }
         const backup = query.peer.channelId.toString() === '22222';
-        const all = store[backup ? 18 : query.msgId];
+        const all = store[backup && query.msgId !== 19 ? 18 : query.msgId];
         if (!backup && query.msgId === 9 && all.length >= (fault.hidePublicationReadsAfter ?? 1) &&
             fault.hidePublicationReads > 0) {
           fault.hidePublicationReads--;
@@ -123,7 +126,8 @@ async function world(t, { current = 206, selected = 37, requests = 120, backupCo
         return { className: 'messages.ChannelMessages', count: all.length, offsetIdOffset: all.length - sorted.length, messages: sorted.slice(0, query.limit) };
       }
       const backup = query.peer.channelId.toString() === '22222';
-      const topic = backup ? 18 : query.replyTo?.topMsgId ?? query.replyTo?.replyToMsgId;
+      const root = query.replyTo?.topMsgId ?? query.replyTo?.replyToMsgId;
+      const topic = backup && root !== 19 ? 18 : root;
       if (topic === 27) {
         assert.ok(hosting && query.peer.channelId.toString() === '33333');
         assert.ok(query instanceof Api.messages.SendMedia || query instanceof Api.messages.SendMultiMedia || query instanceof Api.messages.SendMessage);
@@ -2082,6 +2086,56 @@ test('audits the original and Requests against Letter β [NEW] and promotes a ve
   const verified = await w.call('audit', { ...plan, replacementTopicId: 10 });
   assert.deepEqual(verified.audit, { expected: 4, actual: 4, matched: 4, missing: [], unexpected: [], order: [],
     changed: [], sources: [], sheets: [], covers: [], preserve: [] });
+});
+
+test('repairs a letter into two empty topics and verifies the new cover and every file before cleanup', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const w = await world(t, { current: 2, selected: 1, requests: 1 });
+  const [file, extra] = w.store[8];
+  const [requested] = w.store[1];
+  const original = { ...w.plan, ids: [], order: [file.id, extra.id] };
+  await w.enableQueue();
+  const copy = async plan => {
+    const preview = await w.call('preview', plan);
+    assert.equal(preview.state, 'mirror_preview', JSON.stringify(preview));
+    const accepted = await w.call('approve', { ...plan, confirm: true, approval: preview.mirror.approval });
+    assert.equal(accepted.queued, true, JSON.stringify(accepted));
+    for (let step = 0; step < 10; step++) {
+      t.mock.timers.tick(1000);
+      while ((await w.call('status', plan)).state === 'busy') await nextTurn();
+      if ((await w.queue()).activity.phase === 'done') break;
+    }
+    assert.equal((await w.queue()).activity.phase, 'done', JSON.stringify(await w.queue()));
+  };
+  const backupRequest = { letter: 'K', target: 'repair-backup', repairOfTopicId: 9 };
+  assert.equal((await w.call('destinations', backupRequest)).reason, 'unverified');
+  await copy(original);
+  const old = [8, 9, 18].map(id => ({ title: w.names[id], posts: [...w.store[id]] }));
+  const backup = await w.call('destinations', backupRequest);
+  assert.equal(backup.state, 'rebuild_topic_ready', JSON.stringify(backup));
+  assert.deepEqual(await w.call('destinations', backupRequest), backup);
+  const local = await w.call('destinations', { ...backupRequest, target: 'repair' });
+  assert.equal(local.state, 'rebuild_topic_ready', JSON.stringify(local));
+
+  const plan = { ...w.plan, replacementTopicId: local.topic.id, backupTopicId: backup.topic.id,
+    repairOfTopicId: 9, order: [file.id, requested.id, extra.id], publications: [
+      { id: requested.id, kind: 'insert', text: 'Fixture [1 GiB]\n\nFicha técnica · Fixture',
+        bold: 'Fixture'.length, url: 'https://cdn.myanimelist.net/images/anime/9/3.jpg' },
+    ] };
+  await copy(plan);
+  assert.deepEqual(w.sends[10], [file.id, 2_147_483_647, requested.id, extra.id]);
+  assert.deepEqual(w.sends[19], w.sends[10]);
+  const activity = (await w.queue()).activity;
+  assert.equal(activity.local, 4);
+  assert.equal(activity.backup, 4);
+  assert.equal(activity.repairOfTopicId, undefined);
+  const inspection = await w.call('inspect', { letter: 'K', topicId: local.topic.id });
+  assert.equal(inspection.state, 'rebuild_inspect', JSON.stringify(inspection));
+  assert.deepEqual(inspection.report.local, { recorded: 4, present: 4, missing: [], extra: 0 });
+  assert.deepEqual(inspection.report.backup, inspection.report.local);
+  assert.equal((await w.call('promote', { topicId: local.topic.id, confirm: true })).state, 'rebuild_promote_blocked');
+  assert.deepEqual([8, 9, 18].map(id => ({ title: w.names[id], posts: [...w.store[id]] })), old);
+  assert.deepEqual(w.deletions, []);
 });
 
 test('stored backup page remains durable when live membership is withdrawn', async t => {

@@ -662,12 +662,20 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
       if (operation === 'rebuildletterreview' || operation === 'rebuildletterapply') return settleLetter(operation, input, saved);
       if (operation === 'rebuildtopicclearpreview' || operation === 'rebuildtopicclear') return clearTopic(operation, input, saved);
       if (operation === 'rebuilddestinations') {
+        if (input.target === 'repair-backup') {
+          const original = await rebuildForTopic(config, input.repairOfTopicId);
+          if (original?.selection?.letter !== input.letter || !isComplete(original) ||
+              original.selection.backupTopicId === undefined || !config.backupForum ||
+              config.forum.channelId === config.backupForum.channelId) {
+            return { state: 'rebuild_topic_blocked', reason: 'unverified' };
+          }
+        }
         return withClient(saved, client => client.ensureLetterDestination(input), { deadline: rebuildDeadline });
       }
       if (operation === 'rebuildpromote') {
         const record = await rebuildForTopic(config, input.topicId);
         const plan = record?.selection;
-        if (!plan?.repairOfTopicId || plan.replacementTopicId !== input.topicId || !isComplete(record)) {
+        if (!plan?.repairOfTopicId || plan.backupTopicId !== undefined || plan.replacementTopicId !== input.topicId || !isComplete(record)) {
           return { state: 'rebuild_promote_blocked' };
         }
         const controller = mirrorControl({ ...config, mirror: rebuildMirror(config, plan, plan) }, now, record.path);
@@ -1002,7 +1010,9 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
       if (activity.phase === 'done') {
         activity.destination = { channelId: config.forum.channelId, topicId: log.selection.replacementTopicId };
       }
-      if (log?.selection?.repairOfTopicId && !log.promoted) activity.repairOfTopicId = log.selection.repairOfTopicId;
+      if (log?.selection?.repairOfTopicId && log.selection.backupTopicId === undefined && !log.promoted) {
+        activity.repairOfTopicId = log.selection.repairOfTopicId;
+      }
       if (running && measurements) {
         activity.io = { read: measurements.read, write: measurements.write };
         const left = activity.total * (activity.backup === undefined ? 1 : 2) - activity.local - (activity.backup ?? 0);

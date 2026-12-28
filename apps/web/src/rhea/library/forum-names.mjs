@@ -91,13 +91,27 @@ const releaseCode = /[\s_-]*\[(?!\d{3,4}[pi]\])(?=[a-z0-9]*\d)(?=[a-z0-9]*[a-z])
 
 // A filename shortened by a client keeps its beginning: accept it when it is the start of exactly one reference
 // name, covers most of it and still includes the episode number.
+function* prefixMatches(sortedKeys, prefix) {
+  let low = 0;
+  let high = sortedKeys.length;
+  while (low < high) {
+    const middle = low + Math.floor((high - low) / 2);
+    if (sortedKeys[middle] < prefix) low = middle + 1;
+    else high = middle;
+  }
+  for (let index = low; sortedKeys[index]?.startsWith(prefix); index++) yield sortedKeys[index];
+}
+
 const shortenedMatch = (key, keys) => {
   if (key.length < 24 || !/ \d{1,4}(?: |$)/u.test(key)) return undefined;
-  const found = keys.filter(candidate => candidate.length > key.length && candidate.startsWith(key + ' ') &&
-    key.length >= candidate.length * 0.6);
-  return found.length === 1 ? found[0] : found.length ? null : undefined;
+  let match;
+  for (const candidate of prefixMatches(keys, key + ' ')) {
+    if (key.length < candidate.length * 0.6) continue;
+    if (match) return null;
+    match = candidate;
+  }
+  return match;
 };
-
 
 // Fansub names learned outside the Markdown (InfoAnime's list of Brazilian groups), compared without separators.
 const registeredFansubs = new Set();
@@ -327,27 +341,28 @@ export function filenameReference(markdown) {
   const escaped = [...prefixes].sort((a, b) => b.length - a.length)
     .map(prefix => prefix.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&').replaceAll(' ', '[ ._]+'));
   const unbracketed = escaped.length ? new RegExp('^(' + escaped.join('|') + ')[ ._-]+(?=\\S)', 'iu') : knownFansub;
-  // Reference names that begin like a shortened filename (same compact key, folded), one entry per distinct name.
-  const truncatedEntries = filename => {
-    const key = foldedKey(filename);
-    if (key.length < truncationMinimum) return undefined;
-    const found = new Map();
-    for (const [candidate, entries] of byFolded) {
-      if (candidate.length < key.length + truncationLoss || !candidate.startsWith(key)) continue;
-      for (const entry of entries.values()) found.set(entry.name, entry);
+  const transportKeys = [...byTransport.keys()].sort();
+  const foldedKeys = [...byFolded.keys()].sort();
+  // Calculate removed-code spellings once per Markdown load. A full Telegram
+  // inventory can contain thousands of names that need this fallback.
+  const byUncoded = new Map();
+  for (const entries of byFolded.values()) {
+    for (const entry of entries.values()) {
+      const bare = entry.name.replace(releaseCode, '');
+      if (bare === entry.name) continue;
+      const key = foldedKey(bare);
+      if (!byUncoded.has(key)) byUncoded.set(key, new Map());
+      byUncoded.get(key).set(entry.name, entry);
     }
-    return found.size ? [...found.values()] : undefined;
-  };
-  // A release code is too short to count as a shortened name ("… TEST-KUN - [A25H4]" → "… TEST_KUN").
-  const uncodedEntries = filename => {
-    const key = foldedKey(filename);
+  }
+  // The prefix index gives candidate keys in lexical order. Only the number
+  // of distinct release names matters here: a unique match or an ambiguity.
+  const truncatedEntries = key => {
     if (key.length < truncationMinimum) return undefined;
     const found = new Map();
-    for (const entries of byFolded.values()) {
-      for (const entry of entries.values()) {
-        const bare = entry.name.replace(releaseCode, '');
-        if (bare !== entry.name && foldedKey(bare) === key) found.set(entry.name, entry);
-      }
+    for (const candidate of prefixMatches(foldedKeys, key)) {
+      if (candidate.length < key.length + truncationLoss) continue;
+      for (const entry of byFolded.get(candidate).values()) found.set(entry.name, entry);
     }
     return found.size ? [...found.values()] : undefined;
   };
@@ -375,11 +390,10 @@ export function filenameReference(markdown) {
       const key = transportKey(filename);
       if (key.length < runMinimum) return undefined;
       const found = new Map();
-      for (const [candidate, entries] of byTransport) {
-        if (!candidate.startsWith(key + ' ')) continue;
+      for (const candidate of prefixMatches(transportKeys, key + ' ')) {
         const number = /^(\d{1,3})(?= |$)/u.exec(candidate.slice(key.length + 1))?.[1];
         if (!number) continue;
-        for (const entry of entries.values()) {
+        for (const entry of byTransport.get(candidate).values()) {
           if (found.has(Number(number)) && found.get(Number(number)) !== entry.name) return undefined;
           found.set(Number(number), entry.name);
         }
@@ -397,8 +411,9 @@ export function filenameReference(markdown) {
       const key = keyFor(filename);
       const prefix = bracketedPrefix.exec(key) ?? unbracketed.exec(key);
       const transported = transportKey(filename);
+      const folded = foldedKey(filename);
       const exact = byName.get(key) ?? (prefix && byRelease.get(prefixKey(prefix[1]) + '\0' + key.slice(prefix[0].length))) ??
-        byTransport.get(transported) ?? byCompact.get(compactKey(filename)) ?? byFolded.get(foldedKey(filename));
+        byTransport.get(transported) ?? byCompact.get(compactKey(filename)) ?? byFolded.get(folded);
       if (exact) {
         const entry = singleEntry(exact);
         return entry ? { ...entry, reason: 'exact' } : { reason: 'ambiguous' };
@@ -434,7 +449,7 @@ export function filenameReference(markdown) {
         if (compatible.length === 1) return { ...compatible[0][1], reason: 'exact' };
         if (compatible.length > 1) return { reason: 'ambiguous' };
       }
-      const shortened = shortenedMatch(transported, [...byTransport.keys()]);
+      const shortened = shortenedMatch(transported, transportKeys);
       if (shortened === null) return { reason: 'ambiguous' };
       if (shortened) {
         const entry = singleEntry(byTransport.get(shortened));
@@ -469,12 +484,12 @@ export function filenameReference(markdown) {
           if (!year || transportKey(entry.name).includes(year)) return { ...entry, reason: 'exact' };
         }
       }
-      const truncated = truncatedEntries(filename);
+      const truncated = truncatedEntries(folded);
       if (truncated?.length === 1) return { ...truncated[0], reason: 'exact', truncated: true };
       if (truncated?.length > 1) return { reason: 'ambiguous', truncated: true };
-      const uncoded = uncodedEntries(filename);
-      if (uncoded?.length === 1) return { ...uncoded[0], reason: 'exact', truncated: true };
-      if (uncoded?.length > 1) return { reason: 'ambiguous', truncated: true };
+      const uncoded = folded.length >= truncationMinimum ? byUncoded.get(folded) : undefined;
+      if (uncoded?.size === 1) return { ...uncoded.values().next().value, reason: 'exact', truncated: true };
+      if (uncoded?.size > 1) return { reason: 'ambiguous', truncated: true };
       return { reason: 'unmatched' };
     },
   };
