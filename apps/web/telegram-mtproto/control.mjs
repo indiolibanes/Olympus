@@ -9,6 +9,7 @@ import { inventoryOperations } from './inventory-operations.mjs';
 import { evidenceGateway, evidenceScopeKey } from './evidence-gateway.mjs';
 import { operationReply } from '../src/rhea/operations/contract.mjs';
 import { rebuildCheck } from './rebuild-check.mjs';
+import { rebuildPrepare } from './rebuild-prepare.mjs';
 import { auditRecordedCopies } from './rebuild-audit.mjs';
 import { MirrorPreflightError } from './mirror-messages.mjs';
 import { catalogCaptionRequestLimit } from '../src/rhea/library/catalog-caption-contract.mjs';
@@ -888,6 +889,9 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
     checkAccess: async origin => (await (await inLane('forumaccess', { origin })).json()).state, now,
     log: entry => console.warn('[rhea-telegram] evidence gateway', entry) });
 
+  const preparation = rebuildPrepare({ now,
+    read: async (operation, input) => (await inLane(operation, input)).json() });
+
   async function handle(request) {
     const url = new URL(request.url);
     if (url.pathname === '/v1/evidence' || url.pathname.startsWith('/v1/evidence/')) return gateway.handle(request, url);
@@ -916,6 +920,20 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
     if (url.search || !operationAllowed(operation, request.method)) return mtprotoResult('invalid_request');
     const acceptsBody = acceptsInput(operation);
     if (acceptsBody && !request.body) return mtprotoResult('invalid_request');
+    if (operation === 'rebuildprepare' || operation === 'rebuildpreparestatus') {
+      if (!config.rebuildEnabled) return mtprotoResult('mirror_disabled');
+      if (!config.forum) return mtprotoResult('forum_disabled');
+      let result;
+      if (operation === 'rebuildpreparestatus') {
+        if (request.body) return mtprotoResult('invalid_request');
+        result = preparation.status();
+      } else {
+        const input = inputFor(operation, await boundedTelegramJson(request, rebuildRequestLimit).catch(() => null));
+        if (!input) return mtprotoResult('invalid_request');
+        result = preparation.start(input);
+      }
+      return mtprotoResult(result.state, result, operation);
+    }
     if (isRebuildCheck(operation)) {
       if (!check) return mtprotoResult('mirror_disabled');
       try {
