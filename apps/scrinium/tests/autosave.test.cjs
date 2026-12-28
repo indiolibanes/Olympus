@@ -99,3 +99,22 @@ test('uploads are grouped into intervals of a few minutes', () => {
   assert.equal(delay(1159999, 900000, 1190000), 0);
   assert.equal(delay(1100000, 900000, 1110000), 20000);
 });
+
+test('a discarded conflict copy stays deleted, and nothing else can be discarded', async () => {
+  const {session, open, identity} = await setup();
+  const other = open();
+  await other.sync(identity);
+  session.edit('A.md', 'here');
+  other.edit('A.md', 'there');
+  await other.sync(identity);
+  await session.sync(identity);
+  const copy = session.notes().find(path => path.startsWith('Conflito Scrinium - '));
+  assert.ok(copy);
+  assert.throws(() => session.discard('A.md'));
+  session.discard(copy);
+  assert.deepEqual(plain(session.notes()), ['A.md']);
+  await session.sync(identity);
+  const reloaded = open();
+  await reloaded.sync(identity);
+  assert.deepEqual(plain(reloaded.notes()), ['A.md']);
+});

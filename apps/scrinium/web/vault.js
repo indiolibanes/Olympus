@@ -636,6 +636,7 @@ function sameRevisionReceipt(left, right) {
       }
     }
     notePath.textContent = current ? (current.includes('/') ? current : 'Raiz / '+current) : '';
+    el('discard-conflict').hidden = !current?.startsWith('Conflito Scrinium - ');
     showMode(reading);
     updateNoteState();
     notify('note');
@@ -1083,6 +1084,16 @@ function sameRevisionReceipt(left, right) {
     return synchronize(false);
   }
   syncNow.addEventListener('click',manualSync);
+  el('discard-conflict').addEventListener('click',()=>{
+    const path=current;
+    if (!path || !window.confirm('Excluir esta cópia de conflito? A nota original não muda. Confira antes se não falta nada dela.')) return;
+    try { session.discard(path); } catch (error) { return say(error.message,'error'); }
+    histories.delete(path);
+    renderNote(session.notes()[0],false);
+    populateNotes();
+    scheduleEdit();
+    void manualSync();
+  });
   async function synchronize(automatic) {
     if (activity || (automatic && retryBlocked)) return;
     if (!automatic) retryBlocked=false;
