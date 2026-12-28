@@ -294,7 +294,7 @@ export function telegramClient(config, makeClient = (session, options) =>
               accessHash: channel.accessHash }), forum: config.forum, backupForum: config.backupForum, selection });
           },
           async ensureLetterDestination({ letter, target, repairOfTopicId }) {
-            const backup = target === 'backup';
+            const backup = target === 'backup' || target === 'repair-backup';
             const forum = backup ? config.backupForum : config.forum;
             const blocked = reason => ({ state: 'rebuild_topic_blocked', reason });
             if (!forum) return blocked('unconfigured');
@@ -318,7 +318,7 @@ export function telegramClient(config, makeClient = (session, options) =>
             const candidates = [...topics.values()].map(topic => topic.hidden ? { ...topic, hidden: false, closed: true } : topic);
             const original = alphabeticDestination(letter, candidates, undefined, backup ? 'letter' : 'replacement');
             const title = repairOfTopicId ? repairTopicTitle(letter, repairOfTopicId) : letterTopicTitle(letter, !backup);
-            if (repairOfTopicId && (original.topic?.id !== repairOfTopicId || topics.get(repairOfTopicId)?.hidden ||
+            if (repairOfTopicId && !backup && (original.topic?.id !== repairOfTopicId || topics.get(repairOfTopicId)?.hidden ||
                 !['found', 'closed'].includes(original.state))) {
               return blocked('unverified');
             }

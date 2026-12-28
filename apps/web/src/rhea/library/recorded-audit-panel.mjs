@@ -1,6 +1,6 @@
 import { showLibraryEvidence } from './evidence-views.mjs';
 import { alphabeticDestination } from './anime-enrichment.mjs';
-import { forumLetters } from './forum-contract.mjs';
+import { forumLetters, forumId } from './forum-contract.mjs';
 import { formatWait, sharedTelegramPause } from './telegram-wait.mjs';
 
 export function watchRecordedAudit(get, endpoint, openDetails) {
@@ -33,6 +33,16 @@ export function watchRecordedAudit(get, endpoint, openDetails) {
       const { topic } = alphabeticDestination(letter, rows, undefined, role);
       return topic ? [[String(topic.id), { letter, topic, role }]] : [];
     })));
+    // A completed two-destination repair can be checked while both of its
+    // old topics are still open, before any title change or cleanup.
+    for (const topic of rows) {
+      if (!forumId(topic.id) || topic.id === 1 || topic.hidden || typeof topic.title !== 'string') continue;
+      const title = topic.title.replace(/ \[REPAIR [1-9][0-9]*\]$/u, '');
+      if (title === topic.title) continue;
+      const letter = [...forumLetters].find(value =>
+        alphabeticDestination(value, [{ ...topic, title, closed: false }], undefined, 'replacement').state === 'found');
+      if (letter) topics.set(String(topic.id), { letter, topic, role: 'repair' });
+    }
     select.replaceChildren(...[...topics].map(([value, { topic }]) =>
       Object.assign(node('option', topic.title), { value })));
     panel.hidden = !topics.size;

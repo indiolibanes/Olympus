@@ -99,7 +99,7 @@ export async function reviewLetterTopics({ invoke, privateChat, peerFor, config,
   const topics = sides.flatMap(side => side.topics.map(row => ({ group: side.group, id: row.topic.id,
     title: row.topic.title, total: row.posts.length, selected: row === local || row === copy })));
   const report = { letter, topics };
-  if (topics.some(topic => / \[REPAIR [1-9][0-9]*\]$/iu.test(topic.title))) return { ...report, reason: 'draft' };
+  if (topics.some(topic => !topic.selected && / \[REPAIR [1-9][0-9]*\]$/iu.test(topic.title))) return { ...report, reason: 'draft' };
   if (!local || !copy || !Number.isInteger(record.total) || record.total < 1) return { ...report, reason: 'receipt' };
   if (!matchesReceipt(local.posts, record.localCopies, record.total) ||
       !matchesReceipt(copy.posts, record.copies, record.total)) return { ...report, reason: 'copies' };

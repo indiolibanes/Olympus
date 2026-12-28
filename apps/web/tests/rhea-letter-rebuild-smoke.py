@@ -220,6 +220,11 @@ def respond(route):
         assert data == {'job': 'a' * 64, 'confirm': True}
         state['live_activity'].update(phase='suspended', canResume=True)
         route.fulfill(status=202, json={'state': 'rebuild_suspend_requested'})
+    elif operation == 'rebuildinspect' and data['topicId'] == 44:
+        assert data == {'letter': 'K', 'topicId': 44}
+        confirmed = {'recorded': 244, 'present': 244, 'missing': [], 'extra': 0}
+        route.fulfill(json={'state': 'rebuild_inspect',
+                           'report': {'expected': 244, 'local': confirmed, 'backup': confirmed}})
     elif operation == 'rebuildinspect':
         assert data == {'letter': 'K', 'topicId': 31}
         route.fulfill(json={'state': 'rebuild_inspect',
@@ -264,10 +269,12 @@ def respond(route):
                 *state.get('local_topics', [])]}})
     elif operation == 'rebuilddestinations':
         assert request.method == 'POST'
-        if data['target'] == 'repair':
-            assert data == {'letter': 'K', 'target': 'repair', 'repairOfTopicId': 31}
-            route.fulfill(json={'state': 'rebuild_topic_ready', 'channelId': '22222',
-                                'topic': {'id': 44, 'title': 'Letter K [NEW] [REPAIR 31]'}})
+        if data['target'] in ('repair', 'repair-backup'):
+            assert data['letter'] == 'K' and data['repairOfTopicId'] == 31
+            backup = data['target'] == 'repair-backup'
+            channel_id, topic_id = ('11111', 84) if backup else ('22222', 44)
+            route.fulfill(json={'state': 'rebuild_topic_ready', 'channelId': channel_id,
+                                'topic': {'id': topic_id, 'title': 'Letter K [NEW] [REPAIR 31]'}})
             return
         if data['letter'] == '#':
             target = data['target']
@@ -319,7 +326,7 @@ def respond(route):
                    enumerate(item for item in data.get('publications', []) if item['kind'] == 'insert')}
         assert sorted(order) == sorted([post['id'] for post in TOPICS.get(current, [])] + data['ids'])
         if state.get('reverse_audit'):
-            assert data == {**state['audit_input'], 'repairOfTopicId': 31, 'replacementTopicId': 44}
+            assert data == {**state['audit_input'], 'repairOfTopicId': 31, 'replacementTopicId': 44, 'backupTopicId': 84}
         if state.get('empty_current'):
             assert data['useCurrentTopic'] and current is None and data['replacementTopicId'] == 30
             assert data['backupTopicId'] == 80 and len(data['ids']) == 37
@@ -369,6 +376,8 @@ def respond(route):
             assert data['backupTopicId'] == 84 and data['ids'] == []
         if operation == 'rebuildapprove':
             assert data['confirm']
+            if state.get('reverse_audit'):
+                assert data['backupTopicId'] == 84 and data['replacementTopicId'] == 44
             if state.get('preview_expired') and data['approval'] == 'fixture':
                 route.fulfill(status=409, json={'state': 'mirror_changed'})
                 return
@@ -676,7 +685,8 @@ def scenario_reconnect_queue(playwright):
 
 def scenario_suspend_and_inspect(playwright):
     fresh_state(live_activity={'phase': 'running', 'letter': 'K', 'total': 243,
-                               'local': 80, 'backup': 0, 'job': 'a' * 64})
+                               'local': 80, 'backup': 0, 'job': 'a' * 64},
+                local_topics=[{'id': 44, 'title': 'Letter K [NEW] [REPAIR 31]'}])
     browser, page, errors = launch(playwright)
     page.goto(base)
     page.locator('[data-rhea-telegram-library]').dispatch_event('rhea:telegram-show')
@@ -692,6 +702,10 @@ def scenario_suspend_and_inspect(playwright):
     expect(panel).to_have_attribute('data-phase', 'suspended')
     card = page.get_by_role('region', name='Conferir letras já escritas')
     expect(card).to_be_visible()
+    card.get_by_role('combobox').select_option(label='Letter K [NEW] [REPAIR 31]')
+    card.get_by_role('button', name='Conferir registros da cópia').click()
+    expect(card.get_by_text('244 de 244 publicações previstas presentes', exact=True)).to_have_count(2)
+    expect(card.get_by_role('button', name='Comparar com as origens')).to_be_hidden()
     card.get_by_role('combobox').select_option(label='Letter K [NEW]')
     card.get_by_role('button', name='Conferir registros da cópia').click()
     expect(card.get_by_text('242 de 243 publicações previstas presentes', exact=True)).to_be_visible()
@@ -1471,14 +1485,13 @@ def scenario_reverse_audit(playwright):
         approve.click()
         advance_until(page, lambda: bool(copies()))
         total = len(state['destination_order'])
-        state['live_activity'] = {'phase': 'done', 'letter': 'K', 'local': total, 'total': total,
-                                  'repairOfTopicId': 31, 'destination': {'channelId': '22222', 'topicId': 44}}
-        promote = page.get_by_role('button', name='Publicar versão reparada')
+        assert len(telegram(operation='rebuilddestinations')) == 2
+        state['live_activity'] = {'phase': 'done', 'letter': 'K', 'local': total, 'backup': total, 'total': total,
+                                  'destination': {'channelId': '22222', 'topicId': 44}}
         page.evaluate("window.dispatchEvent(new Event('online'))")
-        expect(promote).to_be_visible()
-        promote.click()
-        expect(page.locator('#enrich-activity-feedback')).to_contain_text('Versão reparada publicada')
-        expect(promote).to_be_hidden()
+        expect(page.locator('#enrich-activity-backup-text')).to_contain_text(f'{total} de {total}')
+        expect(page.get_by_role('button', name='Publicar versão reparada')).to_be_hidden()
+        assert not telegram(operation='rebuildpromote') and not telegram(operation='rebuildcleanup')
         assert not errors, errors
     finally:
         browser.close()

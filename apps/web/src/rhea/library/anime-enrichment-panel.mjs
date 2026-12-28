@@ -631,8 +631,10 @@ function prepareReconstruction(plan) {
     pictures && counted(pictures, 'capa nova do MyAnimeList', 'capas novas do MyAnimeList'),
     names && counted(names, 'legenda com nome do Markdown', 'legendas com nomes do Markdown'),
   ].filter(Boolean));
-  publication.prepare(reconstructionInput(plan, publications, target.id, auditTopic ?
-    { repairOfTopicId: auditTopic.id } : { useCurrentTopic, backupTopicId: backup.topic.id }), plan.order,
+  publication.prepare(reconstructionInput(plan, publications, target.id, {
+    backupTopicId: backup.topic.id,
+    ...(auditTopic ? { repairOfTopicId: auditTopic.id } : { useCurrentTopic }),
+  }), plan.order,
     { target: target.title, backup: backup?.topic?.title });
   setStep('review');
 }
@@ -1271,8 +1273,8 @@ letterReviewRepair.addEventListener('click', async () => {
     const { current, replacement } = letterRebuildTopics(selection.letter, index.topics, source.topicId);
     publication.clear();
     clearRebuild();
-    const audit = Boolean(replacement.topic && selection.reason === 'content');
-    startRebuild({ channelId: index.channelId, ...current, replacement }, selection.letter, undefined, audit);
+    const audit = Boolean(replacement.topic);
+    startRebuild({ channelId: index.channelId, ...current, replacement }, selection.letter, undefined, audit, true);
     get('rebuild-title').focus();
   } catch {
     if (letterReview === selection) letterReviewStatus.textContent = 'Não foi possível preparar a reescrita. Tente novamente.';
@@ -1312,7 +1314,7 @@ letterReviewDialog.addEventListener('close', async () => {
 
 const letterLabel = letter => letter === '#' ? letterTopicTitle(letter) : 'Letra ' + letter;
 
-function startRebuild(local, letter, confirmed, audit = false) {
+function startRebuild(local, letter, confirmed, audit = false, repairRequested = false) {
   clearWait('letter-status', 'letters');
   root.dispatchEvent(new Event('rhea:reference-refresh'));
   const controller = new AbortController();
@@ -1320,7 +1322,7 @@ function startRebuild(local, letter, confirmed, audit = false) {
   const candidates = local.candidates;
   const replacement = local.replacement;
   rebuildSelection = { channelId: local.channelId, current, currentState: local.state, candidates,
-    replacementState: replacement.state, replacementTopic: replacement.state === 'found' ? replacement.topic : undefined, letter, confirmed, controller, signal: controller.signal };
+    replacementState: replacement.state, replacementTopic: replacement.state === 'found' ? replacement.topic : undefined, letter, confirmed, controller, signal: controller.signal, repairRequested };
   if (audit) rebuildSelection.auditTopic = replacement.topic;
   get('rebuild-title').textContent = letter === '#' ? 'Organizar ' + letterTopicTitle(letter) : 'Organizar letra ' + letter;
   get('rebuild').hidden = false;
@@ -1446,8 +1448,8 @@ function counted(count, singular, plural) {
 }
 
 function renderReverseAudit(selection, plan, limitMessage) {
-  if (selection.repairTopic && plan && letterMetadata?.done) {
-    say('rebuild-status', 'Autorize a escrita para montar a versão reparada na ordem conferida.');
+  if (selection.repairTopic && selection.backup?.state === 'found' && plan && letterMetadata?.done) {
+    say('rebuild-status', 'Autorize a escrita nos novos tópicos do grupo principal e do backup.');
     prepareReconstruction(plan);
     return;
   }
@@ -1506,7 +1508,7 @@ async function checkReverseAudit(selection, plan) {
       ['Publicações do registro anterior ausentes nas origens', audit.sources],
       ['Fichas existentes sem equivalente no novo plano', audit.preserve],
     ];
-    const needsRepair = issues.slice(0, 6).some(([, ids]) => ids.length);
+    const needsRepair = selection.repairRequested || issues.slice(0, 6).some(([, ids]) => ids.length);
     const protectsExisting = Boolean(audit.sources.length || audit.preserve.length);
     const groups = issues.filter(([, ids]) => ids.length).map(([label, ids]) =>
       [label, ids.map(id => '#' + id)]);
@@ -1568,16 +1570,26 @@ get('reverse-prepare').addEventListener('click', async () => {
   if (!selection?.auditTopic || button.hidden || button.disabled) return;
   button.disabled = true;
   get('reverse-retry').hidden = true;
-  say('reverse-status', 'Preparando o tópico da versão reparada…');
+  say('reverse-status', 'Preparando os dois tópicos da versão reparada…');
   try {
-    const result = await inLane(() => maintenance('rebuilddestinations',
-      { letter: selection.letter, target: 'repair', repairOfTopicId: selection.auditTopic.id }, selection.signal));
+    const prepare = target => inLane(() => maintenance('rebuilddestinations',
+      { letter: selection.letter, target, repairOfTopicId: selection.auditTopic.id }, selection.signal));
+    const backup = await prepare('repair-backup');
+    if (selection.signal.aborted) return;
+    if (backup.state !== 'rebuild_topic_ready' || backup.channelId === selection.channelId) {
+      if (backup.state === 'rate_limited') recordTelegramWait(backup);
+      say('reverse-status', backup.state === 'rate_limited' ? telegramWaitMessage() :
+        'O leitor não pôde preparar um novo tópico no backup. Confira a fila e tente novamente.');
+      return;
+    }
+    const result = await prepare('repair');
     if (selection.signal.aborted) return;
     if (result.state === 'rate_limited') recordTelegramWait(result);
     if (result.state === 'rebuild_topic_ready' && result.channelId === selection.channelId) {
       selection.repairTopic = result.topic;
+      selection.backup = { state: 'found', topic: backup.topic, channelId: backup.channelId };
       button.hidden = true;
-      say('reverse-status', 'Tópico preparado. A versão atual continua disponível enquanto o reparo é montado.');
+      say('reverse-status', 'Os dois novos destinos estão prontos para revisão.');
       renderRebuildPlan(rebuildInventory);
     } else {
       say('reverse-status', result.state === 'rate_limited' ? telegramWaitMessage() :

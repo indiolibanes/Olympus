@@ -631,11 +631,11 @@ export async function openMirror(config, privateChat, peerFor, invoke, download)
       // With a backup, `local` is the [NEW] topic in the titular group and `destination` is the backup's Letter topic.
       const replacesCurrent = (side === 'local' || (side === 'destination' && !dual)) && !rebuild.useCurrentTopic;
       const role = replacesCurrent || side === 'previous' ? 'replacement' : 'letter';
-      const repairDestination = repair && side === 'destination';
+      const repairDestination = repair && (side === 'destination' || side === 'local');
       const repairPublished = recordedAudit && alphabeticDestination(rebuild.letter,
         [{ ...entry, closed: false }], undefined, 'replacement').state === 'found';
       const valid = repairDestination ? actualTitle === draftTitle || repairPublished ||
-        (previous?.archived && actualTitle === previous.originalTitle) :
+        (!dual && previous?.archived && actualTitle === previous.originalTitle) :
         alphabeticDestination(rebuild.letter, [{ ...entry, title: originalTitle, closed: false }], undefined, role).state === 'found';
       if (side !== 'intake' && !valid && !promoted) {
         reject('topic_name');
@@ -792,8 +792,8 @@ export async function openMirror(config, privateChat, peerFor, invoke, download)
     sourceTitle: [from?.title, intake?.title].filter(Boolean).join(' + '), destinationTitle: target.title,
     readSource, readDestination: target.read, copy: target.copy,
     get sourceRevision() { return sourceRevision; },
-    ...(repair && {
-      readPrevious: previous.read,
+    ...(repair && { readPrevious: previous.read }),
+    ...(repair && !dual && {
       async promoteRepair() {
         if (!previous.archived && !await previous.rename(previous.originalTitle + previousTopicSuffix(repair))) return false;
         return backup.actualTitle === previous.originalTitle || await backup.rename(previous.originalTitle);
