@@ -1,0 +1,202 @@
+import { createHash } from 'node:crypto';
+import { Api } from 'teleproto';
+import { alphabeticDestination } from '../src/rhea/library/anime-enrichment.mjs';
+import { forumReader, forumPost } from './forum.mjs';
+import { MirrorPreflightError, removeMessages, topicPublications } from './mirror-messages.mjs';
+import { filenameReference } from '../src/rhea/library/forum-names.mjs';
+import { verifyRebuiltTopic } from '../src/rhea/library/topic-verification.mjs';
+
+const maxTopicPages = 20;
+const maxLetterTopics = 12;
+const archive = / \[(?:OLD|PREVIOUS [1-9][0-9]*)\]$/iu;
+
+export function belongsToLetter(letter, topic) {
+  // Only labels of this letter enter the review, including drafts and archives.
+  const title = topic.title?.trim().replace(archive, '').replace(/ \[REPAIR [1-9][0-9]*\]$/iu, '');
+  if (!title || topic.id <= 1) return false;
+  const row = { ...topic, title, hidden: false, closed: false };
+  return ['letter', 'replacement'].some(role =>
+    alphabeticDestination(letter, [row], undefined, role).state === 'found');
+}
+
+function identity(post) {
+  const document = post.media?.document;
+  return [document?.id?.toString(), document?.size?.toString(), post.media?.photo?.id?.toString(),
+    post.media?.className, post.message, post.entities?.map(entity => entity.toJSON?.() ?? entity),
+    post.replyTo?.replyToMsgId, post.groupedId?.toString()];
+}
+
+const snapshot = posts => posts.map(post => [post.id, identity(post)]);
+const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const mediaKey = post => {
+  const document = post.media?.document;
+  return document?.id != null && document?.size != null ? document.id.toString() + ':' + document.size.toString() : null;
+};
+
+// Only identifiers already recorded for both destinations can be promoted.
+const matchesReceipt = (posts, copies, total) => posts.length === total && copies?.length === total &&
+  posts.every((post, index) => copies[index].destinationId === post.id);
+
+export async function reviewLetterTopics({ invoke, privateChat, peerFor, config, letter, markdown, record }) {
+  const blocked = reason => ({ letter, reason, topics: [] });
+  const channels = [config.forum, config.backupForum];
+  if (channels.some(scope => !scope?.channelId) || channels[0].channelId === channels[1].channelId) return blocked('unavailable');
+  const sides = [];
+  try {
+    for (const [index, scope] of channels.entries()) {
+      const chat = await privateChat(scope, { refresh: true });
+      if (!chat?.megagroup || !chat.forum || chat.broadcast || chat.id?.toString() !== scope.channelId) return blocked('unavailable');
+      const peer = peerFor(chat);
+      let observed = 0;
+      let expected;
+      const read = forumReader({ ...config, forum: scope }, {
+        async topics(offset, limit) {
+          const result = await invoke(new Api.messages.GetForumTopics({ peer, offsetDate: offset.date,
+            offsetId: offset.id, offsetTopic: offset.topic, limit }));
+          if (!Number.isInteger(result.count) || !Array.isArray(result.topics) ||
+              (expected !== undefined && result.count !== expected)) throw new MirrorPreflightError('source', 'history_unverified');
+          expected = result.count;
+          observed += result.topics.length;
+          if (observed > expected || (!result.topics.length && observed !== expected)) {
+            throw new MirrorPreflightError('source', 'history_unverified');
+          }
+          return result;
+        },
+      });
+      const listed = new Set();
+      const rows = [];
+      let cursor = null;
+      for (let page = 0; page < maxTopicPages; page++) {
+        const result = await read('forumtopics', { cursor });
+        if (result.state !== 'forum_topics') return blocked('history');
+        for (const topic of result.forum.topics) {
+          if (listed.has(topic.id)) return blocked('history');
+          listed.add(topic.id);
+          if (belongsToLetter(letter, topic)) rows.push(topic);
+        }
+        cursor = result.forum.next;
+        if (cursor === null) break;
+      }
+      if (cursor !== null || rows.length > maxLetterTopics || rows.some(topic => topic.hidden)) return blocked('history');
+      const group = index === 0 ? 'main' : 'backup';
+      const topics = [];
+      for (const topic of rows.sort((a, b) => a.id - b.id)) {
+        const posts = (await topicPublications(invoke, peer, topic.id)).sort((a, b) => a.id - b.id);
+        if (posts.some(post => post.peerId?.channelId?.toString() !== scope.channelId ||
+          (post.replyTo?.replyToTopId ?? post.replyTo?.replyToMsgId) !== topic.id)) return blocked('history');
+        topics.push({ topic, posts });
+      }
+      sides.push({ group, chat, peer, topics, channelId: scope.channelId });
+    }
+  } catch (error) {
+    if (error instanceof MirrorPreflightError) return blocked('history');
+    throw error;
+  }
+
+  const [main, backup] = sides;
+  const local = main.topics.find(row => row.topic.id === record?.selection.replacementTopicId);
+  const copy = backup.topics.find(row => row.topic.id === record?.selection.backupTopicId);
+  const topics = sides.flatMap(side => side.topics.map(row => ({ group: side.group, id: row.topic.id,
+    title: row.topic.title, total: row.posts.length, selected: row === local || row === copy })));
+  const report = { letter, topics };
+  if (topics.some(topic => / \[REPAIR [1-9][0-9]*\]$/iu.test(topic.title))) return { ...report, reason: 'draft' };
+  if (!local || !copy || !Number.isInteger(record.total) || record.total < 1) return { ...report, reason: 'receipt' };
+  if (!matchesReceipt(local.posts, record.localCopies, record.total) ||
+      !matchesReceipt(copy.posts, record.copies, record.total)) return { ...report, reason: 'copies' };
+  const filesInOrder = row => row.posts.filter(post => post.media?.document).map(mediaKey);
+  const localOrder = filesInOrder(local);
+  if (localOrder.some(key => !key) || digest(localOrder) !== digest(filesInOrder(copy))) {
+    return { ...report, reason: 'copies' };
+  }
+
+  const reference = filenameReference(markdown ?? '');
+  if (!reference.count) return { ...report, reason: 'reference' };
+  for (const row of [local, copy]) {
+    const posts = row.posts.map(post => forumPost(post, false, row.topic.id));
+    if (!verifyRebuiltTopic({ letter, posts, reference }).ok) return { ...report, reason: 'content' };
+  }
+  const oldMain = main.topics.filter(row => row !== local);
+  const oldBackup = backup.topics.filter(row => row !== copy);
+  const localFiles = new Set(local.posts.map(mediaKey).filter(Boolean));
+  const backupFiles = new Set(copy.posts.map(mediaKey).filter(Boolean));
+  // A rewritten cover or note may have changed. Keep the original unless
+  // its exact content is still present somewhere in the backup group.
+  const backups = new Set(backup.topics.flatMap(row => row.posts.filter(post => !mediaKey(post))
+    .map(post => digest(identity(post).slice(0, 6)))));
+  for (const row of oldMain) {
+    for (const post of row.posts) {
+      const key = mediaKey(post);
+      if (key ? !localFiles.has(key) || !backupFiles.has(key) :
+        !backups.has(digest(identity(post).slice(0, 6)))) return { ...report, reason: 'unique' };
+    }
+  }
+  if (main.topics.some(row => row !== local || row.topic.title !== letter) ||
+      backup.topics.some(row => row.topic.title !== (row === copy ? letter : letter + ' [OLD]'))) {
+    if (sides.some(side => !(side.chat.creator || side.chat.adminRights?.manageTopics)) ||
+        (oldMain.length && !(main.chat.creator || main.chat.adminRights?.deleteMessages))) {
+      return { ...report, reason: 'permission' };
+    }
+  } else return { ...report, reason: 'settled' };
+
+  const evidence = digest([record.evidence, sides.map(side => [side.channelId, side.topics.map(row =>
+    [row.topic.id, row.topic.title, Boolean(row.topic.closed), snapshot(row.posts)])])]);
+  async function edit(side, row, title, closed) {
+    if (row.topic.title === title && closed === undefined) return true;
+    try {
+      await invoke(new Api.messages.EditForumTopic({ peer: side.peer, topicId: row.topic.id,
+        title, ...(closed !== undefined && { closed }) }), { maxRetryCount: 0 });
+      const reply = await invoke(new Api.messages.GetForumTopicsByID({ peer: side.peer, topics: [row.topic.id] }));
+      return reply.topics?.some(value => value.className === 'ForumTopic' && value.id === row.topic.id &&
+        value.title === title && (closed === undefined || Boolean(value.closed) === closed));
+    } catch {
+      return false;
+    }
+  }
+
+  return { ...report, evidence, async apply() {
+    let removed = 0;
+    const result = state => ({ state, removed, total: oldMain.length });
+    const partial = () => result('rebuild_letter_partial');
+    // No deletion takes place until every backup title is confirmed.
+    for (const row of oldBackup) {
+      if (!await edit(backup, row, letter + ' [OLD]')) return partial();
+    }
+    if (!await edit(backup, copy, letter) || !await edit(main, local, letter)) return partial();
+    if (oldMain.length) {
+      // Writes made outside the reader can invalidate the evidence while the topics are renamed.
+      for (const [side, rows] of [[main, [local]], [backup, backup.topics]]) {
+        for (const row of rows) {
+          try {
+            const posts = (await topicPublications(invoke, side.peer, row.topic.id)).sort((a, b) => a.id - b.id);
+            if (digest(snapshot(posts)) !== digest(snapshot(row.posts))) return partial();
+          } catch {
+            return partial();
+          }
+        }
+      }
+    }
+    for (const row of oldMain) {
+      try {
+        if (!row.topic.closed && !await edit(main, row, row.topic.title, true)) return partial();
+        const read = async () => (await topicPublications(invoke, main.peer, row.topic.id)).sort((a, b) => a.id - b.id);
+        if (digest(snapshot(await read())) !== digest(snapshot(row.posts))) return partial();
+        for (let offset = 0; offset < row.posts.length; offset += 100) {
+          const ids = row.posts.slice(offset, offset + 100).map(post => post.id);
+          if (await removeMessages(invoke, main.chat, ids) !== ids.length) return partial();
+        }
+        if ((await read()).length) return partial();
+        const deleted = await invoke(new Api.messages.DeleteTopicHistory({ peer: main.peer, topMsgId: row.topic.id }),
+          { maxRetryCount: 0 });
+        if (deleted?.offset !== 0) return partial();
+        const reply = await invoke(new Api.messages.GetForumTopicsByID({ peer: main.peer, topics: [row.topic.id] }));
+        if (!Array.isArray(reply.topics) || reply.topics.some(value => value.className === 'ForumTopic' && value.id === row.topic.id)) {
+          return partial();
+        }
+        removed++;
+      } catch {
+        return partial();
+      }
+    }
+    return result('rebuild_letter_done');
+  } };
+}

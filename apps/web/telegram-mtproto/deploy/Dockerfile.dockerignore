@@ -21,6 +21,7 @@
 !src/rhea/library/planner.mjs
 !src/rhea/library/telegram-contract.mjs
 !telegram-mtproto/forum.mjs
+!src/rhea/library/topic-verification.mjs
 !src/rhea/library/forum-contract.mjs
 !telegram-mtproto/mirror.mjs
 !telegram-mtproto/mirror-messages.mjs

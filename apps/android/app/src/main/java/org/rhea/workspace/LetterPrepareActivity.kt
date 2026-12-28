@@ -28,6 +28,7 @@ class LetterPrepareActivity : ModuleScreen() {
     private lateinit var content: LinearLayout
     private var letter = ""
     private var preparation: JSONObject? = null
+    private var letterReview: JSONObject? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,6 +52,8 @@ class LetterPrepareActivity : ModuleScreen() {
                 alphaChip(value.toString(), value.toString() == letter) { prepare(value.toString()) }
             }), 8)
         }
+        if (letter.isNotEmpty()) content.alphaAdd(alphaButton("Verificar tópicos da letra $letter") { review(letter) }, 12)
+        letterReview?.let { content.alphaAdd(reviewSummary(it), 10) }
         val value = preparation ?: return
         val preview = previewFrom(value)
         content.alphaAdd(summary(preview), 14)
@@ -107,6 +110,7 @@ class LetterPrepareActivity : ModuleScreen() {
     private fun prepare(value: String) = work("Preparando ${letterName(value)}…", replace = true) {
         val api = access ?: return@work
         letter = value
+        letterReview = null
         preparation = null
         render()
         follow(api, value)
@@ -141,6 +145,86 @@ class LetterPrepareActivity : ModuleScreen() {
                 return
             }
         }
+    }
+
+    private fun review(value: String) = work("Conferindo os dois grupos…", replace = true) {
+        val api = access ?: return@work
+        letterReview = null
+        render()
+        val result = try {
+            api.request(ENDPOINT + "rebuildletterreview", JSONObject().put("letter", value), readMillis = CREATE_MILLIS)
+        } catch (error: NativeApiError) {
+            if (error.status == 401) throw error
+            say(rebuildState(error.state))
+            return@work
+        }
+        if (letter != value) return@work
+        if (result.optString("state") != "rebuild_letter_review" || result.optString("letter") != value) {
+            say("A conferência ficou pendente. Confira a fila e tente novamente.")
+            return@work
+        }
+        letterReview = result
+        render()
+    }
+
+    private fun reviewSummary(result: JSONObject) = alphaPanel(16).apply {
+        val reason = result.optString("reason")
+        val approval = result.optString("approval")
+        alphaAdd(alphaText("Tópicos de $letter", 18, weight = true))
+        for (topic in result.objects("topics")) {
+            val group = if (topic.optString("group") == "backup") "Backup" else "Principal"
+            val selected = if (topic.optBoolean("selected")) " · destino da reconstrução" else ""
+            alphaAdd(alphaText("$group · ${topic.optString("title")} · ${topic.optInt("total")} publicações$selected", 13), 6)
+        }
+        val message = when (reason) {
+            "receipt" -> "O leitor ainda não tem um registro concluído com os dois destinos."
+            "copies" -> "As publicações atuais diferem do registro da reconstrução."
+            "content" -> "Há diferenças de nomes, ordem, capas ou letra."
+            "unique" -> "Há conteúdo antigo sem cópia confirmada nos destinos."
+            "reference" -> "Conecte o Drive para conferir com o Markdown de referência."
+            "history" -> "A leitura dos tópicos ficou incompleta."
+            "permission" -> "O leitor precisa de permissão para organizar os dois grupos."
+            "settled" -> "A letra já está organizada."
+            "draft" -> "Há um reparo pendente. Confira a reconstrução antes de organizar a letra."
+            else -> if (approval.isNotEmpty()) "Os dois destinos conferem." else "A conferência ficou pendente."
+        }
+        alphaAdd(alphaText(message, 14), 8)
+        if (reason in setOf("receipt", "copies", "content", "unique")) {
+            alphaAdd(alphaButton("Solicitar reescrita") { prepare(letter) }, 10)
+        }
+        if (approval.isNotEmpty()) {
+            alphaAdd(alphaButton("Revisar exclusão e renomeação", primary = true) { confirmReview(result, approval) }, 10)
+        }
+    }
+
+    private fun confirmReview(result: JSONObject, approval: String) {
+        val value = result.optString("letter")
+        val count = result.objects("topics").count { it.optString("group") == "main" && !it.optBoolean("selected") }
+        AlertDialog.Builder(this)
+            .setTitle("Organizar a letra $value?")
+            .setMessage("Os destinos verificados passam a se chamar $value. A exclusão de $count tópico(s) no grupo " +
+                "principal é definitiva. Os outros tópicos do backup ficam como $value [OLD].")
+            .setPositiveButton("Confirmar") { _, _ -> applyReview(approval) }
+            .setNegativeButton("Voltar", null)
+            .show()
+    }
+
+    private fun applyReview(approval: String) = work("Organizando os tópicos…") {
+        val api = access ?: return@work
+        letterReview = null
+        render()
+        val state = try {
+            api.request(ENDPOINT + "rebuildletterapply", JSONObject().put("approval", approval).put("confirm", true),
+                readMillis = CREATE_MILLIS).optString("state")
+        } catch (error: NativeApiError) {
+            if (error.status == 401) throw error
+            error.state
+        }
+        say(when (state) {
+            "rebuild_letter_done" -> "Letra organizada nos dois grupos."
+            "rebuild_letter_partial" -> "A organização foi parcial. Verifique a letra novamente para continuar."
+            else -> "A exclusão não foi confirmada. Verifique a letra novamente."
+        })
     }
 
     private fun refusal(state: String) = when (state) {

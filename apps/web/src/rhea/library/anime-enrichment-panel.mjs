@@ -1197,6 +1197,119 @@ get('clear-submit').addEventListener('click', async () => {
   }
 });
 
+const letterReviewSelect = get('letter-review-letter');
+const letterReviewStatus = get('letter-review-status');
+const letterReviewResults = get('letter-review-results');
+const letterReviewApply = get('letter-review-apply');
+const letterReviewRepair = get('letter-review-repair');
+const letterReviewDialog = get('letter-review-dialog');
+let letterReview;
+let letterReviewGeneration = 0;
+const letterReviewMessages = {
+  receipt: 'O leitor ainda não tem um registro concluído com os dois destinos desta letra.',
+  copies: 'As publicações atuais diferem do registro da reconstrução.',
+  content: 'Foram encontradas diferenças de nomes, ordem, capas ou letra.',
+  unique: 'Há conteúdo de um tópico antigo sem cópia confirmada nos destinos.',
+  reference: 'Conecte o Drive para conferir com o Markdown de referência.',
+  history: 'A leitura dos tópicos ficou incompleta.',
+  permission: 'A conta do leitor precisa ter permissão para organizar os dois grupos.',
+  settled: 'A letra já está organizada.',
+  draft: 'Há um tópico de reparo pendente. Confira a reconstrução antes de organizar a letra.',
+};
+const repairableLetter = reason => ['receipt', 'copies', 'content', 'unique'].includes(reason);
+
+letterReviewSelect.addEventListener('change', () => {
+  letterReviewGeneration++;
+  letterReview = undefined;
+  letterReviewStatus.textContent = '';
+  letterReviewResults.replaceChildren();
+  letterReviewResults.hidden = letterReviewApply.hidden = letterReviewRepair.hidden = true;
+});
+
+get('letter-review-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const letter = letterReviewSelect.value;
+  const generation = ++letterReviewGeneration;
+  letterReview = undefined;
+  letterReviewResults.replaceChildren();
+  letterReviewResults.hidden = letterReviewApply.hidden = letterReviewRepair.hidden = true;
+  letterReviewStatus.textContent = 'Lendo os tópicos no grupo principal e no backup…';
+  try {
+    const result = await inLane(() => maintenance('rebuildletterreview', { letter }));
+    if (generation !== letterReviewGeneration) return;
+    if (result.state !== 'rebuild_letter_review' || result.letter !== letter) {
+      if (result.state === 'rate_limited') recordTelegramWait(result);
+      letterReviewStatus.textContent = result.state === 'rate_limited' ? telegramWaitMessage() :
+        'A conferência ficou pendente. Confira a fila e tente novamente.';
+      return;
+    }
+    letterReview = result;
+    letterReviewResults.replaceChildren(...result.topics.map(topic => node('li',
+      (topic.group === 'backup' ? 'Backup' : 'Principal') + ' · ' + topic.title + ' · ' +
+      topic.total + ' publicações' + (topic.selected ? ' · destino da reconstrução' : ''))));
+    letterReviewResults.hidden = !result.topics.length;
+    letterReviewApply.hidden = !result.approval;
+    letterReviewRepair.hidden = !repairableLetter(result.reason);
+    letterReviewStatus.textContent = result.approval ? 'Os dois destinos conferem.' :
+      letterReviewMessages[result.reason] ?? 'A conferência ficou pendente.';
+  } catch {
+    if (generation === letterReviewGeneration) letterReviewStatus.textContent = 'A conexão caiu. Confira novamente.';
+  }
+});
+
+letterReviewRepair.addEventListener('click', async () => {
+  const selection = letterReview;
+  if (!selection || !repairableLetter(selection.reason)) return;
+  letterReviewRepair.disabled = true;
+  try {
+    const index = await inLane(() => readForumTopics(undefined, new AbortController().signal));
+    if (letterReview !== selection) return;
+    if (!index.topics || !source || source.channelId !== index.channelId) {
+      letterReviewStatus.textContent = 'Carregue as publicações de Requests antes de preparar a reescrita.';
+      return;
+    }
+    const { current, replacement } = letterRebuildTopics(selection.letter, index.topics, source.topicId);
+    publication.clear();
+    clearRebuild();
+    const audit = Boolean(replacement.topic && selection.reason === 'content');
+    startRebuild({ channelId: index.channelId, ...current, replacement }, selection.letter, undefined, audit);
+    get('rebuild-title').focus();
+  } catch {
+    if (letterReview === selection) letterReviewStatus.textContent = 'Não foi possível preparar a reescrita. Tente novamente.';
+  } finally {
+    letterReviewRepair.disabled = false;
+  }
+});
+
+letterReviewApply.addEventListener('click', () => {
+  if (!letterReview?.approval) return;
+  const count = letterReview.topics.filter(topic => topic.group === 'main' && !topic.selected).length;
+  get('letter-review-confirmation').textContent = 'Os destinos verificados passam a se chamar “' + letterReview.letter +
+    '”. Exclusão definitiva no grupo principal: ' + count + ' tópico(s). Os outros tópicos do backup serão preservados como “' +
+    letterReview.letter + ' [OLD]”.';
+  letterReviewDialog.returnValue = '';
+  letterReviewDialog.showModal();
+});
+
+letterReviewDialog.addEventListener('close', async () => {
+  if (letterReviewDialog.returnValue !== 'apply' || !letterReview?.approval) return;
+  const { approval } = letterReview;
+  letterReview = undefined;
+  letterReviewApply.hidden = true;
+  const generation = ++letterReviewGeneration;
+  letterReviewStatus.textContent = 'Conferindo novamente e organizando os tópicos…';
+  try {
+    const result = await inLane(() => maintenance('rebuildletterapply', { approval, confirm: true }));
+    if (generation !== letterReviewGeneration) return;
+    letterReviewStatus.textContent = result.state === 'rebuild_letter_done' ? 'Letra organizada nos dois grupos.' :
+      result.state === 'rebuild_letter_partial' ? result.removed + ' de ' + result.total +
+        ' tópicos removidos. Verifique a letra novamente para continuar.' :
+        'A exclusão não foi confirmada. Verifique a letra novamente.';
+  } catch {
+    if (generation === letterReviewGeneration) letterReviewStatus.textContent = 'A resposta se perdeu. Verifique a letra antes de repetir.';
+  }
+});
+
 const letterLabel = letter => letter === '#' ? letterTopicTitle(letter) : 'Letra ' + letter;
 
 function startRebuild(local, letter, confirmed, audit = false) {

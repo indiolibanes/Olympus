@@ -59,6 +59,7 @@ export async function mtprotoPage({ request, data, env }, fetcher = fetch, sourc
   const rebuild = isRebuildOperation(operation);
   const queue = operation === 'rebuildqueue';
   const preparing = operation === 'rebuildprepare';
+  const reviewingLetter = operation === 'rebuildletterreview';
   const prepared = preparing || operation === 'rebuildpreparestatus';
   const check = isRebuildCheck(operation);
   const cancel = operation === 'rebuildcancel';
@@ -94,22 +95,23 @@ export async function mtprotoPage({ request, data, env }, fetcher = fetch, sourc
         return mtprotoResult('invalid_request');
       }
     }
-    if (preparing) {
+    if (preparing || reviewingLetter) {
       input = forumLetter(value?.letter) && Object.keys(value).length === 1 ? { letter: value.letter } : null;
     } else input = inputFor(operation, value);
   } catch {
     return mtprotoResult('invalid_request');
   }
   if (!input) return mtprotoResult('invalid_request');
-  if (preparing) {
+  if (preparing || reviewingLetter) {
     let found;
     try {
       found = await sources({ request, data, env }, actor);
     } catch {
       return mtprotoResult('unavailable');
     }
-    if (found.reason) return mtprotoResult('rebuild_prepare_blocked', found, operation);
-    input = inputFor(operation, { ...input, reference: found.reference, fansubs: found.fansubs.slice(0, 5000) });
+    if (preparing && found.reason) return mtprotoResult('rebuild_prepare_blocked', found, operation);
+    input = inputFor(operation, { ...input, reference: found.reference ?? '',
+      ...(preparing && { fansubs: found.fansubs.slice(0, 5000) }) });
     if (!input) return mtprotoResult('invalid_request');
   }
   try {
