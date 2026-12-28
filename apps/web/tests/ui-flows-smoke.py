@@ -1628,7 +1628,9 @@ def rebuild_without_intake(harness, viewport):
             expect(page.locator('#enrich-backup')).to_be_visible()
             if backup_mode == 'blocked':
                 expect(page.locator('#enrich-backup-status')).to_contain_text('permissão')
-                expect(authorize).to_be_disabled()
+                # Without a validated backup the panel withdraws the whole write action.
+                expect(authorize).to_be_hidden()
+                expect(page.locator('#enrich-write-authorize')).to_be_disabled()
                 assert api.created_backup == 1 and not api.plan and not api.approvals
                 continue
             expect(page.locator('#enrich-review-backup-topic li')).to_have_count(1)
