@@ -16,6 +16,7 @@ const routes = { status: 'GET', start: 'POST', code: 'POST', password: 'POST', c
   rebuildaudit: 'POST', rebuildinspect: 'POST', rebuildpromote: 'POST',
   rebuildcheck: 'POST', rebuildcheckstatus: 'GET', rebuildcheckcancel: 'POST',
   rebuildcheckapprove: 'POST', rebuildcheckretry: 'POST',
+  rebuildprepare: 'POST', rebuildpreparestatus: 'GET',
   rebuildqueue: 'GET', rebuildcancel: 'POST', rebuildsuspend: 'POST', rebuildresume: 'POST' };
 const statusCodes = {
   unconfigured: 200, disconnected: 200, code: 200, password: 200, connected: 200, inventory: 200,
@@ -38,6 +39,7 @@ const statusCodes = {
   rebuild_check: 202, rebuild_check_status: 200, rebuild_check_conflict: 409, rebuild_check_idle: 200,
   rebuild_check_cancelled: 200, rebuild_check_cancel_conflict: 409,
   rebuild_audit: 200, rebuild_promoted: 200, rebuild_promote_blocked: 409,
+  rebuild_prepare: 200, rebuild_prepare_idle: 200, rebuild_prepare_conflict: 409, rebuild_prepare_blocked: 409,
   mirror_idle: 200, mirror_preview: 200, mirror_progress: 200, mirror_done: 200, rebuild_queue: 200,
 };
 
@@ -56,7 +58,7 @@ export const isRebuildCheck = operation =>
   ['rebuildcheck', 'rebuildcheckstatus'].includes(operation) || isRebuildCheckStep(operation);
 
 export function acceptsInput(operation) {
-  return isRebuildMaintenance(operation) || isForumOperation(operation) || isOrganizationOperation(operation) ||
+  return operation === 'rebuildprepare' || isRebuildMaintenance(operation) || isForumOperation(operation) || isOrganizationOperation(operation) ||
     ['rebuildinspect', 'rebuildsuspend', 'rebuildcheck', 'rebuildcheckcancel', 'rebuildcheckapprove', 'rebuildcheckretry', 'code', 'password', 'stagecopy', 'mirrorapprove', 'rebuildcancel', 'rebuildresume', 'catalogcaptions', 'covercleanup', 'coverfix'].includes(operation);
 }
 
@@ -73,6 +75,13 @@ export function inputFor(operation, value) {
     if (!value || Object.keys(value).length !== (value.retry === true ? 2 : 1)) return null;
     const selection = organizationInput('rebuildpreview', value.selection);
     return selection?.order ? { selection, ...(value.retry === true && { retry: true }) } : null;
+  }
+  // The page adds the Drive reference and the fansub list before this reaches the reader.
+  if (operation === 'rebuildprepare') {
+    if (!value || !forumLetter(value.letter) || typeof value.reference !== 'string' || !value.reference ||
+        value.reference.length > 2 * 1024 * 1024 || !Array.isArray(value.fansubs) || value.fansubs.length > 5000 ||
+        !value.fansubs.every(name => typeof name === 'string' && name.length <= 128) || Object.keys(value).length !== 3) return null;
+    return { letter: value.letter, reference: value.reference, fansubs: value.fansubs };
   }
   if (operation === 'rebuilddestinations') {
     if (value?.target === 'repair') return forumLetter(value.letter) && forumId(value.repairOfTopicId) &&
@@ -260,6 +269,16 @@ export function mtprotoResult(state, extra = {}, operation) {
       if (issue) body.issue = issue;
     }
   }
+  if (state === 'rebuild_prepare' || state === 'rebuild_prepare_idle' || state === 'rebuild_prepare_conflict') {
+    if (!['rebuildprepare', 'rebuildpreparestatus'].includes(operation)) return mtprotoResult('unavailable');
+    if (state === 'rebuild_prepare') {
+      if (!forumLetter(extra.preparation?.letter) || !['reading', 'ready', 'blocked'].includes(extra.preparation.phase)) {
+        return mtprotoResult('unavailable');
+      }
+      body.preparation = extra.preparation;
+    }
+  }
+  if (state === 'rebuild_prepare_blocked' && ['drive', 'reference'].includes(extra.reason)) body.reason = extra.reason;
   if (['rebuild_suspend_requested', 'rebuild_suspend_conflict'].includes(state) && operation !== 'rebuildsuspend') {
     return mtprotoResult('unavailable');
   }

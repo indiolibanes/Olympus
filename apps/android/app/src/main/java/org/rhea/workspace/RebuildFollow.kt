@@ -195,7 +195,7 @@ private fun blockedStep(check: RebuildCheck): CheckStep {
     }
     return when (code) {
         "selection_changed" -> stopped("A origem mudou desde a seleção",
-            "Monte a seleção desta letra de novo na página web.")
+            "Prepare a letra de novo para montar outra seleção.")
         "topic_missing" -> stopped("Falta um dos tópicos", "O leitor não encontrou um dos tópicos previstos.")
         "topic_closed" -> stopped("Um tópico está fechado", "Reabra o tópico no Telegram e confira de novo.")
         "topic_name" -> stopped("O nome de um tópico mudou", "Devolva o nome ao tópico e confira de novo.")

@@ -7,6 +7,25 @@ const refused = new Set(['CHAT_ADMIN_REQUIRED', 'CHAT_WRITE_FORBIDDEN', 'MESSAGE
 // The size the caption ends with is about the files, so it stays when the name changes.
 const sizeNote = /\s*(\[[^\[\]]{1,40}\])\s*$/u;
 
+// Who released the files is not part of the MyAnimeList sheet, so that line of the old caption is carried over.
+// The synopsis gives up room for it when the caption would not fit.
+function withFansub(title, details, previous) {
+  const fansub = previous.split('\n').find(line => line.startsWith('Fansub:'));
+  if (!fansub || /^Fansub:/mu.test(details)) return captionWithCoverDetails(title, details);
+  const lines = details.split('\n');
+  const link = lines.findIndex(line => line.startsWith('https://myanimelist.net/'));
+  lines.splice(link < 0 ? lines.length : link, 0, fansub);
+  const caption = () => captionWithCoverDetails(title, lines.join('\n'));
+  const synopsis = lines.findIndex(line => line.startsWith('Sinopse:'));
+  const excess = caption().length - 1024;
+  if (excess > 0 && synopsis >= 0) {
+    const room = lines[synopsis].length - excess - 1;
+    if (room > 40) lines[synopsis] = lines[synopsis].slice(0, room).replace(/[\uD800-\uDBFF]$/u, '').trimEnd() + '…';
+    else lines.splice(synopsis, 1);
+  }
+  return caption();
+}
+
 // Replaces the name, the sheet and the picture of one cover: for a cover published with the wrong work.
 export async function replaceCover({ invoke, chat, peer, topicId, id, title, details, image }) {
   const channel = new Api.InputChannel({ channelId: chat.id, accessHash: chat.accessHash });
@@ -19,7 +38,7 @@ export async function replaceCover({ invoke, chat, peer, topicId, id, title, det
     return { state: 'cover_refused' };
   }
   const note = sizeNote.exec((message.message ?? '').split('\n')[0])?.[1];
-  const caption = captionWithCoverDetails(note ? title + ' ' + note : title, details);
+  const caption = withFansub(note ? title + ' ' + note : title, details, message.message ?? '');
   if (caption.length > 1024) return { state: 'cover_refused' };
   try {
     await invoke(new Api.messages.EditMessage({ peer, id, message: caption, entities: [],

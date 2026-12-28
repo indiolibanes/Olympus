@@ -91,6 +91,16 @@ test('a cover is replaced only when the message is a cover of that topic, keepin
   assert.deepEqual(await fix(10), { state: 'cover_fixed' });
   assert.equal(edits[0].message.split('\n')[0], 'Borealis [1,20 GiB]');
   assert.equal(edits[0].media.url, image);
+  // The release group of the old caption survives, at the cost of synopsis when there is no room.
+  rows.set(10, { ...rows.get(10), message: 'Aurora\n\nFansub: Exemplo Fansub' });
+  assert.deepEqual(await fix(10), { state: 'cover_fixed' });
+  assert.match(edits.at(-1).message, /^Fansub: Exemplo Fansub\nhttps:\/\/myanimelist\.net\/anime\/2$/mu);
+  const long = 'Ficha técnica\nSinopse: ' + 'a'.repeat(990) + '\nhttps://myanimelist.net/anime/2';
+  assert.deepEqual(await replaceCover({ invoke, chat: { id: 701n, accessHash: 1n },
+    peer: new Api.InputPeerChannel({ channelId: 701n, accessHash: 1n }), topicId: topic, id: 10, title: 'Borealis',
+    details: long, image }), { state: 'cover_fixed' });
+  assert.ok(edits.at(-1).message.length <= 1024);
+  assert.match(edits.at(-1).message, /Fansub: Exemplo Fansub/u);
   const request = { topicId: 3, id: 10, title: 'Borealis', details, image, confirm: true };
   assert.deepEqual(inputFor('coverfix', request), request);
   assert.equal(inputFor('coverfix', { ...request, image: 'https://example.invalid/a.jpg' }), null);
