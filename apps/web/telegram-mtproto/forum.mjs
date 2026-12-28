@@ -52,7 +52,7 @@ const signers = ({ actor, ownerId, key, forum }) => {
   };
 };
 
-function forumPost(message, protectedForum, topicId) {
+export function forumPost(message, protectedForum, topicId) {
   const raw = message.message ?? '';
   const bold = message.entities?.find(entity => entity.className === 'MessageEntityBold' &&
     Number.isInteger(entity.offset) && entity.offset >= 0 && positive(entity.length));

@@ -10,6 +10,7 @@ import { forumReader, topicEmptiness } from './forum.mjs';
 import { editCatalogCaptions, isOrganizedTopic } from './catalog-captions.mjs';
 import { openMirror } from './mirror-messages.mjs';
 import { libraryTopic, rewriteTargets } from './topic-clear.mjs';
+import { reviewLetterTopics } from './letter-review.mjs';
 import { removeRepeatedCovers } from './cover-cleanup.mjs';
 import { replaceCover } from './cover-fix.mjs';
 import { cloudSession } from './cloud.mjs';
@@ -275,6 +276,12 @@ export function telegramClient(config, makeClient = (session, options) =>
               }));
             }
             return result;
+          },
+          async reviewLetter({ letter, reference, record }) {
+            if (!await isOwner()) return { letter, reason: 'permission', topics: [] };
+            return reviewLetterTopics({ invoke, privateChat, peerFor: channel => new Api.InputPeerChannel({
+              channelId: channel.id, accessHash: channel.accessHash,
+            }), config, letter, markdown: reference, record });
           },
           async libraryTopic({ topicId, rebuiltFor }) {
             if (!config.forum || !config.backupForum || !await isOwner()) return { blocked: 'unavailable' };

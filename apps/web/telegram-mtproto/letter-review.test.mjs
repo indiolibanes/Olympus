@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { inputFor, mtprotoResult } from '../src/rhea/library/mtproto-contract.mjs';
+import { belongsToLetter, reviewLetterTopics } from './letter-review.mjs';
+
+const filename = '[Alpha] Ordinary Story - 01 [BD].mkv';
+const topic = (id, title) => ({ className: 'ForumTopic', id, title });
+const cover = { message: 'Ordinary Story', media: { className: 'MessageMediaPhoto', photo: { id: '80' } } };
+const file = { message: filename, media: { className: 'MessageMediaDocument', document: {
+  id: '90', size: '1234', attributes: [{ className: 'DocumentAttributeFilename', fileName: filename }],
+} } };
+
+function fixture() {
+  const forums = new Map([
+    ['111', { topics: [topic(1, 'General'), topic(10, 'Letter O'), topic(20, 'O [NEW]'), topic(30, 'Other')],
+      rows: new Map([[10, [file]], [20, [cover, file]]]) }],
+    ['222', { topics: [topic(40, 'Letter O'), topic(50, 'O'), topic(60, 'Letter X')],
+      rows: new Map([[40, [cover]], [50, [cover, file]]]) }],
+  ]);
+  const mutations = [];
+  const getForum = peer => forums.get(peer.channelId.toString());
+  const raw = (channel, root, value, offset) => ({ className: 'Message', id: root + offset + 1,
+    peerId: { channelId: channel }, replyTo: { replyToTopId: root }, ...value });
+  const config = { key: 'synthetic', actor: 'actor', ownerId: 'owner',
+    forum: { channelId: '111' }, backupForum: { channelId: '222' } };
+  const record = { selection: { replacementTopicId: 20, backupTopicId: 50 }, total: 2,
+    copies: [51, 52].map(destinationId => ({ destinationId })),
+    localCopies: [21, 22].map(destinationId => ({ destinationId })) };
+  const params = { config, record, letter: 'O', markdown: '## O\n\n### Ordinary Story\n\n' + filename,
+    privateChat: async scope => ({ id: scope.channelId, megagroup: true, forum: true, creator: true }),
+    peerFor: chat => ({ channelId: chat.id }),
+    async invoke(request) {
+      const { className, peer, msgId, topicId, channel, topMsgId, id, title } = request;
+      const side = getForum(peer ?? channel);
+      const rows = side.rows;
+      if (className === 'messages.GetForumTopics') return { count: side.topics.length, topics: side.topics };
+      if (className === 'messages.GetForumTopicsByID') return { topics: side.topics.filter(row => request.topics.includes(row.id)) };
+      if (className === 'messages.GetReplies') return { className: 'messages.Messages',
+        messages: (rows.get(msgId) ?? []).map((post, index) => raw(peer.channelId, msgId, post, index)).reverse() };
+      mutations.push([className, (peer ?? channel).channelId.toString(), topicId ?? topMsgId]);
+      if (className === 'messages.EditForumTopic') {
+        Object.assign(side.topics.find(row => row.id === topicId), { title, ...(request.closed && { closed: true }) });
+        return {};
+      }
+      if (className === 'channels.DeleteMessages') {
+        for (const key of rows.keys()) {
+          rows.set(key, rows.get(key).filter((_, index) => !id.includes(key + index + 1)));
+        }
+        return {};
+      }
+      if (className === 'channels.GetMessages') {
+        mutations.pop();
+        return { messages: id.map(value => ({ id: value.id, className: 'MessageEmpty' })) };
+      }
+      if (className === 'messages.DeleteTopicHistory') {
+        side.topics = side.topics.filter(row => row.id !== topMsgId);
+        return { offset: 0 };
+      }
+      throw new Error(className);
+    },
+  };
+  return { params, forums, mutations };
+}
+
+test('verifies O in both groups, archives the backup and removes only obsolete primary topics after approval', async () => {
+  const { params, forums, mutations } = fixture();
+  const review = await reviewLetterTopics(params);
+  assert.equal(review.reason, undefined);
+  assert.deepEqual(review.topics.map(row => row.id), [10, 20, 40, 50]);
+  assert.deepEqual(mutations, []);
+  assert.deepEqual(await review.apply(), { state: 'rebuild_letter_done', removed: 1, total: 1 });
+  assert.deepEqual(forums.get('111').topics.map(row => row.title), ['General', 'O', 'Other']);
+  assert.deepEqual(forums.get('222').topics.map(row => row.title), ['O [OLD]', 'O', 'Letter X']);
+  assert.equal(forums.get('222').rows.get(40).length, 1);
+  assert.ok(mutations.every(([method, channel]) => channel === '111' || method === 'messages.EditForumTopic'));
+  assert.equal((await reviewLetterTopics(params)).reason, 'settled');
+});
+
+test('withholds cleanup for missing or unique files and detects pre-approval edits', async () => {
+  const { params, forums, mutations } = fixture();
+  const original = await reviewLetterTopics(params);
+  forums.get('111').rows.set(10, [{ ...file, message: 'New caption' }]);
+  assert.notEqual((await reviewLetterTopics(params)).evidence, original.evidence);
+  forums.get('111').rows.set(10, [{ ...file, media: { ...file.media, document: { ...file.media.document, id: '91' } } }]);
+  assert.equal((await reviewLetterTopics(params)).reason, 'unique');
+  forums.get('222').rows.set(50, [cover]);
+  const broken = await reviewLetterTopics(params);
+  assert.equal(broken.reason, 'copies');
+  assert.equal(broken.apply, undefined);
+  assert.deepEqual(mutations, []);
+});
+
+test('a failed backup rename stops the operation before primary writes', async () => {
+  const { params, mutations } = fixture();
+  const invoke = params.invoke;
+  params.invoke = async request => {
+    if (request.className === 'messages.EditForumTopic' && request.peer.channelId === '222') throw new Error('refused');
+    return invoke(request);
+  };
+  assert.equal((await (await reviewLetterTopics(params)).apply()).state, 'rebuild_letter_partial');
+  assert.deepEqual(mutations, []);
+});
+
+test('restricts letter labels, reader input and operation-specific replies', async () => {
+  assert.ok(belongsToLetter('O', topic(20, 'O [OLD]')));
+  assert.ok(belongsToLetter('O', topic(20, 'Letter O [NEW] [PREVIOUS 40]')));
+  assert.ok(!belongsToLetter('O', topic(1, 'O')));
+  assert.ok(!belongsToLetter('O', topic(20, 'Old stories')));
+  assert.equal(inputFor('rebuildletterapply', { approval: 'a'.repeat(43) }), null);
+  assert.ok(inputFor('rebuildletterapply', { approval: 'a'.repeat(43), confirm: true }));
+  const value = await reviewLetterTopics(fixture().params);
+  const report = { ...value, approval: 'a'.repeat(43) };
+  assert.equal(mtprotoResult('rebuild_letter_review', report, 'rebuildletterreview').status, 200);
+  assert.equal(mtprotoResult('rebuild_letter_review', report, 'rebuildletterapply').status, 503);
+});

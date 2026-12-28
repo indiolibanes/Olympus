@@ -53,7 +53,29 @@
         <p id="enrich-cleanup-status" role="status"></p>
       </details>
       <details id="enrich-clear-options" class="library-card">
-        <summary>Limpar uma aba da biblioteca</summary>
+        <summary>Verificar tópicos da letra e limpar abas</summary>
+        <form id="enrich-letter-review-form" class="library-form">
+          <label>Letra <select id="enrich-letter-review-letter" required>
+            <option value="">Escolher</option>
+            {[..."ABCDEFGHIJKLMNOPQRSTUVWXYZ#"].map(letter => <option value={letter}>{letter}</option>)}
+          </select></label>
+          <button id="enrich-letter-review-submit" class="editorial-action" type="submit">Verificar tópicos da letra</button>
+        </form>
+        <p id="enrich-letter-review-status" role="status"></p>
+        <ul id="enrich-letter-review-results" hidden></ul>
+        <div class="library-actions">
+          <button id="enrich-letter-review-repair" class="editorial-action" type="button" hidden>Solicitar reescrita</button>
+          <button id="enrich-letter-review-apply" class="editorial-action" type="button" hidden>Revisar exclusão e renomeação</button>
+        </div>
+        <dialog id="enrich-letter-review-dialog" aria-labelledby="enrich-letter-review-dialog-title">
+          <h3 id="enrich-letter-review-dialog-title">Confirmar organização da letra?</h3>
+          <p id="enrich-letter-review-confirmation"></p>
+          <form method="dialog" class="library-actions">
+            <button class="editorial-action" value="cancel">Voltar</button>
+            <button class="editorial-action" value="apply">Confirmar exclusão e renomeação</button>
+          </form>
+        </dialog>
+        <hr aria-hidden="true">
         <p>Apaga todas as publicações de uma aba do grupo principal. Só é permitido quando a letra já foi reconstruída e cada publicação tem cópia no grupo de backup. Na aba antiga de uma letra reconstruída, os arquivos também precisam estar no tópico corrigido, com nomes, ordem e capas conferidos; depois ela é removida e o “[NEW]” sai do nome.</p>
         <form id="enrich-clear-form" class="library-form">
           <label>Aba <select id="enrich-clear-topic" required><option value="">Escolher</option></select></label>

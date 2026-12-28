@@ -58,6 +58,7 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
   let organization;
   let cleanupApproval;
   let clearApproval;
+  let letterApproval;
   let pending;
   // The lane serializes Telegram work. `holder` names what holds it: 'check' (read-only destination check),
   // 'background' (reconstruction or hosting batch), 'maintenance' (local journal work) or 'request' (an HTTP
@@ -255,6 +256,24 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
       try { promoted = await topic.promote(); }
       catch (error) { console.warn('[rhea-telegram] topic promotion was not confirmed', { code: error?.errorMessage }); }
       return { state: 'rebuild_clear_done', deleted, total, promoted };
+    }, { deadline: rebuildDeadline });
+  }
+
+  async function settleLetter(operation, input, saved) {
+    const preview = operation === 'rebuildletterreview';
+    const approved = letterApproval;
+    const blocked = () => ({ state: 'rebuild_letter_changed' });
+    letterApproval = undefined;
+    if (!preview && (!approved || approved.approval !== input.approval || approved.expires <= now())) return blocked();
+    const { letter, reference } = preview ? input : approved;
+    const record = await completedLetter(config, letter);
+    return withClient(saved, async client => {
+      const { apply, evidence, ...report } = await client.reviewLetter({ letter, reference, record });
+      if (!preview) return apply && evidence === approved.evidence ? apply() : blocked();
+      if (!apply) return { state: 'rebuild_letter_review', ...report };
+      const approval = randomBytes(32).toString('base64url');
+      letterApproval = { approval, letter, reference, evidence, expires: now() + 5 * 60_000 };
+      return { state: 'rebuild_letter_review', ...report, approval };
     }, { deadline: rebuildDeadline });
   }
 
@@ -600,7 +619,7 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
       organization = queuedPlan = undefined;
       checkingSavedBlock = false;
       clearTimeout(queueTimer);
-      cleanupApproval = clearApproval = undefined;
+      cleanupApproval = clearApproval = letterApproval = undefined;
       await store.clear();
       if (saved) {
         try {
@@ -612,7 +631,7 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
       return { state: 'disconnected' };
     }
     // Status and approval bookkeeping never touch Telegram; a batch needs reads and writes; everything else reads.
-    const batch = (isRebuildMaintenance(operation) && !['rebuildcleanuppreview', 'rebuildtopicclearpreview'].includes(operation)) || operation === 'catalogcaptions' || operation === 'covercleanup' || operation === 'coverfix' || operation === 'rebuildnext' || operation === 'organizenext' || operation === 'mirrornext';
+    const batch = (isRebuildMaintenance(operation) && !['rebuildcleanuppreview', 'rebuildtopicclearpreview', 'rebuildletterreview'].includes(operation)) || operation === 'catalogcaptions' || operation === 'covercleanup' || operation === 'coverfix' || operation === 'rebuildnext' || operation === 'organizenext' || operation === 'mirrornext';
     const held = operation === 'rebuildstatus' || operation === 'organizestatus' || operation === 'mirrorstatus' ? 0 :
       batch ? waitFor('read', 'write') : waitFor('read');
     if (held > now()) return { state: 'rate_limited', retryAt: held, retryAfter: Math.ceil((held - now()) / 1000) };
@@ -640,6 +659,7 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
       if (!saved) return { state: 'disconnected' };
       if (!config.rebuildEnabled) return { state: 'not_allowed' };
       if (executingRebuild || queuedPlan || queueLoading || cancellation) return { state: 'busy' };
+      if (operation === 'rebuildletterreview' || operation === 'rebuildletterapply') return settleLetter(operation, input, saved);
       if (operation === 'rebuildtopicclearpreview' || operation === 'rebuildtopicclear') return clearTopic(operation, input, saved);
       if (operation === 'rebuilddestinations') {
         return withClient(saved, client => client.ensureLetterDestination(input), { deadline: rebuildDeadline });
@@ -1006,7 +1026,7 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
       }
     }
     // Parse the bounded request before acquiring the MTProto lane. Slow HTTP input never owns it.
-    const limit = isRebuildOperation(operation) ? rebuildRequestLimit :
+    const limit = isRebuildOperation(operation) || operation === 'rebuildletterreview' ? rebuildRequestLimit :
       operation === 'catalogcaptions' ? catalogCaptionRequestLimit : 1536;
     const value = request.body ? await boundedTelegramJson(request, limit).catch(() => null) : undefined;
     const input = inputFor(operation, value);

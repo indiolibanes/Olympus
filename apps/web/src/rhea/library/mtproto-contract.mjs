@@ -13,6 +13,7 @@ const routes = { status: 'GET', start: 'POST', code: 'POST', password: 'POST', c
   rebuildpreview: 'POST', rebuildapprove: 'POST', rebuildnext: 'POST', rebuildstatus: 'POST',
   rebuilddestinations: 'POST', rebuildcleanuppreview: 'POST', rebuildcleanup: 'POST',
   rebuildtopicclearpreview: 'POST', rebuildtopicclear: 'POST',
+  rebuildletterreview: 'POST', rebuildletterapply: 'POST',
   rebuildaudit: 'POST', rebuildinspect: 'POST', rebuildpromote: 'POST',
   rebuildcheck: 'POST', rebuildcheckstatus: 'GET', rebuildcheckcancel: 'POST',
   rebuildcheckapprove: 'POST', rebuildcheckretry: 'POST',
@@ -31,6 +32,7 @@ const statusCodes = {
   mirror_disabled: 409, mirror_ineligible: 409, mirror_changed: 409, mirror_recovery: 409,
   rebuild_topic_ready: 200, rebuild_topic_blocked: 409,
   rebuild_cleanup_preview: 200, rebuild_cleanup_done: 200, rebuild_cleanup_partial: 409, rebuild_cleanup_blocked: 409,
+  rebuild_letter_review: 200, rebuild_letter_done: 200, rebuild_letter_partial: 409, rebuild_letter_changed: 409,
   rebuild_clear_preview: 200, rebuild_clear_done: 200, rebuild_clear_partial: 409, rebuild_clear_blocked: 409,
   rebuild_cancel_requested: 202, rebuild_cancel_conflict: 409,
   rebuild_suspend_requested: 202, rebuild_suspend_conflict: 409, rebuild_suspended: 409,
@@ -49,7 +51,7 @@ export function operationAllowed(operation, method) {
 
 export const isRebuildMaintenance = operation =>
   ['rebuilddestinations', 'rebuildcleanuppreview', 'rebuildcleanup', 'rebuildtopicclearpreview', 'rebuildtopicclear',
-    'rebuildpromote'].includes(operation);
+    'rebuildpromote', 'rebuildletterreview', 'rebuildletterapply'].includes(operation);
 
 // These name the run the screen showed, so a yes never reaches another plan.
 export const isRebuildCheckStep = operation =>
@@ -90,6 +92,15 @@ export function inputFor(operation, value) {
     return value && forumLetter(value.letter) &&
       ['replacement', 'backup'].includes(value.target) && Object.keys(value).length === 2 ?
       { letter: value.letter, target: value.target } : null;
+  }
+  if (operation === 'rebuildletterreview') {
+    return forumLetter(value?.letter) && typeof value.reference === 'string' &&
+      value.reference.length <= 2 * 1024 * 1024 && Object.keys(value).length === 2 ?
+      { letter: value.letter, reference: value.reference } : null;
+  }
+  if (operation === 'rebuildletterapply') {
+    return value?.confirm === true && approvalToken(value.approval) && Object.keys(value).length === 2 ?
+      { approval: value.approval, confirm: true } : null;
   }
   if (operation === 'rebuildinspect') {
     return value && Object.keys(value).length === 2 && forumLetter(value.letter) &&
@@ -305,6 +316,33 @@ export function mtprotoResult(state, extra = {}, operation) {
     return mtprotoResult('unavailable');
   }
   const publications = value => Number.isInteger(value) && value >= 0 && value <= rebuildPublicationLimit;
+  if (state.startsWith('rebuild_letter_')) {
+    if (state === 'rebuild_letter_review') {
+      const reasons = ['unavailable', 'history', 'receipt', 'copies', 'reference', 'content', 'unique', 'permission', 'settled', 'draft'];
+      if (operation !== 'rebuildletterreview' || !forumLetter(extra.letter) ||
+          (extra.reason !== undefined ? !reasons.includes(extra.reason) || extra.approval !== undefined : !approvalToken(extra.approval)) ||
+          !Array.isArray(extra.topics) || extra.topics.length > 24 || extra.topics.some(topic =>
+            !['main', 'backup'].includes(topic?.group) || !forumId(topic.id) || topic.id === 1 ||
+            typeof topic.title !== 'string' || !publications(topic.total) || typeof topic.selected !== 'boolean')) {
+        return mtprotoResult('unavailable');
+      }
+      body.letter = extra.letter;
+      if (extra.reason) body.reason = extra.reason;
+      if (extra.approval) body.approval = extra.approval;
+      body.topics = extra.topics.map(({ group, id, title, total, selected }) =>
+        ({ group, id, title: title.slice(0, 128), total, selected }));
+    } else {
+      if (operation !== 'rebuildletterapply') return mtprotoResult('unavailable');
+      if (state !== 'rebuild_letter_changed') {
+        if (!Number.isInteger(extra.removed) || !Number.isInteger(extra.total) || extra.removed < 0 ||
+            extra.total < 0 || extra.total > 12 || extra.removed > extra.total || (state === 'rebuild_letter_done' && extra.removed !== extra.total)) {
+          return mtprotoResult('unavailable');
+        }
+        body.removed = extra.removed;
+        body.total = extra.total;
+      }
+    }
+  }
   if (state === 'rebuild_clear_preview') {
     if (operation !== 'rebuildtopicclearpreview' || !approvalToken(extra.approval) || !forumLetter(extra.letter) ||
         !forumId(extra.topicId) || typeof extra.title !== 'string' || !publications(extra.total) ||
