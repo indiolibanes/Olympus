@@ -235,6 +235,7 @@ function scriniumWebSession({transport, vaultName, includeAttachments, real=fals
             active();
             incoming.set(path,{bytes:new Uint8Array(bytes),digest:await ScriniumSync.digest(bytes)});
           },
+          async remove(path) { active(); incoming.delete(path); },
           persist(anchor) { active(); files = incoming; state = anchor; committed = true; }
         });
         return {...result,conflicts:[...new Set([...rebased.conflicts,...result.conflicts])]};

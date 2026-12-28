@@ -8341,6 +8341,9 @@ var ScriniumSync = (() => {
       if (left?.digest === right?.digest) {
         if (left) merged.set(path, left);
       } else if (!left || !right) {
+        // Deleted on one side and untouched on the other: the deletion (or the old
+        // half of a rename) wins. An edit on the surviving side keeps the file.
+        if ((left ?? right).digest === old && !path.startsWith(".obsidian/")) continue;
         merged.set(path, left ?? right);
         if (old) conflicts.add(path);
       } else if (left.digest === old) {
@@ -8474,7 +8477,7 @@ var ScriniumSync = (() => {
     digest(encode(JSON.stringify([recipient, includeAttachments, vaultName.normalize("NFC")])));
 
   async function sync({ local, state, drive, service, allowed, identity, recipient, includeAttachments, vaultName,
-    active, readLocal, openArchive, publish, apply, persist, byFolder = false }) {
+    active, readLocal, openArchive, publish, apply, remove, persist, byFolder = false }) {
     if (await identityToRecipient(identity) !== recipient) throw Error("A chave privada não corresponde à chave pública configurada.");
     const profile = await syncProfile(recipient, includeAttachments, vaultName);
     const root = (await drive.root()).id;
@@ -8542,6 +8545,13 @@ var ScriniumSync = (() => {
         await apply(path, binary(file.bytes), old);
         changed.push(path);
       }
+    }
+    for (const [path, file] of local) {
+      if (result.files.has(path)) continue;
+      active();
+      if (!remove) throw Error("Este aparelho não consegue aplicar uma exclusão. Atualize o Scrinium.");
+      await remove(path, file.digest);
+      changed.push(path);
     }
     await persist({ id, root, profile });
     return { changed, conflicts: [...conflicts] };
