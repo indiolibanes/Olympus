@@ -1,0 +1,199 @@
+package org.rhea.workspace
+
+import android.app.AlertDialog
+import android.content.Intent
+import android.os.Bundle
+import android.widget.LinearLayout
+import java.io.IOException
+import kotlinx.coroutines.delay
+import org.json.JSONObject
+
+private const val ENDPOINT = "/api/rhea/telegram-mtproto?op="
+/** A ready preview carries the whole plan, which can be several megabytes. */
+private const val PREVIEW_CHARS = 12 * 1024 * 1024
+/** Creating a topic lists the forum first. */
+private const val CREATE_MILLIS = 100_000
+private const val LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ#"
+
+private fun previewFrom(value: JSONObject) = LetterPreview(
+    letter = value.optString("letter"), phase = value.optString("phase"), read = value.optInt("read"),
+    retryAt = value.optLong("retryAt"), reason = value.optString("reason"),
+    publications = value.optJSONObject("counts")?.optInt("publications") ?: 0,
+    fromRequests = value.optJSONObject("counts")?.optInt("fromRequests") ?: 0,
+    inTopic = value.optJSONObject("counts")?.optInt("inTopic") ?: 0,
+)
+
+/** Prepares a new letter in the reader: preview, destination topic and the durable check, without the browser. */
+class LetterPrepareActivity : ModuleScreen() {
+    private lateinit var content: LinearLayout
+    private var letter = ""
+    private var preparation: JSONObject? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setUpModule(BrandMark.TELEGRAM, "Nova letra", "A prévia antes de copiar")
+        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.alphaAdd(content, 10)
+        letter = savedInstanceState?.getString("letter").orEmpty()
+        render()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("letter", letter)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun render() {
+        content.removeAllViews()
+        content.alphaAdd(alphaText("Escolha a letra. A prévia só lê o Telegram.", 14, alphaSkin().muted))
+        LETTERS.chunked(9).forEach { row ->
+            content.alphaAdd(alphaChips(row.map { value ->
+                alphaChip(value.toString(), value.toString() == letter) { prepare(value.toString()) }
+            }), 8)
+        }
+        val value = preparation ?: return
+        val preview = previewFrom(value)
+        content.alphaAdd(summary(preview), 14)
+        if (preview.reading) return
+        value.objects("works").forEach { content.alphaAdd(workRow(it), 8) }
+        value.objects("notes").forEach { content.alphaAdd(noteCard(it), 8) }
+    }
+
+    private fun summary(preview: LetterPreview) = alphaPanel(16).apply {
+        alphaAdd(alphaText(letterName(preview.letter), 22, weight = true))
+        if (preview.reading) {
+            alphaAdd(alphaText("Lendo o Telegram · ${preview.read} publicações", 14), 8)
+            val seconds = (preview.retryAt - System.currentTimeMillis()) / 1000
+            if (seconds > 0) alphaAdd(alphaText("O Telegram pediu uma pausa: ${rebuildClock(seconds)}", 13,
+                alphaSkin().muted), 4)
+            return@apply
+        }
+        if (preview.publications > 0) {
+            alphaAdd(alphaText("${preview.publications} publicações · ${preview.fromRequests} do Requests · " +
+                "${preview.inTopic} já na letra", 14), 8)
+        }
+        if (preview.reason.isNotEmpty()) alphaAdd(alphaText(letterReason(preview.reason, preview.letter), 14,
+            alphaSkin().accent), 8)
+        when (letterStep(preview)) {
+            LetterStep.SEND -> alphaAdd(alphaButton("Enviar para conferência", primary = true) { send() }, 12)
+            LetterStep.CREATE_REPLACEMENT -> alphaAdd(alphaButton("Criar tópico [NEW]", primary = true) {
+                confirmTopic(preview.letter, "replacement")
+            }, 12)
+            LetterStep.CREATE_BACKUP -> alphaAdd(alphaButton("Criar tópico no backup", primary = true) {
+                confirmTopic(preview.letter, "backup")
+            }, 12)
+            null -> alphaAdd(alphaButton("Preparar de novo") { prepare(preview.letter) }, 12)
+        }
+    }
+
+    private fun workRow(value: JSONObject): LinearLayout {
+        val work = LetterWork(value.optString("title"), value.optInt("season"), value.optInt("files"),
+            value.optBoolean("cover"), value.optBoolean("fromRequests"))
+        return alphaPanel(12).apply {
+            alphaAdd(alphaText(work.name, 15, weight = true))
+            alphaAdd(alphaText(work.summary, 13, if (work.cover) alphaSkin().muted else alphaSkin().accent), 2)
+        }
+    }
+
+    private fun noteCard(value: JSONObject) = alphaPanel(12).apply {
+        alphaAdd(alphaText("${value.optString("title")} (${value.optInt("total")})", 15, weight = true))
+        val entries = value.optJSONArray("entries") ?: return@apply
+        for (index in 0 until minOf(entries.length(), 20)) {
+            alphaAdd(alphaText(entries.optString(index), 12, alphaSkin().muted), 2)
+        }
+    }
+
+    /** Starts the reader's preparation and follows it until it has an answer. */
+    private fun prepare(value: String) = work("Preparando ${letterName(value)}…", replace = true) {
+        val api = access ?: return@work
+        letter = value
+        preparation = null
+        render()
+        follow(api, value)
+    }
+
+    private suspend fun follow(api: NativeAccess, value: String) {
+        var answer = try {
+            api.request(ENDPOINT + "rebuildprepare", JSONObject().put("letter", value))
+        } catch (error: NativeApiError) {
+            if (error.status == 401) throw error
+            say(refusal(error.state))
+            return
+        }
+        while (true) {
+            val current = answer.optJSONObject("preparation")
+            if (current == null || current.optString("letter") != value) {
+                say(refusal(answer.optString("state")))
+                return
+            }
+            preparation = current
+            render()
+            if (current.optString("phase") != "reading") return
+            delay(4_000L)
+            answer = try {
+                api.request(ENDPOINT + "rebuildpreparestatus", maxChars = PREVIEW_CHARS)
+            } catch (error: NativeApiError) {
+                if (error.status == 401) throw error
+                say(refusal(error.state))
+                return
+            } catch (error: IOException) {
+                say(error.message ?: "Sem conexão com o workspace.")
+                return
+            }
+        }
+    }
+
+    private fun refusal(state: String) = when (state) {
+        "rebuild_prepare_blocked" ->
+            "Conecte o Google Drive em Armazenamento e confira se o Markdown de referência está lá."
+        "rebuild_prepare_conflict" -> "O leitor está preparando outra letra. Aguarde e tente de novo."
+        else -> rebuildState(state)
+    }
+
+    private fun confirmTopic(value: String, target: String) {
+        val where = if (target == "backup") "no grupo de backup" else "no grupo principal"
+        AlertDialog.Builder(this)
+            .setTitle("Criar o tópico de ${letterName(value)}?")
+            .setMessage("Um tópico vazio é criado $where. Nada é copiado nem apagado agora.")
+            .setPositiveButton("Criar") { _, _ -> createTopic(value, target) }
+            .setNegativeButton("Voltar", null)
+            .show()
+    }
+
+    private fun createTopic(value: String, target: String) = work("Criando o tópico…") {
+        val api = access ?: return@work
+        val state = try {
+            api.request(ENDPOINT + "rebuilddestinations", JSONObject().put("letter", value).put("target", target),
+                readMillis = CREATE_MILLIS).optString("state")
+        } catch (error: NativeApiError) {
+            if (error.status == 401) throw error
+            error.state
+        }
+        if (state != "rebuild_topic_ready") {
+            say("O tópico não foi criado. Confira no Telegram se ele já existe, fechado ou repetido.")
+            return@work
+        }
+        preparation = null
+        render()
+        follow(api, value)
+    }
+
+    /** The check reads both sides again; copying still needs the authorization on the next screen. */
+    private fun send() = work("Enviando para a conferência…") {
+        val api = access ?: return@work
+        val selection = preparation?.optJSONObject("selection") ?: return@work
+        val state = try {
+            api.request(ENDPOINT + "rebuildcheck", JSONObject().put("selection", selection),
+                maxChars = PREVIEW_CHARS).optString("state")
+        } catch (error: NativeApiError) {
+            if (error.status == 401) throw error
+            error.state
+        }
+        if (state != "rebuild_check") {
+            say(rebuildState(state))
+            return@work
+        }
+        startActivity(Intent(this, ReconstructionActivity::class.java))
+        finish()
+    }
+}

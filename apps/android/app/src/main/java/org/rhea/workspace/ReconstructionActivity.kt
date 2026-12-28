@@ -1,5 +1,6 @@
 package org.rhea.workspace
 
+import android.content.Intent
 import android.app.AlertDialog
 import android.content.res.ColorStateList
 import android.os.Bundle
@@ -269,7 +270,9 @@ class ReconstructionActivity : ModuleScreen() {
 
     private fun idleCard(value: RebuildActivity) = alphaPanel(16).apply {
         alphaAdd(alphaText(rebuildMessage(value), 15, weight = true))
-        alphaAdd(alphaText("Uma nova letra ainda é preparada na página web.", 13, alphaSkin().muted), 4)
+        alphaAdd(alphaButton("Preparar nova letra") {
+            startActivity(Intent(this@ReconstructionActivity, LetterPrepareActivity::class.java))
+        }, 12)
     }
 
     private fun LinearLayout.side(title: String, count: Int, total: Int) {
