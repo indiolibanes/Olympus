@@ -220,6 +220,11 @@ def respond(route):
         assert data == {'job': 'a' * 64, 'confirm': True}
         state['live_activity'].update(phase='suspended', canResume=True)
         route.fulfill(status=202, json={'state': 'rebuild_suspend_requested'})
+    elif operation == 'rebuildinspect' and data['topicId'] == 44:
+        assert data == {'letter': 'K', 'topicId': 44}
+        confirmed = {'recorded': 244, 'present': 244, 'missing': [], 'extra': 0}
+        route.fulfill(json={'state': 'rebuild_inspect',
+                           'report': {'expected': 244, 'local': confirmed, 'backup': confirmed}})
     elif operation == 'rebuildinspect':
         assert data == {'letter': 'K', 'topicId': 31}
         route.fulfill(json={'state': 'rebuild_inspect',
@@ -680,7 +685,8 @@ def scenario_reconnect_queue(playwright):
 
 def scenario_suspend_and_inspect(playwright):
     fresh_state(live_activity={'phase': 'running', 'letter': 'K', 'total': 243,
-                               'local': 80, 'backup': 0, 'job': 'a' * 64})
+                               'local': 80, 'backup': 0, 'job': 'a' * 64},
+                local_topics=[{'id': 44, 'title': 'Letter K [NEW] [REPAIR 31]'}])
     browser, page, errors = launch(playwright)
     page.goto(base)
     page.locator('[data-rhea-telegram-library]').dispatch_event('rhea:telegram-show')
@@ -696,6 +702,10 @@ def scenario_suspend_and_inspect(playwright):
     expect(panel).to_have_attribute('data-phase', 'suspended')
     card = page.get_by_role('region', name='Conferir letras já escritas')
     expect(card).to_be_visible()
+    card.get_by_role('combobox').select_option(label='Letter K [NEW] [REPAIR 31]')
+    card.get_by_role('button', name='Conferir registros da cópia').click()
+    expect(card.get_by_text('244 de 244 publicações previstas presentes', exact=True)).to_have_count(2)
+    expect(card.get_by_role('button', name='Comparar com as origens')).to_be_hidden()
     card.get_by_role('combobox').select_option(label='Letter K [NEW]')
     card.get_by_role('button', name='Conferir registros da cópia').click()
     expect(card.get_by_text('242 de 243 publicações previstas presentes', exact=True)).to_be_visible()
