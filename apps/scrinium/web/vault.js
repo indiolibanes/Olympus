@@ -85,13 +85,16 @@ function sameRevisionReceipt(left, right) {
     };
   });
   let remembering = Promise.resolve();
+  // Only the vault's name is kept in memory; it decides which entrance the locked screen shows.
+  let remembered = '', otherVault = false;
   const rememberKey = value => remembering = remembering.then(async () => {
+    remembered = value?.name ?? '';
     if (!value) return void await keyStore(store => store.delete('saved'));
     const wrap = await crypto.subtle.generateKey({name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const data = await crypto.subtle.encrypt({name:'AES-GCM', iv}, wrap, new TextEncoder().encode(value.key));
     await keyStore(store => store.put({name:value.name, wrap, iv, data}, 'saved'));
-  }).catch(()=>{ /* Without storage the key is simply asked again. */ });
+  }).catch(()=>{ remembered = ''; /* Without storage the key is simply asked again. */ });
   // Unsent text is also kept on this device, encrypted with a non-extractable key, so a closed or
   // reloaded tab loses nothing. One record per Drive folder and vault; no plaintext is stored.
   let draftTimer, draftSince = 0, draftsReady = false, ownsDrafts = false, draftsKept = false;
@@ -173,6 +176,8 @@ function sameRevisionReceipt(left, right) {
   const tail = id => '…' + String(id).slice(-8);
 
   const workspace = el('workspace-content'), unlock = el('unlock');
+  const unlockCard = el('unlock-card'), padlock = el('padlock'), enter = el('enter'), other = el('other');
+  const returnName = el('return-name'), returnNote = el('return-note');
   const vaultInput=el('vault-name'), vaultLabel=el('vault-label');
   // Old bookmarks remain compatible with the previous named route. The current
   // route has no assumed vault; a link from Obsidian fills the actual name.
@@ -315,6 +320,21 @@ function sameRevisionReceipt(left, right) {
     connDetail.textContent = detail;
   }
 
+  // A device that already holds the key gets one button; the name and key stay out of the way.
+  // A link from Obsidian for another vault still shows the whole form.
+  function renderEntrance(busy) {
+    const typed = vaultInput.value.normalize('NFC');
+    const returning = !!remembered && !otherVault && (!typed || typed === remembered);
+    unlockCard.dataset.mode = returning ? 'return' : 'form';
+    padlock.dataset.open = String(!!busy && !unlockedIdentity);
+    returnName.textContent = remembered;
+    returnNote.textContent = busy ? 'Abrindo o cofre…' : usable()
+      ? 'A chave deste cofre está guardada neste aparelho.'
+      : 'A sessão do Google expirou. Um toque renova e abre o cofre.';
+    enter.textContent = busy ? 'Abrindo…' : 'Entrar no cofre';
+    enter.disabled = busy || (!usable() && !client);
+  }
+
   function setState(busy, label) {
     activity = busy ? (label || activity || 'Trabalhando') : '';
     auth.disabled = busy || !client;
@@ -337,6 +357,7 @@ function sameRevisionReceipt(left, right) {
     if (visualBtn) visualBtn.disabled = blocking || !current;
     updateNoteState();
     renderConnection(busy);
+    renderEntrance(busy);
     notify('state');
   }
 
@@ -1238,5 +1259,11 @@ function sameRevisionReceipt(left, right) {
     setState(false);
   });
   document.getElementById('unlock-form')?.addEventListener('submit',event=>event.preventDefault());
+  enter.addEventListener('click',()=>{
+    if (usable()) void resumeSaved();
+    else auth.click(); // Renewing the session opens the vault by itself.
+  });
+  other.addEventListener('click',()=>{ otherVault = true; renderEntrance(!!activity); });
+  void savedKey().then(saved=>{ if (saved) { remembered = saved.name; renderEntrance(!!activity); } });
   globalThis.ScriniumScriptorium?.attach?.(host);
 })();
