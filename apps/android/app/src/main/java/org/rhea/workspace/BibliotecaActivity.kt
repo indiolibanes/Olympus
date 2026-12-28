@@ -59,9 +59,8 @@ class BibliotecaActivity : ModuleScreen() {
         content.alphaAdd(alphaButton("Acompanhar reconstrução") {
             startActivity(Intent(this, ReconstructionActivity::class.java))
         }, 8)
-        // Preparing a new letter still happens on the hosted page; following and controlling it does not.
-        content.alphaAdd(alphaButton("Preparar nova letra (ainda no navegador)") {
-            workspace?.let { openWorkspacePage(it, AlphaDestination.TELEGRAM) }
+        content.alphaAdd(alphaButton("Preparar nova letra") {
+            startActivity(Intent(this, LetterPrepareActivity::class.java))
         }, 8)
         content.alphaAdd(alphaButton("Ver séries na Nuvem") {
             startActivity(Intent(this, SeriesActivity::class.java))
