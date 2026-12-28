@@ -22,8 +22,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-private const val SCRINIUM_PLUGIN_URL = "https://github.com/indiolibanes/Olympus/releases/tag/scrinium-0.5.2"
+private const val SCRINIUM_RELEASE_URL = "https://github.com/indiolibanes/Olympus/releases/tag/scrinium-"
 
 class AlphaHomeActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("alpha-workspace", Context.MODE_PRIVATE) }
@@ -36,6 +37,9 @@ class AlphaHomeActivity : Activity() {
     private val tiles = mutableListOf<View>()
     private var returning = false
     private lateinit var update: LinearLayout
+    private lateinit var pluginUpdate: LinearLayout
+    private val plugin by lazy { ScriniumPlugin(applicationContext) }
+    private var pluginWork: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,6 +51,8 @@ class AlphaHomeActivity : Activity() {
         update = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.alphaAdd(update, 0)
         offerUpdate(update)
+        pluginUpdate = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.alphaAdd(pluginUpdate, 0)
         addSection(body, "Bibliotecas", listOf(
             Module("Biblioteca local", "Organizar as imagens do aparelho", BrandMark.PIXIV, AlphaSkin.PIXIV,
                 screen(ShaftMigrationActivity::class.java)),
@@ -87,6 +93,41 @@ class AlphaHomeActivity : Activity() {
         if (returning) alphaCascade(tiles)
         returning = true
         checkWorkspace()
+        checkPlugin()
+    }
+
+    /** Offers the newer plugin shipped in this app; nothing is written before the person accepts. */
+    private fun checkPlugin() {
+        if (pluginWork?.isActive == true) return
+        pluginWork = scope.launch {
+            val pending = withContext(Dispatchers.IO) { plugin.pendingUpdate() }
+            pluginUpdate.removeAllViews()
+            if (pending == null) return@launch
+            pluginUpdate.alphaAdd(alphaText(
+                "Há uma versão nova do plugin do Scrinium no seu cofre: ${pending.installed} → ${pending.bundled}.", 14), 16)
+            pluginUpdate.alphaAdd(alphaButton("Atualizar plugin", primary = true) { confirmPluginUpdate(pending) }, 8)
+        }
+    }
+
+    private fun confirmPluginUpdate(pending: ScriniumUpdate) {
+        AlertDialog.Builder(this).setTitle("Atualizar o plugin para ${pending.bundled}?")
+            .setMessage("Feche o Obsidian antes de continuar. Só os arquivos do plugin são trocados; " +
+                "suas notas, a chave e os ajustes continuam como estão.")
+            .setNegativeButton("Agora não", null)
+            .setPositiveButton("Atualizar") { _, _ -> updatePlugin(pending) }
+            .show()
+    }
+
+    private fun updatePlugin(pending: ScriniumUpdate) {
+        if (pluginWork?.isActive == true) return
+        pluginWork = scope.launch {
+            val done = withContext(Dispatchers.IO) { runCatching { plugin.update(pending) }.isSuccess }
+            if (done) pluginUpdate.removeAllViews()
+            Toast.makeText(this@AlphaHomeActivity,
+                if (done) "Plugin atualizado. Abra o Obsidian de novo."
+                else "Não foi possível atualizar. Reinstale pelo botão “Instalar plugin”.",
+                Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun addHeading(body: LinearLayout) {
@@ -181,7 +222,7 @@ class AlphaHomeActivity : Activity() {
     }
 
     private fun downloadScrinium() {
-        if (!openExternalBrowser(Uri.parse(SCRINIUM_PLUGIN_URL))) {
+        if (!openExternalBrowser(Uri.parse(SCRINIUM_RELEASE_URL + plugin.bundledVersion()))) {
             Toast.makeText(this, "Nenhum navegador disponível.", Toast.LENGTH_SHORT).show()
         }
     }
