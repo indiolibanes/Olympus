@@ -20983,8 +20983,13 @@ var Scrinium = class extends import_obsidian3.Plugin {
           // new local edits. Note writes additionally use Obsidian's process().
           for(const item of [...pendingWrites,...pendingRemovals])await this.checkRealWrite(item,includeAttachments);
           // Removals go first so a folder can take the place of a removed file.
-          for(const item of pendingRemovals)await this.applyRealRemoval(item,includeAttachments);
-          for(const item of pendingWrites)await this.applyRealWrite(item,includeAttachments);
+          // A failure names the file, so that one bad note can be found instead of guessed at.
+          const named=async(item,action)=>{try{await action();}catch(error){
+            const failure=Error("Não foi possível aplicar “"+item.path+"” neste aparelho: "+(error?.message??String(error)));
+            failure.code="SCRINIUM_APPLY";throw failure;
+          }};
+          for(const item of pendingRemovals)await named(item,()=>this.applyRealRemoval(item,includeAttachments));
+          for(const item of pendingWrites)await named(item,()=>this.applyRealWrite(item,includeAttachments));
           const reread=await this.readSyncVault(includeAttachments);
           for(const [path,file] of expectedFiles) {
             if(reread.get(path)?.digest!==file.digest)throw Error("O cofre mudou durante a confirmação. Preserve a chave; a revisão cifrada permanece no Drive.");
@@ -21236,6 +21241,10 @@ var Scrinium = class extends import_obsidian3.Plugin {
     if(state==="saved" && this.settings?.realAnchor?.conflictPending){
       state="conflict";detail="Versões conflitantes preservadas. Confira os arquivos Conflito Scrinium e confirme a revisão.";
     }
+    // The profile tells two devices apart: they only exchange notes when it is the same on both.
+    const anchor=this.settings?.realAnchor;
+    if((state==="saved"||state==="conflict") && anchor?.profile)
+      detail+=" Perfil "+anchor.profile.slice(0,8)+(anchor.vaultName?" · cofre “"+anchor.vaultName+"”":"")+".";
     this.syncStatus={state,detail,impact,at:Date.now()};
     this.renderSyncStatus?.();
   }
@@ -21632,7 +21641,15 @@ function safeSyncMessage(error) {
   if(error?.status===401)return "A conexão Google precisa ser renovada.";
   if(error?.status===403)return "O Drive recusou o acesso. Confira a conta e a autorização.";
   if(error?.code==="SCRINIUM_CONFIRM_REQUIRED")return "Confirme as alterações em Sincronizar agora.";
-  const known=["A última revisão deste aparelho está ausente do Drive.","Uma revisão anterior está ausente do Drive.",
+  if(error?.code==="SCRINIUM_APPLY")return error.message;
+  const known=["Um arquivo foi alterado no aparelho durante a sincronização. Nova tentativa necessária.",
+    "O cofre mudou durante a preparação. Tente novamente.","O Drive mudou durante a preparação. Sincronize novamente.",
+    "O cofre mudou durante a confirmação. Preserve a chave; a revisão cifrada permanece no Drive.",
+    "A conta, a chave ou o escopo de anexos diverge do vínculo de sincronização deste cofre.",
+    "O nome do cofre mudou. Nenhuma revisão será enviada; confira o vínculo antes de continuar.",
+    "A chave ou a opção de anexos não corresponde ao vínculo confirmado do cofre.",
+    "Há mais de quatro revisões concorrentes no Drive.","Há revisões grandes demais para reconciliar de uma vez neste aparelho.",
+    "Há revisões demais para uma sincronização segura.","A última revisão deste aparelho está ausente do Drive.","Uma revisão anterior está ausente do Drive.",
     "A revisão confirmada mudou no Drive.","O histórico do Drive contém um ciclo.","O histórico de revisões está incompleto.",
     "O nome do cofre mudou. Confira o vínculo.","Esta conta ou pasta não corresponde ao vínculo do cofre.",
     "A chave não corresponde ao vínculo confirmado.","Tempo de espera do Drive esgotado.",
