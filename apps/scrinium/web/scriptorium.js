@@ -195,7 +195,7 @@
       sending: 'Enviando a revisão cifrada em segundo plano. Você pode continuar editando.',
       confirmed: last ? 'Última revisão confirmada às ' + time(last.at) + ' · ' + last.notes + ' notas.' : 'Nenhuma alteração pendente.',
       expired: 'A conexão com o Google expirou. O rascunho continua aberto neste navegador e segue para o Drive depois de renovar.',
-      conflict: conflicts + ' versão(ões) em conflito preservada(s). Nenhuma foi sobrescrita; resolva no Obsidian ou abra a nota marcada.',
+      conflict: conflicts + ' versão(ões) em conflito preservada(s). Nenhuma foi sobrescrita; abra a cópia marcada, confira e exclua-a.',
       error: (st.error || 'O envio falhou.') + (st.retrying
         ? ' Nova tentativa automática agendada.' : ' Use Sincronizar agora para tentar novamente.')
     }[state] ?? '';

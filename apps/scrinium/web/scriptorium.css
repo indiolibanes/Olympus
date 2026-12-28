@@ -309,6 +309,7 @@ ul.tree, ul.flat, .tree ul { list-style: none; margin: 0; padding: 0; }
 .empty-state { display: grid; place-items: center; align-content: center; gap: var(--sp-4); min-height: 60%; color: var(--text-3); text-align: center; padding: var(--sp-6); }
 .empty-state .seal { opacity: .7; }
 .doc { max-width: calc(var(--measure) + var(--gutter) + 2 * var(--sp-5)); margin: 0 auto; padding: var(--sp-6) var(--sp-5) 30vh calc(var(--gutter) + var(--sp-3)); }
+#discard-conflict { margin: 0 0 var(--sp-2); padding: var(--sp-2) 1rem; border: 1px solid currentColor; border-radius: 99rem; background: transparent; cursor: pointer; }
 .note-path { margin: 0 0 var(--sp-2); font-size: var(--text-xs); color: var(--text-3); overflow-wrap: anywhere; letter-spacing: .02em; }
 .doc-title { margin: 0 0 var(--sp-5); font: 500 clamp(1.7rem, 4vw, 2.4rem)/1.15 var(--font-serif); letter-spacing: -.005em; overflow-wrap: anywhere; }
 .source { display: block; min-height: 60vh; padding: var(--sp-3); font: var(--text-md)/1.6 var(--font-mono); font-size: max(1rem, 16px); resize: none; overflow: hidden; background: var(--surface-1); tab-size: 2; }
