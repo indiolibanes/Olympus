@@ -17,18 +17,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 
-private const val PLUGIN_ID = "rhea-drive-backup"
-private val PLUGIN_FILES = listOf("main.js", "manifest.json", "styles.css")
 private const val PICK_VAULT = 41
 
 /**
  * Puts the Scrinium plugin, shipped inside this app, into an Obsidian vault the person chooses, then
  * lists what is left to do inside Obsidian. Nothing else in the vault is read or changed, apart from
- * adding the plugin to the list of enabled community plugins.
+ * adding the plugin to the list of enabled community plugins. Access to the folder is kept to offer updates.
  */
 class ScriniumSetupActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var status: TextView
+    private val plugin by lazy { ScriniumPlugin(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,7 +35,7 @@ class ScriniumSetupActivity : Activity() {
         alphaModuleHeader(body, BrandMark.SCRINIUM, "Scrinium", "Instalar no Obsidian deste aparelho")
         step(body, "1. Instale",
             "Toque no botão, escolha a pasta do seu cofre e confirme. O Olympus cria a pasta oculta .obsidian, " +
-                "se faltar, e põe o plugin no lugar certo. Ainda não tem cofre? Crie uma pasta nova na própria " +
+                "se faltar, põe o plugin no lugar certo e passa a avisar quando houver versão nova. Ainda não tem cofre? Crie uma pasta nova na própria " +
                 "tela de escolha, com o mesmo nome do cofre do seu outro aparelho.")
         body.alphaAdd(alphaButton("Escolher a pasta do cofre", primary = true, action = ::pickVault), 8)
         status = alphaText("", 14).apply { accessibilityLiveRegion = TextView.ACCESSIBILITY_LIVE_REGION_POLITE }
@@ -99,48 +98,21 @@ class ScriniumSetupActivity : Activity() {
             .show()
     }
 
-    private class Child(val id: String, val name: String, val folder: Boolean)
-
-    private fun children(tree: Uri, parent: String): List<Child> {
-        val uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent)
-        val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE)
-        return buildList {
-            contentResolver.query(uri, columns, null, null, null)!!.use {
-                while (it.moveToNext()) add(Child(it.getString(0), it.getString(1), it.getString(2) == Document.MIME_TYPE_DIR))
-            }
-        }
-    }
-
-    private fun create(tree: Uri, parent: String, name: String, mime: String): String {
-        val created = DocumentsContract.createDocument(contentResolver,
-            DocumentsContract.buildDocumentUriUsingTree(tree, parent), mime, name)!!
-        return DocumentsContract.getDocumentId(created)
-    }
-
-    private fun folder(tree: Uri, parent: String, name: String): String =
-        children(tree, parent).firstOrNull { it.folder && it.name == name }?.id ?: create(tree, parent, name, Document.MIME_TYPE_DIR)
-
-    private fun write(tree: Uri, parent: String, name: String, bytes: ByteArray) {
-        // As a plain binary file the provider keeps the name exactly, without adding an extension.
-        val id = children(tree, parent).firstOrNull { !it.folder && it.name == name }?.id
-            ?: create(tree, parent, name, "application/octet-stream")
-        contentResolver.openOutputStream(DocumentsContract.buildDocumentUriUsingTree(tree, id), "wt")!!.use { it.write(bytes) }
-    }
-
     private fun install(tree: Uri, createConfig: Boolean): String? {
         val root = DocumentsContract.getTreeDocumentId(tree)
-        val config = children(tree, root).firstOrNull { it.folder && it.name == ".obsidian" }?.id
-            ?: if (createConfig) create(tree, root, ".obsidian", Document.MIME_TYPE_DIR) else return null
-        val plugin = folder(tree, folder(tree, config, "plugins"), PLUGIN_ID)
-        PLUGIN_FILES.forEach { name -> write(tree, plugin, name, assets.open("$PLUGIN_ID/$name").use { it.readBytes() }) }
-        val listed = children(tree, config).firstOrNull { !it.folder && it.name == "community-plugins.json" }
-        val enabled = if (listed == null) JSONArray() else JSONArray(contentResolver
-            .openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, listed.id))!!.use { String(it.readBytes(), Charsets.UTF_8) })
-        if ((0 until enabled.length()).none { enabled.optString(it) == PLUGIN_ID }) {
-            enabled.put(PLUGIN_ID)
-            write(tree, config, "community-plugins.json", enabled.toString(2).toByteArray(Charsets.UTF_8))
+        val config = plugin.find(tree, root, ".obsidian")
+            ?: if (createConfig) plugin.create(tree, root, ".obsidian", Document.MIME_TYPE_DIR) else return null
+        plugin.writeFiles(tree, config)
+        val listed = plugin.children(tree, config).firstOrNull { !it.folder && it.name == "community-plugins.json" }
+        val enabled = if (listed == null) JSONArray()
+            else JSONArray(String(plugin.read(tree, listed.id), Charsets.UTF_8))
+        if ((0 until enabled.length()).none { enabled.optString(it) == SCRINIUM_PLUGIN_ID }) {
+            enabled.put(SCRINIUM_PLUGIN_ID)
+            plugin.write(tree, config, "community-plugins.json", enabled.toString(2).toByteArray(Charsets.UTF_8))
         }
+        // Without lasting access the install still stands; only the update offer is lost.
+        runCatching { plugin.remember(tree) }
         val vault = root.substringAfter(':').trimEnd('/').substringAfterLast('/')
-        return "✓ Scrinium instalado no cofre “$vault”. Agora siga os passos 2 e 3."
+        return "✓ Scrinium ${plugin.bundledVersion()} instalado no cofre “$vault”. Agora siga os passos 2 e 3."
     }
 }
