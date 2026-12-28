@@ -21,3 +21,11 @@ test('errors with a next step are shown as written', () => {
 test('unknown errors stay generic', () => {
   assert.match(message(new Error('token abc refused')), /^Não foi possível sincronizar/);
 });
+
+test('a failed sync says why, and which file could not be applied', () => {
+  for (const text of ['O Drive mudou durante a preparação. Sincronize novamente.',
+    'Há mais de quatro revisões concorrentes no Drive.']) assert.equal(message(new Error(text)), text);
+  const failure = Object.assign(new Error('Não foi possível aplicar “a.md” neste aparelho: File already exists.'),
+    {code: 'SCRINIUM_APPLY'});
+  assert.equal(message(failure), failure.message);
+});
