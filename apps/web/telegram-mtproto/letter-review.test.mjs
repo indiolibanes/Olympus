@@ -66,6 +66,7 @@ test('verifies O in both groups, archives the backup and removes only obsolete p
   const { params, forums, mutations } = fixture();
   const review = await reviewLetterTopics(params);
   assert.equal(review.reason, undefined);
+  assert.equal(review.coverage, 'complete');
   assert.deepEqual(review.topics.map(row => row.id), [10, 20, 40, 50]);
   assert.deepEqual(mutations, []);
   assert.deepEqual(await review.apply(), { state: 'rebuild_letter_done', removed: 1, total: 1 });
@@ -74,6 +75,24 @@ test('verifies O in both groups, archives the backup and removes only obsolete p
   assert.equal(forums.get('222').rows.get(40).length, 1);
   assert.ok(mutations.every(([method, channel]) => channel === '111' || method === 'messages.EditForumTopic'));
   assert.equal((await reviewLetterTopics(params)).reason, 'settled');
+  assert.equal((await reviewLetterTopics(params)).coverage, 'updated');
+});
+
+test('shows the original post of an OVA found only in a previous backup topic', async () => {
+  const { params, forums, mutations } = fixture();
+  const filename = '[Alpha] Ordinary Story (OVA).mkv';
+  const orphan = { ...file, media: { ...file.media, document: { ...file.media.document, id: '92',
+    attributes: [{ className: 'DocumentAttributeFilename', fileName: filename }] } } };
+  forums.get('222').topics.push(topic(70, 'Letter O [NEW] [REPAIR 20 101] [OLD]'));
+  forums.get('222').rows.set(70, [orphan]);
+  const review = await reviewLetterTopics(params);
+  assert.equal(review.reason, 'unique');
+  assert.equal(review.coverage, undefined);
+  assert.deepEqual(review.comparison, { missingMain: 1, missingBackup: 1, unidentified: false,
+    examples: [{ group: 'backup', channelId: '222', topicId: 70, postId: 71, filename, main: true, backup: true }] });
+  const response = mtprotoResult('rebuild_letter_review', review, 'rebuildletterreview');
+  assert.equal(response.status, 200);
+  assert.deepEqual(mutations, []);
 });
 
 test('withholds cleanup for missing or unique files and detects pre-approval edits', async () => {

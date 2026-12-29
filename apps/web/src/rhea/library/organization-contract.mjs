@@ -1,4 +1,4 @@
-import { forumId, forumLetter, forumPageSize } from './forum-contract.mjs';
+import { forumId, forumLetter, forumPageSize, repairAttemptId } from './forum-contract.mjs';
 import { mirrorLimit, mirrorInput } from './mirror-contract.mjs';
 import { validMalCover } from './catalog-caption-contract.mjs';
 
@@ -65,17 +65,19 @@ export function organizationInput(operation, value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   if (isRebuildOperation(operation)) {
     const { currentTopicId, sourceTopicId, replacementTopicId, backupTopicId, beforeId, letter, ids, insertions, order,
-      coverIds, blockIds, excludeIds, publications, useCurrentTopic, repairOfTopicId, approval, confirm } = value;
+      coverIds, blockIds, excludeIds, publications, useCurrentTopic, repairOfTopicId, repairAttempt, approval, confirm } = value;
     const approving = operation === 'rebuildapprove';
     if (Object.keys(value).length !== (approving ? 8 : 6) + Number(insertions !== undefined) + Number(order !== undefined) +
         Number(backupTopicId !== undefined) + Number(useCurrentTopic !== undefined) + Number(coverIds !== undefined) + Number(blockIds !== undefined) +
-        Number(excludeIds !== undefined) + Number(publications !== undefined) + Number(repairOfTopicId !== undefined) ||
+        Number(excludeIds !== undefined) + Number(publications !== undefined) + Number(repairOfTopicId !== undefined) +
+        Number(repairAttempt !== undefined) ||
         ![sourceTopicId, replacementTopicId].every(forumId) ||
         !(forumId(currentTopicId) || (currentTopicId === null && order !== undefined && ids?.length && excludeIds === undefined)) ||
         (useCurrentTopic !== undefined && (useCurrentTopic !== true || currentTopicId !== null || backupTopicId === undefined)) ||
         (operation === 'rebuildaudit' && (order === undefined || backupTopicId !== undefined || repairOfTopicId !== undefined)) ||
         (repairOfTopicId !== undefined && (!forumId(repairOfTopicId) || repairOfTopicId === 1 || order === undefined ||
           useCurrentTopic !== undefined || [sourceTopicId, currentTopicId, replacementTopicId].includes(repairOfTopicId))) ||
+        (repairAttempt !== undefined && (repairOfTopicId === undefined || backupTopicId === undefined || !repairAttemptId(repairAttempt))) ||
         currentTopicId === 1 || replacementTopicId === 1 || (backupTopicId !== undefined && (!forumId(backupTopicId) || backupTopicId === 1)) ||
         new Set([currentTopicId, sourceTopicId, replacementTopicId]).size !== 3 ||
         (beforeId !== null && !forumId(beforeId)) || !forumLetter(letter) ||
@@ -107,7 +109,8 @@ export function organizationInput(operation, value) {
       ...(insertions !== undefined && { insertions: insertions.map(({ beforeId, ids }) => ({ beforeId, ids })) }),
       ...(order !== undefined && { order }), ...(coverIds !== undefined && { coverIds }),
       ...(blockIds !== undefined && { blockIds }), ...(excludeIds !== undefined && { excludeIds }),
-      ...(publications !== undefined && { publications }), ...(repairOfTopicId !== undefined && { repairOfTopicId }), ...confirmation };
+      ...(publications !== undefined && { publications }), ...(repairOfTopicId !== undefined && { repairOfTopicId }),
+      ...(repairAttempt !== undefined && { repairAttempt }), ...confirmation };
   }
   const { sourceTopicId, localTopicId, backupTopicId, letter, ids, approval, confirm } = value;
   const approving = operation === 'organizeapprove';

@@ -3,6 +3,10 @@ import test from 'node:test';
 import { filenameReference } from '../src/rhea/library/forum-names.mjs';
 import { groupTopicDocuments } from '../src/rhea/library/anime-enrichment.mjs';
 import { intakeLetterBatches, planLetterRebuild } from '../src/rhea/library/letter-rebuild.mjs';
+import { crossCheck } from '../src/rhea/library/infoanime-check.mjs';
+import { chooseCandidate } from '../src/rhea/library/metadata-import.mjs';
+import { organizationInput } from '../src/rhea/library/organization-contract.mjs';
+import { repairTopicTitle } from '../src/rhea/library/forum-contract.mjs';
 import { verifyRebuiltTopic } from '../src/rhea/library/topic-verification.mjs';
 
 const reference = filenameReference(`## S
@@ -113,4 +117,36 @@ test('separates a corroborated fansub tag from an explicit series title', () => 
     { letter: 'K', series: 1, files: 1 }, { letter: 'Y', series: 1, files: 1 },
   ]);
   assert.deepEqual(parsed.conflicts, []);
+});
+
+test('places a flattened special with its explicit season and leaves an untagged season open', async () => {
+  const names = filenameReference('## K\n\n### Kite Harbor\n\n[Twin Lantern] Kite Harbor - 01 [BD].mkv');
+  const parsed = groupTopicDocuments([
+    file(1, 'Twin_Lantern_Kite_Harbor_S02_OVA_BD_1080p.mkv'),
+    file(2, '[Twin Lantern] Kite Harbor Final [Special] [BD].mkv'),
+  ], names, { unordered: true });
+  assert.deepEqual(parsed.groups.map(({ title, season, edition, posts }) => [title, season, edition, posts[0].episode]), [
+    ['Kite Harbor Final Special', undefined, 'Special', undefined], ['Kite Harbor S02 OVA', 2, 'OVA', undefined],
+  ]);
+  assert.equal(chooseCandidate(parsed.groups[1], [{ id: 1, format: 'SPECIAL', titles: ['Kite Harbor S02 OVA'] }]), undefined);
+  const group = parsed.groups[1];
+  const wrong = { id: 1, malId: 90, title: 'Kite Harbor OVA', fansubs: ['Twin Lantern'] };
+  const right = { id: 2, malId: 91, title: 'Kite Harbor S02 OVA', fansubs: ['Twin Lantern'] };
+  const queries = [];
+  const checked = await crossCheck([group], new Map(), { reference: names,
+    search: async title => { queries.push(title); return { state: 'works', works: [wrong, right] }; },
+    work: async id => ({ state: 'work', work: id === 1 ? wrong : right }),
+    lookupById: async id => ({ state: 'candidates', candidates: [{ id, format: 'OVA' }] }),
+  });
+  assert.ok(queries.includes(right.title));
+  assert.equal(checked.results.get(group.key)?.candidate.id, 91);
+});
+
+test('accepts fresh repair versions only with both verified destination scopes in the plan', () => {
+  const repair = { letter: 'K', sourceTopicId: 2, currentTopicId: 3, replacementTopicId: 4, backupTopicId: 5,
+    repairOfTopicId: 6, repairAttempt: 101, beforeId: null, ids: [11], order: [11] };
+  assert.equal(organizationInput('rebuildpreview', repair).repairAttempt, 101);
+  assert.equal(organizationInput('rebuildpreview', { ...repair, backupTopicId: undefined }), null);
+  assert.notEqual(repairTopicTitle('K', 6, 101), repairTopicTitle('K', 6, 102));
+  assert.equal(repairTopicTitle('K', 6), 'Letter K [NEW] [REPAIR 6]');
 });

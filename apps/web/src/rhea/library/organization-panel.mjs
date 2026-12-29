@@ -265,7 +265,7 @@ export function organizationPublication(get, endpoint, { onState = () => {} } = 
 
   function describeDestinations(value, topics) {
     const target = topics?.target ?? (value.repairOfTopicId ?
-      repairTopicTitle(value.letter, value.repairOfTopicId) : letterTopicTitle(value.letter, !value.useCurrentTopic));
+      repairTopicTitle(value.letter, value.repairOfTopicId, value.repairAttempt) : letterTopicTitle(value.letter, !value.useCurrentTopic));
     const backup = hasBackup() ? topics?.backup ?? letterTopicTitle(value.letter) : '';
     return { target, backup };
   }

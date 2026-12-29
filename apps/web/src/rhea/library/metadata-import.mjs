@@ -64,7 +64,7 @@ function formatFits(group, candidate) {
     const kind = editionKind(group.edition);
     if (kind === 'Movie') return candidate.format === 'MOVIE' || isFilmItself(group, candidate);
     if (!kind) return true;
-    return !tvFormats.has(candidate.format) || candidate.format === 'ONA';
+    return candidate.format === kind.toUpperCase();
   }
   return group.season ? tvFormats.has(candidate.format) : true;
 }
@@ -129,15 +129,12 @@ export function chooseCandidate(group, found = []) {
   }
   // "OVA 2", "Movie 1": the n-th entry of that kind for the work, by release year.
   const number = group.edition ? editionNumber(group.edition) : undefined;
-  if (top.length > 1 && number && top.every(item => Number.isInteger(item.candidate.year))) {
+  if (!group.referenceTitle && number && top.length >= number && top.every(item => Number.isInteger(item.candidate.year)) &&
+      new Set(top.map(item => item.candidate.year)).size === top.length) {
     const ordered = [...top].sort((a, b) => a.candidate.year - b.candidate.year || a.candidate.id - b.candidate.id);
     if (ordered[number - 1]) return { ...ordered[number - 1].candidate, match: 'sequence' };
   }
-  if (top.length > 1 && group.edition && top.every(item => Number.isInteger(item.candidate.year))) {
-    const first = Math.min(...top.map(item => item.candidate.year));
-    const earliest = top.filter(item => item.candidate.year === first);
-    if (earliest.length === 1) return { ...earliest[0].candidate, match: 'subtitle' };
-  }
+  if (number > 1 || (group.edition && (top.length > 1 || group.referenceTitle))) return undefined;
   if (top.length === 1) return { ...top[0].candidate, match: best >= 85 ? 'title' : 'subtitle' };
   // A later season whose provider title has no number: the n-th series entry of that title, by release year.
   if (!top.length && season > 1 && related.length >= season && related.every(candidate => Number.isInteger(candidate.year))) {

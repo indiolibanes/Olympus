@@ -4,7 +4,10 @@ export const forumLetter = value => typeof value === 'string' && value.length ==
 export const forumId = value => Number.isInteger(value) && value > 0 && value <= 2_147_483_647;
 export const letterTopicTitle = (letter, replacement = false) =>
   (letter === '#' ? 'Numbers 0-9' : 'Letter ' + letter) + (replacement ? ' [NEW]' : '');
-export const repairTopicTitle = (letter, previousId) => letterTopicTitle(letter, true) + ' [REPAIR ' + previousId + ']';
+export const repairAttemptId = value => Number.isSafeInteger(value) && value > 0;
+export const repairTopicSuffix = / \[REPAIR [1-9][0-9]*(?: [1-9][0-9]*)?\]$/iu;
+export const repairTopicTitle = (letter, previousId, attempt) => letterTopicTitle(letter, true) +
+  ' [REPAIR ' + previousId + (attempt ? ' ' + attempt : '') + ']';
 export const previousTopicSuffix = topicId => ' [PREVIOUS ' + topicId + ']';
 export const channelId = value => typeof value === 'string' && /^[1-9][0-9]{0,18}$/.test(value);
 const cursorToken = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,420}\.[A-Za-z0-9_-]{43}$/.test(value);

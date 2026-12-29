@@ -271,10 +271,13 @@ def respond(route):
         assert request.method == 'POST'
         if data['target'] in ('repair', 'repair-backup'):
             assert data['letter'] == 'K' and data['repairOfTopicId'] == 31
+            attempt = data['repairAttempt']
+            assert isinstance(attempt, int) and attempt > 0
+            assert state.setdefault('repair_attempt', attempt) == attempt
             backup = data['target'] == 'repair-backup'
             channel_id, topic_id = ('11111', 84) if backup else ('22222', 44)
             route.fulfill(json={'state': 'rebuild_topic_ready', 'channelId': channel_id,
-                                'topic': {'id': topic_id, 'title': 'Letter K [NEW] [REPAIR 31]'}})
+                                'topic': {'id': topic_id, 'title': f'Letter K [NEW] [REPAIR 31 {attempt}]'}})
             return
         if data['letter'] == '#':
             target = data['target']
@@ -326,7 +329,8 @@ def respond(route):
                    enumerate(item for item in data.get('publications', []) if item['kind'] == 'insert')}
         assert sorted(order) == sorted([post['id'] for post in TOPICS.get(current, [])] + data['ids'])
         if state.get('reverse_audit'):
-            assert data == {**state['audit_input'], 'repairOfTopicId': 31, 'replacementTopicId': 44, 'backupTopicId': 84}
+            assert data == {**state['audit_input'], 'repairOfTopicId': 31, 'repairAttempt': state['repair_attempt'],
+                            'replacementTopicId': 44, 'backupTopicId': 84}
         if state.get('empty_current'):
             assert data['useCurrentTopic'] and current is None and data['replacementTopicId'] == 30
             assert data['backupTopicId'] == 80 and len(data['ids']) == 37

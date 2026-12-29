@@ -1,6 +1,6 @@
 import { catalogTopicLimit, cloudName, cloudSeriesPage } from '../src/rhea/cloud/contract.mjs';
 import { buildSeries, seriesSummary } from '../src/rhea/cloud/series.mjs';
-import { alphabeticDestination, forumFilmSeries, groupTopicDocuments } from '../src/rhea/library/anime-enrichment.mjs';
+import { alphabeticDestination, forumFilmSeries, groupTopicDocuments, releaseExtra } from '../src/rhea/library/anime-enrichment.mjs';
 import { forumLetters } from '../src/rhea/library/forum-contract.mjs';
 import { archivePart, releaseFansub, stripFansubPrefix } from '../src/rhea/library/forum-names.mjs';
 import { cloudSession } from './cloud.mjs';
@@ -45,17 +45,18 @@ function releaseMetadata(files) {
   return new Map(documents.map(file => {
     const { group, post } = parsed.get(file.id) ?? {};
     const edition = namedEdition(file.name);
+    const extra = releaseExtra(stripFansubPrefix(archivePart(file.name).base));
     const filmSeries = group?.film && forumFilmSeries(group.title);
     const standalone = group && post?.season === undefined && post?.episode === undefined && standaloneYear.test(archivePart(file.name).base);
-    const entryType = group?.edition === 'OVA' ? 'ova' : group?.film ? 'film' :
+    const entryType = extra ? (extra.type === 'OVA' ? 'ova' : 'special') : group?.edition === 'OVA' ? 'ova' : group?.film ? 'film' :
       edition?.type ?? (post?.episode !== undefined ? 'episode' : standalone ? 'film' : undefined);
-    const title = group?.referenceSeries || filmSeries || edition?.title || group?.title;
+    const title = group?.referenceSeries || filmSeries || extra?.work || edition?.title || group?.title;
     const episode = entryType === 'episode' ? post?.episode : entryType === 'ova' || entryType === 'special' ?
-      edition?.number ?? post?.episode : undefined;
+      extra?.number ?? edition?.number ?? post?.episode : undefined;
     const filmTitle = filmSeries ? group.title : edition?.subtitle ??
       (edition?.number !== undefined ? 'Filme ' + edition.number : undefined);
-    return [file.id, { title, entryType, season: entryType === 'episode' ? post?.season : undefined, episode,
-      edition: group?.edition === 'OVA' ? group.referenceTitle : entryType === 'film' ? filmTitle : undefined,
+    return [file.id, { title, entryType, season: entryType === 'episode' || extra ? post?.season ?? extra?.season : undefined, episode,
+      edition: extra?.title ?? (group?.edition === 'OVA' ? group.referenceTitle : entryType === 'film' ? filmTitle : undefined),
       part: post?.part ?? archivePart(file.name).part, fansub: group?.release ?? releaseFansub(file.name) }];
   }));
 }

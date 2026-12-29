@@ -293,7 +293,7 @@ export function telegramClient(config, makeClient = (session, options) =>
             return rewriteTargets({ invoke, privateChat, peerFor: channel => new Api.InputPeerChannel({ channelId: channel.id,
               accessHash: channel.accessHash }), forum: config.forum, backupForum: config.backupForum, selection });
           },
-          async ensureLetterDestination({ letter, target, repairOfTopicId }) {
+          async ensureLetterDestination({ letter, target, repairOfTopicId, repairAttempt }) {
             const backup = target === 'backup' || target === 'repair-backup';
             const forum = backup ? config.backupForum : config.forum;
             const blocked = reason => ({ state: 'rebuild_topic_blocked', reason });
@@ -317,7 +317,7 @@ export function telegramClient(config, makeClient = (session, options) =>
             const ready = topic => ({ state: 'rebuild_topic_ready', topic, channelId: forum.channelId });
             const candidates = [...topics.values()].map(topic => topic.hidden ? { ...topic, hidden: false, closed: true } : topic);
             const original = alphabeticDestination(letter, candidates, undefined, backup ? 'letter' : 'replacement');
-            const title = repairOfTopicId ? repairTopicTitle(letter, repairOfTopicId) : letterTopicTitle(letter, !backup);
+            const title = repairOfTopicId ? repairTopicTitle(letter, repairOfTopicId, repairAttempt) : letterTopicTitle(letter, !backup);
             if (repairOfTopicId && !backup && (original.topic?.id !== repairOfTopicId || topics.get(repairOfTopicId)?.hidden ||
                 !['found', 'closed'].includes(original.state))) {
               return blocked('unverified');
@@ -325,8 +325,17 @@ export function telegramClient(config, makeClient = (session, options) =>
             const drafts = repairOfTopicId ? candidates.filter(topic => topic.title === title) : [];
             const existing = !repairOfTopicId ? original : drafts.length > 1 ? { state: 'ambiguous' } :
               drafts.length === 1 ? { state: drafts[0].closed ? 'closed' : 'found', topic: drafts[0] } : { state: 'missing' };
-            if (existing.state === 'found') return ready(existing.topic);
             const peer = peerFor(chat);
+            const emptiness = async id => topicEmptiness(await invoke(new Api.messages.GetReplies({
+              peer, msgId: id, offsetId: 0, limit: 2, offsetDate: 0, addOffset: 0, maxId: 0, minId: 0, hash: 0,
+            })), id, forum.channelId);
+            if (existing.state === 'found') {
+              if (repairAttempt !== undefined) {
+                const empty = await emptiness(existing.topic.id);
+                if (empty !== 'empty') return blocked(empty);
+              }
+              return ready(existing.topic);
+            }
             const verifyOpen = async (id, title) => {
               const result = await invoke(new Api.messages.GetForumTopicsByID({ peer, topics: [id] }));
               const topic = result?.topics?.find(item => item.className === 'ForumTopic' && item.id === id &&
@@ -337,9 +346,7 @@ export function telegramClient(config, makeClient = (session, options) =>
               const topic = existing.topic && topics.get(existing.topic.id);
               if (!topic || topic.hidden) return blocked(topic ? 'closed' : 'ambiguous');
               const { id, title } = topic;
-              const history = await invoke(new Api.messages.GetReplies({ peer, msgId: id, offsetId: 0, limit: 2,
-                offsetDate: 0, addOffset: 0, maxId: 0, minId: 0, hash: 0 }));
-              const empty = topicEmptiness(history, id, forum.channelId);
+              const empty = await emptiness(id);
               if (empty !== 'empty') return blocked(empty);
               await invoke(new Api.messages.EditForumTopic({ peer, topicId: id, closed: false }), { maxRetryCount: 0 });
               return verifyOpen(id, title);
