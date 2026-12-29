@@ -48,14 +48,14 @@ function ReviewList({ rows, selected, notice }: { rows: Review[]; selected: Set<
   const current = rows.filter(row => row.state === 'current').length;
   const skipped = rows.filter(row => row.state === 'skipped').length;
   return h(Fragment, null,
-    h('p', { className: 'meta' }, selected.size + ' para atualizar · ' + current + ' em dia · ' + skipped + ' sem proposta'),
+    h('p', { className: 'meta' }, selected.size + ' com proposta · ' + current + ' em dia · ' + skipped + ' sem proposta'),
     notice && h('p', { className: 'meta' }, notice),
-    h('ul', { className: 'gd-plan' }, rows.filter(row => row.state !== 'current').map(row => h('li', { key: row.id },
-      row.state === 'ready' ? h('label', null,
+    h('ul', { className: 'gd-duplicate-plan' }, rows.filter(row => row.state !== 'current').map(row => h('li', { key: row.id },
+      row.state === 'ready' ? h('label', { className: 'gd-row' },
         h('input', { type: 'checkbox', defaultChecked: true, onChange(event: { currentTarget: HTMLInputElement }) {
           if (event.currentTarget.checked) selected.add(row.id);
           else selected.delete(row.id);
-        } }), ' ', row.name, row.newName !== row.name && h('strong', null, ' → ' + row.newName))
+        } }), h('span', null, row.name, row.newName !== row.name && h('strong', null, ' → ' + row.newName)))
         : h('strong', null, row.name),
       row.details && h('div', { className: 'meta' },
         [row.details.title, row.details.artist, row.details.published, row.details.rating].filter(Boolean).join(' · '), ' ',

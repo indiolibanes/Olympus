@@ -596,6 +596,7 @@ export async function illustrationReviewSource(identity, { signal, sub, danbooru
         !Number.isSafeInteger(work.pageCount) || work.pageCount < 1) {
       throw new IrisError(502, 'O Pixiv respondeu sem metadados verificáveis.');
     }
+    if (identity.expectedArtist && String(work.userId) !== identity.expectedArtist) return null;
     return {
       id: identity.id, title: metadataLine(work.title), artist: metadataLine(work.userName),
       tags: cleanTags(parseWorkTags(payload).map(tag => tag.en || tag.tag)), published: date(work.createDate),

@@ -49,12 +49,15 @@ export function illustrationIdentity(file, branch, folderName, extraLinks = []) 
   const name = withoutRank(file);
   const stem = name.replace(/\.[^.]+$/, '');
   const namedPost = postName.exec(stem);
-  if (namedPost?.[1] || (namedPost?.[2] && branch === 'Danbooru')) {
-    danbooru.add(namedPost[1] || namedPost[2]);
-  }
+  if (namedPost?.[1] || (namedPost?.[2] && branch === 'Danbooru' &&
+      (storedRank(file) || /^\d{3,12}-/.test(stem)))) danbooru.add(namedPost[1] || namedPost[2]);
+
   const namedWork = imagePage.exec(stem)?.[1] ?? pixivMediaId(name);
-  if (namedWork && (pixiv.has(namedWork) || branch !== 'Danbooru' &&
-      (artistId(folderName) || imagePage.test(stem) || /^illust_/i.test(stem) || /_ugoira/i.test(stem)))) pixiv.add(namedWork);
+  const pixivConvention = imagePage.test(stem) || /^illust_/i.test(stem) || /_ugoira(?:\d+x\d+)?$/i.test(stem);
+  const parentArtist = artistId(folderName);
+  // A generic numeric suffix alone could be a sequence number, even in a Pixiv artist's folder.
+  const expectedArtist = namedWork && !pixiv.has(namedWork) && !pixivConvention ? parentArtist : null;
+  if (namedWork && branch !== 'Danbooru' && (pixivConvention || expectedArtist)) pixiv.add(namedWork);
 
   const platform = branch === 'Danbooru' ? (danbooru.size || !pixiv.size ? 'danbooru' : 'pixiv')
     : (pixiv.size ? 'pixiv' : 'danbooru');
@@ -66,7 +69,8 @@ export function illustrationIdentity(file, branch, folderName, extraLinks = []) 
       const page = imagePage.exec(value.replace(/\.[^.]+$/, ''));
       return page?.[1] === id ? [Number(page[2])] : [];
     }));
-    return { platform, id, page: pages.size === 1 ? [...pages][0] : null, ambiguousPage: pages.size > 1 };
+    return { platform, id, page: pages.size === 1 ? [...pages][0] : null, ambiguousPage: pages.size > 1,
+      ...(id === namedWork && expectedArtist && { expectedArtist }) };
   }
   if (id) return { platform, id };
   if (branch === 'Danbooru' && md5.test(file.md5Checksum ?? '')) return { platform, checksum: file.md5Checksum };

@@ -37,6 +37,7 @@ test('Pixiv avoids a guessed page and keeps animation identity and artist order'
     { ...pixiv, ugoira: true, pages: 1 }).name, '007-Noite _ Luz 123456_ugoira.mp4');
   const ambiguous = illustrationIdentity({ name: '999999_p0.png', description: workLink }, 'Shaft/Illusts', 'Artista (52)');
   assert.equal(ambiguous.ambiguous, true);
+  assert.equal(illustrationIdentity({ name: 'Folder title 123456.jpg' }, 'Shaft/Illusts', 'Artista (52)').expectedArtist, '52');
 });
 
 test('Danbooru refreshes an established post or resolves a legacy checksum without touching other descriptions', () => {
@@ -69,6 +70,7 @@ test('provider reads use confirmed IDs or an exact checksum and return metadata 
   assert.equal(found.rating, 'Livre');
   assert.equal(requests[1].searchParams.get('tags'), 'md5:' + checksum);
   assert.equal(Object.hasOwn(found, 'file'), false);
+  assert.equal(await illustrationReviewSource({ platform: 'pixiv', id: pixiv.id, expectedArtist: '88' }, context), null);
 });
 
 test('Drive only updates the previewed revision and refuses cross-session tokens or new name collisions', async () => {
