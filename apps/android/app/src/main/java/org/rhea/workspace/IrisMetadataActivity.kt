@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Bundle
+import android.view.WindowManager
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import java.io.IOException
@@ -31,18 +32,40 @@ class IrisMetadataActivity : ModuleScreen() {
         loadLibrary()
     }
 
-    private fun loadLibrary() = work("Localizando o acervo Illusts…") {
+    private fun loadLibrary(start: Boolean = true) = work("Localizando o acervo Illusts…") {
         drive = NativeDrive(applicationContext, requireNotNull(workspace))
         library = IrisDrive(drive)
         val found = library.metadataCatalog()
         if (found.account.isBlank()) throw IOException("Conecte sua conta Google no módulo Google Drive.")
         catalog = found
         showFolders(emptyList(), listOfNotNull(found.branches["Shaft"], found.branches["Danbooru"]))
+        // Opening the screen is the request: the loose files are searched straight away.
+        if (start) runReview("Buscando e comparando os metadados", ::looseTargets)
+    }
+
+    private suspend fun looseTargets() =
+        library.metadataLooseTargets(requireNotNull(catalog)) { say("Lendo $it…") }
+
+    private fun reviewLoose() = search("Buscando e comparando os metadados", ::looseTargets)
+
+    private fun reviewArtists() {
+        val source = catalog ?: return
+        search("Revisando as pastas dos artistas") {
+            listOfNotNull(source.branches["Shaft"], source.branches["Danbooru"]).flatMap { root ->
+                library.metadataTargets(source, root, "Illusts/${root.name}") { say("Lendo $it…") }
+            }.filter { isGenericName(it.file.name) }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Coming back from connecting the Drive goes straight on to the search.
+        if (catalog == null && !busy) loadLibrary()
     }
 
     private fun open(path: List<DriveItem>) {
         if (busy) return
-        val next = path.lastOrNull() ?: return loadLibrary()
+        val next = path.lastOrNull() ?: return loadLibrary(start = false)
         work("Lendo a pasta…") {
             val children = library.metadataChildren(next)
             val permitted = catalog?.branches?.filterKeys { it.startsWith("Shaft/") }?.values?.map(DriveItem::id).orEmpty()
@@ -63,24 +86,37 @@ class IrisMetadataActivity : ModuleScreen() {
     private fun examine() {
         val current = trail.lastOrNull() ?: return
         val source = catalog ?: return
-        work("Preparando a revisão…") {
-            examining = true
-            render()
-            try {
-                val scan = review ?: IrisMetadataReview(library.metadataTargets(source, current, currentPath) {
-                    say("Lendo $it…")
-                }, drive.irisMetadata(source)).also { review = it }
-                var first = true
-                val notice = scan.examine({
-                    if (!first) delay(1_100)
-                    first = false
-                }) { done, total -> say("Consultando metadados · $done de $total") }
-                say(notice ?: "Revisão concluída.")
-                page = 0
-            } finally {
-                examining = false
-                if (!isDestroyed) render()
-            }
+        search("Preparando a revisão") {
+            library.metadataTargets(source, current, currentPath) { say("Lendo $it…") }
+        }
+    }
+
+    /** Continues the review on screen, or starts one over [targets]. */
+    private fun search(label: String, targets: (suspend () -> List<IrisMetadataTarget>)? = null) {
+        if (catalog == null || busy) return
+        if (targets != null) review = null
+        work("$label…") { runReview(label, targets) }
+    }
+
+    private suspend fun runReview(label: String, targets: (suspend () -> List<IrisMetadataTarget>)?) {
+        val source = catalog ?: return
+        examining = true
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        render()
+        try {
+            val scan = review ?: IrisMetadataReview(requireNotNull(targets)(),
+                drive.irisMetadata(source, library)).also { review = it }
+            var first = true
+            val notice = scan.examine({
+                if (!first) delay(1_100)
+                first = false
+            }) { done, total -> say("$label · $done de $total") }
+            say(notice ?: "Revisão concluída.")
+            page = 0
+        } finally {
+            examining = false
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (!isDestroyed) render()
         }
     }
 
@@ -90,7 +126,8 @@ class IrisMetadataActivity : ModuleScreen() {
         if (chosen.isEmpty()) { say("Selecione ao menos uma proposta."); return }
         AlertDialog.Builder(this)
             .setTitle("Aplicar alterações?")
-            .setMessage("A Íris vai aplicar as propostas de nome e descrição aos ${chosen.size} arquivos selecionados no Drive.")
+            .setMessage("A Íris vai aplicar as propostas de nome e descrição aos ${chosen.size} arquivos selecionados no Drive. " +
+                "${scan.rows.count { it.target.file.id in chosen && it.owner != null }} deles vão para a pasta do artista.")
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Aplicar") { _, _ ->
                 work("Aplicando alterações…") {
@@ -107,17 +144,24 @@ class IrisMetadataActivity : ModuleScreen() {
     private fun render() {
         content.removeAllViews()
         if (examining) {
-            content.alphaAdd(alphaButton("Pausar revisão") { say("Revisão pausada."); cancelWork() })
+            content.alphaAdd(alphaButton("Pausar e ver o que já achei") { say("Revisão pausada."); cancelWork() })
             return
         }
         if (catalog == null) {
-            content.alphaAdd(alphaButton("Abrir Google Drive") { startActivity(Intent(this, NativeDriveActivity::class.java)) })
-            content.alphaAdd(alphaButton("Carregar pastas", action = ::loadLibrary), 8)
+            content.alphaAdd(alphaButton("Conectar o Google Drive", primary = true) {
+                startActivity(Intent(this, NativeDriveActivity::class.java))
+            })
+            content.alphaAdd(alphaButton("Tentar de novo", action = { loadLibrary() }), 8)
             return
         }
         val scan = review
-        content.alphaAdd(alphaText(currentPath, 16, weight = true))
         if (scan == null) {
+            if (trail.isEmpty()) {
+                content.alphaAdd(alphaButton("Buscar nos arquivos soltos", primary = true, action = ::reviewLoose))
+                content.alphaAdd(alphaButton("Buscar nas pastas dos artistas", action = ::reviewArtists), 8)
+                content.alphaAdd(alphaText("Ou escolha uma pasta:", 14), 12)
+            }
+            content.alphaAdd(alphaText(currentPath, 16, weight = true), 8)
             if (trail.isNotEmpty()) {
                 content.alphaAdd(alphaButton("Revisar pasta e subpastas", primary = true, action = ::examine), 10)
                 content.alphaAdd(alphaButton("Pasta anterior") { open(trail.dropLast(1)) }, 6)
@@ -132,8 +176,9 @@ class IrisMetadataActivity : ModuleScreen() {
         val updated = scan.rows.count { it.status == IrisMetadataStatus.UPDATED }
         val current = scan.rows.count { it.status == IrisMetadataStatus.CURRENT }
         content.alphaAdd(alphaText("$ready com proposta · $pending pendentes · $updated atualizados · $current em dia", 14), 8)
-        if (!scan.complete) content.alphaAdd(alphaButton("Continuar revisão", action = ::examine), 10)
+        if (!scan.complete) content.alphaAdd(alphaButton("Continuar revisão") { search("Continuando a revisão") }, 10)
         if (ready > 0) content.alphaAdd(alphaButton("Aplicar aos selecionados", primary = true) { confirm(scan) }, 10)
+        if (scan.complete) content.alphaAdd(alphaButton("Buscar também nas pastas dos artistas", action = ::reviewArtists), 8)
         content.alphaAdd(alphaButton("Voltar às pastas") {
             if (!busy) { review = null; page = 0; render() }
         }, 8)
@@ -151,6 +196,7 @@ class IrisMetadataActivity : ModuleScreen() {
                     }
                 }) else alphaAdd(alphaText(name, 16, weight = true))
                 alphaAdd(alphaText(target.path, 13, alphaSkin().muted), 4)
+                row.owner?.let { alphaAdd(alphaText("Vai para a pasta ${it.folder()}", 14, weight = true), 4) }
                 if (row.details.isNotBlank()) alphaAdd(alphaText(row.details, 14), 4)
                 if (row.reason.isNotBlank()) alphaAdd(alphaText(row.reason, 14), 4)
                 val source = runCatching { URI(row.source) }.getOrNull()

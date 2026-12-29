@@ -187,6 +187,7 @@ internal class IrisDrive(private val drive: NativeDrive) {
     private var libraryRoot: String? = null
     private var mappings: List<JSONObject>? = null
     private val folders = mutableMapOf<String, String>()
+    private val shelves = mutableMapOf<String, List<DriveItem>>()
     private val lookup = Mutex()
 
     private suspend fun folderPages(folder: String = "root", search: String = ""): List<DriveItem> {
@@ -259,6 +260,35 @@ internal class IrisDrive(private val drive: NativeDrive) {
     suspend fun metadataChildren(folder: DriveItem): List<DriveItem> = lookup.withLock {
         filePages(folder.id).filter { it.folder && it.parent == folder.id }.distinctBy(DriveItem::id)
     }
+
+    /**
+     * The files that sit outside an artist folder: directly in a collection, or in a Shaft subfolder that
+     * names no artist. They are read first because they are the ones most in need of a name and a place.
+     */
+    suspend fun metadataLooseTargets(catalog: IrisMetadataCatalog, progress: (String) -> Unit): List<IrisMetadataTarget> =
+        lookup.withLock {
+            val found = linkedMapOf<String, IrisMetadataTarget>()
+            for (branch in listOf("Shaft/Illusts", "Shaft/Ugoira", "Danbooru")) {
+                val root = catalog.branches[branch] ?: continue
+                val path = "Illusts/$branch"
+                progress(path)
+                val queue = ArrayDeque(listOf(root to path))
+                while (queue.isNotEmpty()) {
+                    val (current, currentPath) = queue.removeFirst()
+                    for (entry in filePages(current.id)) {
+                        if (entry.parent != current.id) continue
+                        if (entry.folder) {
+                            if (current.id == root.id && branch != "Danbooru" && artistId(entry.name) == null) {
+                                queue += entry to "$currentPath/${entry.name}"
+                            }
+                        } else if (entry.mime.startsWith("image/") || entry.mime.startsWith("video/")) {
+                            found[entry.id] = IrisMetadataTarget(entry, current, currentPath)
+                        }
+                    }
+                }
+            }
+            found.values.filter { isGenericName(it.file.name) || "/Shaft/" in it.path }
+        }
 
     suspend fun metadataTargets(
         catalog: IrisMetadataCatalog,
@@ -389,7 +419,7 @@ internal class IrisDrive(private val drive: NativeDrive) {
         }
         val name = if (pixiv != null) PixivArtist(pixiv, artist.name).folder()
             else cleanDocumentName(artist.name.replace(Regex("[<>:\"|?*]"), "_").trim(' ', '.')).take(100)
-        val existing = folderPages(root.id).filter {
+        val existing = shelves.getOrPut(root.id) { folderPages(root.id) }.filter {
             if (pixiv != null) artistId(it.name) == pixiv else it.name.trim().equals(name, ignoreCase = true)
         }.distinctBy { it.id }
         if (existing.size > 1) throw IOException("Há mais de uma pasta para ${artist.name}.")

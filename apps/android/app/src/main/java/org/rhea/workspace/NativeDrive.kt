@@ -92,7 +92,7 @@ internal class NativeDrive(context: Context, val workspace: AlphaWorkspace) {
             .put("folder", plan.folder.id).put("items", payload)).getJSONArray("changes")
     }
 
-    fun irisMetadata(catalog: IrisMetadataCatalog): IrisMetadataGateway = object : IrisMetadataGateway {
+    fun irisMetadata(catalog: IrisMetadataCatalog, shelves: IrisDrive): IrisMetadataGateway = object : IrisMetadataGateway {
         private suspend fun request(target: IrisMetadataTarget, token: String? = null,
             pixiv: JSONArray? = null): JSONObject {
             val payload = JSONObject().put("account", catalog.account).put("root", catalog.root)
@@ -100,7 +100,14 @@ internal class NativeDrive(context: Context, val workspace: AlphaWorkspace) {
                 .put("mode", if (token == null) "preview" else "apply")
             if (token != null) payload.put("token", token)
             else payload.put("canAskPixiv", true).apply { if (pixiv != null) put("pixiv", pixiv) }
-            return access.request("/api/rhea/mobile-drive-illustration-metadata", payload, readMillis = 90_000)
+            return try {
+                access.request("/api/rhea/mobile-drive-illustration-metadata", payload, readMillis = 90_000)
+            } catch (error: NativeApiError) {
+                // The server sometimes runs out of resources for one request; a preview is safe to ask again.
+                if (error.status != 503 || token != null) throw error
+                delay(3_000)
+                access.request("/api/rhea/mobile-drive-illustration-metadata", payload, readMillis = 90_000)
+            }
         }
 
         override suspend fun preview(target: IrisMetadataTarget): IrisMetadataRow {
@@ -121,19 +128,40 @@ internal class NativeDrive(context: Context, val workspace: AlphaWorkspace) {
                 else -> throw IOException("O Olympus devolveu uma prévia inválida.")
             }
             val details = data.optJSONObject("details")
-            return IrisMetadataRow(target, status, data.optString("newName"),
+            val loose = "/Shaft/" in target.path && artistId(target.folder.name) == null
+            val owner = data.optJSONObject("artist")?.takeIf { loose }
+                ?.let { PixivArtist(it.getString("id"), it.getString("name")) }
+            val moveOnly = owner != null && status == IrisMetadataStatus.CURRENT
+            return IrisMetadataRow(target, if (moveOnly) IrisMetadataStatus.READY else status, data.optString("newName"),
                 listOf(data.optString("reason"), data.optString("note")).filter(String::isNotBlank).joinToString("\n"),
                 details?.optString("source").orEmpty(),
                 listOf("title", "artist", "rating", "tags", "published").map { details?.optString(it).orEmpty() }
-                    .filter(String::isNotBlank).joinToString(" · "), data.optString("token"))
+                    .filter(String::isNotBlank).joinToString(" · "), data.optString("token"),
+                if (status == IrisMetadataStatus.PENDING) null else owner, !moveOnly)
         }
 
         override suspend fun apply(row: IrisMetadataRow) {
-            val data = request(row.target, row.token)
-            val file = data.optJSONObject("file") ?: throw IOException("O Drive não confirmou a atualização deste arquivo.")
-            if (data.optString("state") != "updated" || file.optString("id") != row.target.file.id ||
-                file.optString("parent") != row.target.folder.id || file.optString("name") != row.name) {
-                throw IOException("O Drive não confirmou a atualização deste arquivo.")
+            var version = row.target.file.version
+            if (row.change) {
+                val data = request(row.target, row.token)
+                val file = data.optJSONObject("file")
+                    ?: throw IOException("O Drive não confirmou a atualização deste arquivo.")
+                if (data.optString("state") != "updated" || file.optString("id") != row.target.file.id ||
+                    file.optString("parent") != row.target.folder.id || file.optString("name") != row.name) {
+                    throw IOException("O Drive não confirmou a atualização deste arquivo.")
+                }
+                version = file.optString("version")
+            }
+            val owner = row.owner ?: return
+            try {
+                val folder = shelves.pixivFolder(owner, row.target.file.mime)
+                access.request("/api/rhea/mobile-drive-move", JSONObject().put("account", catalog.account)
+                    .put("folder", row.target.folder.id).put("fileId", row.target.file.id)
+                    .put("version", version).put("destination", folder))
+            } catch (error: IOException) {
+                if (error is NativeApiError && (error.status == 401 || error.status == 429)) throw error
+                val done = if (row.change) "Atualizado, mas não" else "Não"
+                throw IOException("$done foi movido para ${owner.folder()}: ${error.message}")
             }
         }
     }
