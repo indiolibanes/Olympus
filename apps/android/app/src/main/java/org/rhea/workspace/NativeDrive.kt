@@ -93,16 +93,25 @@ internal class NativeDrive(context: Context, val workspace: AlphaWorkspace) {
     }
 
     fun irisMetadata(catalog: IrisMetadataCatalog): IrisMetadataGateway = object : IrisMetadataGateway {
-        private suspend fun request(target: IrisMetadataTarget, token: String? = null): JSONObject {
+        private suspend fun request(target: IrisMetadataTarget, token: String? = null,
+            pixiv: JSONArray? = null): JSONObject {
             val payload = JSONObject().put("account", catalog.account).put("root", catalog.root)
                 .put("folder", target.folder.id).put("fileId", target.file.id).put("version", target.file.version)
                 .put("mode", if (token == null) "preview" else "apply")
             if (token != null) payload.put("token", token)
+            else payload.put("canAskPixiv", true).apply { if (pixiv != null) put("pixiv", pixiv) }
             return access.request("/api/rhea/mobile-drive-illustration-metadata", payload, readMillis = 90_000)
         }
 
         override suspend fun preview(target: IrisMetadataTarget): IrisMetadataRow {
-            val data = request(target)
+            var data = request(target)
+            // Pixiv refuses the server, so the phone reads each work the server asks for and sends it back.
+            val answers = JSONArray()
+            while (data.optString("needsPixiv").isNotEmpty() && answers.length() < 4) {
+                val work = data.optString("needsPixiv")
+                answers.put(withContext(Dispatchers.IO) { fetchPixivWork(work) })
+                data = request(target, pixiv = answers)
+            }
             if (data.optString("id") != target.file.id || data.optString("folder") != target.folder.id ||
                 data.optString("version") != target.file.version) throw IOException("O Olympus devolveu uma prévia inválida.")
             val status = when (data.optString("state")) {

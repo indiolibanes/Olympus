@@ -173,6 +173,53 @@ private fun retryAfter(header: String?): Long {
         .getOrDefault(now + 60_000).coerceAtLeast(now + 1000)
 }
 
+private val pixivWorkFields = listOf("id", "illustId", "userId", "userName", "title", "pageCount", "illustType",
+    "xRestrict", "createDate", "tags")
+
+/** One work's public record, trimmed to what the metadata review reads. A removed work comes back as an error. */
+internal fun fetchPixivWork(work: String): JSONObject {
+    if (!work.matches(Regex("[1-9][0-9]{0,19}"))) throw IOException("Publicação do Pixiv inválida.")
+    val connection = URL("https://www.pixiv.net/ajax/illust/$work").openConnection() as HttpURLConnection
+    return try {
+        connection.instanceFollowRedirects = false
+        connection.useCaches = false
+        connection.connectTimeout = 15_000
+        connection.readTimeout = 15_000
+        connection.setRequestProperty("Accept", "application/json")
+        connection.setRequestProperty("Referer", "https://www.pixiv.net/artworks/$work")
+        connection.setRequestProperty("User-Agent", "RHEA-Shaft-Migration/1.0")
+        when (val status = connection.responseCode) {
+            200 -> {
+                val data = ByteArrayOutputStream()
+                connection.inputStream.use { input ->
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val size = input.read(buffer)
+                        if (size == -1) break
+                        if (data.size() + size > 2 * 1024 * 1024) throw IOException("O Pixiv retornou metadados grandes demais.")
+                        data.write(buffer, 0, size)
+                    }
+                }
+                val payload = JSONObject(data.toString("UTF-8"))
+                val body = payload.optJSONObject("body")
+                JSONObject().put("id", work).put("error", payload.opt("error")).apply {
+                    if (body != null) put("body", JSONObject().apply {
+                        for (field in pixivWorkFields) body.opt(field)?.let { put(field, it) }
+                    })
+                }
+            }
+            404, 410 -> JSONObject().put("id", work).put("error", true)
+            // Stops the review where it is instead of asking again for every remaining file.
+            429, 503 -> throw NativeApiError(429, "O Pixiv pediu uma pausa (HTTP $status).")
+            else -> throw IOException("O Pixiv não liberou esta publicação (HTTP $status).")
+        }
+    } catch (_: org.json.JSONException) {
+        throw IOException("O Pixiv retornou um formato inesperado.")
+    } finally {
+        connection.disconnect()
+    }
+}
+
 internal fun parseShaftAuthors(payload: JSONObject, work: String, wanted: Set<String>): Map<String, PixivArtist> {
     if (payload.opt("error") == true) return emptyMap()
     val body = payload.optJSONObject("body")
