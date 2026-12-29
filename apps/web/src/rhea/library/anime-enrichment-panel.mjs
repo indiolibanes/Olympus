@@ -19,7 +19,7 @@ import { catalogMetadataLink } from './catalog-import.mjs';
 import { validMalCover } from './catalog-caption-contract.mjs';
 import { orderNamedRuns, publicationPlan } from './rebuild-publications.mjs';
 import { importRelations, relatedWorks } from './metadata-relations.mjs';
-import { importMetadata } from './metadata-import.mjs';
+import { importMetadata, metadataQuery } from './metadata-import.mjs';
 import { crossCheck } from './infoanime-check.mjs';
 import { episodeCoverage, episodeCoverageLines } from './episode-coverage.mjs';
 import { appendEpisodeAudit } from './episode-audit-view.mjs';
@@ -603,13 +603,14 @@ function clearRebuild() {
   get('inventory-alert').hidden = true;
 }
 
-function reconstructionInput(plan, publications, targetTopicId, { backupTopicId, repairOfTopicId, useCurrentTopic } = {}) {
+function reconstructionInput(plan, publications, targetTopicId, { backupTopicId, repairOfTopicId, repairAttempt, useCurrentTopic } = {}) {
   const { current, letter } = rebuildSelection;
   const coverIds = plan.groups.filter(group => group.header && group.posts.length)
     .flatMap(group => [group.header, group.nextHeader].filter(Boolean).map(header => header.id));
   return { currentTopicId: useCurrentTopic ? null : current?.id ?? null, replacementTopicId: targetTopicId,
     ...(useCurrentTopic && { useCurrentTopic }), sourceTopicId: source.topicId,
     ...(backupTopicId !== undefined && { backupTopicId }), ...(repairOfTopicId && { repairOfTopicId }),
+    ...(repairAttempt !== undefined && { repairAttempt }),
     letter, beforeId: null, ids: plan.ids, order: plan.order,
     ...(coverIds.length && { coverIds }), ...(plan.blockIds.length && { blockIds: plan.blockIds }),
     ...(plan.excludeIds.length && { excludeIds: plan.excludeIds }), ...(publications.length && { publications }) };
@@ -621,7 +622,7 @@ function plannedPublications(plan) {
 }
 
 function prepareReconstruction(plan) {
-  const { target, useCurrentTopic, auditTopic, backup, preserveExisting } = rebuildSelection;
+  const { target, useCurrentTopic, auditTopic, backup, preserveExisting, repairAttempt } = rebuildSelection;
   const publications = preserveExisting ? [] : plannedPublications(plan);
   const sheets = publications.filter(item => item.kind !== 'name').length;
   const pictures = publications.filter(item => item.url).length;
@@ -633,7 +634,7 @@ function prepareReconstruction(plan) {
   ].filter(Boolean));
   publication.prepare(reconstructionInput(plan, publications, target.id, {
     backupTopicId: backup.topic.id,
-    ...(auditTopic ? { repairOfTopicId: auditTopic.id } : { useCurrentTopic }),
+    ...(auditTopic ? { repairOfTopicId: auditTopic.id, repairAttempt } : { useCurrentTopic }),
   }), plan.order,
     { target: target.title, backup: backup?.topic?.title });
   setStep('review');
@@ -1218,7 +1219,7 @@ const letterReviewMessages = {
   settled: 'A letra já está organizada.',
   draft: 'Há um tópico de reparo pendente. Confira a reconstrução antes de organizar a letra.',
 };
-const repairableLetter = reason => ['receipt', 'copies', 'content', 'unique'].includes(reason);
+const repairableLetter = reason => ['receipt', 'copies', 'content', 'unique', 'draft'].includes(reason);
 
 letterReviewSelect.addEventListener('change', () => {
   letterReviewGeneration++;
@@ -1248,12 +1249,38 @@ get('letter-review-form').addEventListener('submit', async event => {
     letterReview = result;
     letterReviewResults.replaceChildren(...result.topics.map(topic => node('li',
       (topic.group === 'backup' ? 'Backup' : 'Principal') + ' · ' + topic.title + ' · ' +
-      topic.total + ' publicações' + (topic.selected ? ' · destino da reconstrução' : ''))));
+      (topic.unread ? 'leitura incompleta' : counted(topic.total, 'publicação', 'publicações')) +
+      (topic.selected ? ' · destino da reconstrução' : ''))));
+    if (result.comparison) {
+      const { missingMain, missingBackup, examples, unidentified } = result.comparison;
+      if (missingMain || missingBackup || unidentified) {
+        const summary = node('li', counted(missingMain, 'arquivo ausente no principal', 'arquivos ausentes no principal') +
+          ' · ' + counted(missingBackup, 'arquivo ausente no backup', 'arquivos ausentes no backup') +
+          (unidentified ? ' · Há arquivos sem identidade verificável.' : ''));
+        if (examples.length) {
+          const details = node('details');
+          const list = node('ul');
+          details.append(node('summary', 'Ver onde estão os arquivos ausentes (' + examples.length + ' exibidos)'), list);
+          for (const example of examples) {
+            const origin = result.topics.find(topic => topic.group === example.group && topic.id === example.topicId);
+            const row = node('li');
+            row.append(providerLink(example.filename || 'Publicação #' + example.postId,
+              'https://t.me/c/' + example.channelId + '/' + example.postId), document.createTextNode(' · ' +
+              (example.group === 'backup' ? 'Backup' : 'Principal') + ' · ' + origin.title + ' · Falta em ' +
+              (example.main && example.backup ? 'ambos os destinos' : example.main ? 'principal' : 'backup')));
+            list.append(row);
+          }
+          summary.append(details);
+        }
+        letterReviewResults.append(summary);
+      }
+    }
     letterReviewResults.hidden = !result.topics.length;
     letterReviewApply.hidden = !result.approval;
     letterReviewRepair.hidden = !repairableLetter(result.reason);
-    letterReviewStatus.textContent = result.approval ? 'Os dois destinos conferem.' :
+    const message = result.approval ? 'Os dois destinos conferem.' :
       letterReviewMessages[result.reason] ?? 'A conferência ficou pendente.';
+    letterReviewStatus.textContent = (result.coverage ? (result.coverage === 'updated' ? 'ATUALIZADO · ' : 'COMPLETO · ') : '') + message;
   } catch {
     if (generation === letterReviewGeneration) letterReviewStatus.textContent = 'A conexão caiu. Confira novamente.';
   }
@@ -1572,12 +1599,14 @@ get('reverse-prepare').addEventListener('click', async () => {
   get('reverse-retry').hidden = true;
   say('reverse-status', 'Preparando os dois tópicos da versão reparada…');
   try {
+    selection.repairAttempt ??= Date.now();
     const prepare = target => inLane(() => maintenance('rebuilddestinations',
-      { letter: selection.letter, target, repairOfTopicId: selection.auditTopic.id }, selection.signal));
+      { letter: selection.letter, target, repairOfTopicId: selection.auditTopic.id, repairAttempt: selection.repairAttempt }, selection.signal));
     const backup = await prepare('repair-backup');
     if (selection.signal.aborted) return;
     if (backup.state !== 'rebuild_topic_ready' || backup.channelId === selection.channelId) {
       if (backup.state === 'rate_limited') recordTelegramWait(backup);
+      if (backup.reason === 'occupied') selection.repairAttempt = undefined;
       say('reverse-status', backup.state === 'rate_limited' ? telegramWaitMessage() :
         'O leitor não pôde preparar um novo tópico no backup. Confira a fila e tente novamente.');
       return;
@@ -1592,6 +1621,7 @@ get('reverse-prepare').addEventListener('click', async () => {
       say('reverse-status', 'Os dois novos destinos estão prontos para revisão.');
       renderRebuildPlan(rebuildInventory);
     } else {
+      if (result.reason === 'occupied') selection.repairAttempt = undefined;
       say('reverse-status', result.state === 'rate_limited' ? telegramWaitMessage() :
         'O leitor não pôde preparar o tópico de reparo. Confira a fila e tente novamente.');
     }
@@ -2248,6 +2278,8 @@ async function importLetterMetadata(plan) {
     search: title => api('search', { title }),
     work: id => api('work', { id: String(id) }),
     lookupById: malId => lookupAnime(root.dataset.animeMetadataEndpoint, { malId }, controller.signal, 'mal'),
+    lookupByTitle: title => lookupAnime(root.dataset.animeMetadataEndpoint, title, controller.signal, 'mal'),
+    queryFor: metadataQuery,
     reference: source.reference,
     onProgress: ({ index, total }) => {
       sheetStep(run, index + 1, total);

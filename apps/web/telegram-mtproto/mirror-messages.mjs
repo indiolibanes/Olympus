@@ -571,7 +571,7 @@ export async function openMirror(config, privateChat, peerFor, invoke, download)
   const rebuild = config.rebuild;
   const repair = rebuild?.repairOfTopicId;
   const recordedAudit = config.recordedAudit === true;
-  const draftTitle = repair && repairTopicTitle(rebuild.letter, repair);
+  const draftTitle = repair && repairTopicTitle(rebuild.letter, repair, rebuild.repairAttempt);
   let previous;
   let sourceRevision = null;
   const byteLimit = dual || rebuild || hosting ? largeFixtureBytes : fixtureBytes;

@@ -1,6 +1,6 @@
 import { showLibraryEvidence } from './evidence-views.mjs';
 import { alphabeticDestination } from './anime-enrichment.mjs';
-import { forumLetters, forumId } from './forum-contract.mjs';
+import { forumLetters, forumId, repairTopicSuffix } from './forum-contract.mjs';
 import { formatWait, sharedTelegramPause } from './telegram-wait.mjs';
 
 export function watchRecordedAudit(get, endpoint, openDetails) {
@@ -37,7 +37,7 @@ export function watchRecordedAudit(get, endpoint, openDetails) {
     // old topics are still open, before any title change or cleanup.
     for (const topic of rows) {
       if (!forumId(topic.id) || topic.id === 1 || topic.hidden || typeof topic.title !== 'string') continue;
-      const title = topic.title.replace(/ \[REPAIR [1-9][0-9]*\]$/u, '');
+      const title = topic.title.replace(repairTopicSuffix, '');
       if (title === topic.title) continue;
       const letter = [...forumLetters].find(value =>
         alphabeticDestination(value, [{ ...topic, title, closed: false }], undefined, 'replacement').state === 'found');

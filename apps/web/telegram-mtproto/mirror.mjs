@@ -121,7 +121,7 @@ export async function archiveCancelledRebuild(config, job) {
 
 export function rebuildMirror(config, input, selection) {
   const { sourceTopicId, currentTopicId, replacementTopicId, backupTopicId, letter, ids, beforeId, insertions, order,
-    coverIds, blockIds, excludeIds, publications, useCurrentTopic, repairOfTopicId } = input;
+    coverIds, blockIds, excludeIds, publications, useCurrentTopic, repairOfTopicId, repairAttempt } = input;
   return {
     source: { ...config.forum, topicId: currentTopicId },
     intake: { ...config.forum, topicId: sourceTopicId },
@@ -130,7 +130,8 @@ export function rebuildMirror(config, input, selection) {
       destination: { ...config.backupForum, topicId: backupTopicId },
     }),
     ...(repairOfTopicId && { previous: { ...config.forum, topicId: repairOfTopicId } }),
-    rebuild: { letter, ids, beforeId, insertions, order, coverIds, blockIds, excludeIds, publications, useCurrentTopic, repairOfTopicId, selection },
+    rebuild: { letter, ids, beforeId, insertions, order, coverIds, blockIds, excludeIds, publications, useCurrentTopic,
+      repairOfTopicId, repairAttempt, selection },
   };
 }
 
@@ -144,7 +145,8 @@ function planScope(config, { source, destination, local, rebuild, intake, organi
     ...(rebuild?.coverIds ? [rebuild.coverIds] : []),
     ...(rebuild?.blockIds || rebuild?.excludeIds ? [{ blocks: rebuild.blockIds, excluded: rebuild.excludeIds }] : []),
     ...(rebuild?.publications ? [rebuild.publications] : []), ...(rebuild?.useCurrentTopic ? [true] : []),
-    ...(rebuild?.repairOfTopicId ? [{ repairOfTopicId: rebuild.repairOfTopicId }] : [])]);
+    ...(rebuild?.repairOfTopicId ? [{ repairOfTopicId: rebuild.repairOfTopicId,
+      ...(rebuild.repairAttempt !== undefined && { repairAttempt: rebuild.repairAttempt }) }] : [])]);
 }
 
 async function readJournalFile(path, { scope, dual, ordered, limit, maxBytes, recoverTail = false }) {

@@ -1,6 +1,7 @@
 // The organized library as series, read from what each letter topic already holds: a cover whose caption names
 // the work and carries its MyAnimeList sheet, followed by that work's files. Pure functions, no Telegram.
 import { releaseFansub, stripFansubPrefix } from '../library/forum-names.mjs';
+import { releaseExtra } from '../library/anime-enrichment.mjs';
 import { foldName, rebuildFilm } from './series-catalog.mjs';
 
 const media = /\.(?:mkv|mp4|avi|webm|m4v|mov|ts|rar|zip|7z)$/iu;
@@ -50,7 +51,12 @@ export function parseCover(caption = '') {
 export function releaseName(filename, caption = '') {
   const first = String(caption).split(/\r?\n/u, 1)[0].trim();
   const stem = value => compactName(value.replace(media, ''));
-  return first && stem(first) === stem(filename) ? first.replace(media, '') : filename.replace(media, '');
+  const transport = value => value.replace(media, '').normalize('NFKC').toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const original = transport(filename);
+  const extended = original.length >= 40 && media.test(first) && releaseExtra(first) &&
+    transport(first).startsWith(original + ' ');
+  return first && (stem(first) === stem(filename) || extended) ? first.replace(media, '') : filename.replace(media, '');
 }
 
 const bare = value => value.replace(/\[[^\]]*\]|\([^)]*\)/gu, ' ').replace(/\[[^\]]*$/u, ' ')
@@ -116,7 +122,7 @@ const order = (a, b) => (a.fansub ?? '').localeCompare(b.fansub ?? '') || (a.sea
 
 // Groups whose names arrive without brackets when Telegram or a browser drops them.
 const groups = ['Eternal Animes', 'EA', 'EmmidSubs', 'Akogare Fansub', 'Kyoshiro&Nippon', 'Kyoshiro', 'Yami',
-  'FsnGuildSubvision', 'Dollars Fansub'];
+  'FsnGuildSubvision', 'Dollars Fansub', 'Moshi Moshi'];
 const signatures = new Map([['ea', 'Eternal Animes'], ['kyoshiro&nippon', 'Kyoshiro & Nippon'],
   ['kiyoterufansub', 'Kiyoteru Fansub']]);
 const fansubName = name => signatures.get(name.toLowerCase()) ?? name;
@@ -156,6 +162,7 @@ function fileEntry(message, known) {
   const tag = signed?.fansub ?? releaseFansub(release);
   const fansub = tag && fansubName(tag);
   const stripped = (signed?.rest ?? stripFansubPrefix(release)).replace(/^(?:ESPECIAL|OVA)(?=\p{Lu}\p{Ll})/u, '');
+  const extra = releaseExtra(stripped);
   let text = bare(stripped).replace(technical, '');
   const padded = paddedEpisode.exec(text);
   if (padded) text = text.slice(0, padded.index).replace(/(?:\s(?:Epis[óo]dio|Episode|EP?)|[\s\-–:])+$/iu, '');
@@ -166,8 +173,9 @@ function fileEntry(message, known) {
   const copy = message.size > 0 && /\.(?:mkv|mp4|avi|webm|m4v|mov|ts)$/iu.test(message.name) ?
     compactName(release) + '|' + message.size : undefined;
   return { id: message.id, name: release, size: message.size, ...(fansub && { fansub }),
-    title: rebuild ? text : named.title, corrected: release !== message.name.replace(media, ''), copy,
-    ...(!rebuild && episode !== undefined && { episode }), ...(!rebuild && parsed.season !== undefined && { season: parsed.season }),
+    title: rebuild ? text : named.title, corrected: release !== message.name.replace(media, ''), copy, extra,
+    ...(!rebuild && !extra && episode !== undefined && { episode }),
+    ...((extra?.season ?? parsed.season) !== undefined && !rebuild && { season: extra?.season ?? parsed.season }),
     ...(parsed.part !== undefined && { part: parsed.part }) };
 }
 
@@ -175,6 +183,20 @@ const block = (id, cover, caption) => ({ id, title: cover.title, sheet: cover, c
   cover: Boolean(caption !== null) });
 
 const coverNames = item => [item.title, item.sheet.sheetTitle, ...(item.sheet.aliases ?? [])].filter(Boolean);
+
+const editionLineage = value => foldName(value.replace(/\bwa (?=love com(?:e|edy)\b)/giu, '')
+  .replace(/\blove come\b/giu, 'love comedy'));
+
+function editionCovers(extra, blocks) {
+  const key = editionLineage(extra.work);
+  return blocks.filter(item => {
+    const wanted = extra.type.toUpperCase();
+    return (item.sheet.format ?? seasonOf(item.title).edition) === wanted && coverNames(item).some(name => {
+      const lineage = seasonOf(name.split(/[:꞉]/u, 1)[0]);
+      return editionLineage(lineage.base) === key && (extra.season === undefined || lineage.season === extra.season);
+    });
+  });
+}
 const filler = new Set(['no', 'the', 'wa', 'ga', 'to', 'ni', 'wo', 'of', 'movie', 'season', 'ova', 'special']);
 const words = value => new Set(String(value).normalize('NFKD').toLowerCase().split(/[^\p{L}\p{N}\p{M}]+/u)
   .map(word => foldName(word).replace(/(?<=.{4})s$/u, '')).filter(word => word && !filler.has(word)));
@@ -262,6 +284,28 @@ function declaredSizes(caption) {
   return [1000, 1024].map(base => [amount * base ** power, amount * base ** power * 0.01]);
 }
 
+// A truncated Telegram filename may keep the whole season name but lose the OVA marker. The cover must
+// identify a one-off edition and declare the file's size, with a single matching unnumbered publication.
+function truncatedEditions(blocks, under) {
+  const candidates = under.map(entry => entry.file).filter(file => !file.extra && file.episode === undefined &&
+    file.title.length >= 30 && file.size > 0);
+  const choices = new Map();
+  const ambiguous = new Set();
+  for (const block of blocks) {
+    if (block.sheet.episodes !== 1 || !['OVA', 'ONA', 'SPECIAL'].includes(block.sheet.format)) continue;
+    const sizes = declaredSizes(block.caption);
+    if (!sizes.length) continue;
+    const matches = candidates.filter(file => sizes.some(([bytes, slack]) => Math.abs(bytes - file.size) <= slack) &&
+      editionCovers({ type: block.sheet.format, work: file.title, season: file.season }, [block]).length);
+    if (matches.length !== 1) continue;
+    const [file] = matches;
+    if (choices.has(file.id)) ambiguous.add(file.id);
+    choices.set(file.id, block);
+  }
+  for (const id of ambiguous) choices.delete(id);
+  return choices;
+}
+
 // A cover of extras posted below its own files: it takes the extras directly above it when together they are
 // the size it announces. Without that exact match the cover stays empty.
 function adoptExtrasAbove(blocks, under) {
@@ -328,6 +372,7 @@ export function buildSeries(messages) {
   const loose = new Map();
   // Covers that none of the files below them name: their own files were published somewhere else in the topic.
   const keys = new Map(blocks.map(item => [item, coverKeys(item)]));
+  const truncated = truncatedEditions(blocks, under);
   const orphan = new Set(blocks.filter(item => !under.some(({ file, cover }) => cover === item && keys.get(item).has(fileKey(file)))));
   const later = (cover, other) => {
     const own = seasonOf(cover.title);
@@ -349,7 +394,12 @@ export function buildSeries(messages) {
     // A file that carries another cover's whole name goes to it, wherever that cover was posted.
     const key = fileKey(file);
     const named = file.title.length > 2 ? blocks.filter(item => keys.get(item)?.has(key)) : [];
-    if (named.length === 1 && named[0] !== cover && (fillsGap(cover, named[0], key, file) ||
+    const editions = file.extra ? editionCovers(file.extra, blocks) : [];
+    if (editions.length === 1) {
+      [target] = editions;
+    } else if (truncated.has(file.id)) {
+      target = truncated.get(file.id);
+    } else if (named.length === 1 && named[0] !== cover && (fillsGap(cover, named[0], key, file) ||
         ((orphan.has(named[0]) || saysFilm(file.title) || rebuildFilm(file.title)) &&
           !(cover && (keys.get(cover)?.has(key) || later(cover, named[0])))))) {
       target = named[0];
@@ -385,7 +435,10 @@ export function buildSeries(messages) {
       return last !== undefined && file.episode < last;
     });
     item.files.sort(order);
-    for (const file of item.files) delete file.copy;
+    for (const file of item.files) {
+      delete file.copy;
+      delete file.extra;
+    }
     Object.assign(item, seasonOf(item.title), { title: item.title });
     item.edition ??= ['OVA', 'ONA', 'SPECIAL', 'MOVIE'].includes(item.sheet.format) ? item.sheet.format : undefined;
   }

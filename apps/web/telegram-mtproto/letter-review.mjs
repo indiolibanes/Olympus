@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Api } from 'teleproto';
 import { alphabeticDestination } from '../src/rhea/library/anime-enrichment.mjs';
+import { repairTopicSuffix } from '../src/rhea/library/forum-contract.mjs';
 import { forumReader, forumPost } from './forum.mjs';
 import { MirrorPreflightError, removeMessages, topicPublications } from './mirror-messages.mjs';
 import { filenameReference } from '../src/rhea/library/forum-names.mjs';
@@ -12,7 +13,7 @@ const archive = / \[(?:OLD|PREVIOUS [1-9][0-9]*)\]$/iu;
 
 export function belongsToLetter(letter, topic) {
   // Only labels of this letter enter the review, including drafts and archives.
-  const title = topic.title?.trim().replace(archive, '').replace(/ \[REPAIR [1-9][0-9]*\]$/iu, '');
+  const title = topic.title?.trim().replace(archive, '').replace(repairTopicSuffix, '');
   if (!title || topic.id <= 1) return false;
   const row = { ...topic, title, hidden: false, closed: false };
   return ['letter', 'replacement'].some(role =>
@@ -32,6 +33,36 @@ const mediaKey = post => {
   const document = post.media?.document;
   return document?.id != null && document?.size != null ? document.id.toString() + ':' + document.size.toString() : null;
 };
+
+function compareFiles(sides, active) {
+  const locations = new Map();
+  const present = { main: new Set(), backup: new Set() };
+  let unidentified = false;
+  for (const side of sides) {
+    for (const row of side.topics) {
+      for (const post of row.posts) {
+        const file = forumPost(post, false, row.topic.id);
+        if (file.kind !== 'document') continue;
+        const key = mediaKey(post);
+        if (!key) { unidentified = true; continue; }
+        if (active[side.group] === row) present[side.group].add(key);
+        if (!locations.has(key)) locations.set(key, { group: side.group, channelId: side.channelId,
+          topicId: row.topic.id, postId: post.id, filename: file.filename || '' });
+      }
+    }
+  }
+  let missingMain = 0;
+  let missingBackup = 0;
+  const examples = [];
+  for (const [key, location] of locations) {
+    const main = !present.main.has(key);
+    const backup = !present.backup.has(key);
+    missingMain += Number(main);
+    missingBackup += Number(backup);
+    if ((main || backup) && examples.length < 40) examples.push({ ...location, main, backup });
+  }
+  return { missingMain, missingBackup, examples, unidentified };
+}
 
 // Only identifiers already recorded for both destinations can be promoted.
 const matchesReceipt = (posts, copies, total) => posts.length === total && copies?.length === total &&
@@ -81,10 +112,16 @@ export async function reviewLetterTopics({ invoke, privateChat, peerFor, config,
       const group = index === 0 ? 'main' : 'backup';
       const topics = [];
       for (const topic of rows.sort((a, b) => a.id - b.id)) {
-        const posts = (await topicPublications(invoke, peer, topic.id)).sort((a, b) => a.id - b.id);
-        if (posts.some(post => post.peerId?.channelId?.toString() !== scope.channelId ||
-          (post.replyTo?.replyToTopId ?? post.replyTo?.replyToMsgId) !== topic.id)) return blocked('history');
-        topics.push({ topic, posts });
+        try {
+          const posts = (await topicPublications(invoke, peer, topic.id)).sort((a, b) => a.id - b.id);
+          if (posts.some(post => post.peerId?.channelId?.toString() !== scope.channelId ||
+            (post.replyTo?.replyToTopId ?? post.replyTo?.replyToMsgId) !== topic.id)) {
+            topics.push({ topic, posts: [], unread: true });
+          } else topics.push({ topic, posts });
+        } catch (error) {
+          if (!(error instanceof MirrorPreflightError)) throw error;
+          topics.push({ topic, posts: [], unread: true });
+        }
       }
       sides.push({ group, chat, peer, topics, channelId: scope.channelId });
     }
@@ -97,9 +134,21 @@ export async function reviewLetterTopics({ invoke, privateChat, peerFor, config,
   const local = main.topics.find(row => row.topic.id === record?.selection.replacementTopicId);
   const copy = backup.topics.find(row => row.topic.id === record?.selection.backupTopicId);
   const topics = sides.flatMap(side => side.topics.map(row => ({ group: side.group, id: row.topic.id,
-    title: row.topic.title, total: row.posts.length, selected: row === local || row === copy })));
-  const report = { letter, topics };
-  if (topics.some(topic => !topic.selected && / \[REPAIR [1-9][0-9]*\]$/iu.test(topic.title))) return { ...report, reason: 'draft' };
+    title: row.topic.title, total: row.posts.length, selected: row === local || row === copy,
+    ...(row.unread && { unread: true }) })));
+  const fallback = (side, roles) => {
+    const candidates = side.topics.map(row => row.topic);
+    const match = roles.map(role => alphabeticDestination(letter, candidates, undefined, role))
+      .find(result => result.state === 'found');
+    return side.topics.find(row => row.topic === match?.topic);
+  };
+  const baselineMain = local ?? fallback(main, ['replacement', 'letter']);
+  const baselineBackup = copy ?? fallback(backup, ['letter', 'replacement']);
+  const comparison = baselineMain && baselineBackup && !baselineMain.unread && !baselineBackup.unread ?
+    compareFiles(sides, { main: baselineMain, backup: baselineBackup }) : undefined;
+  const report = { letter, topics, ...(comparison && { comparison }) };
+  if (topics.some(topic => topic.unread)) return { ...report, reason: 'history' };
+  if ((!local || !copy) && topics.some(topic => repairTopicSuffix.test(topic.title))) return { ...report, reason: 'draft' };
   if (!local || !copy || !Number.isInteger(record.total) || record.total < 1) return { ...report, reason: 'receipt' };
   if (!matchesReceipt(local.posts, record.localCopies, record.total) ||
       !matchesReceipt(copy.posts, record.copies, record.total)) return { ...report, reason: 'copies' };
@@ -115,6 +164,7 @@ export async function reviewLetterTopics({ invoke, privateChat, peerFor, config,
     const posts = row.posts.map(post => forumPost(post, false, row.topic.id));
     if (!verifyRebuiltTopic({ letter, posts, reference }).ok) return { ...report, reason: 'content' };
   }
+  if (comparison.missingMain || comparison.missingBackup || comparison.unidentified) return { ...report, reason: 'unique' };
   const oldMain = main.topics.filter(row => row !== local);
   const oldBackup = backup.topics.filter(row => row !== copy);
   const localFiles = new Set(local.posts.map(mediaKey).filter(Boolean));
@@ -130,6 +180,7 @@ export async function reviewLetterTopics({ invoke, privateChat, peerFor, config,
         !backups.has(digest(identity(post).slice(0, 6)))) return { ...report, reason: 'unique' };
     }
   }
+  report.coverage = local.topic.title === letter && copy.topic.title === letter ? 'updated' : 'complete';
   if (main.topics.some(row => row !== local || row.topic.title !== letter) ||
       backup.topics.some(row => row.topic.title !== (row === copy ? letter : letter + ' [OLD]'))) {
     if (sides.some(side => !(side.chat.creator || side.chat.adminRights?.manageTopics)) ||

@@ -27,6 +27,24 @@ const releaseTail = /^(?:\d{3,4}x\d{3,4}|\d{3,4}p|bd(?:rip)?|blu-?ray|web(?:-?dl
 
 const normalizeCodec = value => value.replace(/(^|_)(E?AC)_3(?=_|$)/giu, (_match, separator, codec) => separator + codec + '3');
 
+// A release can carry only an edition marker, without an episode number or a Markdown match.
+const extraMarker = /^(.*?)\s*(?:(?:[. _–—:-]+|[[(]\s*)(OVA|OAD|ONA|Specials?|Especia(?:l|is)))(?:[ _.-]+(\d{1,2})(?:v\d+)?)?(?=$|[ ._\])[(–—:-])/iu;
+export function releaseExtra(label) {
+  const text = label.normalize('NFKC').replace(videoExtension, '');
+  const match = extraMarker.exec(text);
+  const [, base, marker, number] = match ?? [];
+  if (!base || !/\p{L}/u.test(base.replace(/^\[[^\[\]]+\]/u, ''))) return;
+  const rest = text.slice(match[0].length).replace(/^\s*[\])]/u, '').trim();
+  if (!/^[:–—]/u.test(rest) && rest.replace(/\[[^\]]*\]|\([^)]*\)/gu, '').split(/[ ._-]+/u)
+    .some(token => token && !releaseTail.test(token))) return;
+  const type = /^(?:ova|oad)$/iu.test(marker) ? 'OVA' : /^ona$/iu.test(marker) ? 'ONA' : 'Special';
+  const title = base.replace(/^(?:\[[^\[\]]+\][ ._-]*)+/u, '').replace(/[_.]+/gu, ' ').trim();
+  const season = /(?:^|\s)(?:[ST](\d{1,2})|(?:Season|Temporada)\s+(\d{1,2})|(\d{1,2})(?:st|nd|rd|th)\s+Season)$/iu.exec(title);
+  return { type, title: title + ' ' + type, work: season ? title.slice(0, season.index).trim() : title,
+    ...(number && { number: Number(number) }),
+    ...(season && { season: Number(season.slice(1).find(Boolean)) }) };
+}
+
 function underscoreRelease(normalized) {
   const base = normalizeCodec(normalized.replace(videoExtension, ''));
   if (/[\[\]()]/u.test(base) || !base.includes('_')) return null;
@@ -173,16 +191,19 @@ export function groupTopicDocuments(posts, reference, { unordered = false, linke
     const metadata = parseEpisodeLabel(label);
     if (archive.part !== undefined && metadata.part === undefined) metadata.part = archive.part;
     if (exact?.episode !== undefined && metadata.episode === undefined) metadata.episode = exact.episode;
-    const numbered = metadata.episode === undefined ? numberedFansubEpisode(label) : null;
+    const extra = (reference || captionTitle) && videoExtension.test(label) ? releaseExtra(label) : undefined;
+    const numbered = !extra && metadata.episode === undefined ? numberedFansubEpisode(label) : null;
     if (numbered) metadata.episode = numbered.episode;
-    if (metadata.episode === undefined && canonical) {
+    if (extra?.number !== undefined && metadata.episode === undefined) metadata.episode = extra.number;
+    if (!extra && metadata.episode === undefined && canonical) {
       const named = referenceEpisode(asVideo(canonical));
       if (named.episode !== undefined) {
         metadata.episode = named.episode;
         if (named.season !== undefined && metadata.season === undefined && !numbered) metadata.season = named.season;
       }
     }
-    if (metadata.season === undefined && exact?.season !== undefined) metadata.season = exact.season;
+    const seasonHint = exact?.season ?? extra?.season;
+    if (metadata.season === undefined && seasonHint !== undefined) metadata.season = seasonHint;
     // A clearly named standalone video can be searched even when the Markdown has no entry for it.
     const standalone = !exact && !section && metadata.episode === undefined &&
       (videoExtension.test(label) || archive.archive) &&
@@ -190,7 +211,7 @@ export function groupTopicDocuments(posts, reference, { unordered = false, linke
       (/(?:\b(?:movies?|filmes?|films?)\b|[\[(](?:19|20)\d{2}[\])]|[\[(](?:\d{3,4}p|bd(?:rip)?|blu-?ray|web(?:-?dl|rip)?)(?:[^\])]*[\])]))/iu.test(label)) ?
       movieTitle(label) : unordered && !exact && metadata.episode === undefined
         ? unnumberedRelease(canonical ?? parsedName, reference) : undefined;
-    const detected = numbered?.title || (metadata.episode !== undefined && titleFromFilename(label)) ||
+    const detected = extra?.title || numbered?.title || (metadata.episode !== undefined && titleFromFilename(label)) ||
       (metadata.episode === undefined && !section && yearTitle(label)) || standalone;
     const explicit = exact && matchedTitle(exact, detected, label);
     const disc = !exact?.film && kokoroDiscEpisode.exec(label);
@@ -228,7 +249,7 @@ export function groupTopicDocuments(posts, reference, { unordered = false, linke
       const number = episodeOnly.exec(parsedName.normalize('NFKC'))?.[1];
       if (number !== undefined) metadata.episode = Number(number);
     }
-    const edition = michi ? 'OVA' : exact?.edition ?? linked?.edition;
+    const edition = michi ? 'OVA' : exact?.edition ?? linked?.edition ?? extra?.type;
     const series = michi ? kokoroConnect : exact?.series ?? linked?.referenceSeries;
     // Every file of one Markdown edition (an "OVA 2" section, a "Movie") is one work, whatever its filename says.
     // Files the Markdown places under one work stay one work whatever their filenames say.
@@ -240,7 +261,9 @@ export function groupTopicDocuments(posts, reference, { unordered = false, linke
     }
     if (!groupKey) { unassigned++; unassignedPosts.push({ id: post.id, filename }); continue; }
     if (!groups.has(groupKey)) groups.set(groupKey, { key: groupKey, title, season: metadata.season, edition,
-      referenceSeries: series, ...((michi || exact?.title) && { referenceTitle: michi ? michiRandom : exact.title }),
+      referenceSeries: series, ...((michi || exact?.title || (!exact && extra)) &&
+        { referenceTitle: michi ? michiRandom : exact?.title ?? extra.title }),
+      ...(extra && { editionTitle: extra.title }),
       ...(michi && { coverTitles: ['Michi Random', 'Kokoro Connect OVA', 'Kokoro Connect Especiais', 'Kokoro Connect Specials'] }),
       ...((exact?.film || forumFilmSeries(title)) && { film: true }), posts: [] });
     const group = groups.get(groupKey);

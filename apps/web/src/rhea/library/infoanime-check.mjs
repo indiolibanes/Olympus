@@ -51,14 +51,16 @@ function complete(candidate, page) {
 
 export function needsInfoAnime(group, chosen, reference) {
   if (!chosen) return 'missing_entry';
+  if (group.edition) return 'edition';
   if (group.releases > 1) return 'releases';
   if (!fansubOf(group, reference)) return 'unknown_fansub';
   if (missingFields(chosen).length) return 'incomplete_entry';
   return undefined;
 }
 
-export async function crossCheck(groups, imported, { search, work, lookupById, sleep = async () => {}, signal,
-  onProgress, spacingMs = 300, reference, needs = needsInfoAnime } = {}) {
+export async function crossCheck(groups, imported, { search, work, lookupById, lookupByTitle, sleep = async () => {}, signal,
+  onProgress, spacingMs = 300, reference, needs = needsInfoAnime,
+  queryFor = group => group.referenceTitle ?? group.title } = {}) {
   const results = new Map();
   const details = new Map();
   const searches = new Map();
@@ -73,9 +75,12 @@ export async function crossCheck(groups, imported, { search, work, lookupById, s
     if (signal?.aborted) break;
     onProgress?.({ index, total: pending.length, group, reason });
     const chosen = imported.get(group.key);
-    const queries = [...new Set([group.referenceTitle, chosen?.titles?.[0], group.referenceSeries ?? group.title]
+    const editionQuery = group.edition && (group.editionTitle ?? queryFor(group));
+    // The two romanizations are used by different catalogs for the same title.
+    const spelling = value => String(value ?? '').replace(/\blove come\b/giu, 'Love Comedy');
+    const queries = [...new Set([editionQuery, spelling(editionQuery), group.referenceTitle, chosen?.titles?.[0], group.referenceSeries ?? group.title]
       .filter(value => typeof value === 'string' && value.length >= 2 && value.length <= 160))];
-    let works = [];
+    const works = new Map();
     let failed = false;
     for (const query of queries) {
       // Releases of one work ask the same question once.
@@ -83,14 +88,19 @@ export async function crossCheck(groups, imported, { search, work, lookupById, s
       const found = searches.get(query);
       if (signal?.aborted) return { results, requests };
       if (found.state !== 'works') { failed = true; continue; }
-      if (found.works.length) { works = found.works; break; }
+      for (const item of found.works) works.set(item.id, item);
+      if (works.size && !group.edition) break;
     }
-    if (!works.length) {
+    if (!works.size) {
       results.set(group.key, { state: failed ? 'unavailable' : 'not_found' });
       continue;
     }
     const pages = [];
-    for (const item of works.slice(0, 3)) {
+    const editionName = value => compact(spelling(value));
+    const expectedTitle = editionName(editionQuery);
+    const candidates = [...works.values()];
+    const exact = expectedTitle ? candidates.filter(item => editionName(item.title) === expectedTitle) : [];
+    for (const item of (exact.length ? exact : candidates).slice(0, 6)) {
       if (!details.has(item.id)) {
         const page = await paced(() => work(item.id)).catch(() => ({ state: 'unavailable' }));
         if (signal?.aborted) return { results, requests };
@@ -99,6 +109,33 @@ export async function crossCheck(groups, imported, { search, work, lookupById, s
       if (details.get(item.id)) pages.push(details.get(item.id));
     }
     const fansub = fansubOf(group, reference);
+    if (group.edition) {
+      const matches = pages.filter(page => (page.malId && page.malId === chosen?.id) || (expectedTitle &&
+        [page.title, ...(page.titles ?? [])].some(title => editionName(title) === expectedTitle)));
+      const corroborated = matches.filter(page => fansub && fansubListed(fansub, page.fansubs));
+      const confirmed = corroborated.length === 1 ? corroborated[0] : matches.length === 1 ? matches[0] : undefined;
+      if (confirmed && (confirmed.malId ? confirmed.malId !== chosen?.id : corroborated.length === 1 && lookupByTitle)) {
+        const entry = await paced(() => confirmed.malId ? lookupById(confirmed.malId) : lookupByTitle(editionQuery))
+          .catch(() => ({ state: 'network' }));
+        if (signal?.aborted) break;
+        const format = formats.find(([pattern]) => pattern.test(confirmed.format ?? confirmed.title))?.[1];
+        const expectedFormat = formats.find(([pattern]) => pattern.test(editionQuery || group.edition))?.[1];
+        const candidates = entry.state !== 'candidates' ? [] : entry.candidates.filter(item => confirmed.malId ?
+          item.id === confirmed.malId : item.format === expectedFormat &&
+            item.titles?.some(title => editionName(title) === expectedTitle));
+        const candidate = candidates.length === 1 ? candidates[0] : undefined;
+        const actualFormat = candidate?.format ?? format;
+        if (candidate && expectedFormat && actualFormat === expectedFormat) {
+          results.set(group.key, { state: chosen ? 'corrected' : 'filled', work: confirmed, fansub, reason,
+            candidate: { ...candidate, format: actualFormat, match: 'infoanime' } });
+          continue;
+        }
+      }
+      results.set(group.key, confirmed?.malId && confirmed.malId === chosen?.id ?
+        { state: corroborated.includes(confirmed) ? 'confirmed' : 'same_entry', work: confirmed, fansub, reason } :
+        { state: matches.length ? 'conflict' : 'not_found' });
+      continue;
+    }
     if (chosen) {
       const same = pages.find(page => page.malId === chosen.id);
       // A release of a work kept in several fansubs whose fansub is listed only on another InfoAnime page with its

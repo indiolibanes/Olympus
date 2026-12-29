@@ -1,5 +1,5 @@
 import { catalogCaptionInput, catalogCaptionResponse, validCoverDetails, validMalCover } from './catalog-caption-contract.mjs';
-import { forumId, forumInput, forumLetter, forumResponse, isForumOperation } from './forum-contract.mjs';
+import { channelId, forumId, forumInput, forumLetter, forumResponse, isForumOperation, repairAttemptId } from './forum-contract.mjs';
 import { isMirrorOperation, mirrorInput, mirrorIssue, mirrorResponse } from './mirror-contract.mjs';
 import { isOrganizationOperation, isRebuildOperation, organizationInput, rebuildPublicationLimit } from './organization-contract.mjs';
 
@@ -87,8 +87,9 @@ export function inputFor(operation, value) {
   }
   if (operation === 'rebuilddestinations') {
     if (['repair', 'repair-backup'].includes(value?.target)) return forumLetter(value.letter) && forumId(value.repairOfTopicId) &&
-      value.repairOfTopicId > 1 && Object.keys(value).length === 3 ?
-      { letter: value.letter, target: value.target, repairOfTopicId: value.repairOfTopicId } : null;
+      value.repairOfTopicId > 1 && Object.keys(value).length === (value.repairAttempt === undefined ? 3 : 4) &&
+      (value.repairAttempt === undefined || repairAttemptId(value.repairAttempt)) ? { letter: value.letter, target: value.target,
+        repairOfTopicId: value.repairOfTopicId, ...(value.repairAttempt !== undefined && { repairAttempt: value.repairAttempt }) } : null;
     return value && forumLetter(value.letter) &&
       ['replacement', 'backup'].includes(value.target) && Object.keys(value).length === 2 ?
       { letter: value.letter, target: value.target } : null;
@@ -323,14 +324,35 @@ export function mtprotoResult(state, extra = {}, operation) {
           (extra.reason !== undefined ? !reasons.includes(extra.reason) || extra.approval !== undefined : !approvalToken(extra.approval)) ||
           !Array.isArray(extra.topics) || extra.topics.length > 24 || extra.topics.some(topic =>
             !['main', 'backup'].includes(topic?.group) || !forumId(topic.id) || topic.id === 1 ||
-            typeof topic.title !== 'string' || !publications(topic.total) || typeof topic.selected !== 'boolean')) {
+            typeof topic.title !== 'string' || !publications(topic.total) || typeof topic.selected !== 'boolean' ||
+            (topic.unread !== undefined && (topic.unread !== true || topic.total !== 0 || extra.reason !== 'history')))) {
         return mtprotoResult('unavailable');
       }
       body.letter = extra.letter;
       if (extra.reason) body.reason = extra.reason;
       if (extra.approval) body.approval = extra.approval;
-      body.topics = extra.topics.map(({ group, id, title, total, selected }) =>
-        ({ group, id, title: title.slice(0, 128), total, selected }));
+      body.topics = extra.topics.map(({ group, id, title, total, selected, unread }) =>
+        ({ group, id, title: title.slice(0, 128), total, selected, ...(unread && { unread: true }) }));
+      if (extra.comparison !== undefined) {
+        const { missingMain, missingBackup, examples, unidentified } = extra.comparison ?? {};
+        const validCount = value => Number.isSafeInteger(value) && value >= 0 && value <= 24 * rebuildPublicationLimit;
+        if (!validCount(missingMain) || !validCount(missingBackup) || typeof unidentified !== 'boolean' ||
+            !Array.isArray(examples) || examples.length > 40 || examples.some(row =>
+              !['main', 'backup'].includes(row?.group) || !channelId(row.channelId) || !forumId(row.postId) ||
+              !forumId(row.topicId) || row.postId <= row.topicId || typeof row.filename !== 'string' ||
+              typeof row.main !== 'boolean' || typeof row.backup !== 'boolean' || (!row.main && !row.backup) ||
+              !body.topics.some(topic => topic.group === row.group && topic.id === row.topicId))) return mtprotoResult('unavailable');
+        body.comparison = { missingMain, missingBackup, unidentified, examples: examples.map(row => ({
+          group: row.group, channelId: row.channelId, topicId: row.topicId, postId: row.postId,
+          filename: row.filename.slice(0, 512), main: row.main, backup: row.backup,
+        })) };
+      }
+      if (extra.coverage !== undefined) {
+        if (!['complete', 'updated'].includes(extra.coverage) || !body.comparison ||
+            body.comparison.missingMain || body.comparison.missingBackup || body.comparison.unidentified ||
+            (extra.reason && !['settled', 'permission'].includes(extra.reason))) return mtprotoResult('unavailable');
+        body.coverage = extra.coverage;
+      }
     } else {
       if (operation !== 'rebuildletterapply') return mtprotoResult('unavailable');
       if (state !== 'rebuild_letter_changed') {
