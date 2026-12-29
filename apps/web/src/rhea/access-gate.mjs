@@ -28,6 +28,22 @@ const tenantRoutes = new Set([
   'mcp-invite', 'mcp-plans', 'mcp-plan-review', 'mcp-plan-execute',
 ]);
 
+// Nothing is started here: the authorization only begins when the person follows the link.
+function confirmPage(url) {
+  const target = (url.pathname + url.search).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  return new Response(`<!doctype html><html lang="pt-BR"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Autorizar o Google Drive · Olympus</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-content:center;gap:1rem;padding:1.5rem;text-align:center;
+font:1rem/1.6 system-ui,sans-serif;background:#3b2763;color:#f4eefe}a{padding:.9rem 1.4rem;border-radius:999px;
+background:#d0b8fb;color:#2a1a45;font-weight:700;text-decoration:none}</style>
+<h1>Google Drive</h1><p>Toque para continuar a autorização no Google.</p><a href="${target}">Continuar</a></html>`, {
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+    },
+  });
+}
+
 export async function guardRhea(context, { origin, productionBranch, accessPlugin }) {
   const { request, env } = context;
   const url = new URL(request.url);
@@ -63,6 +79,12 @@ export async function guardRhea(context, { origin, productionBranch, accessPlugi
   const callback = ['/api/rhea/callback', '/api/rhea/mobile-drive-callback'].includes(url.pathname) && request.method === 'GET';
   if ((request.method !== 'GET' && request.headers.get('Origin') !== origin) ||
       (fetchSite && !['same-origin', 'none'].includes(fetchSite) && !callback)) {
+    // The app opens the Drive authorization straight in the browser, which arrives marked as coming from
+    // elsewhere (often after the Access sign-in). One tap on this page's own link makes it same-origin.
+    if (url.pathname === '/api/rhea/mobile-drive-connect' && request.method === 'GET' &&
+        request.headers.get('Sec-Fetch-Mode') === 'navigate' && request.headers.get('Sec-Fetch-Dest') === 'document') {
+      return confirmPage(url);
+    }
     return fail(403, 'RHEA_REQUEST_ORIGIN', 'Abra a operação a partir da página do Olympus.');
   }
 
