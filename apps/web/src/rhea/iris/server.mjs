@@ -552,6 +552,21 @@ async function wallpaperPosts(ids, account, accountId, signal) {
     ({ id, rating, tag_string, tag_string_general, tag_string_character }));
 }
 
+// Only the work number: Pixiv refuses this server, so the app asks it about the artist from the phone.
+async function pixivSources(checksums, account, accountId, signal) {
+  const headers = account && { ...danbooruAuth(account), 'User-Agent': danbooruAgent(accountId) };
+  const works = {};
+  for (const [index, md5] of checksums.entries()) {
+    if (index) await new Promise(resolve => setTimeout(resolve, 1000));
+    const posts = await providerJson(danbooru + '/posts.json?' +
+      new URLSearchParams({ tags: 'md5:' + md5, limit: '1', only: 'id,md5,pixiv_id' }), signal, undefined, headers || undefined);
+    if (!Array.isArray(posts)) throw new IrisError(502, 'O Danbooru retornou uma lista inválida.');
+    const post = posts.find(entry => entry?.md5 === md5);
+    if (post && validId(post.id) && pixivId.test(String(post.pixiv_id))) works[md5] = { work: String(post.pixiv_id), post: post.id };
+  }
+  return works;
+}
+
 // Metadata only: never return remote image URLs, tokens, or file bytes.
 async function wallpaperPixiv(id, signal) {
   const referer = 'https://www.pixiv.net/artworks/' + id;
@@ -694,6 +709,13 @@ export async function irisRequest(request, {
     if (data?.mode === 'wallpaper-pixiv') {
       if (typeof data.id !== 'string' || !pixivId.test(data.id)) throw new IrisError(400, 'Publicação inválida.');
       return json(await wallpaperPixiv(data.id, request.signal));
+    }
+    if (data?.mode === 'pixiv-sources') {
+      if (!Array.isArray(data.md5) || !data.md5.length || data.md5.length > 5 ||
+          !data.md5.every(value => typeof value === 'string' && /^[0-9a-f]{32}$/.test(value))) {
+        throw new IrisError(400, 'Lista de arquivos inválida.');
+      }
+      return json({ works: await pixivSources(data.md5, danbooruAccount(danbooruRead, sub), danbooruUserId, request.signal) });
     }
     if (data?.mode === 'wallpaper-characters' || data?.mode === 'wallpaper-posts') {
       const reader = danbooruAccount(danbooruRead, sub);
