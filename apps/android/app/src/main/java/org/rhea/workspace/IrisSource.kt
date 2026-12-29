@@ -55,6 +55,8 @@ internal class IrisItem(value: JSONObject) {
 internal class IrisPage(val label: String, val items: List<IrisItem>, val next: Any?, val omitted: Int,
     val canFavorite: Boolean, val follow: Followed?)
 
+internal class PixivOwner(val artist: PixivArtist, val post: Long)
+
 internal class IrisDownload(val name: String, val mime: String, val bytes: ByteArray)
 
 /** The Íris endpoint the web page uses, called with this device's workspace session. */
@@ -105,6 +107,15 @@ internal class IrisSource(private val access: NativeAccess) {
         return result.objects("posts").associate {
             it.optLong("id").toString() to WallPost(it.text("rating"), it.text("tag_string"),
                 it.text("tag_string_general"), it.text("tag_string_character"))
+        }
+    }
+
+    /** The Pixiv artist behind each Danbooru checksum, for the ones Pixiv still serves. */
+    suspend fun pixivOwners(checksums: List<String>): Map<String, PixivOwner> {
+        val owners = access.request(PATH, JSONObject().put("mode", "pixiv-owners")
+            .put("md5", org.json.JSONArray(checksums))).optJSONObject("owners") ?: return emptyMap()
+        return owners.keys().asSequence().associateWith { key ->
+            owners.getJSONObject(key).let { PixivOwner(PixivArtist(it.getString("id"), it.getString("name")), it.optLong("post")) }
         }
     }
 
@@ -305,6 +316,11 @@ internal class IrisDrive(private val drive: NativeDrive) {
         return DriveItem(id, "Ugoira", "application/vnd.google-apps.folder", null, null)
             .also { branches = library() + (branch to it) }
     }
+
+    /** Where a drawing by this Pixiv artist belongs, with the folder made when the artist is new. */
+    suspend fun pixivFolder(artist: PixivArtist, mime: String): String = destination(IrisItem(JSONObject()
+        .put("platform", "pixiv").put("artists", org.json.JSONArray()
+            .put(JSONObject().put("name", artist.name).put("id", artist.id)))), mime)
 
     /** The artist folder an item belongs to, created when the artist is new. */
     private suspend fun destination(item: IrisItem, mime: String): String {
