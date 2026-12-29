@@ -357,7 +357,8 @@ export function mobileDrive(token, fetcher = fetch) {
     throw new DriveError(409, 'A ilustração saiu de uma das coleções de Illusts. Atualize a comparação.');
   }
 
-  async function trashDuplicate(fileId, version, { rootId, parent, keeperId, keeperVersion, keeperParent }) {
+  async function trashDuplicate(fileId, version, { rootId, parent, keeperId, keeperVersion, keeperParent, post }) {
+    if (post !== undefined && !(Number.isSafeInteger(post) && post > 0)) throw new DriveError(400, 'Publicação inválida.');
     [fileId, rootId, parent, keeperId, keeperParent].forEach(value => id(value));
     if (fileId === keeperId) throw new DriveError(400, 'Escolha arquivos diferentes para manter e descartar.');
     const detailFields = { fields: fields + ',description', supportsAllDrives: 'true' };
@@ -374,6 +375,8 @@ export function mobileDrive(token, fetcher = fetch) {
     if (!copy.capabilities?.canTrash) throw new DriveError(403, 'O Drive não permite enviar esta cópia à lixeira.');
     const origins = (await Promise.all([illustrationSources(keeper, rootId), illustrationSources(copy, rootId)])).flat();
     const before = keeper.description ?? '';
+    // The post link lets a later Danbooru download recognize a drawing that is now kept in the Pixiv collection.
+    if (post) origins.push('https://danbooru.donmai.us/posts/' + post);
     const description = appendSourceLinks(before, origins);
     const [latest, latestCopy] = await Promise.all([detail(keeperId), file(fileId)]);
     verify(latest, keeperVersion, keeperParent);

@@ -33,4 +33,19 @@ class DriveCrossTest {
         assertFalse(samePicture(original, original.copyOf().also { it[5] = 0x000000 }))
         assertFalse(samePicture(original, IntArray(100) { 0x909090 }))
     }
+
+    @Test fun aLooseShaftFileIsNotTheSortedCopy() {
+        fun image(folder: String) = CloudImage(DriveItem(folder, "a.jpg", "image/jpeg", "1", 10, "0".repeat(32)),
+            folder, folder)
+        val loose = CrossMatch(image("Danbooru"), image("jourming"), identical = true)
+        assertEquals(CrossAction.KEEP_BOORU, loose.action)
+        assertEquals("jourming", loose.keeper.folderName)
+        assertEquals(CrossAction.MOVE_TO_ARTIST, loose.copy(owner = PixivArtist("7", "Artist")).action)
+        val named = CloudImage(loose.pixiv.item.copy(name = "123_p0.jpg"), "Illusts", "Illusts")
+        assertEquals(CrossAction.KEEP_PIXIV, loose.copy(pixiv = named).action)
+        val sorted = image("Artist (7)")
+        assertEquals(CrossAction.KEEP_PIXIV, CrossMatch(sorted, image("jourming"), identical = true).action)
+        val (matches, _) = planCross(listOf(image("Danbooru"), sorted), listOf(image("jourming")))
+        assertEquals("Artist (7)", matches.single().pixiv.folderName)
+    }
 }

@@ -425,10 +425,38 @@ internal object CloudLibraryWork {
             val pixiv = listOfNotNull(folderNamed(shaft, "Illusts"), folderNamed(shaft, "Ugoira"))
                 .flatMap { collect(it, 2) }
             val booru = collect(folderNamed(listing, "Danbooru")!!, 2)
-            val (identical, candidates) = planCross(pixiv, booru)
+            val (listed, candidates) = planCross(pixiv, booru)
+            val identical = withOwners(drive, listed)
             mutable.update {
                 it.copy(cross = CrossPlan(account, root.id, pixiv.size, booru.size, identical, candidates, false))
             }
+        }
+    }
+
+    /** Asks Pixiv who made each drawing that sits outside an artist folder. Unanswered ones stay without. */
+    private suspend fun withOwners(drive: NativeDrive, matches: List<CrossMatch>): List<CrossMatch> {
+        val wanted = matches.filter { artistId(it.pixiv.folderName) == null }.mapNotNull { it.booru.item.md5 }.distinct()
+        val owners = mutableMapOf<String, PixivOwner>()
+        var done = 0
+        var failures = 0
+        for (batch in wanted.chunked(10)) {
+            if (pause.get() || failures >= 3) break
+            mutable.update { it.copy(progress = "Consultando o Pixiv: $done de ${wanted.size}") }
+            try {
+                owners.putAll(IrisSource(drive.access).pixivOwners(batch))
+                failures = 0
+            } catch (error: IOException) {
+                if (error is NativeApiError && error.status == 401) throw error
+                failures++
+            }
+            done += batch.size
+        }
+        if (failures > 0) mutable.update { it.copy(notice = "O Pixiv não respondeu para tudo; compare de novo para tentar " +
+            "levar o restante à pasta do artista.") }
+        return matches.map { match ->
+            val found = owners[match.booru.item.md5]
+            if (artistId(match.pixiv.folderName) != null || found == null) match
+            else match.copy(owner = found.artist, post = found.post)
         }
     }
 
@@ -464,8 +492,9 @@ internal object CloudLibraryWork {
                 candidate.others.firstOrNull { other -> pictures[other.item.id]?.let { samePicture(it, copy) } == true }
                     ?.let { CrossMatch(it, candidate.booru, identical = false) }
             }
+            val sorted = withOwners(drive, visual)
             mutable.update {
-                it.copy(cross = plan.copy(matches = plan.matches + visual, candidates = emptyList(), looked = true),
+                it.copy(cross = plan.copy(matches = plan.matches + sorted, candidates = emptyList(), looked = true),
                     notice = if (unreadable == 0) "" else
                         counted(unreadable, "imagem não pôde ser olhada.", "imagens não puderam ser olhadas."))
             }
@@ -478,41 +507,60 @@ internal object CloudLibraryWork {
         IntArray(COMPARED_SIDE * COMPARED_SIDE).also { small.getPixels(it, 0, COMPARED_SIDE, 0, 0, COMPARED_SIDE, COMPARED_SIDE) }
     }
 
-    /** The Danbooru copy goes to the Drive trash; the server keeps its source links on the Pixiv file. */
+    /** The repeated copy goes to the Drive trash; the server keeps its source links on the file that stays. */
     fun trashCopies(context: Context, drive: NativeDrive, plan: CrossPlan, chosen: Set<String>) {
         val app = context.applicationContext
         run(app, drive, ShaftStage.MOVING, cross = plan) {
             val rows = plan.matches.filter { it.booru.item.id in chosen }
             val versions = mutableMapOf<String, String>()
-            val trashed = mutableSetOf<String>()
+            val folders = mutableMapOf<String, String>()
+            val handled = mutableSetOf<String>()
+            val shelves = IrisDrive(drive)
             var done = 0
+            var moved = 0
             var refused = ""
             try {
                 for (row in rows) {
                     if (pause.get()) break
-                    val keeper = row.pixiv.item
+                    val keeper = row.keeper.item
                     try {
+                        // The drawing reaches its artist's folder before the other copy leaves.
+                        val owner = row.owner
+                        if (row.action == CrossAction.MOVE_TO_ARTIST && owner != null && keeper.id !in folders) {
+                            val folder = shelves.pixivFolder(owner, keeper.mime)
+                            val answer = drive.access.request("/api/rhea/mobile-drive-move", JSONObject()
+                                .put("account", plan.account).put("folder", row.keeper.folderId).put("fileId", keeper.id)
+                                .put("version", versions[keeper.id] ?: keeper.version).put("destination", folder))
+                            versions[keeper.id] = answer.getString("version")
+                            folders[keeper.id] = folder
+                            moved++
+                        }
                         val answer = drive.access.request("/api/rhea/mobile-drive-trash", JSONObject()
-                            .put("account", plan.account).put("fileId", row.booru.item.id)
-                            .put("version", row.booru.item.version)
-                            .put("duplicate", JSONObject().put("rootId", plan.rootId).put("parent", row.booru.folderId)
+                            .put("account", plan.account).put("fileId", row.leaving.item.id)
+                            .put("version", row.leaving.item.version)
+                            .put("duplicate", JSONObject().put("rootId", plan.rootId).put("parent", row.leaving.folderId)
                                 .put("keeperId", keeper.id).put("keeperVersion", versions[keeper.id] ?: keeper.version)
-                                .put("keeperParent", row.pixiv.folderId)))
-                        // Keeping the source links changes the Pixiv file's revision.
+                                .put("keeperParent", folders[keeper.id] ?: row.keeper.folderId)
+                                .apply { if (row.post > 0) put("post", row.post) }))
+                        // Keeping the source links changes the kept file's revision.
                         answer.optJSONObject("keeper")?.optString("version")?.takeIf { it.isNotBlank() && it != "null" }
                             ?.let { versions[keeper.id] = it }
-                        trashed.add(row.booru.item.id)
+                        handled.add(row.booru.item.id)
                     } catch (error: NativeApiError) {
                         if (error.status == 401 || error.status == 429) throw error
+                        refused = error.message.orEmpty()
+                    } catch (error: IOException) {
                         refused = error.message.orEmpty()
                     }
                     mutable.update { it.copy(progress = "${++done} de ${rows.size} conferidas") }
                 }
             } finally {
                 mutable.update { state ->
-                    state.copy(cross = plan.copy(matches = plan.matches.filterNot { it.booru.item.id in trashed }),
-                        notice = listOf(counted(trashed.size, "cópia do Danbooru foi para a lixeira do Drive.",
-                            "cópias do Danbooru foram para a lixeira do Drive."), refused)
+                    state.copy(cross = plan.copy(matches = plan.matches.filterNot { it.booru.item.id in handled }),
+                        notice = listOf(counted(handled.size, "cópia repetida foi para a lixeira do Drive.",
+                            "cópias repetidas foram para a lixeira do Drive."),
+                            if (moved == 0) "" else counted(moved, "desenho foi para a pasta do artista.",
+                                "desenhos foram para as pastas dos artistas."), refused)
                             .filter { it.isNotBlank() }.joinToString(" "))
                 }
             }

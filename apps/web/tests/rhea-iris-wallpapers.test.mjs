@@ -109,3 +109,28 @@ test('Pixiv metadata endpoint needs no Drive and returns no provider image URLs 
   assert.equal((await run({ mode: 'wallpaper-pixiv', id: 'https://example.invalid/image.png' })).status, 400);
   assert.equal(asked.length, 1);
 });
+
+test('a Danbooru checksum is traced to the Pixiv artist, leaving out works Pixiv no longer serves', async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  const found = 'a'.repeat(32), gone = 'b'.repeat(32);
+  globalThis.fetch = async url => {
+    const address = new URL(url);
+    const tags = address.searchParams.get('tags');
+    if (tags) {
+      const md5 = tags.slice(4);
+      return new Response(JSON.stringify([{ id: md5 === found ? 5 : 6, md5, pixiv_id: md5 === found ? 100 : 200 }]),
+        { headers: { 'Content-Type': 'application/json' } });
+    }
+    const served = address.pathname.endsWith('/100');
+    return new Response(JSON.stringify(served ? { error: false, body: { userId: '7', userName: 'Artist' } } : { error: true }),
+      { headers: { 'Content-Type': 'application/json' } });
+  };
+  const run = body => irisRequest(new Request('https://olympus.test/api/rhea/iris', { method: 'POST',
+    headers: { Origin: 'https://olympus.test', 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  { sub: 'owner', secret: 'x'.repeat(40) });
+  const response = await run({ mode: 'pixiv-owners', md5: [found, gone] });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { owners: { [found]: { id: '7', name: 'Artist', post: 5 } } });
+  assert.equal((await run({ mode: 'pixiv-owners', md5: ['not-a-checksum'] })).status, 400);
+});

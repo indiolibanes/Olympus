@@ -24,7 +24,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Each Danbooru copy beside the Pixiv file that stays, so the person decides what goes to the trash. */
+/** Each repeated drawing side by side, so the person decides what happens before anything changes. */
 class DriveCrossActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val chosen = linkedSetOf<String>()
@@ -69,9 +69,11 @@ class DriveCrossActivity : Activity() {
         setContentView(frame)
         alphaBack(page)
         page.alphaAdd(alphaTitle("Pixiv × Danbooru").apply { setTextSize(28f) }, 10)
-        page.alphaAdd(alphaText("O arquivo do Pixiv fica. A cópia marcada do Danbooru vai para a lixeira do Drive, " +
-            "com os links de origem guardados no que fica. Toque numa miniatura para ampliar; as que só parecem " +
-            "iguais começam desmarcadas.", 14, skin.muted), 6)
+        fun total(action: CrossAction) = plan.matches.count { it.action == action }
+        page.alphaAdd(alphaText("Em cada par, uma cópia fica e a outra vai para a lixeira do Drive. " +
+            "Pixiv já organizado: ${total(CrossAction.KEEP_PIXIV)} · vão para a pasta do artista: " +
+            "${total(CrossAction.MOVE_TO_ARTIST)} · fica a do Danbooru: ${total(CrossAction.KEEP_BOORU)}. " +
+            "As que só parecem iguais começam desmarcadas.", 14, skin.muted), 6)
         list = ListView(this).apply {
             divider = ColorDrawable(0)
             dividerHeight = alphaDp(10)
@@ -99,17 +101,18 @@ class DriveCrossActivity : Activity() {
 
     private fun changed() {
         remove.text = if (chosen.isEmpty()) "Nada marcado"
-            else "Mandar ${counted(chosen.size, "cópia", "cópias")} para a lixeira"
+            else "Organizar ${counted(chosen.size, "par", "pares")}"
         remove.alphaEnabled(chosen.isNotEmpty())
         (list.adapter as BaseAdapter).notifyDataSetChanged()
     }
 
     private fun confirm() {
         if (chosen.isEmpty()) return
-        AlertDialog.Builder(this).setTitle("Mandar ${counted(chosen.size, "cópia", "cópias")} para a lixeira?")
-            .setMessage("Só os arquivos do Danbooru saem. Eles continuam recuperáveis na lixeira do Google Drive.")
+        AlertDialog.Builder(this).setTitle("Organizar ${counted(chosen.size, "par", "pares")}?")
+            .setMessage("Só as cópias marcadas para sair vão para a lixeira do Google Drive, de onde podem ser " +
+                "recuperadas. Onde o Pixiv informou o artista, o desenho vai antes para a pasta dele.")
             .setNegativeButton("Cancelar", null)
-            .setPositiveButton("Mandar") { _, _ ->
+            .setPositiveButton("Organizar") { _, _ ->
                 CloudLibraryWork.trashCopies(this, drive, plan, chosen.toSet())
                 finish()
             }.show()
@@ -177,12 +180,21 @@ class DriveCrossActivity : Activity() {
                 else "${position + 1} · Parece a mesma imagem, arquivos diferentes", 14, weight = true))
             val width = (resources.displayMetrics.widthPixels - alphaDp(32 + 24 + 8)) / 2
             val row = LinearLayout(this@DriveCrossActivity).apply { gravity = Gravity.TOP }
-            row.addView(card("Pixiv · fica", match.pixiv, width), LinearLayout.LayoutParams(width, -2))
-            row.addView(card("Danbooru", match.booru, width),
+            val booruStays = match.action == CrossAction.KEEP_BOORU
+            row.addView(card(when (match.action) {
+                CrossAction.KEEP_PIXIV -> "Pixiv · fica"
+                CrossAction.MOVE_TO_ARTIST -> "Fica · vai para ${match.owner!!.folder()}"
+                CrossAction.KEEP_BOORU -> "Solta · sai"
+            }, match.pixiv, width), LinearLayout.LayoutParams(width, -2))
+            row.addView(card(if (booruStays) "Danbooru · fica" else "Danbooru · sai", match.booru, width),
                 LinearLayout.LayoutParams(width, -2).apply { marginStart = alphaDp(8) })
             panel.alphaAdd(row, 8)
             panel.alphaAdd(CheckBox(this@DriveCrossActivity).apply {
-                text = "Mandar a cópia do Danbooru para a lixeira"
+                text = when (match.action) {
+                    CrossAction.KEEP_PIXIV -> "Mandar a cópia do Danbooru para a lixeira"
+                    CrossAction.MOVE_TO_ARTIST -> "Mover para o artista e remover a do Danbooru"
+                    CrossAction.KEEP_BOORU -> "Manter a do Danbooru e remover a solta"
+                }
                 setTextColor(alphaSkin().text)
                 isChecked = id in chosen
                 setOnClickListener {
