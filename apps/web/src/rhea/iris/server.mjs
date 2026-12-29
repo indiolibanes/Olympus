@@ -580,7 +580,8 @@ async function wallpaperPixiv(id, signal) {
 }
 
 // Reuse the same provider transport and account-bound credentials as Iris discovery.
-export async function illustrationReviewSource(identity, { signal, sub, danbooruRead, danbooruUserId }) {
+// `phone` means the Android app asks Pixiv itself, since Pixiv refuses this server; `answers` carries what it got back.
+export async function illustrationReviewSource(identity, { signal, sub, danbooruRead, danbooruUserId, phone, answers }) {
   const date = value => {
     const time = typeof value === 'string' ? Date.parse(value) : NaN;
     return Number.isFinite(time) ? new Date(time).toISOString().slice(0, 10) : '';
@@ -588,7 +589,10 @@ export async function illustrationReviewSource(identity, { signal, sub, danbooru
   const cleanTags = tags => tags.slice(0, 12).map(tag => metadataLine(tag, 40)).filter(Boolean);
   if (identity.platform === 'pixiv' && pixivId.test(identity.id ?? '')) {
     const referer = 'https://www.pixiv.net/artworks/' + identity.id;
-    const payload = await providerJson('https://www.pixiv.net/ajax/illust/' + identity.id, signal, undefined, { Referer: referer });
+    const answer = phone && Array.isArray(answers) ? answers.slice(0, 4).find(entry => entry?.id === identity.id) : undefined;
+    if (phone && !answer) throw Object.assign(new IrisError(409, 'Falta a consulta ao Pixiv.'), { needsPixiv: identity.id });
+    const payload = phone ? answer
+      : await providerJson('https://www.pixiv.net/ajax/illust/' + identity.id, signal, undefined, { Referer: referer });
     if (payload?.error === true) return null;
     const work = payload?.body;
     if (payload?.error !== false || String(work?.id ?? work?.illustId) !== identity.id ||

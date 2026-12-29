@@ -551,6 +551,7 @@ export async function onRequest({ request, env, data, params }) {
             try {
               return await illustrationReviewSource(identity, {
                 signal: request.signal, sub, danbooruRead: env.RHEA_IRIS_DANBOORU_READ, danbooruUserId: env.RHEA_IRIS_DANBOORU_USER_ID,
+                phone: input.canAskPixiv === true, answers: input.pixiv,
               });
             } catch (error) {
               if (error instanceof IrisError && error.status === 404) return null;

@@ -172,3 +172,18 @@ test('Shaft uses exact content for a loose file and resolves a lost Pixiv page w
   await drive.reviewIllustration({ ...input, mode: 'apply', token: fallback.token }, options);
   assert.ok(writes[1].description.includes(workLink), 'retains Pixiv provenance for the next scan');
 });
+
+test('the phone answers for Pixiv, so the server never asks it', async t => {
+  const hosts = [];
+  t.mock.method(globalThis, 'fetch', async href => { hosts.push(new URL(href).hostname); return Response.json([]); });
+  const identity = { platform: 'pixiv', id: pixiv.id };
+  const context = { sub: 'test-sub', phone: true };
+  await assert.rejects(illustrationReviewSource(identity, context), error => error.needsPixiv === pixiv.id);
+  const answers = [{ id: pixiv.id, error: false, body: {
+    id: pixiv.id, title: pixiv.title, userId: '52', userName: pixiv.artist, pageCount: 1,
+    tags: { tags: [{ tag: '月', translation: { en: 'moon' } }] },
+  } }];
+  assert.deepEqual((await illustrationReviewSource(identity, { ...context, answers })).tags, ['moon']);
+  assert.equal(await illustrationReviewSource(identity, { ...context, answers: [{ id: pixiv.id, error: true }] }), null);
+  assert.deepEqual(hosts, []);
+});

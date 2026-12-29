@@ -412,7 +412,7 @@ export function mobileDrive(token, fetcher = fetch) {
     };
     let meta = reviewed?.meta;
     let note = '';
-    if (!reviewed) {
+    if (!reviewed) try {
       try { meta = await lookup(identity); }
       catch (error) {
         if (!inShaft || !checksum || identity.platform !== 'pixiv' || !unavailable(error)) throw error;
@@ -443,6 +443,9 @@ export function mobileDrive(token, fetcher = fetch) {
           note = pixivFallback;
         }
       }
+    } catch (error) {
+      if (!error?.needsPixiv) throw error;
+      return { ...skip('Falta a consulta ao Pixiv.'), needsPixiv: error.needsPixiv };
     }
     if (!meta) return skip('A publicação não pôde ser confirmada na fonte.');
     const changes = illustrationChanges(original, identity, meta);
