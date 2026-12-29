@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { filenameReference } from '../src/rhea/library/forum-names.mjs';
+import { groupTopicDocuments } from '../src/rhea/library/anime-enrichment.mjs';
+import { intakeLetterBatches, planLetterRebuild } from '../src/rhea/library/letter-rebuild.mjs';
 import { verifyRebuiltTopic } from '../src/rhea/library/topic-verification.mjs';
 
 const reference = filenameReference(`## S
@@ -90,4 +92,25 @@ test('reports a season that starts without a cover, another work\'s cover and a 
 test('counts every file that shares a cut name', () => {
   const cut = id => file(id, 'Alpha_Sample_Story.mkv', '');
   assert.equal(check([cover(1, 'Sample Story'), cut(2), cut(3)]).issues.name.length, 2);
+});
+
+test('uses the work title for a tagged cover and a flattened release', () => {
+  const names = filenameReference('## K\n\n### Kite Harbor\n\n[Yarrow] Kite Harbor - 01 [BD].mkv');
+  const posts = [cover(1, '[Yarrow] Kite Harbor'), file(2, 'Yarrow_Kite_Harbor_01_BD.mkv')];
+  const plan = letter => planLetterRebuild({ letter, currentPosts: posts, intakeWorks: [], reference: names, complete: true });
+  assert.deepEqual(plan('K').groups.map(group => [group.title, group.header?.id, group.posts.map(post => post.id)]),
+    [['Kite Harbor', 1, [2]]]);
+  assert.deepEqual(plan('Y').order, []);
+  assert.deepEqual(plan('Y').excludeIds, [1, 2]);
+});
+
+test('separates a corroborated fansub tag from an explicit series title', () => {
+  const posts = [file(1, '[Yarrow] Kite Harbor - 01.mkv', 'Series: [Yarrow] Kite Harbor'),
+    file(2, '01.mkv', 'Series: [Yellow Harbor]')];
+  const parsed = groupTopicDocuments(posts, undefined, { unordered: true });
+  assert.deepEqual(parsed.groups.map(group => group.title), ['Kite Harbor', '[Yellow Harbor]']);
+  assert.deepEqual(intakeLetterBatches(parsed.groups), [
+    { letter: 'K', series: 1, files: 1 }, { letter: 'Y', series: 1, files: 1 },
+  ]);
+  assert.deepEqual(parsed.conflicts, []);
 });

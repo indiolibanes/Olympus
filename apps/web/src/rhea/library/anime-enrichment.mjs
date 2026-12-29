@@ -84,6 +84,18 @@ function coverHeading(value) {
   return text && text.length <= 120 && /\p{L}/u.test(text) && !/[\r\n]|https?:\/\/|\bfansub\b/iu.test(text) ? text : undefined;
 }
 
+function workHeading(value, reference, filename) {
+  if (!value) return undefined;
+  const heading = stripFansubPrefix(value, reference);
+  const tag = /^\[([^\[\]]+)\][ ._-]*([^\s].*)$/u.exec(heading);
+  if (!tag) return heading;
+  const [, name, title] = tag;
+  const flat = name + ' ' + title;
+  // A title can itself contain brackets. Strip a leading tag only when the reference or release confirms it.
+  const release = filename && releaseFansub(filename, reference);
+  return (release && titleKey(release) === titleKey(name)) || stripFansubPrefix(flat, reference) === title ? title : heading;
+}
+
 function matchedTitle(match, detected, filename) {
   if (match.film) return match.series;
   if (match.edition) {
@@ -136,11 +148,11 @@ export function groupTopicDocuments(posts, reference, { unordered = false, linke
     const caption = seriesCaption.exec(firstLine)?.[1]?.trim();
     const captionMetadata = unordered && caption && firstLine.includes('|') ?
       parseEpisodeLabel(firstLine.split('|').at(-1)) : {};
-    const captionTitle = caption && stripFansubPrefix(caption, reference);
+    const captionTitle = workHeading(caption, reference, post.filename);
     if (post.kind === 'cover' || (post.kind === 'note' && captionTitle)) {
-      const explicit = captionTitle || (post.kind === 'cover' ? coverHeading(post.heading) : undefined);
+      const explicit = captionTitle || (post.kind === 'cover' ? workHeading(coverHeading(post.heading), reference) : undefined);
       const hasSheet = post.kind === 'cover' && /(?:^|\n)Ficha técnica\b/iu.test(post.caption ?? '');
-      const hint = explicit || (post.kind === 'cover' ? coverHeading(hasSheet ? firstLine : post.caption) : undefined);
+      const hint = explicit || (post.kind === 'cover' ? workHeading(coverHeading(hasSheet ? firstLine : post.caption), reference) : undefined);
       if (hint) sections.push({ id: post.id, title: hint, trusted: Boolean(explicit || hasSheet || post.declaredSize),
         ...(unordered && { kind: post.kind, season: captionMetadata.season }) });
       section = !unordered && explicit ? sections.at(-1) : undefined;
