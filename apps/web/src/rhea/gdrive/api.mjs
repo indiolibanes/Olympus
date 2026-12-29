@@ -70,6 +70,10 @@ export function driveClient() {
     copy: (file, name) => write('-copy', { fileId: file.id, version: file.version, ...(name && { name }) }),
     createFolder: (parent, name) => write('-folder', { parent, name }),
     organize: (folder, items) => write('-organize', { folder, items }),
+    illustrationReview: ({ account, root, folder }, { id, version }, token, signal) =>
+      send('-illustration-metadata', { signal, body: {
+        account, root, folder, fileId: id, version, mode: token ? 'apply' : 'preview', ...(token && { token }),
+      } }).then(r => data(r, 'A revisão da Íris não foi concluída.')),
     image: (id, analysis = false, signal, expectedAccount) => blob('-image', { id, ...(analysis && { quality: 'analysis' }) }, signal, expectedAccount),
     reference: ({ provider, id, community }, signal) => blob('-reference', { provider, id, ...(community && { community }) }, signal),
     characters: (q, mode = 'name', signal) => send('-characters', { query: { q, mode }, signal }).then(r => data(r, 'As fontes públicas estão indisponíveis.')),

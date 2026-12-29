@@ -1,6 +1,7 @@
 import { DriveError, driveRequest, folderType, publicFile, requireName, validId } from './drive-files.mjs';
 import { serveRaster } from './image-catalog-drive.mjs';
 import { readBytes } from './iris/limits.mjs';
+import { illustrationChanges, illustrationIdentity, metadataBranches } from './iris/illustration-metadata.mjs';
 import { appendSourceLinks, descriptionSources, filenameSource, illustrationBranch, illustrationDestination, illustrationRootName,
   manifestSources, normalizedFolderName } from './illustration-sources.mjs';
 
@@ -357,6 +358,75 @@ export function mobileDrive(token, fetcher = fetch) {
     throw new DriveError(409, 'A ilustração saiu de uma das coleções de Illusts. Atualize a comparação.');
   }
 
+  async function reviewIllustration(input, { lookup, seal, open, beforeWrite }) {
+    const reviewed = input?.mode === 'apply' ? await open(input.token) : null;
+    if (input?.mode !== 'preview' && !reviewed) throw new DriveError(400, 'Gere uma nova prévia de metadados.');
+    const folder = id(input.folder);
+    const root = id(input.root);
+    const fileId = id(input.fileId);
+    const version = input.version;
+    if (typeof version !== 'string' || !/^[0-9]{1,30}$/.test(version) ||
+        reviewed && (reviewed.root !== root || reviewed.folder !== folder ||
+          reviewed.fileId !== fileId || reviewed.version !== version)) {
+      throw new DriveError(409, 'O arquivo ou a pasta mudou. Gere uma nova prévia.');
+    }
+    const folderMeta = await file(folder);
+    const location = !folderMeta.trashed && folderMeta.mimeType === folderType &&
+      await illustrationFolderPath(file, folderMeta);
+    if (!location || location.trail[0]?.id !== root || !metadataBranches.has(location.branch)) {
+      throw new DriveError(403, 'Abra uma pasta do Pixiv ou do Danbooru no Acervo da Íris.');
+    }
+    const detailFields = { fields: fields + ',description', supportsAllDrives: 'true' };
+    const readOriginal = async () => {
+      const current = await read('/files/' + fileId, detailFields);
+      if (current.id !== fileId || current.trashed || singleParent(current) !== folder || current.version !== version ||
+          !illustrationMedia.test(current.mimeType)) throw new DriveError(409, 'O arquivo mudou. Gere uma nova prévia.');
+      if (!current.capabilities?.canEdit) throw new DriveError(403, 'O Drive não permite atualizar os metadados deste arquivo.');
+      return current;
+    };
+    const original = await readOriginal();
+    const row = { id: fileId, name: original.name, version };
+    const skip = reason => ({ ...row, state: 'skipped', reason });
+    let identity = reviewed?.identity ?? illustrationIdentity(original, location.branch, folderMeta.name);
+    if (!reviewed && identity.reason && !identity.ambiguous) {
+      const links = await illustrationSources(original, root);
+      identity = illustrationIdentity(original, location.branch, folderMeta.name, links);
+    }
+    if (identity.reason) return skip(identity.reason);
+    const meta = reviewed?.meta ?? await lookup(identity);
+    if (!meta) return skip('A publicação não pôde ser confirmada na fonte.');
+    const changes = illustrationChanges(original, identity, meta);
+    if (!changes) return skip('A descrição atual precisa de revisão manual no Drive.');
+    const canRename = original.capabilities?.canRename === true;
+    const checkName = async name => (await matches(folder, name)).some(item => item.id !== fileId);
+    let name = changes.name;
+    let reason = '';
+    if (name !== original.name && (!canRename || !reviewed && await checkName(name))) {
+      reason = canRename ? 'Já existe um arquivo com o nome sugerido nesta pasta.' : 'O Drive não permite renomear este arquivo.';
+      name = original.name;
+    }
+    if (!reviewed) {
+      const summary = { ...row, newName: name, details: changes.details, reason };
+      if (name === original.name && changes.description === (original.description ?? '')) {
+        return { ...summary, state: reason ? 'skipped' : 'current' };
+      }
+      return { ...summary, state: 'ready', token: await seal({ root, folder, fileId, version, identity, meta, name }) };
+    }
+    if (reviewed.name === original.name) name = original.name;
+    if (name !== reviewed.name || name !== original.name && await checkName(name)) {
+      throw new DriveError(409, 'A disponibilidade do nome mudou. Gere uma nova prévia.');
+    }
+    await beforeWrite();
+    await readOriginal();
+    const patch = { description: changes.description, ...(name !== original.name && { name: requireName(name) }) };
+    const updated = await read('/files/' + fileId, detailFields, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
+    });
+    if (updated.id !== fileId || singleParent(updated) !== folder || updated.name !== name ||
+        updated.description !== changes.description) throw new DriveError(502, 'O Drive não confirmou a atualização.');
+    return { state: 'updated', file: result(updated) };
+  }
+
   async function trashDuplicate(fileId, version, { rootId, parent, keeperId, keeperVersion, keeperParent, post }) {
     if (post !== undefined && !(Number.isSafeInteger(post) && post > 0)) throw new DriveError(400, 'Publicação inválida.');
     [fileId, rootId, parent, keeperId, keeperParent].forEach(value => id(value));
@@ -525,7 +595,7 @@ export function mobileDrive(token, fetcher = fetch) {
     throw new DriveError(415, 'Prévia indisponível para esta imagem.');
   }
 
-  return { pixivKeeper, children, organize, rename, move, trash, createFolder, copy, star, info, preview, authorize, reserveId, matches, sharedDrives: true,
+  return { pixivKeeper, children, organize, reviewIllustration, rename, move, trash, createFolder, copy, star, info, preview, authorize, reserveId, matches, sharedDrives: true,
     call: (url, options) => driveRequest(url, token, options, fetcher),
     media: idValue => driveRequest(api + '/files/' + id(idValue) + '?alt=media&supportsAllDrives=true', token, {}, fetcher),
   };

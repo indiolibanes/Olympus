@@ -2,6 +2,8 @@ import { intentLifetime } from '../../../src/rhea/mcp/admission.mjs';
 import { storage } from '../../../src/rhea/mcp/storage.mjs';
 import { driveLinks, fullDriveScope } from '../../../src/rhea/mcp/drive-link.mjs';
 import { irisUploadDrive, mobileDrive } from '../../../src/rhea/mobile-drive.mjs';
+import { illustrationReviewSource, illustrationReviewTokens } from '../../../src/rhea/iris/server.mjs';
+import { IrisError } from '../../../src/rhea/iris/public-network.mjs';
 import { irisDriveMappings } from '../../../src/rhea/iris/drive-targets.mjs';
 import { lookupAuthors } from '../../../src/rhea/pixiv-lookup.mjs';
 import { PixivPause } from '../../../src/rhea/pixiv.mjs';
@@ -416,6 +418,7 @@ async function download(url, service) {
 const methods = { 'mobile-drive': 'GET', 'mobile-drive-connect': 'GET', 'mobile-drive-callback': 'GET',
   'mobile-drive-rename': 'POST', 'mobile-drive-move': 'POST', 'mobile-drive-organize': 'POST', 'mobile-drive-disconnect': 'POST', 'mobile-drive-download': 'GET',
   'mobile-drive-trash': 'POST', 'mobile-drive-folder': 'POST', 'mobile-drive-copy': 'POST', 'mobile-drive-star': 'POST',
+  'mobile-drive-illustration-metadata': 'POST',
   'mobile-drive-info': 'GET', 'mobile-drive-image': 'GET', 'mobile-drive-pixiv': 'GET', 'mobile-drive-characters': 'GET', 'mobile-drive-reference': 'GET',
   'mobile-drive-iris-targets': 'POST', 'mobile-drive-iris-target': 'POST', 'mobile-drive-iris-reserve': 'POST', 'mobile-drive-iris-start': 'POST', 'mobile-drive-iris-chunk': 'PUT',
   'mobile-drive-reserve': 'POST', 'mobile-drive-start': 'POST', 'mobile-drive-chunk': 'PUT', status: 'GET', connect: 'GET', callback: 'GET', disconnect: 'POST',
@@ -536,6 +539,30 @@ export async function onRequest({ request, env, data, params }) {
         const input = await bodyJson(request);
         if (input?.account !== session.account) throw new RheaError(409, 'A conta mudou desde a prévia.');
         return json({ changes: await service.organize(input) });
+      }
+      if (action === 'mobile-drive-illustration-metadata') {
+        if (request.headers.get('Origin') !== url.origin) throw new RheaError(403, 'Abra a Íris no Olympus.');
+        const input = await bodyJson(request);
+        if (input?.account !== session.account) throw new RheaError(409, 'A conta mudou desde a prévia.', 'drive_account_changed');
+        const tokens = await illustrationReviewTokens(env.RHEA_COOKIE_KEY, JSON.stringify([subject, session.account]));
+        return json(await service.reviewIllustration(input, {
+          ...tokens,
+          async lookup(identity) {
+            try {
+              return await illustrationReviewSource(identity, {
+                signal: request.signal, sub, danbooruRead: env.RHEA_IRIS_DANBOORU_READ, danbooruUserId: env.RHEA_IRIS_DANBOORU_USER_ID,
+              });
+            } catch (error) {
+              if (error instanceof IrisError && error.status === 404) return null;
+              throw error;
+            }
+          },
+          async beforeWrite() {
+            if (!(await full.links.session(sub, session.account, session.linkId)).session) {
+              throw new RheaError(409, 'A conta mudou desde a prévia.', 'drive_account_changed');
+            }
+          },
+        }));
       }
       const writes = { 'mobile-drive-trash': 'trash', 'mobile-drive-folder': 'createFolder', 'mobile-drive-copy': 'copy', 'mobile-drive-star': 'star' };
       if (Object.hasOwn(writes, action)) {
@@ -709,7 +736,7 @@ export async function onRequest({ request, env, data, params }) {
     return json({ file: await service.change(action, input.id, input) });
   } catch (error) {
     if (action === 'callback' || action === 'mobile-drive-callback') return oauthFailure('oauth_exchange', true, action !== 'callback');
-    if (error instanceof RheaError || error instanceof DriveError || error instanceof AssetDeliveryError) return json({ error: error.message, code: error.code }, error.status);
+    if (error instanceof RheaError || error instanceof DriveError || error instanceof AssetDeliveryError || error instanceof IrisError) return json({ error: error.message, code: error.code }, error.status);
     return json({ error: 'A operação não foi concluída. Tente novamente.' }, 502);
   }
 }
