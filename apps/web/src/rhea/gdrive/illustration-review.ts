@@ -1,8 +1,8 @@
+import { createElement as h, Fragment } from 'react';
 import { flushSync } from 'react-dom';
 import type { mountReact } from '../foundation/mount';
 import type { createDialogs } from './dialogs';
 import type { Entry } from './listing';
-import { isDriveAccountConflict } from './writes';
 
 interface Scope {
   account: string;
@@ -40,37 +40,34 @@ interface Options {
   apply(scope: Scope, row: Review): Promise<{ state: string; file?: Entry }>;
   status(message: string): void;
   failure(error: unknown): void;
+  accountChanged(error: unknown): boolean;
   reload(): Promise<void>;
 }
 
 function ReviewList({ rows, selected, notice }: { rows: Review[]; selected: Set<string>; notice: string }) {
   const current = rows.filter(row => row.state === 'current').length;
   const skipped = rows.filter(row => row.state === 'skipped').length;
-  return <>
-    <p className="meta">{selected.size} para atualizar · {current} em dia · {skipped} sem proposta</p>
-    {notice && <p className="meta">{notice}</p>}
-    <ul className="gd-plan">
-      {rows.filter(row => row.state !== 'current').map(row => <li key={row.id}>
-        {row.state === 'ready' ? <label>
-          <input type="checkbox" defaultChecked onChange={event => {
-            if (event.currentTarget.checked) selected.add(row.id);
-            else selected.delete(row.id);
-          }} /> {row.name}
-          {row.newName !== row.name && <strong> → {row.newName}</strong>}
-        </label> : <strong>{row.name}</strong>}
-        {row.details && <div className="meta">
-          {[row.details.title, row.details.artist, row.details.published, row.details.rating].filter(Boolean).join(' · ')}
-          {' '}<a href={row.details.source} target="_blank" rel="noopener noreferrer">Abrir fonte</a>
-          {row.details.tags && <p>{row.details.tags}</p>}
-        </div>}
-        {row.reason && <div className="meta">{row.reason}</div>}
-      </li>)}
-    </ul>
-  </>;
+  return h(Fragment, null,
+    h('p', { className: 'meta' }, selected.size + ' para atualizar · ' + current + ' em dia · ' + skipped + ' sem proposta'),
+    notice && h('p', { className: 'meta' }, notice),
+    h('ul', { className: 'gd-plan' }, rows.filter(row => row.state !== 'current').map(row => h('li', { key: row.id },
+      row.state === 'ready' ? h('label', null,
+        h('input', { type: 'checkbox', defaultChecked: true, onChange(event: { currentTarget: HTMLInputElement }) {
+          if (event.currentTarget.checked) selected.add(row.id);
+          else selected.delete(row.id);
+        } }), ' ', row.name, row.newName !== row.name && h('strong', null, ' → ' + row.newName))
+        : h('strong', null, row.name),
+      row.details && h('div', { className: 'meta' },
+        [row.details.title, row.details.artist, row.details.published, row.details.rating].filter(Boolean).join(' · '), ' ',
+        h('a', { href: row.details.source, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir fonte'),
+        row.details.tags && h('p', null, row.details.tags)),
+      row.reason && h('div', { className: 'meta' }, row.reason)))));
+
 }
 
 const isMedia = (file: Entry): file is Candidate => Boolean(file.version && /^(image|video)\//i.test(file.mimeType ?? ''));
 const message = (error: unknown) => error instanceof Error ? error.message : 'Não foi possível concluir a revisão.';
+const updatedText = (count: number) => count + (count === 1 ? ' arquivo atualizado.' : ' arquivos atualizados.');
 const statusOf = (error: unknown) => error instanceof Error && 'status' in error ? error.status : null;
 
 async function spaceReads(started: number, signal: AbortSignal) {
@@ -137,7 +134,7 @@ export function createIllustrationReview(options: Options) {
         try { rows.push(await options.preview(scope, file, signal)); }
         catch (error) {
           ensureCurrent();
-          if (statusOf(error) === 401 || isDriveAccountConflict(error)) throw error;
+          if (statusOf(error) === 401 || options.accountChanged(error)) throw error;
           if (statusOf(error) === 429) {
             notice = message(error) + ' Consulta parcial · ' + rows.length + ' de ' + files.length + '.';
             break;
@@ -155,7 +152,7 @@ export function createIllustrationReview(options: Options) {
       running(false);
       let answer;
       try {
-        flushSync(() => view.render(<ReviewList rows={rows} selected={selected} notice={notice} />));
+        flushSync(() => view.render(h(ReviewList, { rows, selected, notice })));
         answer = await options.ask({
           title: 'Revisar nomes e metadados',
           note: 'Confira o nome proposto e os metadados que serão gravados na descrição do Drive.',
@@ -178,16 +175,16 @@ export function createIllustrationReview(options: Options) {
           if (receipt.state !== 'updated' || receipt.file?.id !== row.id) throw new Error('O Drive não confirmou este arquivo.');
           updated++;
         } catch (error) {
-          if (statusOf(error) === 401 || isDriveAccountConflict(error) || statusOf(error) === 429) throw error;
+          if (statusOf(error) === 401 || options.accountChanged(error) || statusOf(error) === 429) throw error;
           failures.push(row.name + ' — ' + message(error));
         }
       }
-      show((signal.aborted ? 'Atualização interrompida. ' : '') + updated + ' arquivos atualizados.'
+      show((signal.aborted ? 'Atualização interrompida. ' : '') + updatedText(updated)
         + (failures.length ? ' ' + failures.length + ' com erro. ' + failures[0] : ''));
     } catch (error) {
-      if (signal.aborted) show('Revisão cancelada · ' + updated + ' arquivos atualizados.');
+      if (signal.aborted) show('Revisão cancelada · ' + updatedText(updated));
       else if (isCurrent()) {
-        show((updated ? updated + ' arquivos atualizados. ' : '') + message(error));
+        show((updated ? updatedText(updated) + ' ' : '') + message(error));
         options.failure(error);
       }
     } finally {

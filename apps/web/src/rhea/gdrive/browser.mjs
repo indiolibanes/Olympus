@@ -24,7 +24,7 @@ import { createRecognizer, pixivFacts, ratingLabels } from './recognize.mjs';
 import { applyPlan, planArtists } from './organize.mjs';
 import { createArtistOrganizer } from './artist-organizer.ts';
 import { createDuplicateReview } from './duplicate-review.ts';
-import { createIllustrationReview } from './illustration-review.tsx';
+import { createIllustrationReview } from './illustration-review.ts';
 import { createDriveWrites, isDriveAccountConflict } from './writes.ts';
 import { createDriveConnection } from './connection.ts';
 import { createDriveNavigation } from './navigation.ts';
@@ -449,7 +449,7 @@ const illustrationReview = collectionMode ? createIllustrationReview({
   },
   preview: (scope, file, signal) => client.illustrationReview(scope, file, null, signal),
   apply: (scope, row) => client.illustrationReview(scope, row, row.token),
-  status: recogStatus, failure, reload: load,
+  status: recogStatus, failure, accountChanged: isDriveAccountConflict, reload: load,
 }) : null;
 
 function duplicateScope() {

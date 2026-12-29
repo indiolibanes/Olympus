@@ -238,6 +238,59 @@ def explorer(scenario, drive):
                   'Carregando…', 'Não foi possível alcançar o Olympus. Confira a conexão.')
 
 
+
+class MetadataDrive(MobileDrive):
+    def __init__(self, case):
+        super().__init__(case)
+        self.previewed = []
+        self.applied = []
+
+    def __call__(self, action, route, request):
+        if action != 'mobile-drive-illustration-metadata':
+            return super().__call__(action, route, request)
+        data = request.post_data_json
+        assert (data['account'], data['root'], data['folder'], data['version']) == ('cloud-account', 'library', 'art', '10')
+        file_id = data['fileId']
+        if data['mode'] == 'apply':
+            assert data['token'] == file_id + '-review'
+            self.applied.append(file_id)
+            route.fulfill(json=dict(state='updated', file=dict(id=file_id)))
+        else:
+            self.previewed.append(file_id)
+            pixiv = file_id == 'work-pixiv'
+            source = 'https://www.pixiv.net/artworks/1234' if pixiv else 'https://danbooru.donmai.us/posts/246'
+            route.fulfill(json=dict(id=file_id, version='10', state='ready', token=file_id + '-review',
+                                    name='1234_p1.png' if pixiv else 'Danbooru 246.png',
+                                    newName='Lua 1234_p1.png' if pixiv else 'Céu [246].png',
+                                    details=dict(source=source, title='Lua' if pixiv else 'Céu', artist='Artista fictício')))
+        return True
+
+    def listing(self, route, body):
+        if body['folder']['id'] != 'art':
+            return super().listing(route, body)
+        route.fulfill(json={**body, 'files': self.result(body)})
+        return True
+
+    def result(self, body):
+        return [dict(id='work-pixiv', name='1234_p1.png', image=True, mimeType='image/png', parent='art', version='10'),
+                dict(id='work-danbooru', name='Danbooru 246.png', image=True, mimeType='image/png', parent='art', version='10')]
+
+
+def metadata_review(scenario, api):
+    page = scenario.page
+    trigger = page.get_by_role('button', name='Revisar nomes e metadados')
+    expect(trigger).to_be_disabled()
+    open_collection(page)
+    trigger.click()
+    dialog = page.get_by_role('dialog')
+    expect(dialog).to_contain_text('Lua 1234_p1.png')
+    expect(dialog).to_contain_text('Céu [246].png')
+    assert api.previewed == ['work-pixiv', 'work-danbooru'] and not api.applied
+    dialog.get_by_role('checkbox', name='Danbooru 246.png → Céu [246].png').uncheck()
+    dialog.get_by_role('button', name='Aplicar aos selecionados').click()
+    visible_text(page.locator('#gd-recog-status'), '1 arquivo atualizado.')
+    assert api.applied == ['work-pixiv']
+
 def run(harness, routes, check, cases, api=Drive):
     for viewport in VIEWPORTS:
         for path in routes:
@@ -257,4 +310,5 @@ if __name__ == '__main__':
         run(harness, WORKSPACE, workspace, ('disconnected', 'loading', 'error', 'offline', 'renewal', 'keyboard'))
         run(harness, ('/olympus/gdrive', '/olympus/iris/acervo'), explorer,
             ('setup', 'disconnected', 'loading', 'error', 'offline', 'keyboard'), MobileDrive)
+        run(harness, ('/olympus/iris/acervo',), metadata_review, ('metadata',), MetadataDrive)
     print('ui-states-smoke passed at 390 and 1200 px')
