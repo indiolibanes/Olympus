@@ -80,38 +80,47 @@ export async function reviewLetterTopics({ invoke, privateChat, peerFor, config,
       const peer = peerFor(chat);
       let observed = 0;
       let expected;
+      let incomplete = false;
       const read = forumReader({ ...config, forum: scope }, {
         async topics(offset, limit) {
           const result = await invoke(new Api.messages.GetForumTopics({ peer, offsetDate: offset.date,
             offsetId: offset.id, offsetTopic: offset.topic, limit }));
-          if (!Number.isInteger(result.count) || !Array.isArray(result.topics) ||
-              (expected !== undefined && result.count !== expected)) throw new MirrorPreflightError('source', 'history_unverified');
-          expected = result.count;
-          observed += result.topics.length;
-          if (observed > expected || (!result.topics.length && observed !== expected)) {
-            throw new MirrorPreflightError('source', 'history_unverified');
+          if (!Number.isInteger(result.count) || (expected !== undefined && result.count !== expected)) incomplete = true;
+          expected ??= result.count;
+          if (Array.isArray(result.topics)) {
+            observed += result.topics.length;
+            if (observed > expected || (!result.topics.length && observed !== expected)) incomplete = true;
           }
           return result;
         },
       });
       const listed = new Set();
-      const rows = [];
+      const rows = new Map();
       let cursor = null;
       for (let page = 0; page < maxTopicPages; page++) {
         const result = await read('forumtopics', { cursor });
-        if (result.state !== 'forum_topics') return blocked('history');
+        if (result.state !== 'forum_topics') { incomplete = true; break; }
         for (const topic of result.forum.topics) {
-          if (listed.has(topic.id)) return blocked('history');
+          if (listed.has(topic.id)) { incomplete = true; continue; }
           listed.add(topic.id);
-          if (belongsToLetter(letter, topic)) rows.push(topic);
+          if (belongsToLetter(letter, topic)) rows.set(topic.id, topic);
         }
         cursor = result.forum.next;
         if (cursor === null) break;
       }
-      if (cursor !== null || rows.length > maxLetterTopics || rows.some(topic => topic.hidden)) return blocked('history');
+      if (cursor !== null || observed !== expected) incomplete = true;
+      const selectedId = index === 0 ? record?.selection.replacementTopicId : record?.selection.backupTopicId;
+      if (selectedId && !rows.has(selectedId)) {
+        incomplete = true;
+        const selected = await invoke(new Api.messages.GetForumTopicsByID({ peer, topics: [selectedId] }));
+        const topic = selected?.topics?.find(item => item.className === 'ForumTopic' && item.id === selectedId);
+        if (topic && belongsToLetter(letter, topic)) rows.set(topic.id, topic);
+      }
+      if (rows.size > maxLetterTopics) return blocked('history');
       const group = index === 0 ? 'main' : 'backup';
       const topics = [];
-      for (const topic of rows.sort((a, b) => a.id - b.id)) {
+      for (const topic of [...rows.values()].sort((a, b) => a.id - b.id)) {
+        if (topic.hidden) { topics.push({ topic, posts: [], unread: true }); continue; }
         try {
           const posts = (await topicPublications(invoke, peer, topic.id)).sort((a, b) => a.id - b.id);
           if (posts.some(post => post.peerId?.channelId?.toString() !== scope.channelId ||
@@ -123,7 +132,7 @@ export async function reviewLetterTopics({ invoke, privateChat, peerFor, config,
           topics.push({ topic, posts: [], unread: true });
         }
       }
-      sides.push({ group, chat, peer, topics, channelId: scope.channelId });
+      sides.push({ group, chat, peer, topics, incomplete, channelId: scope.channelId });
     }
   } catch (error) {
     if (error instanceof MirrorPreflightError) return blocked('history');
@@ -147,7 +156,7 @@ export async function reviewLetterTopics({ invoke, privateChat, peerFor, config,
   const comparison = baselineMain && baselineBackup && !baselineMain.unread && !baselineBackup.unread ?
     compareFiles(sides, { main: baselineMain, backup: baselineBackup }) : undefined;
   const report = { letter, topics, ...(comparison && { comparison }) };
-  if (topics.some(topic => topic.unread)) return { ...report, reason: 'history' };
+  if (sides.some(side => side.incomplete) || topics.some(topic => topic.unread)) return { ...report, reason: 'history' };
   if ((!local || !copy) && topics.some(topic => repairTopicSuffix.test(topic.title))) return { ...report, reason: 'draft' };
   if (!local || !copy || !Number.isInteger(record.total) || record.total < 1) return { ...report, reason: 'receipt' };
   if (!matchesReceipt(local.posts, record.localCopies, record.total) ||

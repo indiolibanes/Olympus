@@ -95,6 +95,21 @@ test('shows the original post of an OVA found only in a previous backup topic', 
   assert.deepEqual(mutations, []);
 });
 
+test('shows the verified topic histories without opening cleanup when a forum count is inconsistent', async () => {
+  const { params, mutations } = fixture();
+  const invoke = params.invoke;
+  params.invoke = async request => {
+    const result = await invoke(request);
+    return request.className === 'messages.GetForumTopics' ? { ...result, count: result.count - 1 } : result;
+  };
+  const review = await reviewLetterTopics(params);
+  assert.equal(review.reason, 'history');
+  assert.deepEqual(review.topics.map(row => row.id), [10, 20, 40, 50]);
+  assert.equal(review.comparison.missingMain, 0);
+  assert.equal(review.apply, undefined);
+  assert.deepEqual(mutations, []);
+});
+
 test('withholds cleanup for missing or unique files and detects pre-approval edits', async () => {
   const { params, forums, mutations } = fixture();
   const original = await reviewLetterTopics(params);
