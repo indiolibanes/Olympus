@@ -122,7 +122,7 @@ const order = (a, b) => (a.fansub ?? '').localeCompare(b.fansub ?? '') || (a.sea
 
 // Groups whose names arrive without brackets when Telegram or a browser drops them.
 const groups = ['Eternal Animes', 'EA', 'EmmidSubs', 'Akogare Fansub', 'Kyoshiro&Nippon', 'Kyoshiro', 'Yami',
-  'FsnGuildSubvision', 'Dollars Fansub', 'Moshi Moshi'];
+  'FsnGuildSubvision', 'Dollars Fansub', 'Moshi Moshi', 'New Wave'];
 const signatures = new Map([['ea', 'Eternal Animes'], ['kyoshiro&nippon', 'Kyoshiro & Nippon'],
   ['kiyoterufansub', 'Kiyoteru Fansub']]);
 const fansubName = name => signatures.get(name.toLowerCase()) ?? name;
