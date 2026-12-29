@@ -1,5 +1,4 @@
 import { releaseFansub } from './forum-names.mjs';
-import { metadataQuery } from './metadata-import.mjs';
 
 // Second opinion from InfoAnime, after MyAnimeList, only where it is needed (see needsInfoAnime):
 // - confirmed: InfoAnime links the same MyAnimeList entry and lists the release's fansub for the work;
@@ -60,7 +59,8 @@ export function needsInfoAnime(group, chosen, reference) {
 }
 
 export async function crossCheck(groups, imported, { search, work, lookupById, lookupByTitle, sleep = async () => {}, signal,
-  onProgress, spacingMs = 300, reference, needs = needsInfoAnime } = {}) {
+  onProgress, spacingMs = 300, reference, needs = needsInfoAnime,
+  queryFor = group => group.referenceTitle ?? group.title } = {}) {
   const results = new Map();
   const details = new Map();
   const searches = new Map();
@@ -75,7 +75,7 @@ export async function crossCheck(groups, imported, { search, work, lookupById, l
     if (signal?.aborted) break;
     onProgress?.({ index, total: pending.length, group, reason });
     const chosen = imported.get(group.key);
-    const editionQuery = group.edition && (group.editionTitle ?? metadataQuery(group));
+    const editionQuery = group.edition && (group.editionTitle ?? queryFor(group));
     // The two romanizations are used by different catalogs for the same title.
     const spelling = value => String(value ?? '').replace(/\blove come\b/giu, 'Love Comedy');
     const queries = [...new Set([editionQuery, spelling(editionQuery), group.referenceTitle, chosen?.titles?.[0], group.referenceSeries ?? group.title]

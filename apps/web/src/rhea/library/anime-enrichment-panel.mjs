@@ -19,7 +19,7 @@ import { catalogMetadataLink } from './catalog-import.mjs';
 import { validMalCover } from './catalog-caption-contract.mjs';
 import { orderNamedRuns, publicationPlan } from './rebuild-publications.mjs';
 import { importRelations, relatedWorks } from './metadata-relations.mjs';
-import { importMetadata } from './metadata-import.mjs';
+import { importMetadata, metadataQuery } from './metadata-import.mjs';
 import { crossCheck } from './infoanime-check.mjs';
 import { episodeCoverage, episodeCoverageLines } from './episode-coverage.mjs';
 import { appendEpisodeAudit } from './episode-audit-view.mjs';
@@ -2279,6 +2279,7 @@ async function importLetterMetadata(plan) {
     work: id => api('work', { id: String(id) }),
     lookupById: malId => lookupAnime(root.dataset.animeMetadataEndpoint, { malId }, controller.signal, 'mal'),
     lookupByTitle: title => lookupAnime(root.dataset.animeMetadataEndpoint, title, controller.signal, 'mal'),
+    queryFor: metadataQuery,
     reference: source.reference,
     onProgress: ({ index, total }) => {
       sheetStep(run, index + 1, total);
