@@ -18,6 +18,31 @@ export async function* illustrationPages(client, query, scan) {
   } while (page);
 }
 
+// Shaft itself has two canonical branches and may still contain loose files from older imports.
+export async function metadataReviewFiles(client, folder, { signal, children, onFolder }) {
+  const scan = { signal, pages: 0 };
+  const pending = [folder];
+  const visited = new Set();
+  const media = new Map();
+  for (const current of pending) {
+    signal.throwIfAborted();
+    if (visited.has(current.id)) continue;
+    visited.add(current.id);
+    onFolder(current.path);
+    for await (const page of illustrationPages(client, { folder: current.id }, scan)) {
+      for (const file of page) {
+        if (file.parent !== current.id) continue;
+        if (file.mimeType === folderType && (current !== folder || !children || children.has(file.id))) {
+          pending.push({ ...file, path: current.path + '/' + file.name });
+        } else if (/^(image|video)\//i.test(file.mimeType ?? '')) {
+          media.set(file.id, { ...file, path: current.path });
+        }
+      }
+    }
+  }
+  return [...media.values()];
+}
+
 export async function findIllustrationLibrary(client, signal, scan = { signal, pages: 0 }) {
   const candidates = new Map();
   for await (const files of illustrationPages(client, { search: illustrationRootName, kind: 'folder' }, scan)) {

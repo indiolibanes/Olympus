@@ -1,8 +1,9 @@
 import { DriveError, driveRequest, folderType, publicFile, requireName, validId } from './drive-files.mjs';
 import { serveRaster } from './image-catalog-drive.mjs';
 import { readBytes } from './iris/limits.mjs';
-import { illustrationChanges, illustrationIdentity, metadataBranches } from './iris/illustration-metadata.mjs';
-import { appendSourceLinks, descriptionSources, filenameSource, illustrationBranch, illustrationDestination, illustrationRootName,
+import { artistId } from './pixiv.mjs';
+import { illustrationChanges, illustrationIdentity } from './iris/illustration-metadata.mjs';
+import { appendSourceLinks, descriptionSources, filenameSource, illustrationBranch, illustrationDestination, illustrationMetadataBranch, illustrationRootName,
   manifestSources, normalizedFolderName } from './illustration-sources.mjs';
 
 const api = 'https://www.googleapis.com/drive/v3';
@@ -317,7 +318,7 @@ export function mobileDrive(token, fetcher = fetch) {
     return true;
   }
 
-  async function illustrationSources(imageFile, rootId) {
+  async function illustrationSources(imageFile, rootId, { classify = illustrationBranch, inferName = true } = {}) {
     const trail = [];
     const seen = new Set([imageFile.id]);
     let node = imageFile;
@@ -327,10 +328,10 @@ export function mobileDrive(token, fetcher = fetch) {
       if (parent.trashed || parent.mimeType !== folderType || seen.has(parent.id)) break;
       if (parent.id === rootId) {
         const ancestry = [parent.name, ...trail.slice().reverse().map(entry => entry.folder.name)];
-        const collection = illustrationBranch(ancestry)?.split('/')[0];
+        const collection = classify(ancestry)?.split('/')[0];
         if (collection) {
           const links = descriptionSources(imageFile.description);
-          const inferred = filenameSource(imageFile.name, collection, trail[0].folder.name);
+          const inferred = inferName && filenameSource(imageFile.name, collection, trail[0].folder.name);
           if (inferred) links.push(inferred);
           let manifestsRead = 0;
           for (const { folder, path } of trail) {
@@ -372,8 +373,8 @@ export function mobileDrive(token, fetcher = fetch) {
     }
     const folderMeta = await file(folder);
     const location = !folderMeta.trashed && folderMeta.mimeType === folderType &&
-      await illustrationFolderPath(file, folderMeta);
-    if (!location || location.trail[0]?.id !== root || !metadataBranches.has(location.branch)) {
+      await illustrationFolderPath(file, folderMeta, illustrationMetadataBranch, root);
+    if (!location || location.trail[0]?.id !== root) {
       throw new DriveError(403, 'Abra uma pasta do Pixiv ou do Danbooru no Acervo da Íris.');
     }
     const detailFields = { fields: fields + ',description', supportsAllDrives: 'true' };
@@ -385,30 +386,79 @@ export function mobileDrive(token, fetcher = fetch) {
       return current;
     };
     const original = await readOriginal();
-    const row = { id: fileId, name: original.name, version };
+    const row = { id: fileId, name: original.name, version, folder };
     const skip = reason => ({ ...row, state: 'skipped', reason });
-    let identity = reviewed?.identity ?? illustrationIdentity(original, location.branch, folderMeta.name);
-    if (!reviewed && identity.reason && !identity.ambiguous) {
-      const links = await illustrationSources(original, root);
-      identity = illustrationIdentity(original, location.branch, folderMeta.name, links);
+    const namedArtists = new Map(location.trail.slice(3).flatMap(({ name }) => {
+      const artist = artistId(name);
+      return artist ? [[artist, name]] : [];
+    }));
+    const artistFolder = namedArtists.size === 1 ? namedArtists.values().next().value : '';
+    let identity = reviewed?.identity ?? illustrationIdentity(original, location.branch, artistFolder);
+    if (!reviewed && !identity.id && !identity.ambiguous) {
+      const links = await illustrationSources(original, root, { classify: illustrationMetadataBranch, inferName: false });
+      identity = illustrationIdentity(original, location.branch, artistFolder, links);
     }
     if (identity.reason) return skip(identity.reason);
-    const meta = reviewed?.meta ?? await lookup(identity);
+    const checksum = /^[a-f0-9]{32}$/.test(original.md5Checksum ?? '') ? original.md5Checksum : null;
+    const inShaft = location.branch !== 'Danbooru';
+    const unavailable = error => [403, 404, 502].includes(error?.status);
+    const pixivFallback = 'A origem Pixiv está indisponível. A proposta usa a cópia idêntica no Danbooru.';
+    const related = async identity => {
+      try { return await lookup(identity); }
+      catch (error) {
+        if (!unavailable(error)) throw error;
+        return null;
+      }
+    };
+    let meta = reviewed?.meta;
+    let note = '';
+    if (!reviewed) {
+      try { meta = await lookup(identity); }
+      catch (error) {
+        if (!inShaft || !checksum || identity.platform !== 'pixiv' || !unavailable(error)) throw error;
+        const exact = await related({ platform: 'danbooru', checksum });
+        if (exact?.pixiv?.id !== identity.id) throw error;
+        identity = { platform: 'danbooru', checksum };
+        meta = exact;
+        note = pixivFallback;
+      }
+
+      if (inShaft && checksum && identity.platform === 'pixiv' && !identity.ambiguousPage &&
+          ((!meta && identity.expectedArtist) || (meta?.pages > 1 && identity.page === null && !meta.ugoira))) {
+        // A byte-identical post can identify the Pixiv page after its filename was lost.
+        const exact = await related({ platform: 'danbooru', checksum });
+        if (meta && exact?.pixiv?.id === identity.id && Number.isInteger(exact.pixiv.page)) {
+          identity = { ...identity, page: exact.pixiv.page };
+        } else if (!meta && exact) {
+          identity = { platform: 'danbooru', checksum };
+          meta = exact;
+        }
+      }
+      if (inShaft && identity.checksum && meta?.pixiv && !note) {
+        const pixiv = await related(meta.pixiv);
+        if (pixiv) {
+          identity = meta.pixiv;
+          meta = pixiv;
+        } else {
+          note = pixivFallback;
+        }
+      }
+    }
     if (!meta) return skip('A publicação não pôde ser confirmada na fonte.');
     const changes = illustrationChanges(original, identity, meta);
     if (!changes) return skip('A descrição atual precisa de revisão manual no Drive.');
     const canRename = original.capabilities?.canRename === true;
     const checkName = async name => (await matches(folder, name)).some(item => item.id !== fileId);
     let name = changes.name;
-    let reason = '';
+    let reason = changes.namePending ?? '';
     if (name !== original.name && (!canRename || !reviewed && await checkName(name))) {
       reason = canRename ? 'Já existe um arquivo com o nome sugerido nesta pasta.' : 'O Drive não permite renomear este arquivo.';
       name = original.name;
     }
     if (!reviewed) {
-      const summary = { ...row, newName: name, details: changes.details, reason };
+      const summary = { ...row, newName: name, details: changes.details, reason, note };
       if (name === original.name && changes.description === (original.description ?? '')) {
-        return { ...summary, state: reason ? 'skipped' : 'current' };
+        return { ...summary, state: reason || note ? 'skipped' : 'current' };
       }
       return { ...summary, state: 'ready', token: await seal({ root, folder, fileId, version, identity, meta, name }) };
     }
@@ -603,7 +653,7 @@ export function mobileDrive(token, fetcher = fetch) {
 
 const singleParent = file => file.parents?.length === 1 ? file.parents[0] : null;
 
-async function illustrationFolderPath(readFolder, target) {
+async function illustrationFolderPath(readFolder, target, classify = illustrationBranch, expectedRoot) {
   const trail = [target];
   const seen = new Set([target.id]);
   let parentId = singleParent(target);
@@ -612,8 +662,9 @@ async function illustrationFolderPath(readFolder, target) {
     const parent = await readFolder(parentId);
     if (parent.id !== parentId || parent.trashed || parent.mimeType !== folderType) break;
     trail.unshift(parent);
-    if (normalizedFolderName(parent.name) === normalizedFolderName(illustrationRootName)) {
-      const branch = illustrationBranch(trail.map(node => node.name));
+    if ((!expectedRoot || expectedRoot === parent.id) &&
+        normalizedFolderName(parent.name) === normalizedFolderName(illustrationRootName)) {
+      const branch = classify(trail.map(node => node.name));
       if (branch) return { branch, trail, path: trail.map(node => node.name).join('/') };
     }
     parentId = singleParent(parent);

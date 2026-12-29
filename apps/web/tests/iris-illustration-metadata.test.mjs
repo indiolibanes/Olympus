@@ -31,7 +31,9 @@ test('Pixiv avoids a guessed page and keeps animation identity and artist order'
     appProperties: { irisArchive: 'animation-id', irisRank: '007' } };
   const artwork = { name: 'capture.jpg', description: workLink };
   const identity = illustrationIdentity(artwork, 'Shaft/Illusts', 'Artista (52)');
-  assert.equal(illustrationChanges(artwork, identity, pixiv).name, artwork.name);
+  const pending = illustrationChanges(artwork, identity, pixiv);
+  assert.equal(pending.name, artwork.name);
+  assert.match(pending.namePending, /página do Pixiv/);
   assert.equal(illustrationChanges(artwork, identity, { ...pixiv, pages: 1 }).name, 'Noite _ Luz 123456_p0.jpg');
   assert.equal(illustrationChanges(motion, illustrationIdentity(motion, 'Shaft/Ugoira', 'Artista (52)'),
     { ...pixiv, ugoira: true, pages: 1 }).name, '007-Noite _ Luz 123456_ugoira.mp4');
@@ -43,6 +45,7 @@ test('Pixiv avoids a guessed page and keeps animation identity and artist order'
 test('Danbooru refreshes an established post or resolves a legacy checksum without touching other descriptions', () => {
   const legacy = { name: checksum + '.jpg', md5Checksum: checksum, description: 'Anotação' };
   assert.deepEqual(illustrationIdentity(legacy, 'Danbooru', 'Artista'), { platform: 'danbooru', checksum });
+  assert.deepEqual(illustrationIdentity(legacy, 'Shaft', 'Shaft'), { platform: 'danbooru', checksum });
   const ranked = { name: '004-Nome antigo [789].jpg', description: workLink };
   const identified = illustrationIdentity(ranked, 'Danbooru', 'Artista');
   assert.deepEqual(identified, { platform: 'danbooru', id: '789' });
@@ -60,7 +63,8 @@ test('provider reads use confirmed IDs or an exact checksum and return metadata 
       tags: { tags: [{ tag: '月', translation: { en: 'moon' } }] },
     } });
     return Response.json([{ id: 456, md5: 'e'.repeat(32) },
-      { id: Number(booru.id), md5: checksum, rating: 'g', tag_string_character: 'hero', tag_string_artist: 'artist_test' }]);
+      { id: Number(booru.id), md5: checksum, rating: 'g', tag_string_character: 'hero', tag_string_artist: 'artist_test',
+        pixiv_id: pixiv.id, source: 'https://i.pximg.net/img-original/img/2026/01/01/00/00/00/123456_p2.png' }]);
   });
   const context = { sub: 'test-sub' };
   assert.deepEqual((await illustrationReviewSource({ platform: 'pixiv', id: pixiv.id }, context)).tags, ['moon']);
@@ -68,6 +72,8 @@ test('provider reads use confirmed IDs or an exact checksum and return metadata 
   assert.equal(found.id, booru.id);
   assert.equal(found.artist, 'artist test');
   assert.equal(found.rating, 'Livre');
+  assert.deepEqual(found.pixiv, { platform: 'pixiv', id: pixiv.id, page: 2,
+    original: 'https://i.pximg.net/img-original/img/2026/01/01/00/00/00/123456_p2.png' });
   assert.equal(requests[1].searchParams.get('tags'), 'md5:' + checksum);
   assert.equal(Object.hasOwn(found, 'file'), false);
   assert.equal(await illustrationReviewSource({ platform: 'pixiv', id: pixiv.id, expectedArtist: '88' }, context), null);
@@ -119,4 +125,50 @@ test('Drive only updates the previewed revision and refuses cross-session tokens
   const next = await drive.reviewIllustration({ ...input, version: '4', mode: 'preview' }, options);
   assert.equal(next.state, 'current');
   assert.equal(writes.length, 1);
+});
+
+
+test('Shaft uses exact content for a loose file and resolves a lost Pixiv page without moving it', async () => {
+  const root = { id: 'shaft-root', name: 'Illusts', mimeType: folderType };
+  const folder = { id: 'shaft-main', name: 'Shaft', mimeType: folderType, parents: [root.id] };
+  const original = { id: 'loose-image', name: 'download.jpg', version: '3', mimeType: 'image/jpeg',
+    parents: [folder.id], md5Checksum: checksum, capabilities: { canEdit: true, canRename: true } };
+  const writes = [];
+  const drive = mobileDrive('fixture-token', async (url, options) => {
+    const uri = new URL(url);
+    if (options.method === 'PATCH') {
+      const patch = JSON.parse(options.body);
+      writes.push(patch);
+      return Response.json({ ...original, ...patch, version: '4' });
+    }
+    if (uri.searchParams.has('q')) return Response.json({ files: [] });
+    const entry = [root, folder, original].find(item => uri.pathname.endsWith('/' + item.id));
+    assert.ok(entry, uri.pathname);
+    return Response.json(entry);
+  });
+  const references = [];
+  let pixivAvailable = true;
+  const options = {
+    ...await illustrationReviewTokens('x'.repeat(43), 'shaft-fixture'),
+    async lookup(identity) {
+      references.push(identity);
+      if (identity.platform === 'pixiv' && !pixivAvailable) throw Object.assign(new Error('Pixiv unavailable'), { status: 403 });
+      return identity.platform === 'pixiv' ? pixiv : { ...booru, pixiv: { platform: 'pixiv', id: pixiv.id, page: 2 } };
+    },
+    beforeWrite: async () => {},
+  };
+  const input = { root: root.id, folder: folder.id, fileId: original.id, version: original.version };
+  const preview = await drive.reviewIllustration({ ...input, mode: 'preview' }, options);
+  assert.deepEqual(references, [{ platform: 'danbooru', checksum }, { platform: 'pixiv', id: pixiv.id, page: 2 }]);
+  assert.equal(preview.newName, 'Noite _ Luz 123456_p2.jpg');
+  assert.equal(preview.details.source, workLink);
+  assert.equal(writes.length, 0);
+  await drive.reviewIllustration({ ...input, mode: 'apply', token: preview.token }, options);
+  assert.deepEqual(Object.keys(writes[0]).sort(), ['description', 'name']);
+  pixivAvailable = false;
+  const fallback = await drive.reviewIllustration({ ...input, mode: 'preview' }, options);
+  assert.equal(fallback.details.source, postLink);
+  assert.match(fallback.note, /cópia idêntica no Danbooru/);
+  await drive.reviewIllustration({ ...input, mode: 'apply', token: fallback.token }, options);
+  assert.ok(writes[1].description.includes(workLink), 'retains Pixiv provenance for the next scan');
 });

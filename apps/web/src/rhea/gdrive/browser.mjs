@@ -18,7 +18,7 @@ import { fileIcon, fileKind, glyph, glyphPath, kindLabel, shortDate } from '../f
 import { formatSize } from '../library/sizes.mjs';
 import { needsImageName } from '../iris/naming.mjs';
 import { artworkId } from '../pixiv.mjs';
-import { filenameSource, illustrationBranch, illustrationCollection } from '../illustration-sources.mjs';
+import { filenameSource, illustrationCollection, illustrationMetadataBranch } from '../illustration-sources.mjs';
 import { driveClient } from './api.mjs';
 import { createRecognizer, pixivFacts, ratingLabels } from './recognize.mjs';
 import { applyPlan, planArtists } from './organize.mjs';
@@ -28,7 +28,7 @@ import { createIllustrationReview } from './illustration-review.ts';
 import { createDriveWrites, isDriveAccountConflict } from './writes.ts';
 import { createDriveConnection } from './connection.ts';
 import { createDriveNavigation } from './navigation.ts';
-import { findIllustrationLibrary, illustrationPages } from './illustration-library.mjs';
+import { findIllustrationLibrary, metadataReviewFiles } from './illustration-library.mjs';
 import { scanIllustrationDuplicates, trashIllustrationDuplicates } from './illustration-duplicates.mjs';
 
 const byId = id => document.getElementById(id);
@@ -429,8 +429,9 @@ const duplicateReview = collectionMode ? createDuplicateReview({
 function metadataScope() {
   const scope = connection.scope();
   if (!scope || !state.collection || state.search || state.view) return null;
-  const branch = illustrationBranch(state.trail.map(folder => folder.name));
-  return branch && branch !== 'Portfolio' ? { ...scope, root: state.collection.root.id, folder: state.folder.id } : null;
+  const branch = illustrationMetadataBranch(state.trail.map(folder => folder.name));
+  return branch ? { ...scope, root: state.collection.root.id, folder: state.folder.id, branch,
+    selection: JSON.stringify([...state.selected].sort()) } : null;
 }
 
 const illustrationReview = collectionMode ? createIllustrationReview({
@@ -439,16 +440,16 @@ const illustrationReview = collectionMode ? createIllustrationReview({
   acquire() { return task ? null : (task = new AbortController()); },
   release(job) { if (task === job) task = null; },
   syncButtons: syncRecognitionButtons,
-  async files(scope, signal) {
+  async files(scope, signal, onFolder) {
     if (state.selected.size) return selectedItems().filter(file => file.parent === scope.folder);
-    const files = new Map();
-    for await (const page of illustrationPages(client, { folder: scope.folder }, { signal, pages: 0 })) {
-      for (const file of page) if (file.parent === scope.folder) files.set(file.id, file);
-    }
-    return [...files.values()];
+    const allowed = scope.branch === 'Shaft' ? new Set([...state.collection.branches.values()]
+      .filter(folder => folder.source === 'Shaft').map(folder => folder.id)) : undefined;
+    return metadataReviewFiles(client, { id: scope.folder, path: trailName(scope.folder) }, {
+      signal, children: allowed, onFolder,
+    });
   },
-  preview: (scope, file, signal) => client.illustrationReview(scope, file, null, signal),
-  apply: (scope, row) => client.illustrationReview(scope, row, row.token),
+  preview: (scope, file, signal) => client.illustrationReview({ ...scope, folder: file.parent }, file, null, signal),
+  apply: (scope, row) => client.illustrationReview({ ...scope, folder: row.folder }, row, row.token),
   status: recogStatus, failure, accountChanged: isDriveAccountConflict, reload: load,
 }) : null;
 
@@ -462,7 +463,7 @@ function clearWorkspace() {
   task?.abort();
   artistOrganizer?.cancel();
   duplicateReview?.cancel();
-  illustrationReview?.cancel();
+  illustrationReview?.reset();
   characterPicker?.reset();
   recognizer.clearReference();
   recognizer.forget();

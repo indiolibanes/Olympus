@@ -4,7 +4,6 @@ import { safeName } from './archive.mjs';
 import { needsImageName } from './naming.mjs';
 import { pixivSource } from './pixiv-source.mjs';
 
-export const metadataBranches = new Set(['Danbooru', 'Shaft/Illusts', 'Shaft/Ugoira']);
 const fieldsStart = '[[Metadados da Íris]]';
 const fieldsEnd = '[[/Metadados da Íris]]';
 const postPattern = '[1-9][0-9]{0,15}';
@@ -73,7 +72,7 @@ export function illustrationIdentity(file, branch, folderName, extraLinks = []) 
       ...(id === namedWork && expectedArtist && { expectedArtist }) };
   }
   if (id) return { platform, id };
-  if (branch === 'Danbooru' && md5.test(file.md5Checksum ?? '')) return { platform, checksum: file.md5Checksum };
+  if (md5.test(file.md5Checksum ?? '')) return { platform: 'danbooru', checksum: file.md5Checksum };
   return { reason: 'Sem vínculo verificável com uma publicação do Pixiv ou do Danbooru.' };
 }
 
@@ -83,9 +82,10 @@ export function illustrationChanges(file, identity, meta) {
   const artist = metadataLine(meta.artist, 180);
   const tags = [...new Set((meta.tags ?? []).map(tag => metadataLine(tag, 60)).filter(Boolean))]
     .slice(0, 24).join(', ').slice(0, 750);
-  const name = refreshedName(file, identity, meta);
+  const naming = refreshedName(file, identity, meta);
   const separator = file.description ? '\n\n' : '';
-  const block = [fieldsStart, source, title && 'Título: ' + title, artist && 'Artista: ' + artist,
+  const linkedPixiv = meta.pixiv && (meta.pixiv.original ?? artworkLink(meta.pixiv.id));
+  const block = [fieldsStart, source, linkedPixiv, title && 'Título: ' + title, artist && 'Artista: ' + artist,
     tags && 'Tags: ' + tags, meta.published && 'Publicação: ' + meta.published,
     meta.rating && 'Classificação: ' + meta.rating, fieldsEnd].filter(Boolean).join('\n');
   const current = file.description ?? '';
@@ -96,24 +96,28 @@ export function illustrationChanges(file, identity, meta) {
   const description = start ? current.slice(0, start.index) + block + current.slice(end.index + fieldsEnd.length)
     : current + separator + block;
   if (new TextEncoder().encode(description).length > 8192) return null;
-  return { name, description, details: { source, title, artist, tags, published: meta.published, rating: meta.rating } };
+  return { ...naming, description, details: { source, title, artist, tags, published: meta.published, rating: meta.rating } };
 }
 
 function refreshedName(file, identity, meta) {
   const suffix = /\.[a-z0-9]{1,8}$/i.exec(file.name)?.[0];
-  if (!suffix) return file.name;
+  const pending = namePending => ({ name: file.name, namePending });
+  if (!suffix) return pending('O arquivo não tem uma extensão verificável.');
   const title = metadataLine(meta.title);
   const rank = storedRank(file);
   const order = rank ? rank + '-' : '';
   if (identity.platform === 'danbooru') {
     const oldOrder = /^(\d{3,12}-)(.+)$/.exec(file.name);
     const archiveOrder = oldOrder && postName.test(oldOrder[2].slice(0, -suffix.length)) ? oldOrder[1] : '';
-    if (!title && !needsImageName(withoutRank(file))) return file.name;
-    return (order || archiveOrder) + safeName(title || 'Danbooru', 68, 145) + ' [' + meta.id + ']' + suffix;
+    if (!title && !needsImageName(withoutRank(file))) return pending('O Danbooru não forneceu um título para sugerir outro nome.');
+    return { name: (order || archiveOrder) + safeName(title || 'Danbooru', 68, 145) + ' [' + meta.id + ']' + suffix };
   }
-  if (!title || identity.ambiguousPage) return file.name;
-  if (meta.ugoira) return order + safeName(title, 68, 145) + ' ' + meta.id + '_ugoira' + suffix;
+  if (!title) return pending('O Pixiv não forneceu o título desta obra.');
+  if (meta.ugoira) return { name: order + safeName(title, 68, 145) + ' ' + meta.id + '_ugoira' + suffix };
+  if (/^video\//i.test(file.mimeType)) return pending('O Pixiv não identificou a obra como animação.');
   const page = identity.page ?? (meta.pages === 1 ? 0 : null);
-  if (/^video\//i.test(file.mimeType) || page === null || page >= meta.pages) return file.name;
-  return order + safeName(title, 68, 145) + ' ' + meta.id + '_p' + page + suffix;
+  if (identity.ambiguousPage || page === null || page >= meta.pages) {
+    return pending('A página do Pixiv ainda precisa ser confirmada para renomear.');
+  }
+  return { name: order + safeName(title, 68, 145) + ' ' + meta.id + '_p' + page + suffix };
 }

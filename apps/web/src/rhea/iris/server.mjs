@@ -617,7 +617,15 @@ export async function illustrationReviewSource(identity, { signal, sub, danbooru
     [post] = exact;
   }
   if (!validId(post?.id) || post.is_banned) return null;
+  const source = identity.checksum ? pixivWork(post.source) : null;
+  const indexedWork = pixivId.test(String(post.pixiv_id ?? '')) ? String(post.pixiv_id) : null;
+  const work = source?.work ?? (identity.checksum ? indexedWork : null);
+  const originalPage = source?.original && /_p(\d{1,5})\.[a-z]+$/i.exec(new URL(source.original).pathname);
+  const pixiv = work && (!indexedWork || indexedWork === work)
+    ? { platform: 'pixiv', id: work, page: originalPage ? Number(originalPage[1]) : null,
+      ...(source?.original && source.original.length <= 512 && { original: source.original }) } : null;
   return {
+    ...(pixiv && { pixiv }),
     id: String(post.id), title: metadataLine(danbooruTitle(post) || booruTitle(post)),
     artist: metadataLine(tagList(post.tag_string_artist).filter(tag => !/^(?:unknown|unknown_artist|anonymous)$/i.test(tag))
       .slice(0, 5).map(tag => tag.replaceAll('_', ' ')).join(', '), 180),
