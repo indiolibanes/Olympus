@@ -124,3 +124,18 @@ test('a tenant deployment keeps Telegram routes behind its existing private depl
   assert.equal((await run({ bindings, request: new Request(origin + '/api/rhea/mcp-grants') })).next, 1);
   assert.equal((await run({ request: new Request(origin + '/api/rhea/telegram') })).next, 1);
 });
+
+test('a cross-site page load of the Drive authorization asks for one tap and starts nothing', async () => {
+  const headers = { 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document' };
+  const address = origin + '/api/rhea/mobile-drive-connect?from=iris&x="<';
+  const { response, next } = await run({ request: new Request(address, { headers }) });
+  assert.equal(response.status, 200);
+  assert.equal(next, 0);
+  const page = await response.text();
+  assert.match(page, /href="\/api\/rhea\/mobile-drive-connect\?from=iris&amp;x=%22%3C"/);
+  for (const [path, mode] of [['/api/rhea/mobile-drive-connect', 'cors'], ['/api/rhea/status', 'navigate']]) {
+    const refused = await run({ request: new Request(origin + path, { headers: { ...headers, 'Sec-Fetch-Mode': mode } }) });
+    assert.equal(refused.response.status, 403);
+    assert.equal(refused.next, 0);
+  }
+});
