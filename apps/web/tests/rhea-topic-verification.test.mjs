@@ -163,3 +163,19 @@ test('finds the distinct OVA already published away from its cover in the organi
     sheet(4, earlier, 'OVA'), sheet(5, ova, 'OVA')]);
   assert.deepEqual(series.map(item => [item.title, item.files.map(file => file.id)]), [[tv, [3]], [earlier, []], [ova, [2]]]);
 });
+
+test('moves a truncated OVA to its cover only with independent size evidence', () => {
+  const title = 'The patient birds of Kite Harbor Kan';
+  const name = 'Twin_Lantern_The_patient_birds_of_Kite_Harbor_Kan.mkv';
+  const cover = { id: 1, kind: 'cover', caption: title + '\n\nFicha técnica · ' + title +
+    '\nSérie de TV · 2020\nFansub: Twin Lantern' };
+  const ova = { id: 3, kind: 'cover', caption: title + ': Festival [930 MB]\n\nFicha técnica · ' + title +
+    ': Festival\nOVA · 2021 · 1 episódio' };
+  const file = { id: 2, kind: 'file', name, size: 932_000_000, caption: '' };
+  const locations = posts => buildSeries(posts).map(block => block.files.map(row => row.id));
+  assert.deepEqual(locations([cover, file, ova]), [[], [2]]);
+  assert.deepEqual(locations([cover, { ...file, size: 500_000_000 }, ova]), [[2], []]);
+  assert.deepEqual(locations([cover, file, ova, { ...file, id: 4, name: name.replace('Twin_Lantern', '[Second] ') }]), [[2], [4]]);
+  assert.deepEqual(locations([cover, { ...file, size: 500_000_000,
+    caption: '[Twin Lantern] ' + title + ' - OVA [BD].mkv' }, ova]), [[], [2]]);
+});

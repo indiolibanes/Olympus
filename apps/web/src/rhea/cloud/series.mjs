@@ -51,7 +51,12 @@ export function parseCover(caption = '') {
 export function releaseName(filename, caption = '') {
   const first = String(caption).split(/\r?\n/u, 1)[0].trim();
   const stem = value => compactName(value.replace(media, ''));
-  return first && stem(first) === stem(filename) ? first.replace(media, '') : filename.replace(media, '');
+  const transport = value => value.replace(media, '').normalize('NFKC').toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const original = transport(filename);
+  const extended = original.length >= 40 && media.test(first) && releaseExtra(first) &&
+    transport(first).startsWith(original + ' ');
+  return first && (stem(first) === stem(filename) || extended) ? first.replace(media, '') : filename.replace(media, '');
 }
 
 const bare = value => value.replace(/\[[^\]]*\]|\([^)]*\)/gu, ' ').replace(/\[[^\]]*$/u, ' ')
@@ -182,14 +187,13 @@ const coverNames = item => [item.title, item.sheet.sheetTitle, ...(item.sheet.al
 const editionLineage = value => foldName(value.replace(/\bwa (?=love com(?:e|edy)\b)/giu, '')
   .replace(/\blove come\b/giu, 'love comedy'));
 
-function editionCovers(file, blocks) {
-  if (!file.extra) return [];
-  const key = editionLineage(file.extra.work);
+function editionCovers(extra, blocks) {
+  const key = editionLineage(extra.work);
   return blocks.filter(item => {
-    const wanted = file.extra.type.toUpperCase();
+    const wanted = extra.type.toUpperCase();
     return (item.sheet.format ?? seasonOf(item.title).edition) === wanted && coverNames(item).some(name => {
       const lineage = seasonOf(name.split(/[:꞉]/u, 1)[0]);
-      return editionLineage(lineage.base) === key && (file.extra.season === undefined || lineage.season === file.extra.season);
+      return editionLineage(lineage.base) === key && (extra.season === undefined || lineage.season === extra.season);
     });
   });
 }
@@ -280,6 +284,28 @@ function declaredSizes(caption) {
   return [1000, 1024].map(base => [amount * base ** power, amount * base ** power * 0.01]);
 }
 
+// A truncated Telegram filename may keep the whole season name but lose the OVA marker. The cover must
+// identify a one-off edition and declare the file's size, with a single matching unnumbered publication.
+function truncatedEditions(blocks, under) {
+  const candidates = under.map(entry => entry.file).filter(file => !file.extra && file.episode === undefined &&
+    file.title.length >= 30 && file.size > 0);
+  const choices = new Map();
+  const ambiguous = new Set();
+  for (const block of blocks) {
+    if (block.sheet.episodes !== 1 || !['OVA', 'ONA', 'SPECIAL'].includes(block.sheet.format)) continue;
+    const sizes = declaredSizes(block.caption);
+    if (!sizes.length) continue;
+    const matches = candidates.filter(file => sizes.some(([bytes, slack]) => Math.abs(bytes - file.size) <= slack) &&
+      editionCovers({ type: block.sheet.format, work: file.title, season: file.season }, [block]).length);
+    if (matches.length !== 1) continue;
+    const [file] = matches;
+    if (choices.has(file.id)) ambiguous.add(file.id);
+    choices.set(file.id, block);
+  }
+  for (const id of ambiguous) choices.delete(id);
+  return choices;
+}
+
 // A cover of extras posted below its own files: it takes the extras directly above it when together they are
 // the size it announces. Without that exact match the cover stays empty.
 function adoptExtrasAbove(blocks, under) {
@@ -346,6 +372,7 @@ export function buildSeries(messages) {
   const loose = new Map();
   // Covers that none of the files below them name: their own files were published somewhere else in the topic.
   const keys = new Map(blocks.map(item => [item, coverKeys(item)]));
+  const truncated = truncatedEditions(blocks, under);
   const orphan = new Set(blocks.filter(item => !under.some(({ file, cover }) => cover === item && keys.get(item).has(fileKey(file)))));
   const later = (cover, other) => {
     const own = seasonOf(cover.title);
@@ -367,9 +394,11 @@ export function buildSeries(messages) {
     // A file that carries another cover's whole name goes to it, wherever that cover was posted.
     const key = fileKey(file);
     const named = file.title.length > 2 ? blocks.filter(item => keys.get(item)?.has(key)) : [];
-    const editions = editionCovers(file, blocks);
+    const editions = file.extra ? editionCovers(file.extra, blocks) : [];
     if (editions.length === 1) {
       [target] = editions;
+    } else if (truncated.has(file.id)) {
+      target = truncated.get(file.id);
     } else if (named.length === 1 && named[0] !== cover && (fillsGap(cover, named[0], key, file) ||
         ((orphan.has(named[0]) || saysFilm(file.title) || rebuildFilm(file.title)) &&
           !(cover && (keys.get(cover)?.has(key) || later(cover, named[0])))))) {
