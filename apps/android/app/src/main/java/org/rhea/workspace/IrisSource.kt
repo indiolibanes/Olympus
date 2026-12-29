@@ -55,7 +55,7 @@ internal class IrisItem(value: JSONObject) {
 internal class IrisPage(val label: String, val items: List<IrisItem>, val next: Any?, val omitted: Int,
     val canFavorite: Boolean, val follow: Followed?)
 
-internal class PixivOwner(val artist: PixivArtist, val post: Long)
+internal class PixivSourceWork(val work: String, val post: Long)
 
 internal class IrisDownload(val name: String, val mime: String, val bytes: ByteArray)
 
@@ -110,12 +110,12 @@ internal class IrisSource(private val access: NativeAccess) {
         }
     }
 
-    /** The Pixiv artist behind each Danbooru checksum, for the ones Pixiv still serves. */
-    suspend fun pixivOwners(checksums: List<String>): Map<String, PixivOwner> {
-        val owners = access.request(PATH, JSONObject().put("mode", "pixiv-owners")
-            .put("md5", org.json.JSONArray(checksums))).optJSONObject("owners") ?: return emptyMap()
-        return owners.keys().asSequence().associateWith { key ->
-            owners.getJSONObject(key).let { PixivOwner(PixivArtist(it.getString("id"), it.getString("name")), it.optLong("post")) }
+    /** The Pixiv work Danbooru records behind each checksum. */
+    suspend fun pixivWorksOf(checksums: List<String>): Map<String, PixivSourceWork> {
+        val works = access.request(PATH, JSONObject().put("mode", "pixiv-sources")
+            .put("md5", org.json.JSONArray(checksums))).optJSONObject("works") ?: return emptyMap()
+        return works.keys().asSequence().associateWith { key ->
+            works.getJSONObject(key).let { PixivSourceWork(it.getString("work"), it.optLong("post")) }
         }
     }
 

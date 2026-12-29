@@ -552,27 +552,19 @@ async function wallpaperPosts(ids, account, accountId, signal) {
     ({ id, rating, tag_string, tag_string_general, tag_string_character }));
 }
 
-// Danbooru names the Pixiv work of a checksum; Pixiv itself names who made it. A work it no longer serves is left out.
-async function pixivOwners(checksums, account, accountId, signal) {
-  const results = await wallpaperRead(checksums.map(value => 'md5:' + value), account, accountId, signal);
-  const posts = results.flat();
-  const owners = {};
-  for (const post of posts) {
-    const work = String(post?.pixiv_id ?? '');
-    if (!checksums.includes(post?.md5) || !pixivId.test(work)) continue;
-    try {
-      const result = await providerJson('https://www.pixiv.net/ajax/illust/' + work, signal, undefined,
-        { Referer: 'https://www.pixiv.net/artworks/' + work });
-      const id = String(result?.body?.userId ?? '');
-      const name = result?.body?.userName;
-      if (result?.error === false && pixivId.test(id) && typeof name === 'string' && name.trim()) {
-        owners[post.md5] = { id, name: name.slice(0, 200), post: post.id };
-      }
-    } catch (error) {
-      if (signal.aborted) throw error;
-    }
+// Only the work number: Pixiv refuses this server, so the app asks it about the artist from the phone.
+async function pixivSources(checksums, account, accountId, signal) {
+  const headers = account && { ...danbooruAuth(account), 'User-Agent': danbooruAgent(accountId) };
+  const works = {};
+  for (const [index, md5] of checksums.entries()) {
+    if (index) await new Promise(resolve => setTimeout(resolve, 1000));
+    const posts = await providerJson(danbooru + '/posts.json?' +
+      new URLSearchParams({ tags: 'md5:' + md5, limit: '1', only: 'id,md5,pixiv_id' }), signal, undefined, headers || undefined);
+    if (!Array.isArray(posts)) throw new IrisError(502, 'O Danbooru retornou uma lista inválida.');
+    const post = posts.find(entry => entry?.md5 === md5);
+    if (post && validId(post.id) && pixivId.test(String(post.pixiv_id))) works[md5] = { work: String(post.pixiv_id), post: post.id };
   }
-  return owners;
+  return works;
 }
 
 // Metadata only: never return remote image URLs, tokens, or file bytes.
@@ -718,12 +710,12 @@ export async function irisRequest(request, {
       if (typeof data.id !== 'string' || !pixivId.test(data.id)) throw new IrisError(400, 'Publicação inválida.');
       return json(await wallpaperPixiv(data.id, request.signal));
     }
-    if (data?.mode === 'pixiv-owners') {
-      if (!Array.isArray(data.md5) || !data.md5.length || data.md5.length > 10 ||
+    if (data?.mode === 'pixiv-sources') {
+      if (!Array.isArray(data.md5) || !data.md5.length || data.md5.length > 5 ||
           !data.md5.every(value => typeof value === 'string' && /^[0-9a-f]{32}$/.test(value))) {
         throw new IrisError(400, 'Lista de arquivos inválida.');
       }
-      return json({ owners: await pixivOwners(data.md5, danbooruAccount(danbooruRead, sub), danbooruUserId, request.signal) });
+      return json({ works: await pixivSources(data.md5, danbooruAccount(danbooruRead, sub), danbooruUserId, request.signal) });
     }
     if (data?.mode === 'wallpaper-characters' || data?.mode === 'wallpaper-posts') {
       const reader = danbooruAccount(danbooruRead, sub);

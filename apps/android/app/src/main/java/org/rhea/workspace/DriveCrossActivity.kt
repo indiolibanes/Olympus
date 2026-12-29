@@ -96,7 +96,7 @@ class DriveCrossActivity : Activity() {
     }
 
     private fun selectIdentical() {
-        plan.matches.filter { it.identical }.forEach { chosen.add(it.booru.item.id) }
+        plan.matches.filter { it.identical && !it.pending }.forEach { chosen.add(it.booru.item.id) }
     }
 
     private fun changed() {
@@ -184,7 +184,7 @@ class DriveCrossActivity : Activity() {
             row.addView(card(when (match.action) {
                 CrossAction.KEEP_PIXIV -> "Pixiv · fica"
                 CrossAction.MOVE_TO_ARTIST -> "Fica · vai para ${match.owner!!.folder()}"
-                CrossAction.KEEP_BOORU -> "Solta · sai"
+                CrossAction.KEEP_BOORU -> if (match.pending) "Solta · Pixiv sem resposta" else "Solta · sai"
             }, match.pixiv, width), LinearLayout.LayoutParams(width, -2))
             row.addView(card(if (booruStays) "Danbooru · fica" else "Danbooru · sai", match.booru, width),
                 LinearLayout.LayoutParams(width, -2).apply { marginStart = alphaDp(8) })
