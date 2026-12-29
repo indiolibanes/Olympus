@@ -8,7 +8,9 @@ internal data class CloudImage(val item: DriveItem, val folderId: String, val fo
 /** A Danbooru file that repeats a Pixiv one. [identical] means the same bytes. */
 internal data class CrossMatch(val pixiv: CloudImage, val booru: CloudImage, val identical: Boolean,
     /** Who Pixiv says made it, looked up only for a Shaft file that is outside any artist folder. */
-    val owner: PixivArtist? = null, val post: Long = 0) {
+    val owner: PixivArtist? = null, val post: Long = 0,
+    /** Pixiv could not be asked yet, so this pair is not offered ready marked. */
+    val pending: Boolean = false) {
     val action get() = when {
         artistId(pixiv.folderName) != null -> CrossAction.KEEP_PIXIV
         owner != null -> CrossAction.MOVE_TO_ARTIST

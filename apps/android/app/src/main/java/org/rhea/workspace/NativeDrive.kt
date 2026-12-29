@@ -426,37 +426,63 @@ internal object CloudLibraryWork {
                 .flatMap { collect(it, 2) }
             val booru = collect(folderNamed(listing, "Danbooru")!!, 2)
             val (listed, candidates) = planCross(pixiv, booru)
-            val identical = withOwners(drive, listed)
+            val identical = withOwners(app, drive, listed)
             mutable.update {
                 it.copy(cross = CrossPlan(account, root.id, pixiv.size, booru.size, identical, candidates, false))
             }
         }
     }
 
-    /** Asks Pixiv who made each drawing that sits outside an artist folder. Unanswered ones stay without. */
-    private suspend fun withOwners(drive: NativeDrive, matches: List<CrossMatch>): List<CrossMatch> {
+    /**
+     * Who made each drawing that sits outside an artist folder. Danbooru names the Pixiv work through the
+     * workspace; Pixiv is asked by the phone itself, because it refuses requests coming from the server.
+     */
+    private suspend fun withOwners(context: Context, drive: NativeDrive, matches: List<CrossMatch>): List<CrossMatch> {
         val wanted = matches.filter { artistId(it.pixiv.folderName) == null }.mapNotNull { it.booru.item.md5 }.distinct()
-        val owners = mutableMapOf<String, PixivOwner>()
+        val works = mutableMapOf<String, PixivSourceWork>()
+        val unasked = mutableSetOf<String>()
         var done = 0
         var failures = 0
-        for (batch in wanted.chunked(10)) {
-            if (pause.get() || failures >= 3) break
-            mutable.update { it.copy(progress = "Consultando o Pixiv: $done de ${wanted.size}") }
-            try {
-                owners.putAll(IrisSource(drive.access).pixivOwners(batch))
-                failures = 0
-            } catch (error: IOException) {
-                if (error is NativeApiError && error.status == 401) throw error
+        for (batch in wanted.chunked(5)) {
+            mutable.update { it.copy(progress = "Procurando a origem no Danbooru: $done de ${wanted.size}") }
+            var found: Map<String, PixivSourceWork>? = null
+            var attempts = 0
+            while (found == null && attempts < 2 && failures < 3 && !pause.get()) {
+                attempts++
+                try {
+                    found = IrisSource(drive.access).pixivWorksOf(batch)
+                } catch (error: IOException) {
+                    if (error is NativeApiError && error.status == 401) throw error
+                }
+            }
+            if (found == null) {
                 failures++
+                unasked.addAll(batch)
+            } else {
+                failures = 0
+                works.putAll(found)
             }
             done += batch.size
         }
-        if (failures > 0) mutable.update { it.copy(notice = "O Pixiv não respondeu para tudo; compare de novo para tentar " +
-            "levar o restante à pasta do artista.") }
+        val lookup = withContext(Dispatchers.IO) {
+            resolveShaftAuthors(context, works.values.mapTo(mutableSetOf()) { it.work }, { pause.get() }) { read, total ->
+                mutable.update { it.copy(progress = "Consultando o Pixiv: $read de $total") }
+            }
+        }
+        val waiting = unasked + works.filterValues { it.work !in lookup.authors && it.work !in lookup.unavailable }.keys
+        if (waiting.isNotEmpty()) {
+            val why = lookup.pause ?: "A origem de alguns desenhos não pôde ser consultada."
+            mutable.update { it.copy(notice = "$why Os pares sem resposta começam desmarcados.") }
+        }
         return matches.map { match ->
-            val found = owners[match.booru.item.md5]
-            if (artistId(match.pixiv.folderName) != null || found == null) match
-            else match.copy(owner = found.artist, post = found.post)
+            val md5 = match.booru.item.md5
+            val source = works[md5]
+            val artist = source?.let { lookup.authors[it.work] }
+            when {
+                artistId(match.pixiv.folderName) != null -> match
+                artist != null -> match.copy(owner = artist, post = source.post)
+                else -> match.copy(pending = md5 in waiting)
+            }
         }
     }
 
@@ -492,7 +518,7 @@ internal object CloudLibraryWork {
                 candidate.others.firstOrNull { other -> pictures[other.item.id]?.let { samePicture(it, copy) } == true }
                     ?.let { CrossMatch(it, candidate.booru, identical = false) }
             }
-            val sorted = withOwners(drive, visual)
+            val sorted = withOwners(app, drive, visual)
             mutable.update {
                 it.copy(cross = plan.copy(matches = plan.matches + sorted, candidates = emptyList(), looked = true),
                     notice = if (unreadable == 0) "" else

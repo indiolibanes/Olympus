@@ -110,27 +110,24 @@ test('Pixiv metadata endpoint needs no Drive and returns no provider image URLs 
   assert.equal(asked.length, 1);
 });
 
-test('a Danbooru checksum is traced to the Pixiv artist, leaving out works Pixiv no longer serves', async t => {
+test('a Danbooru checksum gives its Pixiv work without the server ever asking Pixiv', async t => {
   const original = globalThis.fetch;
   t.after(() => { globalThis.fetch = original; });
-  const found = 'a'.repeat(32), gone = 'b'.repeat(32);
+  const found = 'a'.repeat(32), elsewhere = 'b'.repeat(32);
+  const hosts = new Set();
   globalThis.fetch = async url => {
     const address = new URL(url);
-    const tags = address.searchParams.get('tags');
-    if (tags) {
-      const md5 = tags.slice(4);
-      return new Response(JSON.stringify([{ id: md5 === found ? 5 : 6, md5, pixiv_id: md5 === found ? 100 : 200 }]),
-        { headers: { 'Content-Type': 'application/json' } });
-    }
-    const served = address.pathname.endsWith('/100');
-    return new Response(JSON.stringify(served ? { error: false, body: { userId: '7', userName: 'Artist' } } : { error: true }),
+    hosts.add(address.hostname);
+    const md5 = address.searchParams.get('tags').slice(4);
+    return new Response(JSON.stringify([{ id: 5, md5, pixiv_id: md5 === found ? 100 : null }]),
       { headers: { 'Content-Type': 'application/json' } });
   };
   const run = body => irisRequest(new Request('https://olympus.test/api/rhea/iris', { method: 'POST',
     headers: { Origin: 'https://olympus.test', 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   { sub: 'owner', secret: 'x'.repeat(40) });
-  const response = await run({ mode: 'pixiv-owners', md5: [found, gone] });
+  const response = await run({ mode: 'pixiv-sources', md5: [found, elsewhere] });
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { owners: { [found]: { id: '7', name: 'Artist', post: 5 } } });
-  assert.equal((await run({ mode: 'pixiv-owners', md5: ['not-a-checksum'] })).status, 400);
+  assert.deepEqual(await response.json(), { works: { [found]: { work: '100', post: 5 } } });
+  assert.deepEqual([...hosts], ['danbooru.donmai.us']);
+  assert.equal((await run({ mode: 'pixiv-sources', md5: ['not-a-checksum'] })).status, 400);
 });
