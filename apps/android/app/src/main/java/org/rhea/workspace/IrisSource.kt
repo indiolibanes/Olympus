@@ -184,6 +184,7 @@ internal class NewPost(val page: String, val postId: Long, val adult: Boolean, v
 internal class IrisDrive(private val drive: NativeDrive) {
     private var account = ""
     private var branches: Map<String, DriveItem>? = null
+    private var libraryRoot: String? = null
     private var mappings: List<JSONObject>? = null
     private val folders = mutableMapOf<String, String>()
     private val lookup = Mutex()
@@ -220,7 +221,7 @@ internal class IrisDrive(private val drive: NativeDrive) {
             }
         }
         if (found.size > 1) throw IOException("Mais de uma pasta Illusts contém coleções de ilustrações.")
-        val (_, children) = found.singleOrNull() ?: throw IOException("A pasta Illusts precisa existir no Meu Drive.")
+        val (root, children) = found.singleOrNull() ?: throw IOException("A pasta Illusts precisa existir no Meu Drive.")
         val result = mutableMapOf<String, DriveItem>()
         children.only("Danbooru", "Illusts")?.let { result["Danbooru"] = it }
         children.only("Shaft", "Illusts")?.let { shaft ->
@@ -229,6 +230,7 @@ internal class IrisDrive(private val drive: NativeDrive) {
             inner.only("Illusts", "Illusts/Shaft")?.let { result["Shaft/Illusts"] = it }
             inner.only("Ugoira", "Illusts/Shaft")?.let { result["Shaft/Ugoira"] = it }
         }
+        libraryRoot = root.id
         return result.also { branches = it }
     }
 
@@ -247,6 +249,44 @@ internal class IrisDrive(private val drive: NativeDrive) {
             page = listing.next
         } while (page.isNotEmpty())
         return found
+    }
+
+    suspend fun metadataCatalog(): IrisMetadataCatalog = lookup.withLock {
+        val folders = library()
+        IrisMetadataCatalog(account, requireNotNull(libraryRoot), folders)
+    }
+
+    suspend fun metadataChildren(folder: DriveItem): List<DriveItem> = lookup.withLock {
+        filePages(folder.id).filter { it.folder && it.parent == folder.id }.distinctBy(DriveItem::id)
+    }
+
+    suspend fun metadataTargets(
+        catalog: IrisMetadataCatalog,
+        folder: DriveItem,
+        path: String,
+        progress: (String) -> Unit,
+    ): List<IrisMetadataTarget> = lookup.withLock {
+        val allowed = listOfNotNull(catalog.branches["Shaft/Illusts"], catalog.branches["Shaft/Ugoira"])
+            .mapTo(mutableSetOf(), DriveItem::id)
+        val shaft = catalog.branches["Shaft"]?.id
+        val queue = ArrayDeque(listOf(folder to path))
+        val seen = mutableSetOf<String>()
+        val found = linkedMapOf<String, IrisMetadataTarget>()
+        while (queue.isNotEmpty()) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            val (current, currentPath) = queue.removeFirst()
+            if (!seen.add(current.id)) continue
+            progress(currentPath)
+            for (entry in filePages(current.id)) {
+                if (entry.parent != current.id) continue
+                if (entry.folder) {
+                    if (current.id != shaft || entry.id in allowed) queue += entry to "$currentPath/${entry.name}"
+                } else if (entry.mime.startsWith("image/") || entry.mime.startsWith("video/")) {
+                    found[entry.id] = IrisMetadataTarget(entry, current, currentPath)
+                }
+            }
+        }
+        found.values.toList()
     }
 
     /**

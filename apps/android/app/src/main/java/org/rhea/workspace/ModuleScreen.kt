@@ -97,6 +97,8 @@ abstract class ModuleScreen : Activity() {
         own.start()
     }
 
+    protected fun cancelWork() { job?.cancel() }
+
     private fun offerLogin() {
         gate.removeAllViews()
         gate.alphaAdd(alphaButton("Entrar no workspace", primary = true) {
