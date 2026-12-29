@@ -7,6 +7,7 @@ import { crossCheck } from '../src/rhea/library/infoanime-check.mjs';
 import { chooseCandidate } from '../src/rhea/library/metadata-import.mjs';
 import { organizationInput } from '../src/rhea/library/organization-contract.mjs';
 import { repairTopicTitle } from '../src/rhea/library/forum-contract.mjs';
+import { buildSeries } from '../src/rhea/cloud/series.mjs';
 import { verifyRebuiltTopic } from '../src/rhea/library/topic-verification.mjs';
 
 const reference = filenameReference(`## S
@@ -149,4 +150,16 @@ test('accepts fresh repair versions only with both verified destination scopes i
   assert.equal(organizationInput('rebuildpreview', { ...repair, backupTopicId: undefined }), null);
   assert.notEqual(repairTopicTitle('K', 6, 101), repairTopicTitle('K', 6, 102));
   assert.equal(repairTopicTitle('K', 6), 'Letter K [NEW] [REPAIR 6]');
+});
+
+test('finds the distinct OVA already published away from its cover in the organized catalog', () => {
+  const tv = 'Kite Harbor Love Come Kan';
+  const earlier = 'Kite Harbor Love Come Zoku: The earlier story';
+  const ova = tv + ': The school festival';
+  const sheet = (id, title, format) => ({ id, kind: 'cover', caption: `${title}\n\nFicha técnica · ${title}\n${format} · 2021` });
+  const series = buildSeries([sheet(1, tv, 'Série de TV'),
+    { id: 2, kind: 'file', name: '[Twin Lantern] Kite Harbor wa Love Comedy Kan - OVA [BD].mkv', size: 50 },
+    { id: 3, kind: 'file', name: '[Twin Lantern] Kite Harbor Love Come Kan - 01 [BD].mkv', size: 60 },
+    sheet(4, earlier, 'OVA'), sheet(5, ova, 'OVA')]);
+  assert.deepEqual(series.map(item => [item.title, item.files.map(file => file.id)]), [[tv, [3]], [earlier, []], [ova, [2]]]);
 });
