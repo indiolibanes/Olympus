@@ -64,7 +64,8 @@ function formatFits(group, candidate) {
     const kind = editionKind(group.edition);
     if (kind === 'Movie') return candidate.format === 'MOVIE' || isFilmItself(group, candidate);
     if (!kind) return true;
-    return candidate.format === kind.toUpperCase();
+    return group.editionTitle && !group.referenceSeries ? candidate.format === kind.toUpperCase() :
+      !tvFormats.has(candidate.format) || candidate.format === 'ONA';
   }
   return group.season ? tvFormats.has(candidate.format) : true;
 }

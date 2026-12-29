@@ -56,7 +56,8 @@ function releaseMetadata(files) {
     const filmTitle = filmSeries ? group.title : edition?.subtitle ??
       (edition?.number !== undefined ? 'Filme ' + edition.number : undefined);
     return [file.id, { title, entryType, season: entryType === 'episode' || extra ? post?.season ?? extra?.season : undefined, episode,
-      edition: extra?.title ?? (group?.edition === 'OVA' ? group.referenceTitle : entryType === 'film' ? filmTitle : undefined),
+      edition: extra?.season !== undefined ? extra.title : group?.edition === 'OVA' ? group.referenceTitle :
+        entryType === 'film' ? filmTitle : undefined,
       part: post?.part ?? archivePart(file.name).part, fansub: group?.release ?? releaseFansub(file.name) }];
   }));
 }

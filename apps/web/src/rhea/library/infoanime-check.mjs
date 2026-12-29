@@ -75,7 +75,7 @@ export async function crossCheck(groups, imported, { search, work, lookupById, l
     if (signal?.aborted) break;
     onProgress?.({ index, total: pending.length, group, reason });
     const chosen = imported.get(group.key);
-    const editionQuery = group.edition && metadataQuery(group);
+    const editionQuery = group.edition && (group.editionTitle ?? metadataQuery(group));
     // The two romanizations are used by different catalogs for the same title.
     const spelling = value => String(value ?? '').replace(/\blove come\b/giu, 'Love Comedy');
     const queries = [...new Set([editionQuery, spelling(editionQuery), group.referenceTitle, chosen?.titles?.[0], group.referenceSeries ?? group.title]
