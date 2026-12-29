@@ -78,6 +78,9 @@ class IrisActivity : ModuleScreen() {
                 startActivity(Intent(this, ShaftMigrationActivity::class.java).putExtra("iris-theme", true))
             },
         )), 14)
+        body.alphaAdd(alphaButton("Revisar nomes e metadados") {
+            startActivity(Intent(this, IrisMetadataActivity::class.java))
+        }, 10)
         field = alphaField("Endereço do perfil, post ou busca").apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             imeOptions = EditorInfo.IME_ACTION_GO

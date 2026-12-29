@@ -92,6 +92,43 @@ internal class NativeDrive(context: Context, val workspace: AlphaWorkspace) {
             .put("folder", plan.folder.id).put("items", payload)).getJSONArray("changes")
     }
 
+    fun irisMetadata(catalog: IrisMetadataCatalog): IrisMetadataGateway = object : IrisMetadataGateway {
+        private suspend fun request(target: IrisMetadataTarget, token: String? = null): JSONObject {
+            val payload = JSONObject().put("account", catalog.account).put("root", catalog.root)
+                .put("folder", target.folder.id).put("fileId", target.file.id).put("version", target.file.version)
+                .put("mode", if (token == null) "preview" else "apply")
+            if (token != null) payload.put("token", token)
+            return access.request("/api/rhea/mobile-drive-illustration-metadata", payload, readMillis = 90_000)
+        }
+
+        override suspend fun preview(target: IrisMetadataTarget): IrisMetadataRow {
+            val data = request(target)
+            if (data.optString("id") != target.file.id || data.optString("folder") != target.folder.id ||
+                data.optString("version") != target.file.version) throw IOException("O Olympus devolveu uma prévia inválida.")
+            val status = when (data.optString("state")) {
+                "ready" -> IrisMetadataStatus.READY
+                "current" -> IrisMetadataStatus.CURRENT
+                "skipped" -> IrisMetadataStatus.PENDING
+                else -> throw IOException("O Olympus devolveu uma prévia inválida.")
+            }
+            val details = data.optJSONObject("details")
+            return IrisMetadataRow(target, status, data.optString("newName"),
+                listOf(data.optString("reason"), data.optString("note")).filter(String::isNotBlank).joinToString("\n"),
+                details?.optString("source").orEmpty(),
+                listOf("title", "artist", "rating", "tags", "published").map { details?.optString(it).orEmpty() }
+                    .filter(String::isNotBlank).joinToString(" · "), data.optString("token"))
+        }
+
+        override suspend fun apply(row: IrisMetadataRow) {
+            val data = request(row.target, row.token)
+            val file = data.optJSONObject("file") ?: throw IOException("O Drive não confirmou a atualização deste arquivo.")
+            if (data.optString("state") != "updated" || file.optString("id") != row.target.file.id ||
+                file.optString("parent") != row.target.folder.id || file.optString("name") != row.name) {
+                throw IOException("O Drive não confirmou a atualização deste arquivo.")
+            }
+        }
+    }
+
     private fun item(value: JSONObject) = DriveItem(value.getString("id"), value.getString("name"),
         value.getString("mimeType"), value.optString("version").takeUnless { it == "null" || it.isBlank() },
         if (value.isNull("size")) null else value.optLong("size", -1).takeIf { it >= 0 },

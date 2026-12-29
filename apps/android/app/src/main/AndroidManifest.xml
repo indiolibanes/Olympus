@@ -61,6 +61,8 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <activity android:name=".IrisMetadataActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode" android:theme="@style/RheaAlphaIris" />
         <activity android:name=".WallpaperActivity" android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode" android:theme="@style/RheaAlphaIris" />
         <activity android:name=".ArcaActivity" android:exported="false"
