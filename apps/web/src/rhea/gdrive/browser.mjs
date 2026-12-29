@@ -18,16 +18,17 @@ import { fileIcon, fileKind, glyph, glyphPath, kindLabel, shortDate } from '../f
 import { formatSize } from '../library/sizes.mjs';
 import { needsImageName } from '../iris/naming.mjs';
 import { artworkId } from '../pixiv.mjs';
-import { filenameSource, illustrationCollection } from '../illustration-sources.mjs';
+import { filenameSource, illustrationCollection, illustrationMetadataBranch } from '../illustration-sources.mjs';
 import { driveClient } from './api.mjs';
 import { createRecognizer, pixivFacts, ratingLabels } from './recognize.mjs';
 import { applyPlan, planArtists } from './organize.mjs';
 import { createArtistOrganizer } from './artist-organizer.ts';
 import { createDuplicateReview } from './duplicate-review.ts';
+import { createIllustrationReview } from './illustration-review.ts';
 import { createDriveWrites, isDriveAccountConflict } from './writes.ts';
 import { createDriveConnection } from './connection.ts';
 import { createDriveNavigation } from './navigation.ts';
-import { findIllustrationLibrary } from './illustration-library.mjs';
+import { findIllustrationLibrary, metadataReviewFiles } from './illustration-library.mjs';
 import { scanIllustrationDuplicates, trashIllustrationDuplicates } from './illustration-duplicates.mjs';
 
 const byId = id => document.getElementById(id);
@@ -147,6 +148,7 @@ window.addEventListener('pagehide', event => {
   resetDrag();
   artistOrganizer?.dispose();
   duplicateReview?.dispose();
+  illustrationReview?.dispose();
   characterPicker?.dispose();
   modelControls?.dispose();
   recognizer.disposeModel();
@@ -400,6 +402,7 @@ function artistScope() {
 function syncRecognitionButtons() {
   byId('gd-recognize').disabled = Boolean(task) || !state.items.some(file => file.image && file.preview);
   byId('gd-artists').disabled = Boolean(task) || !artistScope();
+  byId('gd-illustration-metadata').disabled = Boolean(task) || !metadataScope();
   byId('gd-illustration-duplicates').disabled = Boolean(task) || !duplicateScope();
 }
 
@@ -423,6 +426,33 @@ const duplicateReview = collectionMode ? createDuplicateReview({
   status: recogStatus, toast, failure, reload: load,
 }) : null;
 
+function metadataScope() {
+  const scope = connection.scope();
+  if (!scope || !state.collection || state.search || state.view) return null;
+  const branch = illustrationMetadataBranch(state.trail.map(folder => folder.name));
+  return branch ? { ...scope, root: state.collection.root.id, folder: state.folder.id, branch,
+    selection: JSON.stringify([...state.selected].sort()) } : null;
+}
+
+const illustrationReview = collectionMode ? createIllustrationReview({
+  mount: mountReact, trigger: byId('gd-illustration-metadata'), dialog: byId('gd-dialog'), ask,
+  progress: byId('gd-progress'), stop: byId('gd-recognize-stop'), scope: metadataScope,
+  acquire() { return task ? null : (task = new AbortController()); },
+  release(job) { if (task === job) task = null; },
+  syncButtons: syncRecognitionButtons,
+  async files(scope, signal, onFolder) {
+    if (state.selected.size) return selectedItems().filter(file => file.parent === scope.folder);
+    const allowed = scope.branch === 'Shaft' ? new Set([...state.collection.branches.values()]
+      .filter(folder => folder.source === 'Shaft').map(folder => folder.id)) : undefined;
+    return metadataReviewFiles(client, { id: scope.folder, path: trailName(scope.folder) }, {
+      signal, children: allowed, onFolder,
+    });
+  },
+  preview: (scope, file, signal) => client.illustrationReview({ ...scope, folder: file.parent }, file, null, signal),
+  apply: (scope, row) => client.illustrationReview({ ...scope, folder: row.folder }, row, row.token),
+  status: recogStatus, failure, accountChanged: isDriveAccountConflict, reload: load,
+}) : null;
+
 function duplicateScope() {
   const scope = connection.scope();
   return scope && state.collection ? { ...scope, rootId: state.collection.root.id } : null;
@@ -433,6 +463,7 @@ function clearWorkspace() {
   task?.abort();
   artistOrganizer?.cancel();
   duplicateReview?.cancel();
+  illustrationReview?.reset();
   characterPicker?.reset();
   recognizer.clearReference();
   recognizer.forget();
@@ -514,7 +545,8 @@ function bind() {
 
 function bindRecognition() {
   byId('gd-recognize').addEventListener('click', () => recognize(state.items.filter(file => file.image && file.preview)));
-  byId('gd-recognize-stop').addEventListener('click', () => { if (!artistOrganizer?.cancel() && !duplicateReview?.cancel()) task?.abort(); });
+  byId('gd-recognize-stop').addEventListener('click', () => { if (!artistOrganizer?.cancel() && !duplicateReview?.cancel() && !illustrationReview?.cancel()) task?.abort(); });
+  byId('gd-illustration-metadata').addEventListener('click', () => void illustrationReview?.run());
   byId('gd-artists').addEventListener('click', () => void artistOrganizer?.run());
   byId('gd-illustration-duplicates').addEventListener('click', () => void duplicateReview?.run());
   byId('gd-lens').addEventListener('click', event => {

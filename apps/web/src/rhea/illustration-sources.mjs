@@ -22,6 +22,14 @@ export function illustrationBranch(names) {
     normalizedFolderName(branch.split('/')[1]) === normalizedFolderName(names[2] ?? '')) ?? null;
 }
 
+export function illustrationMetadataBranch(names) {
+  const branch = illustrationBranch(names);
+  if (branch === 'Portfolio') return null;
+  if (branch) return branch;
+  return names.length === 2 && normalizedFolderName(names[0]) === normalizedFolderName(illustrationRootName) &&
+    illustrationCollection(names[1]) === 'Shaft' ? 'Shaft' : null;
+}
+
 function sourceUrl(value) {
   if (typeof value !== 'string' || value.length > 2048) return null;
   try {

@@ -8,6 +8,7 @@ import { pixivArtistWorks, pixivOriginal, pixivSource, scanPixiv } from './pixiv
 import { pixivId, parseWorkTags } from '../pixiv.mjs';
 import { characterName, rankCharacters } from './wallpapers.mjs';
 import { workTag } from './wallpaper-request.mjs';
+import { metadataLine } from './illustration-metadata.mjs';
 
 const danbooru = 'https://danbooru.donmai.us';
 const boorus = new Set([danbooru, 'https://safebooru.donmai.us']);
@@ -576,6 +577,71 @@ async function wallpaperPixiv(id, signal) {
     throw new IrisError(404, 'O Pixiv não disponibilizou metadados desta obra.');
   }
   return { id, tags: parseWorkTags(result), rating: Number.isInteger(record.xRestrict) ? ['general', 'R18', 'R18G'][record.xRestrict] ?? null : null };
+}
+
+// Reuse the same provider transport and account-bound credentials as Iris discovery.
+export async function illustrationReviewSource(identity, { signal, sub, danbooruRead, danbooruUserId }) {
+  const date = value => {
+    const time = typeof value === 'string' ? Date.parse(value) : NaN;
+    return Number.isFinite(time) ? new Date(time).toISOString().slice(0, 10) : '';
+  };
+  const cleanTags = tags => tags.slice(0, 12).map(tag => metadataLine(tag, 40)).filter(Boolean);
+  if (identity.platform === 'pixiv' && pixivId.test(identity.id ?? '')) {
+    const referer = 'https://www.pixiv.net/artworks/' + identity.id;
+    const payload = await providerJson('https://www.pixiv.net/ajax/illust/' + identity.id, signal, undefined, { Referer: referer });
+    if (payload?.error === true) return null;
+    const work = payload?.body;
+    if (payload?.error !== false || String(work?.id ?? work?.illustId) !== identity.id ||
+        !pixivId.test(String(work.userId)) || !metadataLine(work.userName) ||
+        !Number.isSafeInteger(work.pageCount) || work.pageCount < 1) {
+      throw new IrisError(502, 'O Pixiv respondeu sem metadados verificáveis.');
+    }
+    if (identity.expectedArtist && String(work.userId) !== identity.expectedArtist) return null;
+    return {
+      id: identity.id, title: metadataLine(work.title), artist: metadataLine(work.userName),
+      tags: cleanTags(parseWorkTags(payload).map(tag => tag.en || tag.tag)), published: date(work.createDate),
+      rating: ['Livre', 'R18', 'R18G'][work.xRestrict] ?? '', pages: work.pageCount, ugoira: work.illustType === 2,
+    };
+  }
+  if (identity.platform !== 'danbooru') return null;
+  const read = sourceReader(signal, danbooruAccount(danbooruRead, sub), danbooruUserId);
+  let post;
+  if (/^[1-9]\d{0,15}$/.test(identity.id ?? '')) {
+    post = await read(danbooru + '/posts/' + identity.id + '.json');
+    if (String(post?.id) !== identity.id) return null;
+  } else if (/^[a-f0-9]{32}$/.test(identity.checksum ?? '')) {
+    const matches = await read(danbooru + '/posts.json?' + new URLSearchParams({ tags: 'md5:' + identity.checksum, limit: '2' }));
+    if (!Array.isArray(matches)) throw new IrisError(502, 'O Danbooru retornou uma busca inválida.');
+    const exact = matches.filter(item => item?.md5 === identity.checksum && validId(item.id));
+    if (exact.length !== 1) return null;
+    [post] = exact;
+  }
+  if (!validId(post?.id) || post.is_banned) return null;
+  const source = identity.checksum ? pixivWork(post.source) : null;
+  const indexedWork = pixivId.test(String(post.pixiv_id ?? '')) ? String(post.pixiv_id) : null;
+  const work = source?.work ?? (identity.checksum ? indexedWork : null);
+  const originalPage = source?.original && /_p(\d{1,5})\.[a-z]+$/i.exec(new URL(source.original).pathname);
+  const pixiv = work && (!indexedWork || indexedWork === work)
+    ? { platform: 'pixiv', id: work, page: originalPage ? Number(originalPage[1]) : null,
+      ...(source?.original && source.original.length <= 512 && { original: source.original }) } : null;
+  return {
+    ...(pixiv && { pixiv }),
+    id: String(post.id), title: metadataLine(danbooruTitle(post) || booruTitle(post)),
+    artist: metadataLine(tagList(post.tag_string_artist).filter(tag => !/^(?:unknown|unknown_artist|anonymous)$/i.test(tag))
+      .slice(0, 5).map(tag => tag.replaceAll('_', ' ')).join(', '), 180),
+    tags: cleanTags(tagList([post.tag_string_character, post.tag_string_copyright, post.tag_string_general].filter(Boolean).join(' '))),
+    published: date(post.created_at), rating: ({ g: 'Livre', s: 'Sugestivo', q: 'Questionável', e: 'Explícito' })[post.rating] ?? '',
+  };
+}
+
+export async function illustrationReviewTokens(secret, subject) {
+  if (typeof secret !== 'string' || secret.length < 32) throw new IrisError(503, 'A revisão da Íris está indisponível.');
+  const key = await signingKey(secret);
+  const purpose = 'iris-drive-metadata-review';
+  return {
+    seal: value => sign(key, subject, value, purpose),
+    open: token => verify(key, subject, token, purpose),
+  };
 }
 
 async function saveBooruFavorite(account, postId, signal) {
