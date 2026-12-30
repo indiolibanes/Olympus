@@ -24,6 +24,8 @@ import android.widget.ListView
 import android.widget.ProgressBar
 import android.graphics.Color
 import android.widget.TextView
+import android.widget.Toast
+import android.view.WindowManager
 import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -55,6 +57,14 @@ class IrisActivity : ModuleScreen() {
     private lateinit var transfer: LinearLayout
     private lateinit var results: LinearLayout
     private lateinit var actions: LinearLayout
+    /** The views of the list on screen, so later pages are appended without rebuilding it. */
+    private var listing: LinearLayout? = null
+    private var counted: TextView? = null
+    private var footer: LinearLayout? = null
+    private val shown = mutableSetOf<String>()
+    private var reading = false
+    /** Changes with every new list, so a read that was replaced cannot add to the next one. */
+    private var listId = 0
 
     private val preferences get() = getSharedPreferences("iris", Context.MODE_PRIVATE)
 
@@ -165,7 +175,11 @@ class IrisActivity : ModuleScreen() {
         comparison = null
         news = null
         follow = null
-        work("Lendo a fonte…", replace = true) { read(address, null) }
+        listId++
+        work("Lendo a fonte…", replace = true) {
+            read(address, null)
+            readRest()
+        }
     }
 
     /** Pages still to be read, one work each. */
@@ -277,7 +291,11 @@ class IrisActivity : ModuleScreen() {
             dialog.dismiss()
             AlertDialog.Builder(this).setTitle("Deixar de acompanhar?").setMessage(row.tag)
                 .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Remover") { _, _ -> store.remove(row.url); showFollowing() }.show()
+                .setPositiveButton("Remover") { _, _ ->
+                    store.remove(row.url)
+                    if (follow != null) renderResults(animate = false)
+                    showFollowing()
+                }.show()
         }, 8)
         dialog = AlertDialog.Builder(this).setTitle("Listas · ${rows.size}")
             .setView(android.widget.ScrollView(this).apply { addView(view) })
@@ -333,6 +351,7 @@ class IrisActivity : ModuleScreen() {
             val api = source ?: return@work
             comparison = null
             follow = null
+            listId++
             val latest = mutableMapOf<String, Long>()
             val found = mutableListOf<NewPost>()
             var failed = 0
@@ -357,7 +376,10 @@ class IrisActivity : ModuleScreen() {
             canFavorite = false
             selected.clear()
             renderResults(animate = false)
-            if (pages.isNotEmpty()) readQueue(WorkQueue(pages))
+            if (pages.isNotEmpty()) {
+                readQueue(WorkQueue(pages))
+                readRest()
+            }
             say(if (failed > 0) "A consulta ficou incompleta: $failed sem resposta."
                 else if (pages.isEmpty()) "Nenhuma ilustração nova." else "")
         }
@@ -379,6 +401,7 @@ class IrisActivity : ModuleScreen() {
             comparison = null
             news = null
             follow = null
+            listId++
             url = ""
             items = emptyList()
             next = null
@@ -478,21 +501,27 @@ class IrisActivity : ModuleScreen() {
         items = emptyList()
         next = null
         omitted = 0
+        listId++
         if (found.query.platform == ArtistPlatform.DANBOORU) {
             items = if (onlyNewer) found.newerPosts else found.missingPosts
             renderResults(animate = true)
         } else {
             val queue = WorkQueue((if (onlyNewer) found.gap.newer else found.gap.missing)
                 .map { "https://www.pixiv.net/artworks/$it" })
-            work("Buscando o que falta…", replace = true) { readQueue(queue) }
+            renderResults(animate = false)
+            work("Buscando o que falta…", replace = true) {
+                readQueue(queue)
+                readRest()
+            }
         }
     }
 
-    /** Pixiv is read work by work, a few at a time, so the list grows only when asked. */
+    /** Pixiv is read work by work, a few at a time. */
     private suspend fun readQueue(queue: WorkQueue) {
         val api = source ?: return
         val batch = queue.pages.take(WORKS_PER_STEP)
         var done = 0
+        val list = listId
         val found = mutableListOf<IrisItem>()
         try {
             for (address in batch) {
@@ -508,10 +537,11 @@ class IrisActivity : ModuleScreen() {
                 done++
             }
         } finally {
-            items = (items + found).distinctBy { it.historyKey }
-            val rest = queue.pages.drop(done)
-            next = if (rest.isEmpty()) null else WorkQueue(rest)
-            renderResults(animate = false)
+            if (list == listId) {
+                val rest = queue.pages.drop(done)
+                next = if (rest.isEmpty()) null else WorkQueue(rest)
+                grow(found)
+            }
         }
         say("")
     }
@@ -551,37 +581,89 @@ class IrisActivity : ModuleScreen() {
             selected.clear()
             items = page.items
             omitted = page.omitted
+            // Later pages carry older posts, so only the first one says where following starts.
+            follow = page.follow
         } else {
-            items = (items + page.items).distinctBy { it.historyKey }
             omitted += page.omitted
         }
         label = page.label
         next = page.next
         canFavorite = page.canFavorite
-        follow = page.follow
-        renderResults(animate = before == null)
+        if (before == null) renderResults(animate = true) else grow(page.items)
     }
 
-    private fun renderResults(animate: Boolean) {
-        tiles.clear()
-        results.removeAllViews()
+    /** Reads every remaining page, so selecting and saving cover the whole source, not only the first page. */
+    private suspend fun readRest() {
+        var marker = next ?: return
+        reading = true
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        renderFooter()
+        try {
+            var pages = 0
+            while (pages++ < PAGES_PER_RUN) {
+                say("Lendo todas as ilustrações… ${images(items.size)}")
+                if (marker is WorkQueue) readQueue(marker) else {
+                    delay(1_100)
+                    var attempt = 1
+                    while (true) {
+                        try {
+                            read(url, marker)
+                            break
+                        } catch (error: NativeApiError) {
+                            // The server sometimes runs out of resources for one page; asking again works.
+                            if (error.status != 503 || attempt++ >= 3) throw error
+                            delay(3_000)
+                        }
+                    }
+                }
+                marker = next ?: break
+            }
+            say("")
+        } finally {
+            reading = false
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            renderFooter()
+        }
+    }
+
+    private fun countText() =
+        images(items.size) + if (omitted > 0) " · $omitted fora pelos filtros ou pela fonte" else ""
+
+    /** Adds what a later page brought, keeping the scroll position. */
+    private fun grow(found: List<IrisItem>) {
+        items = (items + found).distinctBy { it.historyKey }
+        val list = listing
+        if (list == null) {
+            renderResults(animate = false)
+            return
+        }
+        for (item in items) if (shown.add(item.historyKey)) list.alphaAdd(tile(item), 8)
+        counted?.text = countText()
         renderActions()
-        if (url.isEmpty()) return
-        comparison?.let { results.alphaAdd(comparisonPanel(it), 8) }
-        if (comparison != null && items.isEmpty() && next == null && omitted == 0) return
-        results.alphaAdd(alphaText(label, 19, weight = true).apply { alphaHeading() }, 8)
-        results.alphaAdd(alphaText(images(items.size) + if (omitted > 0) " · $omitted fora pelos filtros ou pela fonte" else "",
-            13, alphaSkin().muted), 2)
-        follow?.let { row ->
-            results.alphaAdd(alphaButton("Acompanhar esta tag") {
-                say(if (FollowStore(this).add(row)) "Agora acompanhando ${row.tag}."
-                    else "Esta tag já está na lista, ou a lista chegou ao limite.")
+        renderFooter()
+    }
+
+    private fun renderFooter() {
+        val box = footer ?: return
+        box.removeAllViews()
+        if (reading) {
+            box.alphaAdd(alphaText("Lendo todas as ilustrações… ${images(items.size)} até agora", 14,
+                alphaSkin().accent), 8)
+            box.alphaAdd(alphaButton("Parar") {
+                cancelWork()
+                say("Leitura interrompida.")
             }, 8)
+            return
+        }
+        next?.let { marker ->
+            val more = if (marker is WorkQueue) "Continuar lendo (${marker.pages.size} obras)" else "Continuar lendo"
+            box.alphaAdd(alphaButton(more) { work("Lendo mais…") { readRest() } }, 8)
         }
         news?.let { latest ->
-            results.alphaAdd(alphaButton("Marcar como vistas") {
+            box.alphaAdd(alphaButton("Marcar como vistas") {
                 FollowStore(this).seen(latest)
                 news = null
+                listId++
                 url = ""
                 items = emptyList()
                 next = null
@@ -590,19 +672,50 @@ class IrisActivity : ModuleScreen() {
                 say("Novidades marcadas como vistas.")
             }, 8)
         }
+    }
+
+    private fun renderResults(animate: Boolean) {
+        tiles.clear()
+        shown.clear()
+        listing = null
+        counted = null
+        footer = null
+        results.removeAllViews()
+        renderActions()
+        if (url.isEmpty()) return
+        comparison?.let { results.alphaAdd(comparisonPanel(it), 8) }
+        if (comparison != null && items.isEmpty() && next == null && omitted == 0) return
+        results.alphaAdd(alphaText(label, 19, weight = true).apply { alphaHeading() }, 8)
+        counted = alphaText(countText(), 13, alphaSkin().muted).also { results.alphaAdd(it, 2) }
+        follow?.let { results.alphaAdd(followButton(it), 8) }
+        footer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also { results.alphaAdd(it, 0) }
+        renderFooter()
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        results.alphaAdd(list, 0)
+        listing = list
         val views = mutableListOf<View>()
         for (item in items) {
             val tile = tile(item)
             views += tile
-            results.alphaAdd(tile, 8)
-        }
-        next?.let { marker ->
-            val more = if (marker is WorkQueue) "Carregar mais (${marker.pages.size} obras)" else "Carregar mais"
-            results.alphaAdd(alphaButton(more) {
-                work("Lendo mais…") { if (marker is WorkQueue) readQueue(marker) else read(url, marker) }
-            }, 14)
+            shown += item.historyKey
+            list.alphaAdd(tile, 8)
         }
         if (animate) alphaCascade(views.take(12), 35L)
+    }
+
+    /** The button itself shows the outcome: the status line is at the top, out of sight from here. */
+    private fun followButton(row: Followed): View {
+        if (FollowStore(this).all().any { it.url == row.url }) {
+            return alphaButton("✓ Tag acompanhada · ver em Listas", action = ::showFollowing)
+        }
+        return alphaButton("Acompanhar esta tag") {
+            val added = FollowStore(this).add(row)
+            val message = if (added) "Agora acompanhando ${row.tag.replace('_', ' ')}. Veja as novidades em Listas."
+                else "A lista chegou ao limite de $MAX_FOLLOWED tags."
+            say(message)
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            if (added) renderResults(animate = false)
+        }
     }
 
     /** One line of facts per illustration. No thumbnail is requested, so long results stay light. */
@@ -909,6 +1022,8 @@ class IrisActivity : ModuleScreen() {
         const val PICK_FOLDER = 501
         const val CREATE_ZIP = 502
         const val WORKS_PER_STEP = 8
+        /** One tap reads at most this many pages (about 2,000 images), so a huge tag cannot run away. */
+        const val PAGES_PER_RUN = 50
         val DRIVE_TONE = 0xFF7FB2FF.toInt()
         val WARN_TONE = 0xFFF6CB73.toInt()
         val DONE_TONE = 0xFF8FE0A0.toInt()
