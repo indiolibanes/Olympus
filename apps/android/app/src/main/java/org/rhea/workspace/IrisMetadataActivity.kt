@@ -32,11 +32,19 @@ class IrisMetadataActivity : ModuleScreen() {
         loadLibrary()
     }
 
+    private var disconnected = false
+
     private fun loadLibrary(start: Boolean = true) = work("Localizando o acervo Illusts…") {
         drive = NativeDrive(applicationContext, requireNotNull(workspace))
         library = IrisDrive(drive)
-        val found = library.metadataCatalog()
-        if (found.account.isBlank()) throw IOException("Conecte sua conta Google no módulo Google Drive.")
+        disconnected = false
+        val found = try {
+            library.metadataCatalog().also { if (it.account.isBlank()) throw DriveNotConnected() }
+        } catch (error: DriveNotConnected) {
+            // Only a missing connection is answered by the Drive screen; other failures stay here.
+            disconnected = true
+            throw error
+        }
         catalog = found
         showFolders(emptyList(), listOfNotNull(found.branches["Shaft"], found.branches["Danbooru"]))
         // Opening the screen is the request: the loose files are searched straight away.
@@ -148,10 +156,10 @@ class IrisMetadataActivity : ModuleScreen() {
             return
         }
         if (catalog == null) {
-            content.alphaAdd(alphaButton("Conectar o Google Drive", primary = true) {
+            if (disconnected) content.alphaAdd(alphaButton("Conectar o Google Drive", primary = true) {
                 startActivity(Intent(this, NativeDriveActivity::class.java))
             })
-            content.alphaAdd(alphaButton("Tentar de novo", action = { loadLibrary() }), 8)
+            content.alphaAdd(alphaButton("Tentar de novo", primary = !disconnected, action = { loadLibrary() }), 8)
             return
         }
         val scan = review
