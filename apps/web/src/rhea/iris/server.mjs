@@ -602,7 +602,7 @@ export async function illustrationReviewSource(identity, { signal, sub, danbooru
     }
     if (identity.expectedArtist && String(work.userId) !== identity.expectedArtist) return null;
     return {
-      id: identity.id, title: metadataLine(work.title), artist: metadataLine(work.userName),
+      id: identity.id, title: metadataLine(work.title), artist: metadataLine(work.userName), artistId: String(work.userId),
       tags: cleanTags(parseWorkTags(payload).map(tag => tag.en || tag.tag)), published: date(work.createDate),
       rating: ['Livre', 'R18', 'R18G'][work.xRestrict] ?? '', pages: work.pageCount, ugoira: work.illustType === 2,
     };

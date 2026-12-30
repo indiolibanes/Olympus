@@ -459,7 +459,9 @@ export function mobileDrive(token, fetcher = fetch) {
       name = original.name;
     }
     if (!reviewed) {
-      const summary = { ...row, newName: name, details: changes.details, reason, note };
+      const summary = { ...row, newName: name, details: changes.details, reason, note,
+        // Lets the app file a loose Shaft drawing under its artist.
+        ...(inShaft && meta.artistId && { artist: { id: meta.artistId, name: meta.artist } }) };
       if (name === original.name && changes.description === (original.description ?? '')) {
         return { ...summary, state: reason || note ? 'skipped' : 'current' };
       }

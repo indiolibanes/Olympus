@@ -16,7 +16,24 @@ internal data class IrisMetadataRow(
     val source: String = "",
     val details: String = "",
     val token: String = "",
+    /** The Pixiv artist whose folder this loose file should move into. */
+    val owner: PixivArtist? = null,
+    /** False when the name and description are already right and only the folder is wrong. */
+    val change: Boolean = true,
 )
+
+private val genericNames = listOf(
+    Regex("[0-9a-f]{32}"), Regex("__.*__[0-9a-f]{32}"), Regex("sample-[0-9a-f]{32}"),
+    Regex("illust_[0-9].*"), Regex("[0-9]+(_(p|ugoira)[0-9]*)?([ _-]*\\([0-9]+\\))?"), Regex("[0-9_ -]+"),
+    Regex("(img|image|download|screenshot)([ _-]*[0-9][0-9 _-]*)?( *\\([0-9]+\\))?"),
+    Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"),
+)
+
+/** A name that says nothing about the drawing: a checksum, a bare number or what a download left behind. */
+internal fun isGenericName(name: String): Boolean {
+    val stem = name.substringBeforeLast('.').trim().lowercase(java.util.Locale.ROOT)
+    return genericNames.any { it.matches(stem) }
+}
 
 internal interface IrisMetadataGateway {
     suspend fun preview(target: IrisMetadataTarget): IrisMetadataRow
@@ -41,7 +58,7 @@ internal class IrisMetadataReview(private val targets: List<IrisMetadataTarget>,
                 try {
                     pace()
                     gateway.preview(target).also {
-                        if (it.target != target || (it.status == IrisMetadataStatus.READY && it.token.isBlank())) {
+                        if (it.target != target || (it.status == IrisMetadataStatus.READY && it.change && it.token.isBlank())) {
                             throw IOException("O Olympus devolveu uma prévia inválida.")
                         }
                     }

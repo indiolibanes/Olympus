@@ -66,6 +66,16 @@ class IrisMetadataTest {
         assertTrue(review.complete)
     }
 
+    @Test fun tellsGenericNamesFromDescriptiveOnes() {
+        for (name in listOf("illust_67654868_20260402_220415.jpg", "123456_p0.png", "download (2).jpg",
+            "__rover_drawn_by_someone__" + "a".repeat(32) + ".png", "b".repeat(32) + ".jpg", "IMG_20260101_1.jpg")) {
+            assertTrue(name, isGenericName(name))
+        }
+        for (name in listOf("Titulo 123456_p0.jpg", "Frieren (Sousou No Frieren) [789].png", "Imagination.png")) {
+            assertFalse(name, isGenericName(name))
+        }
+    }
+
     @Test fun changedDriveAccountStopsTheApprovedBatch() {
         val gateway = Provider().apply { staleAccount = true }
         val review = IrisMetadataReview(listOf(pixiv, danbooru), gateway)
