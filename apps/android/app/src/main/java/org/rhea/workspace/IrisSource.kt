@@ -181,6 +181,18 @@ internal class NewPost(val page: String, val postId: Long, val adult: Boolean, v
  * Sends originals to the same artist folders the web Íris uses: Illusts/Danbooru or Illusts/Shaft,
  * through the Íris upload routes, which only accept images inside that collection.
  */
+internal class DriveNotConnected : IOException("Conecte sua conta Google no módulo Google Drive.")
+
+/**
+ * Shaft keeps its own "illusts" folder, which may hold a folder named after a collection. That inner folder
+ * is part of the library, not a second one. Same rule as the web's findIllustrationLibrary.
+ */
+internal fun outsideShaft(found: List<Pair<DriveItem, List<DriveItem>>>): List<Pair<DriveItem, List<DriveItem>>> {
+    val shafts = found.flatMap { it.second }.filter { it.name.trim().equals("Shaft", ignoreCase = true) }
+        .map { it.id }.toSet()
+    return found.filterNot { it.first.parent in shafts }
+}
+
 internal class IrisDrive(private val drive: NativeDrive) {
     private var account = ""
     private var branches: Map<String, DriveItem>? = null
@@ -197,7 +209,7 @@ internal class IrisDrive(private val drive: NativeDrive) {
         do {
             if (!pages.add(page) || pages.size > 200) throw IOException("A listagem do Drive ficou incompleta.")
             val listing = drive.listing(folder, search, page = page, kind = "folder")
-            if (!listing.connected) throw IOException("Conecte sua conta Google no módulo Google Drive.")
+            if (!listing.connected) throw DriveNotConnected()
             if (account.isNotEmpty() && account != listing.account) throw IOException("A conta do Drive mudou.")
             account = listing.account
             found += listing.files.filter { it.folder }
@@ -221,8 +233,9 @@ internal class IrisDrive(private val drive: NativeDrive) {
                 found += root to children
             }
         }
-        if (found.size > 1) throw IOException("Mais de uma pasta Illusts contém coleções de ilustrações.")
-        val (root, children) = found.singleOrNull() ?: throw IOException("A pasta Illusts precisa existir no Meu Drive.")
+        val libraries = outsideShaft(found)
+        if (libraries.size > 1) throw IOException("Mais de uma pasta Illusts contém coleções de ilustrações.")
+        val (root, children) = libraries.singleOrNull() ?: throw IOException("A pasta Illusts precisa existir no Meu Drive.")
         val result = mutableMapOf<String, DriveItem>()
         children.only("Danbooru", "Illusts")?.let { result["Danbooru"] = it }
         children.only("Shaft", "Illusts")?.let { shaft ->

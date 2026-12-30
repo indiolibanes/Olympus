@@ -83,4 +83,12 @@ class IrisMetadataTest {
         assertThrows(NativeApiError::class.java) { runBlocking { review.apply(review.selected.toSet()) { _, _ -> } } }
         assertTrue(gateway.saved.isEmpty())
     }
+
+    @Test
+    fun aCollectionNameInsideShaftIsNotASecondLibrary() {
+        fun folder(id: String, name: String, parent: String) = DriveItem(id, name, folderType, null, null, parent = parent)
+        val main = folder("root", "Illusts", "my-drive") to listOf(folder("shaft", "Shaft", "root"))
+        val inner = folder("inner", "illusts", "shaft") to listOf(folder("stray", "Danbooru", "inner"))
+        assertEquals(listOf(main), outsideShaft(listOf(main, inner)))
+    }
 }
