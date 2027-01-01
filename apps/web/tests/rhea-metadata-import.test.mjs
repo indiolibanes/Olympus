@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chooseCandidate, importMetadata, looseTitle } from '../src/rhea/library/metadata-import.mjs';
+import { isEarlierSeason, chooseCandidate, importMetadata, looseTitle } from '../src/rhea/library/metadata-import.mjs';
 
 test('looks up a distinctive subtitle if a long MAL search misses it', async () => {
   const title = 'Kobayashi-san Chi no Maidragon: Valentine, Soshite Onsen! (Amari Kitai Shinaide Kudasai)';
@@ -183,4 +183,32 @@ test('matches a hyphenated provider title to the same series and checks the epis
   const candidate = tv(56735, [title], 2026, 12);
   assert.equal(chooseCandidate(group, [candidate]).id, 56735);
   assert.equal(chooseCandidate(group, [{ ...candidate, episodes: 6 }]), undefined);
+});
+
+test('a season split in two entries, translated names and local film titles find their entry', async () => {
+  const entry = (id, title, format, episodes, year) => ({ id, titles: [title], format, episodes, year });
+  const catalog = [entry(1, 'Ordinary Story', 'TV', 25, 2016), entry(2, 'Ordinary Story 2nd Season', 'TV', 13, 2020),
+    entry(3, 'Ordinary Story 2nd Season Part 2', 'TV', 12, 2021), entry(4, 'Ordinary Break Time', 'SPECIAL', 11, 2016),
+    entry(5, 'Ordinary Break Time 2nd Season', 'SPECIAL', 25, 2020), entry(6, 'Quiet Pilot', 'MOVIE', 1, 1992)];
+  const posts = count => Array.from({ length: count }, (_, index) => ({ episode: index + 1 }));
+  const groups = [
+    { key: 's2', title: 'Ordinary Story', referenceSeries: 'Ordinary Story', season: 2, posts: posts(25) },
+    { key: 'ova', title: 'Ordinary Break Time', referenceSeries: 'Ordinary Story', edition: 'OVA 3',
+      referenceTitle: 'Ordinary Kyuukei Jikan (Break Time)', posts: posts(11) },
+    { key: 'ova2', title: 'Ordinary Break Time 2nd', referenceSeries: 'Ordinary Story', edition: 'OVA 3', posts: posts(4) },
+    { key: 'film', title: 'Quiet Pilot - O Último Voo', referenceSeries: 'Quiet Pilot - O Último Voo', film: true, edition: 'Movie', posts: [{}] },
+  ];
+  const { imported } = await importMetadata(groups, { sleep: async () => {}, lookup: async query => ({ state: 'candidates',
+    candidates: catalog.filter(item => item.titles[0].startsWith(query.split(' ').slice(0, 2).join(' '))) }) });
+  assert.deepEqual([...imported].map(([key, item]) => [key, item.id]), [['s2', 2], ['ova', 4], ['ova2', 5], ['film', 6]]);
+  assert.ok(isEarlierSeason(groups[0], catalog[0]));
+  assert.ok(!isEarlierSeason(groups[0], catalog[1]));
+});
+
+test('a disc extra counted as an episode does not hand the season to its sequel', () => {
+  const entry = (id, title, episodes, year) => ({ id, titles: [title], format: 'TV', episodes, year });
+  const found = [entry(1, 'Ordinary', 23, 2007), entry(2, 'Ordinary: After Story', 24, 2008)];
+  const posts = count => Array.from({ length: count }, (_, index) => ({ episode: index + 1 }));
+  assert.equal(chooseCandidate({ title: 'Ordinary', referenceSeries: 'Ordinary', season: 1, posts: posts(24) }, found).id, 1);
+  assert.equal(chooseCandidate({ title: 'Ordinary', referenceSeries: 'Ordinary', season: 2, posts: posts(25) }, found).id, 2);
 });

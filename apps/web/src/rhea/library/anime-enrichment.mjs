@@ -276,7 +276,9 @@ export function groupTopicDocuments(posts, reference, { unordered = false, linke
     // Every file of one Markdown edition (an "OVA 2" section, a "Movie") is one work, whatever its filename says.
     // Files the Markdown places under one work stay one work whatever their filenames say.
     const groupKey = title && JSON.stringify([titleKey(series ?? title, { foldDiacritics: false }),
-      metadata.season ?? null, ...(edition ? [edition] : [])]);
+      metadata.season ?? null, ...(edition ? [edition] : []),
+      // Two "OVA 3" sections of one work are two works when only one of them carries a title.
+      ...(edition && !michi && exact && !exact.film && exact.title ? [titleKey(exact.title, { foldDiacritics: false })] : [])]);
     if (post.albumId) {
       if (!albumGroups.has(post.albumId)) albumGroups.set(post.albumId, new Set());
       albumGroups.get(post.albumId).add(groupKey);

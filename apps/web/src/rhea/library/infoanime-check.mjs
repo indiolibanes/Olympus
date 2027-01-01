@@ -1,4 +1,5 @@
 import { releaseFansub } from './forum-names.mjs';
+import { isEarlierSeason } from './metadata-import.mjs';
 
 // Second opinion from InfoAnime, after MyAnimeList, only where it is needed (see needsInfoAnime):
 // - confirmed: InfoAnime links the same MyAnimeList entry and lists the release's fansub for the work;
@@ -173,6 +174,11 @@ export async function crossCheck(groups, imported, { search, work, lookupById, l
     const entry = await paced(() => lookupById(page.malId)).catch(() => ({ state: 'network' }));
     if (signal?.aborted) break;
     const candidate = entry.state === 'candidates' ? entry.candidates.find(item => item.id === page.malId) : undefined;
+    // InfoAnime often links a later season to the page of the whole work.
+    if (candidate && isEarlierSeason(group, candidate)) {
+      results.set(group.key, { state: 'conflict', work: page, fansub });
+      continue;
+    }
     results.set(group.key, candidate ? { state: 'filled', work: page, fansub, reason, candidate: { ...candidate, match: 'infoanime' } } :
       { state: 'unavailable' });
   }
