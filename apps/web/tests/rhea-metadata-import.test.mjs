@@ -212,3 +212,36 @@ test('a disc extra counted as an episode does not hand the season to its sequel'
   assert.equal(chooseCandidate({ title: 'Ordinary', referenceSeries: 'Ordinary', season: 1, posts: posts(24) }, found).id, 1);
   assert.equal(chooseCandidate({ title: 'Ordinary', referenceSeries: 'Ordinary', season: 2, posts: posts(25) }, found).id, 2);
 });
+
+test('a series the search spells apart is found, never filed under its specials', async () => {
+  const entry = (id, title, format, episodes) => ({ id, titles: [title], format, episodes, year: 2014 });
+  const specials = entry(1, 'Ordinary Kawai-sou Specials', 'SPECIAL', 14);
+  const first = entry(2, 'Ordinary Kawai-sou: Hajimete no', 'SPECIAL', 1);
+  const series = entry(3, 'Ordinary Kawai-sou', 'TV', 12);
+  const posts = [{ episode: 1 }, { episode: 2 }];
+  assert.equal(chooseCandidate({ title: 'Ordinary Kawaisou', posts }, [specials]), undefined);
+  const asked = [];
+  const { imported } = await importMetadata([
+    { key: 'tv', title: 'Ordinary Kawaisou', referenceSeries: 'Ordinary Kawaisou', posts },
+    { key: 'ova', title: 'Ordinary Kawaisou - Hajimete no v2', referenceSeries: 'Ordinary Kawaisou', edition: 'OVA', posts: [{}] },
+  ], { sleep: async () => {}, lookup: async query => {
+    asked.push(query);
+    return { state: 'candidates', candidates: query === 'Ordinary Kawaisou' ? [specials, first] :
+      query === 'Ordinary Kawai-sou' ? [specials, series, first] : [] };
+  } });
+  assert.deepEqual([...imported].map(([key, item]) => [key, item.id]), [['tv', 3], ['ova', 2]]);
+  assert.ok(asked.includes('Ordinary Kawai-sou'));
+});
+
+test('a later season or an extra unknown under its query is read from the plain series', async () => {
+  const entry = (id, title, format, episodes, year) => ({ id, titles: [title], format, episodes, year });
+  const catalog = [entry(1, 'Ordinary', 'TV', 23, 2007), entry(2, 'Ordinary: After Story', 'TV', 24, 2008),
+    entry(3, 'Ordinary Film', 'MOVIE', 1, 2007)];
+  const lookup = async query => ({ state: 'candidates', candidates: query === 'Ordinary' ? catalog : [] });
+  const { imported, unresolved } = await importMetadata([
+    { key: 's2', title: 'Ordinary', referenceSeries: 'Ordinary', season: 2, posts: [{ episode: 1 }, { episode: 2 }] },
+    { key: 'special', title: 'Ordinary - Break 0X', referenceSeries: 'Ordinary', edition: 'Special', posts: [{}] },
+  ], { sleep: async () => {}, lookup });
+  assert.deepEqual([...imported].map(([key, item]) => [key, item.id]), [['s2', 2]]);
+  assert.deepEqual(unresolved.map(item => item.group.key), ['special']);
+});
