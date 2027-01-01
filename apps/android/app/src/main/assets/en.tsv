@@ -979,3 +979,11 @@ Letra {}	Letter {}
 Sem conexão com o workspace. Confira a internet e tente de novo.	No connection to the workspace. Check the internet and try again.
 O workspace demorou a responder. Tente de novo.	The workspace took too long to answer. Try again.
 A conexão segura com o workspace falhou. Confira a rede e a data do aparelho.	The secure connection to the workspace failed. Check the network and the device date.
+Principal	Main
+Nomes fora do padrão: {}	Names out of pattern: {}
+Obras fora de ordem: {}	Works out of order: {}
+Obras sem capa: {}	Works without a cover: {}
+Capas repetidas: {}	Repeated covers: {}
+Obras de outra letra: {}	Works of another letter: {}
+Arquivos repetidos: {}	Repeated files: {}
+Outras diferenças: {}	Other differences: {}
