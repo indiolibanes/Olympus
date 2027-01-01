@@ -235,3 +235,16 @@ test('the sample sorts work titles, skips exact repeats, and never inserts befor
   assert.deepEqual(planCloudSample({ ...input, destination: { ...destination, files: [{ ...zulu, id: 102 }] } }),
     { state: 'needs_review', reason: 'destination_order' });
 });
+
+test('a letter renamed to the letter alone stays in the organized Nuvem, once', async () => {
+  const archive = fakeForum({ topics: [[1, 'Requests'], [2, 'Letter F'], [3, 'F [NEW]'], [4, 'F'],
+    [5, 'Letter G [NEW]'], [6, 'Letter H'], [7, '#'], [8, 'Numbers 0-9 [NEW]']] });
+  const provider = cloudCatalog({ ...config, backupForum: undefined, cloud: undefined }, {
+    Api, now: () => 1_700_000_000,
+    privateChat: async ({ channelId }) => ({ ...archive.channel, id: BigInt(channelId) }),
+    invoke: query => archive.invoke(query),
+  });
+  const { sources } = await provider.inventory({ role: 'organized' });
+  // "F" and "#" are finished; G has only its draft; "Letter F" and "Letter H" were never rebuilt.
+  assert.deepEqual(sources[0].topics.map(topic => topic.title).sort(), ['#', 'F', 'Letter G [NEW]']);
+});

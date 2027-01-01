@@ -10,9 +10,22 @@ const metadataTtl = 30;
 const seriesTtl = 600;
 const seriesPages = 40;
 const isRequests = title => title.normalize('NFKC').trim().toLowerCase() === 'requests';
+// A finished letter is renamed to the letter alone ("F"). "Letter F" is a topic that was never rebuilt.
+const finalLetter = topic => {
+  const title = topic.title.normalize('NFKC').trim().toUpperCase();
+  return [...forumLetters].includes(title) ? title : undefined;
+};
+// One topic per letter: while a finished topic exists, its [NEW] draft stays out of the organized library.
+const singleLetter = topics => {
+  const finished = topics.filter(topic => topic.role === 'organized').map(finalLetter).filter(Boolean);
+  return topics.map(topic => topic.role === 'organized' && !finalLetter(topic) &&
+    finished.some(letter => alphabeticDestination(letter, [topic], undefined, 'replacement').topic) ?
+    { ...topic, role: 'original' } : topic);
+};
 const topicRole = (source, topic) => {
   if (source !== 'archive') return source;
   if (isRequests(topic.title)) return 'requests';
+  if (finalLetter(topic)) return 'organized';
   return [...forumLetters].some(letter => {
     const match = alphabeticDestination(letter, [topic], undefined, 'replacement');
     return Boolean(match.topic);
@@ -102,8 +115,8 @@ export function cloudCatalog(config, { Api, invoke, privateChat, now = () => Mat
     const checkedAt = now();
     if (!refresh && known?.channel === channel && checkedAt - known.checkedAt < metadataTtl) return known;
     const page = await reader.scanTopics(catalogTopicLimit, 3);
-    const topics = page.topics.map(topic => ({ ...topic, title: cloudName(topic.title, 128) || 'Tópico ' + topic.id,
-      role: topicRole(key, topic), link: link(key, topic.id) }));
+    const topics = singleLetter(page.topics.map(topic => ({ ...topic, title: cloudName(topic.title, 128) || 'Tópico ' + topic.id,
+      role: topicRole(key, topic), link: link(key, topic.id) })));
     const snapshot = { channel, checkedAt, topics, status: page.partial ? 'partial' : 'ready' };
     cached.set(key, snapshot);
     return snapshot;
