@@ -1,6 +1,7 @@
 import { Api } from 'teleproto';
 import { captionWithCoverDetails, captionWithReleaseName, hasCoverDetails, hasReleaseCaption } from '../src/rhea/library/catalog-caption-contract.mjs';
 import { belongsToGeneral } from './forum.mjs';
+import { finalLetter } from './letter-title.mjs';
 import { alphabeticDestination } from '../src/rhea/library/anime-enrichment.mjs';
 import { forumLetters } from '../src/rhea/library/forum-contract.mjs';
 
@@ -17,8 +18,9 @@ const belongsTo = (message, { channelId, topicId }) => {
     (message.replyTo?.replyToTopId ?? message.replyTo?.replyToMsgId) === topicId;
 };
 
-// An organized letter is the reconstructed one, titled "… [NEW]": the only place a cover gains its sheet in place.
-export const organizedTitle = (id, title) =>
+// An organized letter is the reconstructed one, still titled "… [NEW]" or already finished: the only places a
+// cover is changed in place.
+export const organizedTitle = (id, title) => Boolean(finalLetter(title)) ||
   [...forumLetters].some(letter => Boolean(alphabeticDestination(letter, [{ id, title }], undefined, 'replacement').topic));
 
 export async function isOrganizedTopic(Api, invoke, peer, id) {

@@ -20,15 +20,19 @@ export function belongsToLetter(letter, topic) {
     alphabeticDestination(letter, [row], undefined, role).state === 'found');
 }
 
-// A second source for the letter's own topics: one title search that fits in a page and misses none of the
-// topics already seen. Topics it adds join the review.
+// A second source for the letter's own topics: title searches that each fit in a page and together miss none of
+// the topics already seen. Topics they add join the review. A finished letter is titled with the letter alone.
 async function confirmLetter(invoke, peer, letter, rows) {
   const limit = 100;
-  const result = await invoke(new Api.messages.GetForumTopics({ peer, q: letterTopicTitle(letter),
-    offsetDate: 0, offsetId: 0, offsetTopic: 0, limit }));
-  if (!Array.isArray(result.topics) || result.topics.length >= limit) return false;
-  const found = new Map(result.topics.filter(topic => topic.className === 'ForumTopic' && belongsToLetter(letter, topic))
-    .map(topic => [topic.id, topic]));
+  const found = new Map();
+  for (const q of [letterTopicTitle(letter), letter]) {
+    const result = await invoke(new Api.messages.GetForumTopics({ peer, q,
+      offsetDate: 0, offsetId: 0, offsetTopic: 0, limit }));
+    if (!Array.isArray(result.topics) || result.topics.length >= limit) return false;
+    for (const topic of result.topics) {
+      if (topic.className === 'ForumTopic' && belongsToLetter(letter, topic)) found.set(topic.id, topic);
+    }
+  }
   if (!found.size || [...rows.keys()].some(id => !found.has(id))) return false;
   for (const [id, topic] of found) if (!rows.has(id)) rows.set(id, topic);
   return true;
@@ -77,6 +81,12 @@ function compareFiles(sides, active) {
   }
   return { missingMain, missingBackup, examples, unidentified };
 }
+
+// Both groups already carry the final names: the main group holds only the letter, and anything else in the backup
+// is archived.
+const finishedNames = (main, backup, letter) => main.topics.length === 1 && main.topics[0].topic.title === letter &&
+  backup.topics.filter(row => row.topic.title === letter).length === 1 &&
+  backup.topics.every(row => row.topic.title === letter || row.topic.title === letter + ' [OLD]');
 
 // Only identifiers already recorded for both destinations can be promoted.
 const matchesReceipt = (posts, copies, total) => posts.length === total && copies?.length === total &&
@@ -177,6 +187,12 @@ export async function reviewLetterTopics({ invoke, privateChat, peerFor, config,
     compareFiles(sides, { main: baselineMain, backup: baselineBackup }) : undefined;
   const report = { letter, topics, ...(comparison && { comparison }) };
   if (sides.some(side => side.incomplete) || topics.some(topic => topic.unread)) return { ...report, reason: 'history' };
+  // A finished letter may have been edited by hand since its copy, so the receipt no longer describes it. While
+  // both groups hold the same files there is nothing to organize, and a rewrite must not be suggested.
+  if (finishedNames(main, backup, letter) && comparison && !comparison.missingMain && !comparison.missingBackup &&
+      !comparison.unidentified) {
+    return { ...report, coverage: 'updated', reason: 'settled' };
+  }
   if ((!local || !copy) && topics.some(topic => repairTopicSuffix.test(topic.title))) return { ...report, reason: 'draft' };
   if (!local || !copy || !Number.isInteger(record.total) || record.total < 1) return { ...report, reason: 'receipt' };
   if (!matchesReceipt(local.posts, record.localCopies, record.total) ||

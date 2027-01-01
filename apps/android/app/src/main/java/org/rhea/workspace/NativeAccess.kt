@@ -8,8 +8,11 @@ import android.util.Base64
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.URLEncoder
+import java.net.UnknownHostException
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -17,6 +20,7 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import javax.net.ssl.SSLException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -31,6 +35,17 @@ internal class NativeApiError(
 ) : IOException(message)
 
 internal class RawResponse(val bytes: ByteArray, val header: (String) -> String?)
+
+/** Android reports network failures in English and names the host; screens show these words instead. */
+internal fun networkFailure(error: IOException): IOException {
+    val message = when (error) {
+        is UnknownHostException, is SocketException -> "Sem conexão com o workspace. Confira a internet e tente de novo."
+        is SocketTimeoutException -> "O workspace demorou a responder. Tente de novo."
+        is SSLException -> "A conexão segura com o workspace falhou. Confira a rede e a data do aparelho."
+        else -> return error
+    }
+    return IOException(message, error)
+}
 
 internal fun configuredWorkspace(context: Context): AlphaWorkspace? {
     val prefs = context.getSharedPreferences("alpha-workspace", Context.MODE_PRIVATE)
@@ -158,6 +173,8 @@ internal class NativeAccess(context: Context, private val workspace: AlphaWorksp
                     name?.let { it.lowercase() to values.firstOrNull() }
                 }.toMap()
                 RawResponse(content) { headers[it.lowercase()] }
+            } catch (error: IOException) {
+                throw networkFailure(error)
             } finally {
                 connection.disconnect()
             }
@@ -202,6 +219,8 @@ internal class NativeAccess(context: Context, private val workspace: AlphaWorksp
                 val status = connection.responseCode
                 if (status != 200) throw NativeApiError(status, "O Drive não disponibilizou este arquivo.")
                 connection.inputStream.use(consume)
+            } catch (error: IOException) {
+                throw networkFailure(error)
             } finally {
                 connection.disconnect()
             }
@@ -305,6 +324,8 @@ internal class NativeAccess(context: Context, private val workspace: AlphaWorksp
             }
             if (status !in 200..299) throw failure(status, response)
             return response ?: throw IOException("O workspace não retornou uma resposta JSON válida.")
+        } catch (error: IOException) {
+            throw networkFailure(error)
         } finally {
             connection.disconnect()
         }

@@ -97,6 +97,9 @@ test('only an organized letter accepts a sheet in place', async () => {
   };
   assert.equal(await isOrganizedTopic(Api, topic('Letter O [NEW]'), {}, 5), true);
   assert.equal(await isOrganizedTopic(Api, topic('Letter O'), {}, 5), false);
+  // A finished letter carries the letter alone and stays organized.
+  assert.equal(await isOrganizedTopic(Api, topic('O'), {}, 5), true);
+  assert.equal(await isOrganizedTopic(Api, topic('O [OLD]'), {}, 5), false);
   assert.equal(await isOrganizedTopic(Api, topic('Requests'), {}, 5), false);
   assert.equal(await isOrganizedTopic(Api, async () => ({ topics: [] }), {}, 5), false);
 });

@@ -155,6 +155,46 @@ test('withholds cleanup for missing or unique files and detects pre-approval edi
   assert.deepEqual(mutations, []);
 });
 
+// The names a finished letter ends with, after the older main topics are gone.
+function finished() {
+  const value = fixture();
+  value.forums.get('111').topics = [topic(1, 'General'), topic(20, 'O'), topic(30, 'Other')];
+  value.forums.get('222').topics = [topic(40, 'O [OLD]'), topic(50, 'O'), topic(60, 'Letter X')];
+  return value;
+}
+
+test('a finished letter edited by hand is settled while both groups hold the same files', async () => {
+  const { params, mutations } = finished();
+  params.record.total = 5;
+  const review = await reviewLetterTopics(params);
+  assert.equal(review.reason, 'settled');
+  assert.equal(review.coverage, 'updated');
+  assert.equal(review.apply, undefined);
+  assert.deepEqual(mutations, []);
+});
+
+test('a finished letter whose groups differ is still reported', async () => {
+  const { params, forums } = finished();
+  forums.get('222').rows.set(50, [cover]);
+  forums.get('222').rows.set(40, []);
+  assert.equal((await reviewLetterTopics(params)).reason, 'copies');
+});
+
+test('the title search also finds a letter titled with the letter alone', async () => {
+  const { params } = finished();
+  // Telegram matches the typed words, so "Letter O" never answers a topic titled "O".
+  const invoke = params.invoke;
+  params.invoke = async request => {
+    const result = await invoke(request);
+    if (request.className !== 'messages.GetForumTopics') return result;
+    const count = result.count + 1;
+    if (request.q) return { count, topics: result.topics.filter(row => row.title.includes(request.q)) };
+    return { count, orderByCreateDate: true,
+      topics: request.offsetTopic ? [] : result.topics.map(row => ({ ...row, date: 1, topMessage: row.id })) };
+  };
+  assert.equal((await reviewLetterTopics(params)).reason, 'settled');
+});
+
 test('a failed backup rename stops the operation before primary writes', async () => {
   const { params, mutations } = fixture();
   const invoke = params.invoke;
