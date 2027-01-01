@@ -77,4 +77,14 @@ class RebuildFollowTest {
         assertNull(step.primary)
         assertEquals(CheckAction.CANCEL, step.secondary)
     }
+
+    @Test fun offersASafetyCopyAndThenANewPreparation() {
+        val missing = occupied.copy(clearable = false, backup = true,
+            topics = listOf(RebuildTopic("backup", "Letter O", total = 5, files = 4, missing = 2)))
+        assertEquals(CheckAction.BACKUP, checkStep(missing, copyPending = false, now = 0).primary)
+        val copied = RebuildCheck("O", "blocked", job, reason = RebuildIssue("selection_changed", "source"),
+            backedUp = true)
+        assertEquals(CheckAction.PREPARE, checkStep(copied, copyPending = false, now = 0).primary)
+        assertEquals("Cópia de segurança guardada", checkStep(copied, copyPending = false, now = 0).headline)
+    }
 }

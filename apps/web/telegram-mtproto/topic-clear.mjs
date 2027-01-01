@@ -1,7 +1,7 @@
 // Empties one library topic, and only when every publication in it has a copy in the backup group. A topic that
 // was reconstructed elsewhere also needs every publication in the corrected topic; it can then be removed, and
 // the corrected topic takes its "Letter X" name.
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { Api } from 'teleproto';
 import { forumLetters, letterTopicTitle } from '../src/rhea/library/forum-contract.mjs';
 import { alphabeticDestination } from '../src/rhea/library/anime-enrichment.mjs';
@@ -124,6 +124,32 @@ export async function libraryTopic({ invoke, privateChat, peerFor, forum, backup
   }
 }
 
+// Copies files into the untouched titular topic. Every file must get its new post id back, or the copy is not
+// counted as done; asking again reads the topics first, so what already arrived is not sent twice.
+// A batch never ends inside an album: one member sent alone would no longer be a valid source.
+export function albumBatches(posts, size = 100) {
+  const batches = [];
+  for (let start = 0; start < posts.length;) {
+    let end = Math.min(start + size, posts.length);
+    while (end < posts.length && end > start + 1 && posts[end].album && posts[end].album === posts[end - 1].album) end--;
+    batches.push(posts.slice(start, end).map(post => post.id));
+    start = end;
+  }
+  return batches;
+}
+
+async function keepFiles({ invoke, fromPeer, toPeer, topicId, posts, signal }) {
+  for (const batch of albumBatches(posts)) {
+    signal?.throwIfAborted();
+    const randomId = batch.map(() => randomBytes(8).readBigInt64LE());
+    const result = await invoke(new Api.messages.ForwardMessages({ fromPeer, toPeer, id: batch, randomId,
+      ...(topicId > 1 && { topMsgId: topicId }), dropAuthor: true, silent: true }), { maxRetryCount: 1 });
+    const sent = result.updates?.filter(update => update.className === 'UpdateMessageID').length;
+    if (sent !== batch.length) return false;
+  }
+  return true;
+}
+
 // The destinations of a letter that already hold publications, each judged against what stays untouched in the
 // titular group: the current letter topic and the selected Requests posts. A file is only "safe" to delete when it
 // is still there. Covers and notes are rewritten by the reconstruction, so the comparison is file by file.
@@ -162,16 +188,30 @@ export async function rewriteTargets({ invoke, privateChat, peerFor, forum, back
       }
       const posts = await topicPublications(invoke, peer, side.topicId);
       if (!posts.length) continue;
-      const missing = posts.filter(post => post.media?.document && !files.has(fileKey(post))).map(label);
+      const lost = posts.filter(post => post.media?.document && !files.has(fileKey(post)));
       targets.push({
         group: side.group, title: topic.title, topicId: side.topicId, channelId: side.scope.channelId,
         total: posts.length, files: posts.filter(post => post.media?.document).length,
-        missing, ids: posts.map(post => post.id),
+        missing: lost.map(label), ids: posts.map(post => post.id),
+        peer, lost: lost.map(post => ({ id: post.id, file: fileKey(post), album: post.groupedId?.toString() }))
+          .sort((a, b) => a.id - b.id),
         allowed: Boolean(side.chat.creator || side.chat.adminRights?.deleteMessages),
         remove: ids => removeMessages(invoke, side.chat, ids),
       });
     }
-    return { targets };
+    // Without a current letter topic there is nowhere untouched to keep a copy.
+    const keep = currentTopicId ? async signal => {
+      const kept = new Set();
+      for (const target of targets) {
+        // The same file missing from both destinations is copied once.
+        const posts = target.lost.filter(post => !kept.has(post.file) && kept.add(post.file));
+        if (!await keepFiles({ invoke, fromPeer: target.peer, toPeer: peerFor(chat), topicId: currentTopicId, posts, signal })) {
+          return null;
+        }
+      }
+      return kept.size;
+    } : undefined;
+    return { targets, ...(keep && { keep }) };
   } catch (error) {
     if (error instanceof MirrorPreflightError) return { blocked: 'history' };
     throw error;

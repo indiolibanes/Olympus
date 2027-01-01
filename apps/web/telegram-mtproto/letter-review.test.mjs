@@ -110,6 +110,37 @@ test('shows the verified topic histories without opening cleanup when a forum co
   assert.deepEqual(mutations, []);
 });
 
+// Telegram keeps counting removed topics: the next page comes back empty and the total never adds up.
+function overstated(params, search) {
+  const invoke = params.invoke;
+  params.invoke = async request => {
+    const result = await invoke(request);
+    if (request.className !== 'messages.GetForumTopics') return result;
+    const count = result.count + 1;
+    if (request.q) return { count, topics: search(result.topics) };
+    return { count, orderByCreateDate: true,
+      topics: request.offsetTopic ? [] : result.topics.map(topic => ({ ...topic, date: 1, topMessage: topic.id })) };
+  };
+}
+
+test('a total that counts removed topics is settled by a title search', async () => {
+  const { params, mutations } = fixture();
+  overstated(params, topics => topics);
+  const review = await reviewLetterTopics(params);
+  assert.equal(review.reason, undefined);
+  assert.equal(typeof review.apply, 'function');
+  assert.deepEqual(mutations, []);
+});
+
+test('a search that misses a listed topic keeps cleanup closed', async () => {
+  const { params, mutations } = fixture();
+  overstated(params, topics => topics.slice(1));
+  const review = await reviewLetterTopics(params);
+  assert.equal(review.reason, 'history');
+  assert.equal(review.apply, undefined);
+  assert.deepEqual(mutations, []);
+});
+
 test('withholds cleanup for missing or unique files and detects pre-approval edits', async () => {
   const { params, forums, mutations } = fixture();
   const original = await reviewLetterTopics(params);

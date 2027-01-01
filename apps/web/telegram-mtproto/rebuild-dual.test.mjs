@@ -40,6 +40,7 @@ async function world(t, { current = 206, selected = 37, requests = 120, backupCo
   const reads = { count: 0 };
   const attempts = [];
   const deletions = [];
+  const forwards = [];
   const telegramReceipts = new Map();
   const fault = { sendFlood: 0, backupSendFlood: 0, accessRevoked: false, pauseAfter: -1, loseReceipt: false, readFlood: 0, omitReceipt: false, hidePublicationReads: 0, shortReceipt: false };
   const names = { 8: 'Letter K', 9: 'Letter K [NEW]', 18: 'Letter K', ...titles };
@@ -125,6 +126,19 @@ async function world(t, { current = 206, selected = 37, requests = 120, backupCo
         const sorted = [...all].reverse().filter(item => !query.offsetId || item.id < query.offsetId);
         return { className: 'messages.ChannelMessages', count: all.length, offsetIdOffset: all.length - sorted.length, messages: sorted.slice(0, query.limit) };
       }
+      // A safety copy into the titular letter topic keeps the document and gets a new post id.
+      if (query instanceof Api.messages.ForwardMessages) {
+        assert.equal(query.toPeer.channelId.toString(), '11111');
+        const pool = query.fromPeer.channelId.toString() === '22222' ? store[18] : store[9];
+        forwards.push({ topic: query.topMsgId, ids: [...query.id] });
+        return { updates: query.id.map((id, index) => {
+          const original = pool.find(post => post.id === id);
+          const copy = 1900 + store[query.topMsgId].length;
+          store[query.topMsgId].push({ ...original, id: copy, peerId: { channelId: 11111n },
+            replyTo: { replyToMsgId: query.topMsgId } });
+          return { className: 'UpdateMessageID', randomId: query.randomId[index], id: copy };
+        }) };
+      }
       const backup = query.peer.channelId.toString() === '22222';
       const root = query.replyTo?.topMsgId ?? query.replyTo?.replyToMsgId;
       const topic = backup && root !== 19 ? 18 : root;
@@ -206,7 +220,7 @@ async function world(t, { current = 206, selected = 37, requests = 120, backupCo
     'https://adapter.example/v1/rebuildcancel', { method: 'POST',
       headers: { Authorization: 'Bearer ' + config.key, 'X-Rhea-Access-Subject': subject },
       body: JSON.stringify({ job, confirm }) }))).json();
-  return { plan, call, queue, currentTransport: () => activeTransport, forum, operations, checkStatus, cancel, config, store, sends, reads, fault, names, closed, picked, restart: () => { adapter = start(); }, enableQueue: () => adapter.resumeRebuilds(), advance: ms => { clock += ms; },
+  return { plan, call, queue, currentTransport: () => activeTransport, forum, operations, checkStatus, cancel, config, store, sends, reads, fault, names, closed, picked, deletions, forwards, restart: () => { adapter = start(); }, enableQueue: () => adapter.resumeRebuilds(), advance: ms => { clock += ms; },
     attempts, deletions, journal: join(directory, 'letter-rebuild-pilot.jsonl') };
 }
 
@@ -304,7 +318,8 @@ test('a file that exists only in a destination keeps every topic as it is', asyn
   assert.equal(blocked.clearable, undefined);
   assert.equal(blocked.topics[1].missing, 1);
   assert.deepEqual(blocked.topics[1].examples, ['[Fixture] Only in the backup.mkv']);
-  assert.equal((await w.call('checkapprove', { run: blocked.run, confirm: true })).state, 'rebuild_check_conflict');
+  // A yes here can only copy that file back; it is covered below and never deletes.
+  assert.equal(blocked.backup, true);
   assert.deepEqual(w.deletions, []);
 
   // Once that file has its copy, the same plan is read again without rebuilding the selection.
@@ -316,6 +331,41 @@ test('a file that exists only in a destination keeps every topic as it is', asyn
   assert.notEqual(retried.check.run, blocked.run);
   assert.equal((await awaitCheck(w, 'blocked')).check.clearable, true);
   assert.deepEqual(w.deletions, []);
+});
+
+test('files that exist only in a destination are copied back to the letter, and nothing is deleted', async t => {
+  const w = await occupiedLetter(t);
+  const both = doc(5100, '[Fixture] Only in the backup.mkv', 18, 22222n);
+  w.store[18].push(both);
+  w.store[9].push(copyOf(both, 950, 9), doc(951, '[Fixture] Only in the new topic.mkv', 9));
+  await w.call('check', { selection: w.plan });
+  const blocked = (await awaitCheck(w, 'blocked')).check;
+  assert.equal(blocked.backup, true);
+  assert.equal(blocked.clearable, undefined);
+  assert.deepEqual(w.forwards, [], 'checking never copies');
+
+  const approved = await w.call('checkapprove', { run: blocked.run, confirm: true });
+  assert.equal(approved.check.authorized, true);
+  const until = Date.now() + 15_000;
+  let copied;
+  do {
+    w.advance(4001);
+    await delay(50);
+    copied = (await w.checkStatus()).check;
+  } while (!copied.backedUp && Date.now() < until);
+  assert.equal(copied.backedUp, true, JSON.stringify(copied));
+  assert.equal(copied.reason.code, 'selection_changed');
+  // The file missing from both destinations is copied once.
+  assert.deepEqual(w.forwards, [{ topic: 8, ids: [950, 951] }]);
+  assert.deepEqual(w.deletions, [], 'a safety copy never deletes');
+  assert.deepEqual(w.sends, { 9: [], 18: [] });
+  await assert.rejects(stat(w.journal), { code: 'ENOENT' });
+
+  // The next selection includes the copy, and only then can the destinations be rewritten.
+  const added = w.store[8].slice(-2).map(post => post.id);
+  const plan = { ...w.plan, order: [...w.plan.order, ...added] };
+  await w.call('check', { selection: plan });
+  assert.equal((await awaitCheck(w, 'blocked')).check.clearable, true);
 });
 
 test('a file that reaches a destination after the authorization stops the rewrite before any deletion', async t => {
@@ -375,6 +425,7 @@ test('without permission to delete, an occupied destination is reported and left
   await w.call('check', { selection: w.plan });
   const blocked = (await awaitCheck(w, 'blocked')).check;
   assert.equal(blocked.clearable, undefined);
+  assert.equal(blocked.backup, undefined);
   assert.equal(blocked.topics[0].missing, 0);
   assert.deepEqual(w.deletions, []);
 });
@@ -2154,4 +2205,50 @@ test('stored backup page remains durable when live membership is withdrawn', asy
   assert.deepEqual(await w.operations(query), { error: 'not_allowed' });
   w.fault.accessRevoked = false;
   assert.ok((await w.operations(query)).page);
+});
+
+// The owner's case: a finished reconstruction whose backup later holds a file the titular letter never had.
+test('a finished letter with an extra file in the backup is copied back, then rewritten with it', async t => {
+  const w = await world(t, { checks: true, current: 2, selected: 2, requests: 2 });
+  w.plan.order = [...w.store[8].map(post => post.id), ...w.picked];
+  await w.enableQueue();
+  await w.call('check', { selection: w.plan });
+  const ready = (await awaitCheck(w, 'ready')).check;
+  await w.call('checkapprove', { run: ready.run, confirm: true });
+  await finished(w);
+  assert.equal(w.store[18].length, 4);
+  w.store[18].push(doc(5999, '[Fixture] Only in the backup.mkv', 18, 22222n));
+
+  await w.call('check', { selection: w.plan });
+  const blocked = (await awaitCheck(w, 'blocked')).check;
+  assert.equal(blocked.backup, true, JSON.stringify(blocked));
+  await w.call('checkapprove', { run: blocked.run, confirm: true });
+  const until = Date.now() + 15_000;
+  let copied;
+  do {
+    w.advance(4001);
+    await delay(50);
+    copied = (await w.checkStatus()).check;
+  } while (!copied?.backedUp && Date.now() < until);
+  assert.equal(copied.backedUp, true, JSON.stringify(copied));
+  assert.deepEqual(w.deletions, []);
+
+  const added = w.store[8].at(-1).id;
+  const plan = { ...w.plan, order: [...w.plan.order, added] };
+  await w.call('check', { selection: plan });
+  const rewrite = (await awaitCheck(w, 'blocked')).check;
+  assert.equal(rewrite.clearable, true, JSON.stringify(rewrite));
+  await w.call('checkapprove', { run: rewrite.run, confirm: true });
+  const end = Date.now() + 15_000;
+  let status;
+  do {
+    w.advance(4001);
+    await delay(100);
+    status = await w.call('status', plan);
+  } while (status.state !== 'mirror_done' && Date.now() < end);
+  assert.equal(status.state, 'mirror_done', JSON.stringify(status));
+  assert.equal(w.store[9].length, 5);
+  assert.equal(w.store[18].length, 5);
+  const documents = posts => posts.map(post => post.media.document.id.toString()).sort();
+  assert.deepEqual(documents(w.store[9]), documents(w.store[18]));
 });

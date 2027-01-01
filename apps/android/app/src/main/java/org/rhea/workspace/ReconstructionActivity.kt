@@ -51,6 +51,7 @@ private fun checkFrom(value: JSONObject) = RebuildCheck(
     topics = if (value.has("topics")) value.objects("topics").map(::topicFrom) else null,
     clearable = value.optBoolean("clearable"), total = value.optInt("total"),
     detached = value.optInt("detached"), authorized = value.optBoolean("authorized"),
+    backup = value.optBoolean("backup"), backedUp = value.optBoolean("backedUp"),
 )
 
 /** Follows and controls the reconstruction that the reader runs in the cloud, without opening the browser. */
@@ -198,6 +199,8 @@ class ReconstructionActivity : ModuleScreen() {
         CheckAction.AUTHORIZE -> alphaButton(if (value.clearable) "Autorizar reescrita" else "Autorizar cópia", primary) {
             confirmAuthorization(value)
         }
+        CheckAction.BACKUP -> alphaButton("Fazer cópia de segurança", primary) { confirmBackup(value) }
+        CheckAction.PREPARE -> alphaButton("Preparar a letra de novo", primary) { openLetter(value.letter) }
         CheckAction.RETRY -> alphaButton("Conferir de novo", primary) {
             command("rebuildcheckretry", JSONObject().put("run", value.run), "Conferindo os destinos…",
                 "rebuild_check")
@@ -253,18 +256,24 @@ class ReconstructionActivity : ModuleScreen() {
     }
 
     private fun finishedRow(value: RebuildActivity) = alphaPanel(14).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        addView(LinearLayout(this@ReconstructionActivity).apply {
+        val row = LinearLayout(this@ReconstructionActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        row.addView(LinearLayout(this@ReconstructionActivity).apply {
             orientation = LinearLayout.VERTICAL
             addView(alphaText("✓ Letra ${value.letter} copiada", 15, weight = true))
             addView(alphaText(if (value.backup == null) "${value.total} publicações conferidas"
                 else "${value.total} publicações conferidas no grupo e no backup", 13, alphaSkin().muted))
         }, LinearLayout.LayoutParams(0, -2, 1f))
         if (value.channelId.isNotEmpty()) {
-            addView(alphaChip("Abrir", false) {
+            row.addView(alphaChip("Abrir", false) {
                 openInTelegram("https://t.me/c/${value.channelId}/${value.topicId}")
             }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = alphaDp(10) })
+        }
+        alphaAdd(row)
+        if (value.letter.length == 1) {
+            alphaAdd(alphaButton("Conferir se ficou correta") { openLetter(value.letter, review = true) }, 10)
         }
     }
 
@@ -298,6 +307,25 @@ class ReconstructionActivity : ModuleScreen() {
             .setMessage(message)
             .setPositiveButton("Autorizar") { _, _ ->
                 command("rebuildcheckapprove", JSONObject().put("run", value.run), "Autorizando no leitor…",
+                    "rebuild_check")
+            }
+            .setNegativeButton("Voltar", null)
+            .show()
+    }
+
+    private fun openLetter(letter: String, review: Boolean = false) = startActivity(
+        Intent(this, LetterPrepareActivity::class.java)
+            .putExtra(LetterPrepareActivity.EXTRA_LETTER, letter)
+            .putExtra(LetterPrepareActivity.EXTRA_REVIEW, review))
+
+    private fun confirmBackup(value: RebuildCheck) {
+        val files = value.topics.orEmpty().filter { it.missing > 0 }
+            .joinToString("\n") { "${it.name}: ${it.missing} arquivo(s) sem cópia." }
+        AlertDialog.Builder(this)
+            .setTitle("Fazer a cópia de segurança da letra ${value.letter}?")
+            .setMessage("$files\nEles são copiados para o tópico atual da letra no grupo titular. Nada é apagado.")
+            .setPositiveButton("Copiar") { _, _ ->
+                command("rebuildcheckapprove", JSONObject().put("run", value.run), "Copiando no leitor…",
                     "rebuild_check")
             }
             .setNegativeButton("Voltar", null)

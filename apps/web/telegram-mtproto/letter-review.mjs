@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Api } from 'teleproto';
 import { alphabeticDestination } from '../src/rhea/library/anime-enrichment.mjs';
-import { repairTopicSuffix } from '../src/rhea/library/forum-contract.mjs';
+import { letterTopicTitle, repairTopicSuffix } from '../src/rhea/library/forum-contract.mjs';
 import { forumReader, forumPost } from './forum.mjs';
 import { MirrorPreflightError, removeMessages, topicPublications } from './mirror-messages.mjs';
 import { filenameReference } from '../src/rhea/library/forum-names.mjs';
@@ -18,6 +18,20 @@ export function belongsToLetter(letter, topic) {
   const row = { ...topic, title, hidden: false, closed: false };
   return ['letter', 'replacement'].some(role =>
     alphabeticDestination(letter, [row], undefined, role).state === 'found');
+}
+
+// A second source for the letter's own topics: one title search that fits in a page and misses none of the
+// topics already seen. Topics it adds join the review.
+async function confirmLetter(invoke, peer, letter, rows) {
+  const limit = 100;
+  const result = await invoke(new Api.messages.GetForumTopics({ peer, q: letterTopicTitle(letter),
+    offsetDate: 0, offsetId: 0, offsetTopic: 0, limit }));
+  if (!Array.isArray(result.topics) || result.topics.length >= limit) return false;
+  const found = new Map(result.topics.filter(topic => topic.className === 'ForumTopic' && belongsToLetter(letter, topic))
+    .map(topic => [topic.id, topic]));
+  if (!found.size || [...rows.keys()].some(id => !found.has(id))) return false;
+  for (const [id, topic] of found) if (!rows.has(id)) rows.set(id, topic);
+  return true;
 }
 
 function identity(post) {
@@ -78,19 +92,16 @@ export async function reviewLetterTopics({ invoke, privateChat, peerFor, config,
       const chat = await privateChat(scope, { refresh: true });
       if (!chat?.megagroup || !chat.forum || chat.broadcast || chat.id?.toString() !== scope.channelId) return blocked('unavailable');
       const peer = peerFor(chat);
-      let observed = 0;
       let expected;
-      let incomplete = false;
+      // `moved`: the directory changed while it was read. `doubt`: Telegram's paging or total does not add up.
+      let moved = false;
+      let doubt = false;
       const read = forumReader({ ...config, forum: scope }, {
         async topics(offset, limit) {
           const result = await invoke(new Api.messages.GetForumTopics({ peer, offsetDate: offset.date,
             offsetId: offset.id, offsetTopic: offset.topic, limit }));
-          if (!Number.isInteger(result.count) || (expected !== undefined && result.count !== expected)) incomplete = true;
+          if (!Number.isInteger(result.count) || (expected !== undefined && result.count !== expected)) moved = true;
           expected ??= result.count;
-          if (Array.isArray(result.topics)) {
-            observed += result.topics.length;
-            if (observed > expected || (!result.topics.length && observed !== expected)) incomplete = true;
-          }
           return result;
         },
       });
@@ -99,22 +110,29 @@ export async function reviewLetterTopics({ invoke, privateChat, peerFor, config,
       let cursor = null;
       for (let page = 0; page < maxTopicPages; page++) {
         const result = await read('forumtopics', { cursor });
-        if (result.state !== 'forum_topics') { incomplete = true; break; }
+        if (result.state !== 'forum_topics') { doubt = true; break; }
         for (const topic of result.forum.topics) {
-          if (listed.has(topic.id)) { incomplete = true; continue; }
+          if (listed.has(topic.id)) { doubt = true; continue; }
           listed.add(topic.id);
           if (belongsToLetter(letter, topic)) rows.set(topic.id, topic);
         }
         cursor = result.forum.next;
         if (cursor === null) break;
       }
-      if (cursor !== null || observed !== expected) incomplete = true;
+      if (listed.size > expected) moved = true;
+      if (cursor !== null || listed.size !== expected) doubt = true;
       const selectedId = index === 0 ? record?.selection.replacementTopicId : record?.selection.backupTopicId;
       if (selectedId && !rows.has(selectedId)) {
-        incomplete = true;
+        doubt = true;
         const selected = await invoke(new Api.messages.GetForumTopicsByID({ peer, topics: [selectedId] }));
         const topic = selected?.topics?.find(item => item.className === 'ForumTopic' && item.id === selectedId);
         if (topic && belongsToLetter(letter, topic)) rows.set(topic.id, topic);
+      }
+      // Telegram may overstate the total after topics are removed. Only this letter's topics matter here, so a
+      // title search answering with all of them settles it.
+      const incomplete = moved || (doubt && !await confirmLetter(invoke, peer, letter, rows));
+      if (doubt || moved) {
+        console.info('[rhea-telegram] letter review directory', { listed: listed.size, expected, moved, incomplete });
       }
       if (rows.size > maxLetterTopics) return blocked('history');
       const group = index === 0 ? 'main' : 'backup';
