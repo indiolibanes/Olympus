@@ -1219,6 +1219,14 @@ const letterReviewMessages = {
   settled: 'A letra já está organizada.',
   draft: 'Há um tópico de reparo pendente. Confira a reconstrução antes de organizar a letra.',
 };
+const letterIssueLabels = {
+  name: 'Nomes fora do padrão',
+  order: 'Obras fora de ordem',
+  cover: 'Obras sem capa',
+  repeated: 'Capas repetidas',
+  letter: 'Obras de outra letra',
+  duplicate: 'Arquivos repetidos',
+};
 const repairableLetter = reason => ['receipt', 'copies', 'content', 'unique', 'draft'].includes(reason);
 
 letterReviewSelect.addEventListener('change', () => {
@@ -1274,6 +1282,17 @@ get('letter-review-form').addEventListener('submit', async event => {
         }
         letterReviewResults.append(summary);
       }
+    }
+    for (const issue of result.issues ?? []) {
+      const row = node('li');
+      const details = node('details');
+      const list = node('ul');
+      list.append(...issue.examples.map(value => node('li', value)));
+      if (issue.total > issue.examples.length) list.append(node('li', 'e mais ' + (issue.total - issue.examples.length)));
+      details.append(node('summary', (issue.group === 'backup' ? 'Backup' : 'Principal') + ' · ' +
+        letterIssueLabels[issue.kind] + ': ' + issue.total), list);
+      row.append(details);
+      letterReviewResults.append(row);
     }
     letterReviewResults.hidden = !result.topics.length;
     letterReviewApply.hidden = !result.approval;

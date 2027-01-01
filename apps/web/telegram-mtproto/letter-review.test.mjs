@@ -155,6 +155,20 @@ test('withholds cleanup for missing or unique files and detects pre-approval edi
   assert.deepEqual(mutations, []);
 });
 
+test('the review says what is wrong in each destination without changing anything', async () => {
+  const { params, forums, mutations } = fixture();
+  forums.get('111').rows.set(20, [file, file]);
+  const review = await reviewLetterTopics(params);
+  const kinds = group => review.issues.filter(row => row.group === group).map(row => row.kind);
+  assert.ok(kinds('main').includes('cover'));
+  assert.deepEqual(review.issues.find(row => row.kind === 'duplicate'),
+    { group: 'main', topicId: 20, kind: 'duplicate', total: 1, examples: [filename] });
+  assert.deepEqual(kinds('backup'), []);
+  const body = await mtprotoResult('rebuild_letter_review', review, 'rebuildletterreview').json();
+  assert.deepEqual(body.issues, review.issues);
+  assert.deepEqual(mutations, []);
+});
+
 // The names a finished letter ends with, after the older main topics are gone.
 function finished() {
   const value = fixture();
