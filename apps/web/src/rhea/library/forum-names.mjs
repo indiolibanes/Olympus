@@ -34,6 +34,19 @@ function releaseHead(name) {
 }
 const bracketedPrefix = /^\[([^\[\]]+)\][ ._-]*/u;
 const episodePlaceholder = /\[XX\]/giu;
+// "Episódio XX", "Especial 0X", "Episódio 1X": the same template without brackets; a digit limits the ten it covers.
+const barePlaceholder = /(?<=(?:epis[oó]dio|especial|special|ep\.?|[-–])[ _]+)(\d?)X(X?)(?![\p{L}\p{N}])/giu;
+function episodeTemplate(key) {
+  const bracketed = [...key.matchAll(episodePlaceholder)];
+  if (bracketed.length) return bracketed.length === 1 ? { at: bracketed[0].index, length: bracketed[0][0].length,
+    accepts: () => true, fill: number => '[' + number + ']' } : undefined;
+  const bare = [...key.matchAll(barePlaceholder)];
+  const [found] = bare;
+  // "XX" or a digit and one X: a lone X is part of a title.
+  if (bare.length !== 1 || Boolean(found[1]) === Boolean(found[2])) return undefined;
+  return { at: found.index, length: found[0].length, accepts: number => !found[1] || (number.length === 2 && number[0] === found[1]),
+    fill: number => number };
+}
 const knownFansub = /^(Infinite[ ._]+Fansub)[ ._-]+(?=\S)/iu;
 const fileLine = /^(?:\[[^\[\]]+\]|#[^_\s]+_).*(?:\[[^\[\]]+\]|\([a-f0-9]{8}\))(?:v\d+)?$/iu;
 const prefixKey = value => value.toLowerCase().replace(/[ ._]+/gu, ' ');
@@ -291,10 +304,11 @@ export function filenameReference(markdown) {
       catalogByName.get(stem).push(row);
     }
     const key = keyFor(name);
-    if (series && [...key.matchAll(episodePlaceholder)].length === 1) {
-      const [start, end] = key.split(episodePlaceholder);
+    const template = series && episodeTemplate(key);
+    if (template) {
+      const [start, end] = [key.slice(0, template.at), key.slice(template.at + template.length)];
       if (transportKey(start) && transportKey(end)) {
-        episodeTemplates.push({ entry, start: transportKey(start) + ' ', end: compactKey(end) });
+        episodeTemplates.push({ entry, start: transportKey(start) + ' ', end: compactKey(end), accepts: template.accepts });
       }
     }
     const identity = JSON.stringify([name, series, section]);
@@ -419,7 +433,7 @@ export function filenameReference(markdown) {
         return entry ? { ...entry, reason: 'exact' } : { reason: 'ambiguous' };
       }
       const templates = new Map();
-      for (const { entry, start, end } of episodeTemplates) {
+      for (const { entry, start, end, accepts } of episodeTemplates) {
         if (!transported.startsWith(start)) continue;
         const parsed = /^(\d{1,3})(?: (.+))?$/u.exec(transported.slice(start.length));
         if (!parsed || Number(parsed[1]) < 1) continue;
@@ -427,7 +441,10 @@ export function filenameReference(markdown) {
         const technical = withoutSpaces(tail);
         const hasChecksum = technical.startsWith(end) && /^[a-f0-9]{8}$/u.test(technical.slice(end.length));
         if (technical && !hasChecksum && (technical.length < 3 || !end.startsWith(technical))) continue;
-        const name = entry.name.replace(episodePlaceholder, '[' + number.padStart(2, '0') + ']');
+        const padded = number.padStart(2, '0');
+        if (!accepts(padded)) continue;
+        const { at, length, fill } = episodeTemplate(entry.name);
+        const name = entry.name.slice(0, at) + fill(padded) + entry.name.slice(at + length);
         templates.set(JSON.stringify([entry.series, entry.section, name]), { ...entry, name, episode: Number(number) });
       }
       if (templates.size) {

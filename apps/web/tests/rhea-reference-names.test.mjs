@@ -80,3 +80,12 @@ test('a complete long title and episode match with clipped technical tags, but c
   assert.equal(reference.match(prefix + '_720p.mkv').reason, 'unmatched');
   assert.equal(reference.match(prefix.replace(/01$/, '02') + '_1080p.mkv').reason, 'unmatched');
 });
+
+test('reads episode templates written without brackets', () => {
+  const lookup = filenameReference('## Animes\n### Ordinary Story\n- `[Group] Ordinary Story - Episódio 0X [1080p] [BDRip]`\n' +
+    '- `[Group] Ordinary Story - Episódio 1X [1080p] [BDRip]`\n### Quiet Town\n- `[Group] Quiet Town - Episódio XX [1080p]`\n');
+  assert.equal(lookup.match('Group_Ordinary_Story_Episódio_02_1080p_BDRip.mkv').name, '[Group] Ordinary Story - Episódio 02 [1080p] [BDRip]');
+  assert.equal(lookup.match('Group_Ordinary_Story_Episódio_12_1080p_BDRip.mkv').name, '[Group] Ordinary Story - Episódio 12 [1080p] [BDRip]');
+  assert.notEqual(lookup.match('Group_Ordinary_Story_Episódio_22_1080p_BDRip.mkv').reason, 'exact');
+  assert.equal(lookup.match('Group_Quiet_Town_Episódio_07_1080p.mkv').episode, 7);
+});

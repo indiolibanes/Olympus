@@ -1,6 +1,7 @@
 // Decides whether a reconstructed letter topic is completely right, before the topic it replaces can be removed:
 // names as the Markdown writes them, episodes in order with each work kept together, and a cover where each work
 // and each season starts.
+import { episodeVersions } from './anime-enrichment.mjs';
 import { captionWithReleaseName, hasReleaseCaption } from './catalog-caption-contract.mjs';
 import { titleKey } from './catalog.mjs';
 import { canonicalReleaseName, runsByUploadOrder } from './forum-names.mjs';
@@ -75,9 +76,13 @@ export function verifyRebuiltTopic({ letter, posts, reference }) {
     for (const post of group.posts) groupOf.set(post.id, group);
     const files = group.posts.filter(post => position.has(post.id)).sort((a, b) => a.id - b.id);
     if (!files.length) continue;
-    const together = position.get(files.at(-1).id) - position.get(files[0].id) === files.length - 1;
+    // Two versions of a season stand one after the other, each in episode order.
     const numbered = files.filter(post => Number.isFinite(post.episode));
-    const ascending = numbered.every((post, index) => !index || before(numbered[index - 1], post) < 0);
+    const blocks = episodeVersions(files) ?? [numbered];
+    const expected = blocks.toSorted((a, b) => Math.min(...a.map(post => post.id)) - Math.min(...b.map(post => post.id))).flat();
+    const together = position.get(files.at(-1).id) - position.get(files[0].id) === files.length - 1;
+    const ascending = blocks.every(list => list.every((post, index) => !index || before(list[index - 1], post) < 0)) &&
+      expected.every((post, index) => !index || post.id > expected[index - 1].id);
     if (!together || !ascending) issues.order.push(group.title);
   }
   Object.assign(issues, coverIssues([...posts].sort((a, b) => a.id - b.id), groupOf));
