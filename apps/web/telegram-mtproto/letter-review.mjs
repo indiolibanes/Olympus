@@ -119,8 +119,10 @@ export async function reviewLetterTopics({ invoke, privateChat, peerFor, config,
         cursor = result.forum.next;
         if (cursor === null) break;
       }
-      if (listed.size > expected) moved = true;
-      if (cursor !== null || listed.size !== expected) doubt = true;
+      // Telegram's total can leave the General topic (#1) out while listing it.
+      const total = listed.has(1) && listed.size === expected + 1 ? listed.size - 1 : listed.size;
+      if (total > expected) moved = true;
+      if (cursor !== null || total !== expected) doubt = true;
       const selectedId = index === 0 ? record?.selection.replacementTopicId : record?.selection.backupTopicId;
       if (selectedId && !rows.has(selectedId)) {
         doubt = true;
