@@ -60,6 +60,9 @@ export function organizationPublication(get, endpoint, { onState = () => {} } = 
   const checkPanel = get('check');
   const cancelCheck = get('check-cancel');
   const checkFeedback = get('check-feedback');
+  const authorizeCheck = get('check-authorize');
+  const checkTopics = get('check-topics');
+  const authorizeDialog = get('check-dialog');
   const operationChanged = () => checkPanel.dispatchEvent(new Event('rhea:telegram-operation', { bubbles: true }));
   let destinations;
   let rebuild;
@@ -376,6 +379,7 @@ export function organizationPublication(get, endpoint, { onState = () => {} } = 
       currentCheck = undefined;
       checkPanel.hidden = true;
       checkFeedback.textContent = '';
+      authorizeCheck.hidden = checkTopics.hidden = true;
       operationChanged();
     }
     if (!result.check) return;
@@ -400,7 +404,22 @@ export function organizationPublication(get, endpoint, { onState = () => {} } = 
       cancelled: 'Conferência cancelada. Selecione a letra e toque em Tentar novamente para refazê-la.',
       blocked: (topicProblem ?? 'A conferência parou.') + ' Selecione esta letra para ver os detalhes.',
     };
-    const summary = 'Letra ' + letter + ' · ' + messages[phase];
+    // The reader only offers this when every file in the occupied topics still has a copy, or can be copied back first.
+    const { clearable, backup, backedUp, authorized, topics } = result.check;
+    const offer = phase === 'blocked' && (clearable || backup);
+    const progressing = authorized && checkInProgress(phase) && phase !== 'waiting';
+    const summary = 'Letra ' + letter + ' · ' + (backedUp ? 'Cópia de segurança guardada. Organize a letra de novo para incluir os arquivos.' :
+      offer && clearable ? 'Os tópicos abaixo já têm publicações, e todos os arquivos têm cópia. Você pode autorizar a reescrita.' :
+      offer ? 'Há arquivos que só existem nos tópicos abaixo. Faça a cópia de segurança antes de reescrever.' :
+      progressing ? 'Reescrita autorizada. O leitor confere as cópias e continua sozinho.' : messages[phase]);
+    authorizeCheck.hidden = !offer || !run;
+    authorizeCheck.textContent = clearable ? 'Autorizar reescrita' : 'Fazer cópia de segurança';
+    checkTopics.hidden = !offer || !topics?.length;
+    checkTopics.replaceChildren(...(offer ? topics ?? [] : []).map(topic => {
+      const item = document.createElement('li');
+      item.textContent = checkTopicLine(topic);
+      return item;
+    }));
     if (get('check-status').textContent !== summary) get('check-status').textContent = summary;
     checkPanel.hidden = false;
     operationChanged();
@@ -438,6 +457,46 @@ export function organizationPublication(get, endpoint, { onState = () => {} } = 
       observeCheck();
     } finally {
       cancelCheck.disabled = false;
+    }
+  });
+
+  const checkTopicLine = topic => (topic.group === 'backup' ? 'Backup' : 'Principal') + ' · ' + topic.title + ' · ' +
+    topic.total + ' publicações' + (topic.missing ? ' · ' + topic.missing + ' arquivos sem cópia' : '');
+
+  authorizeCheck.addEventListener('click', () => {
+    const { run, letter, clearable, topics = [] } = currentCheck ?? {};
+    if (!run || authorizeCheck.hidden) return;
+    get('check-dialog-title').textContent = clearable ? 'Reescrever a letra ' + letter + '?' : 'Copiar os arquivos antes?';
+    get('check-dialog-text').textContent = clearable ?
+      'As publicações atuais de ' + topics.map(checkTopicLine).join('; ') + ' são apagadas e a letra é escrita de novo. ' +
+      'Não há como desfazer. Capas e textos que não estão no plano novo não voltam.' :
+      'Os arquivos que só existem nesses tópicos vão para o tópico atual da letra, no grupo principal. Nada é apagado.';
+    get('check-dialog-confirm').textContent = clearable ? 'Apagar e reescrever' : 'Fazer cópia';
+    authorizeDialog.returnValue = '';
+    authorizeDialog.dataset.run = run;
+    authorizeDialog.showModal();
+  });
+
+  authorizeDialog.addEventListener('close', async () => {
+    const { run } = currentCheck ?? {};
+    // The yes applies only to the check that was on the screen.
+    if (authorizeDialog.returnValue !== 'confirm' || !run || authorizeDialog.dataset.run !== run) return;
+    authorizeCheck.disabled = true;
+    try {
+      const result = await checkRequest(new AbortController().signal, { run, confirm: true }, 'rebuildcheckapprove');
+      if (result.state === 'rebuild_check') {
+        checkFeedback.textContent = '';
+        checkId = undefined;
+        renderCheck(result);
+        get('check-title').focus({ preventScroll: true });
+      } else {
+        checkFeedback.textContent = 'O leitor não confirmou a autorização. Confira a situação antes de tentar de novo.';
+      }
+    } catch {
+      checkFeedback.textContent = 'A conexão caiu. O Olympus vai conferir se a autorização foi salva.';
+    } finally {
+      authorizeCheck.disabled = false;
+      observeCheck();
     }
   });
 
