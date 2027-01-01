@@ -3,7 +3,7 @@ import { buildSeries, seriesSummary } from '../src/rhea/cloud/series.mjs';
 import { alphabeticDestination, forumFilmSeries, groupTopicDocuments, releaseExtra } from '../src/rhea/library/anime-enrichment.mjs';
 import { forumLetters } from '../src/rhea/library/forum-contract.mjs';
 import { archivePart, releaseFansub, stripFansubPrefix } from '../src/rhea/library/forum-names.mjs';
-import { finalLetter } from './catalog-captions.mjs';
+import { finalLetter } from './letter-title.mjs';
 import { cloudSession } from './cloud.mjs';
 
 const metadataTtl = 30;

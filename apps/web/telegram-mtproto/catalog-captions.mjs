@@ -1,6 +1,7 @@
 import { Api } from 'teleproto';
 import { captionWithCoverDetails, captionWithReleaseName, hasCoverDetails, hasReleaseCaption } from '../src/rhea/library/catalog-caption-contract.mjs';
 import { belongsToGeneral } from './forum.mjs';
+import { finalLetter } from './letter-title.mjs';
 import { alphabeticDestination } from '../src/rhea/library/anime-enrichment.mjs';
 import { forumLetters } from '../src/rhea/library/forum-contract.mjs';
 
@@ -15,12 +16,6 @@ const belongsTo = (message, { channelId, topicId }) => {
       message.peerId?.channelId?.toString() !== channelId) return false;
   return topicId === 1 ? belongsToGeneral(message) :
     (message.replyTo?.replyToTopId ?? message.replyTo?.replyToMsgId) === topicId;
-};
-
-// A finished letter is renamed to the letter alone ("F"). "Letter F" is a topic that was never rebuilt.
-export const finalLetter = title => {
-  const name = title.normalize('NFKC').trim().toUpperCase();
-  return [...forumLetters].find(letter => letter === name);
 };
 
 // An organized letter is the reconstructed one, still titled "… [NEW]" or already finished: the only places a
