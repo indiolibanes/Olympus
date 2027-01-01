@@ -153,7 +153,7 @@ def reader(harness, viewport):
         s.context.set_offline(False)
         api.status = 'connected'
         retry.click()
-        visible_text(status, 'Conta de teste conectada')
+        visible_text(status, 'Conta do Telegram conectada')
         expect(retry).to_be_hidden()
         expect(page.locator('#mtproto-inventory')).to_be_enabled()
 
@@ -224,7 +224,7 @@ def catalog(harness, viewport):
         page = s.page
         read = page.locator('#mtproto-inventory')
         status = page.locator('#mtproto-status')
-        visible_text(status, 'Conta de teste conectada')
+        visible_text(status, 'Conta do Telegram conectada')
         tab_to(page, '#mtproto-inventory')
         page.keyboard.press('Enter')
         visible_text(status, 'Lendo o histórico do Telegram…')
@@ -382,7 +382,7 @@ def letter_entry(harness, viewport):
         page = s.page
         page.set_default_timeout(6000)
         load_library(s, lambda: page.goto(harness.base + '/olympus/library#K'), '/olympus/library/#K')
-        visible_text(page.locator('#mtproto-status'), 'Conta de teste conectada')
+        visible_text(page.locator('#mtproto-status'), 'Conta do Telegram conectada')
         page.locator('#mtproto-inventory').click()
         expect(page.locator('#series-count')).to_have_text('2')
         page.locator('#library-flow-tools').click()
@@ -467,7 +467,7 @@ def approval(harness, viewport, result):
     api.copy_result = result
     with library(harness, viewport, 'approval ' + result, api) as s:
         page = s.page
-        visible_text(page.locator('#mtproto-status'), 'Conta de teste conectada')
+        visible_text(page.locator('#mtproto-status'), 'Conta do Telegram conectada')
         page.locator('#library-flow-tools').click()
         page.locator('#library-sandbox > summary').click()
         preview = page.locator('#mtproto-stagepreview')
@@ -973,7 +973,7 @@ def enrollment(harness, viewport):
         password.fill('synthetic-only')
         api.allow('password', 'connected', {'password': 'synthetic-only'})
         password.press('Enter')
-        visible_text(page.locator('#mtproto-status'), 'Conta de teste conectada')
+        visible_text(page.locator('#mtproto-status'), 'Conta do Telegram conectada')
         expect(password).to_have_value('')
         expect(page.locator('#mtproto-inventory')).to_be_visible()
         api.allow('disconnect', 'disconnected')

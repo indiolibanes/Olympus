@@ -121,7 +121,7 @@ def library(s, state):
         p.wait_for_load_state('networkidle')
     status = '#mtproto-status'
     visible_text(p.locator(status), 'Conecte a conta de teste' if state == 'disconnected'
-                 else 'Conta de teste conectada')
+                 else 'Conta do Telegram conectada')
     if state == 'disconnected':
         return status
     if state in ('approval', 'waiting'):

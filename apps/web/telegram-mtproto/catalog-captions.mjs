@@ -17,8 +17,15 @@ const belongsTo = (message, { channelId, topicId }) => {
     (message.replyTo?.replyToTopId ?? message.replyTo?.replyToMsgId) === topicId;
 };
 
-// An organized letter is the reconstructed one, titled "… [NEW]": the only place a cover gains its sheet in place.
-export const organizedTitle = (id, title) =>
+// A finished letter is renamed to the letter alone ("F"). "Letter F" is a topic that was never rebuilt.
+export const finalLetter = title => {
+  const name = title.normalize('NFKC').trim().toUpperCase();
+  return [...forumLetters].find(letter => letter === name);
+};
+
+// An organized letter is the reconstructed one, still titled "… [NEW]" or already finished: the only places a
+// cover is changed in place.
+export const organizedTitle = (id, title) => Boolean(finalLetter(title)) ||
   [...forumLetters].some(letter => Boolean(alphabeticDestination(letter, [{ id, title }], undefined, 'replacement').topic));
 
 export async function isOrganizedTopic(Api, invoke, peer, id) {

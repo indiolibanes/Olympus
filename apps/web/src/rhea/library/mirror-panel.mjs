@@ -11,7 +11,7 @@ const continueButton = get('continue');
 const pauseButton = get('pause');
 const labels = { photo: 'Imagem', document: 'Arquivo', video: 'Vídeo', text: 'Texto' };
 const errors = {
-  disconnected: 'Conecte a conta de teste para consultar o espelho.',
+  disconnected: 'Conecte a conta do Telegram para consultar o espelho.',
   mirror_disabled: 'O espelhamento ainda precisa ser habilitado no adaptador de teste.',
   mirror_ineligible: 'Confira se os tópicos de teste foram autorizados, se o destino está vazio e se a origem atende aos limites do piloto.',
   mirror_changed: 'A origem, o destino ou a aprovação divergiu da prévia. Confira os tópicos antes de prosseguir.',
@@ -25,8 +25,8 @@ const errors = {
   invalid_request: 'O pedido foi recusado. Atualize a página e prepare uma nova prévia.',
 };
 const issueMessages = {
-  account_unverified: 'A conta conectada não corresponde à conta de teste. Confira a conexão na seção Histórico do Telegram.',
-  group_unavailable: 'O convite e o ID no Railway precisam apontar para o mesmo supergrupo privado, já acessível pela conta de teste.',
+  account_unverified: 'A conta conectada não corresponde à conta autorizada. Confira a conexão na seção Histórico do Telegram.',
+  group_unavailable: 'O convite e o ID no Railway precisam apontar para o mesmo supergrupo privado, já acessível pela conta autorizada.',
   group_not_forum: 'Ative Tópicos nas configurações do supergrupo de teste.',
   group_not_owned: 'A conta conectada precisa ser proprietária deste supergrupo de teste.',
   group_protected: 'Este supergrupo tem proteção de conteúdo. Use um supergrupo descartável com mídias de teste que possam ser copiadas.',

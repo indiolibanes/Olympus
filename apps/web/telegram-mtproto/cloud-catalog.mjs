@@ -3,6 +3,7 @@ import { buildSeries, seriesSummary } from '../src/rhea/cloud/series.mjs';
 import { alphabeticDestination, forumFilmSeries, groupTopicDocuments, releaseExtra } from '../src/rhea/library/anime-enrichment.mjs';
 import { forumLetters } from '../src/rhea/library/forum-contract.mjs';
 import { archivePart, releaseFansub, stripFansubPrefix } from '../src/rhea/library/forum-names.mjs';
+import { finalLetter } from './catalog-captions.mjs';
 import { cloudSession } from './cloud.mjs';
 
 const metadataTtl = 30;
@@ -10,22 +11,17 @@ const metadataTtl = 30;
 const seriesTtl = 600;
 const seriesPages = 40;
 const isRequests = title => title.normalize('NFKC').trim().toLowerCase() === 'requests';
-// A finished letter is renamed to the letter alone ("F"). "Letter F" is a topic that was never rebuilt.
-const finalLetter = topic => {
-  const title = topic.title.normalize('NFKC').trim().toUpperCase();
-  return [...forumLetters].includes(title) ? title : undefined;
-};
 // One topic per letter: while a finished topic exists, its [NEW] draft stays out of the organized library.
 const singleLetter = topics => {
-  const finished = topics.filter(topic => topic.role === 'organized').map(finalLetter).filter(Boolean);
-  return topics.map(topic => topic.role === 'organized' && !finalLetter(topic) &&
+  const finished = topics.filter(topic => topic.role === 'organized').map(topic => finalLetter(topic.title)).filter(Boolean);
+  return topics.map(topic => topic.role === 'organized' && !finalLetter(topic.title) &&
     finished.some(letter => alphabeticDestination(letter, [topic], undefined, 'replacement').topic) ?
     { ...topic, role: 'original' } : topic);
 };
 const topicRole = (source, topic) => {
   if (source !== 'archive') return source;
   if (isRequests(topic.title)) return 'requests';
-  if (finalLetter(topic)) return 'organized';
+  if (finalLetter(topic.title)) return 'organized';
   return [...forumLetters].some(letter => {
     const match = alphabeticDestination(letter, [topic], undefined, 'replacement');
     return Boolean(match.topic);

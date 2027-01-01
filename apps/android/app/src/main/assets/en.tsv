@@ -976,3 +976,6 @@ Abrir	Open
 Letra {}	Letter {}
 ↻ Atualizar	↻ Refresh
 ✓ 1 arquivo, com cópia no grupo titular	✓ 1 file, with a copy in the main group
+Sem conexão com o workspace. Confira a internet e tente de novo.	No connection to the workspace. Check the internet and try again.
+O workspace demorou a responder. Tente de novo.	The workspace took too long to answer. Try again.
+A conexão segura com o workspace falhou. Confira a rede e a data do aparelho.	The secure connection to the workspace failed. Check the network and the device date.

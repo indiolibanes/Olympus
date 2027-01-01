@@ -17,7 +17,7 @@ const inventories = new Map();
 const collator = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
 const labels = { cover: 'Capa / imagem', document: 'Arquivo', note: 'Nota', media: 'Mídia' };
 const errors = {
-  disconnected: 'Conecte a conta de teste antes de ler os tópicos.',
+  disconnected: 'Conecte a conta do Telegram antes de ler os tópicos.',
   forum_disabled: 'O supergrupo ainda precisa ser autorizado no adaptador.',
   forum_unavailable: 'Não foi possível confirmar o supergrupo privado ou o tópico autorizado.',
   forum_changed: 'A página retornada pelo Telegram não pôde ser validada. Tente a leitura novamente.',
