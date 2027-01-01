@@ -196,6 +196,13 @@ def respond(route):
         state['saved_check']['phase'] = 'cancelled'
         route.fulfill(json={'state': 'rebuild_check_cancelled', 'check': state['saved_check']})
         return
+    if operation == 'rebuildcheckapprove':
+        assert request.method == 'POST' and data == {'run': state['saved_check']['run'], 'confirm': True}
+        calls.append((operation, None, None))
+        state['saved_check'] = {key: state['saved_check'][key] for key in ('id', 'run', 'letter')} | {
+            'phase': 'checking', 'authorized': True}
+        route.fulfill(json={'state': 'rebuild_check', 'check': state['saved_check']})
+        return
     if operation == 'rebuildcheck':
         assert request.method == 'POST' and 'confirm' not in data
         operation = 'rebuildpreview'
@@ -1394,6 +1401,27 @@ def scenario_close_during_preflight(playwright):
     browser.close()
 
 
+def scenario_authorize_rewrite(playwright):
+    occupied = {'group': 'main', 'title': 'Letter K [NEW]', 'topicId': 44, 'channelId': '1', 'total': 221,
+                'files': 200, 'missing': 0}
+    fresh_state(saved_check={'id': 'b' * 64, 'run': 'c' * 64, 'letter': 'K', 'phase': 'blocked', 'clearable': True,
+                             'reason': {'side': 'local', 'code': 'destination_not_empty'}, 'topics': [occupied]})
+    browser, page, errors = launch(playwright)
+    open_requests(page)
+    authorize = page.get_by_role('button', name='Autorizar reescrita')
+    expect(page.locator('#enrich-check-topics')).to_contain_text('Letter K [NEW] · 221 publicações')
+    authorize.click()
+    expect(page.locator('#enrich-check-dialog-text')).to_contain_text('Não há como desfazer.')
+    page.locator('#enrich-check-dialog').get_by_role('button', name='Voltar').click()
+    assert not telegram(operation='rebuildcheckapprove')
+    authorize.click()
+    page.get_by_role('button', name='Apagar e reescrever').click()
+    expect(page.locator('#enrich-check-status')).to_contain_text('Reescrita autorizada.')
+    expect(authorize).to_be_hidden()
+    assert len(telegram(operation='rebuildcheckapprove')) == 1 and not errors, (calls, errors)
+    browser.close()
+
+
 def scenario_expired_preflight(playwright):
     # The reference already matches; a slow import can outlive the first preview without needing a caption edit.
     fresh_state(execute=True)
@@ -1648,6 +1676,7 @@ if __name__ == '__main__':
             scenario_occupied_topics(playwright)
             scenario_preflight_unavailable(playwright)
             scenario_close_during_preflight(playwright)
+            scenario_authorize_rewrite(playwright)
             scenario_expired_preflight(playwright)
             scenario_series_library(playwright)
     print(json.dumps(report))

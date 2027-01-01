@@ -16,10 +16,20 @@ const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '#'];
   <section class="library-section" id="enrich-check" aria-labelledby="enrich-check-title" hidden>
     <h2 id="enrich-check-title" class="library-section-title" tabindex="-1">Conferência dos destinos</h2>
     <p id="enrich-check-status" class="library-review-status" role="status"></p>
+    <ul id="enrich-check-topics" hidden></ul>
     <div class="library-actions">
+      <button class="editorial-action rhea-primary" id="enrich-check-authorize" type="button" hidden></button>
       <button class="editorial-action" id="enrich-check-cancel" type="button" hidden>Cancelar conferência</button>
     </div>
     <p id="enrich-check-feedback" role="status"></p>
+    <dialog id="enrich-check-dialog" aria-labelledby="enrich-check-dialog-title">
+      <h3 id="enrich-check-dialog-title"></h3>
+      <p id="enrich-check-dialog-text"></p>
+      <form method="dialog" class="library-actions">
+        <button class="editorial-action" value="cancel" autofocus>Voltar</button>
+        <button class="editorial-action" id="enrich-check-dialog-confirm" value="confirm"></button>
+      </form>
+    </dialog>
   </section>
   <section class="library-section library-activity" id="enrich-activity" aria-labelledby="enrich-activity-title" hidden>
     <header class="library-activity-header">
