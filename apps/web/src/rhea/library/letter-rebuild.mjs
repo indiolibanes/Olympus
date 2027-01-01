@@ -1,5 +1,6 @@
-import { alphabeticDestination, forumFilmSeries, forumTitleLetter, groupTopicDocuments, sortAnimeEpisodes } from './anime-enrichment.mjs';
+import { alphabeticDestination, episodeVersions, forumFilmSeries, forumTitleLetter, groupTopicDocuments, sortAnimeEpisodes } from './anime-enrichment.mjs';
 import { compareTitleOrder, titleKey } from './catalog.mjs';
+import { archivePart } from './forum-names.mjs';
 
 const key = title => titleKey(title, { foldDiacritics: false });
 // A cover written "K-ON!!" belongs to the files of "K-On!": letters and digits decide.
@@ -341,8 +342,36 @@ function holdUnselectedReplies(incoming, posts, heldReplies) {
   }
 }
 
+// The same upload posted again: one size and one name that identifies the file. A name cut short is not enough:
+// the parts of a compressed film can share both.
+const identifies = filename => {
+  const archive = archivePart(filename);
+  return archive.archive ? archive.part !== undefined :
+    /[0-9A-F]{8}(?=$|[^\p{L}\p{N}])|(?<![\p{L}\p{N}])(?:ep?)?\d{2,3}(?:v\d)?(?![\p{L}\p{N}])/iu.test(filename.replace(/_/gu, ' '));
+};
+function repeatedFiles(currentPosts, works) {
+  const kept = new Set();
+  const repeated = new Set();
+  const ordered = [...currentPosts].sort((a, b) => a.id - b.id)
+    .concat(works.flatMap(group => group.posts).sort((a, b) => a.id - b.id));
+  for (const { id, filename, sizeBytes, kind, protected: locked } of ordered) {
+    if ((kind && kind !== 'document') || !filename || !identifies(filename) || !Number.isSafeInteger(sizeBytes) || sizeBytes <= 0 || locked) continue;
+    const identity = filename.normalize('NFC') + '\0' + sizeBytes;
+    if (kept.has(identity)) repeated.add(id);
+    kept.add(identity);
+  }
+  return repeated;
+}
+
 export function planLetterRebuild({ letter, currentPosts, intakePosts = [], intakeGroup, intakeTitle, intakeWorks, reference,
   complete, unorderedIntake = false }) {
+  const allWorks = intakeWorks ?? [{ ...intakeGroup, title: intakeTitle, detectedTitle: intakeGroup.title }];
+  const allCurrent = currentPosts;
+  // Only this letter's own works: a copy filed under another letter says nothing about this topic.
+  const repeated = repeatedFiles(currentPosts, allWorks.filter(group => forumTitleLetter(group.title) === letter));
+  // An album travels whole, so its copies stay with it.
+  for (const post of [...currentPosts, ...intakePosts]) if (post.albumId) repeated.delete(post.id);
+  currentPosts = currentPosts.filter(post => !repeated.has(post.id));
   const existing = groupTopicDocuments(currentPosts, reference);
   const current = existing.groups.map(group => ({ ...group, origin: 'current' }));
   const originals = new Map(currentPosts.map(post => [post.id, post]));
@@ -360,7 +389,8 @@ export function planLetterRebuild({ letter, currentPosts, intakePosts = [], inta
   for (let index = current.length - 1; index >= 0; index--) {
     if (!current[index].header && !current[index].posts.length) current.splice(index, 1);
   }
-  const works = intakeWorks ?? [{ ...intakeGroup, title: intakeTitle, detectedTitle: intakeGroup.title }];
+  const works = allWorks.map(group => group.posts.some(post => repeated.has(post.id)) ?
+    { ...group, posts: group.posts.filter(post => !repeated.has(post.id)) } : group);
   const { incoming, heldAlbums, includedAlbumPosts } = planIntakeAlbums(works, intakePosts, letter, unorderedIntake);
   const movedCovers = new Map();
   // A cover in the letter whose files arrive from Requests leads those files instead of standing alone.
@@ -405,7 +435,8 @@ export function planLetterRebuild({ letter, currentPosts, intakePosts = [], inta
     // Pieces of one compressed film follow their part numbers.
     const parts = group.posts.length > 1 && group.posts.every(post => post.episode === undefined && Number.isFinite(post.part));
     group.posts = parts ? [...group.posts].sort((a, b) => a.part - b.part || a.id - b.id) :
-      group.missingEpisode || group.duplicate ? [...group.posts].sort((a, b) => a.id - b.id) : sortAnimeEpisodes(group.posts);
+      episodeVersions([...group.posts].sort((a, b) => a.id - b.id))?.flat() ??
+      (group.missingEpisode || group.duplicate ? [...group.posts].sort((a, b) => a.id - b.id) : sortAnimeEpisodes(group.posts));
   }
   const placed = new Set(allGroups.flatMap(group => [...headersFor(group).map(header => header.id), ...group.posts.map(post => post.id)]));
   const remaining = currentPosts.filter(post => !placed.has(post.id)).sort((a, b) => a.id - b.id);
@@ -447,8 +478,9 @@ export function planLetterRebuild({ letter, currentPosts, intakePosts = [], inta
   const ids = groups.flatMap(group => [...headersFor(group).filter(header => header.origin === 'intake').map(header => header.id),
     ...(group.origin === 'intake' ? group.posts.map(post => post.id) : [])]);
   const excludeIds = [...allGroups.filter(group => excluded.has(group)).flatMap(block).filter(id => originals.has(id)),
-    ...unanchored.filter(post => retainedAlbums.has(post.albumId)).map(post => post.id)];
-  return { groups, order, ids, blockIds: blocks.map(ids => ids[0]), excludeIds, heldAlbums, includedAlbumPosts, heldHeaders, heldReplies,
+    ...unanchored.filter(post => retainedAlbums.has(post.albumId)).map(post => post.id),
+    ...allCurrent.filter(post => repeated.has(post.id)).map(post => post.id)];
+  return { groups, order, ids, repeatedIds: [...repeated], blockIds: blocks.map(ids => ids[0]), excludeIds, heldAlbums, includedAlbumPosts, heldHeaders, heldReplies,
     unassignedPosts: existing.unassignedPosts.filter(post => !placed.has(post.id)),
     excluded: allGroups.filter(group => excluded.has(group)).map(group => ({
       title: group.title, letter: forumTitleLetter(workTitle(group)), ...(!foreign.has(group) && { sharesAlbum: true }),

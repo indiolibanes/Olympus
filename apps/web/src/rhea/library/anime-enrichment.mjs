@@ -153,6 +153,28 @@ function splitReleases(groups, reference) {
   }
 }
 
+// Two encodes by one fansub ("… - 01 [BD 1080p HEVC DUAL]" and "…_01_[1920x1080][BDRIP][Hi10p]") are two versions:
+// what is left of the name without the episode, the checksum and the version mark tells them apart.
+const versionKey = post => {
+  const name = (post.referenceName ?? post.filename).normalize('NFKC').replace(videoExtension, '')
+    .replace(/[0-9A-F]{8}(?=$|[^\p{L}\p{N}])/gu, ' ').replace(/(?<![\p{L}\p{N}])(?:v\d|final|fim|end)(?![\p{L}\p{N}])/giu, ' ');
+  const number = new RegExp('(?<![\\p{L}\\p{N}])(?:ep?)?0*' + post.episode + '(?:v\\d)?(?![\\p{L}\\p{N}])', 'iu');
+  return name.replace(/_/gu, ' ').replace(number, ' ').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+};
+// The files of each version in episode order, or nothing when the names do not prove where each file belongs.
+export function episodeVersions(posts) {
+  const repeats = list => new Set(list.map(slotKey)).size !== list.length;
+  if (!posts.every(post => Number.isFinite(post.episode)) || !repeats(posts)) return undefined;
+  const versions = new Map();
+  for (const post of posts) {
+    const version = versionKey(post);
+    if (!versions.has(version)) versions.set(version, []);
+    versions.get(version).push(post);
+  }
+  const lists = [...versions.values()];
+  return lists.length < 2 || lists.some(list => list.length < 2 || repeats(list)) ? undefined : lists.map(sortAnimeEpisodes);
+}
+
 export function groupTopicDocuments(posts, reference, { unordered = false, linkedTitles } = {}) {
   const groups = new Map();
   const sections = [];
@@ -324,7 +346,8 @@ export function forumFilmSeries(title) {
 }
 
 export function forumTitleLetter(title) {
-  if (forumFilmSeries(title)) return 'G';
+  // The cover may write the number ("5-toubun no Hanayome"); the owner keeps every season in G.
+  if (forumFilmSeries(title) || /^(?:5|go)toubunnohanayome/u.test(titleKey(title).replace(/[^\p{L}\p{N}]/gu, ''))) return 'G';
   const [initial = ''] = titleSortKey(title);
   if (/^[a-z]$/.test(initial)) return initial.toUpperCase();
   if (/^\p{Nd}$/u.test(initial)) return '#';

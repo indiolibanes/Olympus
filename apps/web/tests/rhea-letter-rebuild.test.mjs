@@ -1,3 +1,5 @@
+import { filenameReference } from '../src/rhea/library/forum-names.mjs';
+import { verifyRebuiltTopic } from '../src/rhea/library/topic-verification.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { intakeLetterBatches, letterRebuildTopics, planLetterRebuild } from '../src/rhea/library/letter-rebuild.mjs';
@@ -399,4 +401,35 @@ test('includes matching closed and open topics for automatic inventory checks', 
   assert.deepEqual(letterRebuildTopics('A', [a, b, replacement], 1), {
     current: { state: 'ambiguous', candidates: [a, b] }, replacement: { state: 'found', topic: replacement },
   });
+});
+
+test('puts two encodes by one fansub one after the other and leaves a repeated upload out', () => {
+  const pad = number => String(number).padStart(2, '0');
+  const crc = number => (0xA0000000 + number * 7919).toString(16).toUpperCase();
+  const range = (from, to) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
+  const dual = number => '[EA] Ordinary Story 2nd - ' + pad(number) + ' [BD 1080p HEVC DUAL].mkv';
+  const bdrip = number => '[EA]Ordinary_Story_2nd_' + pad(number) + '_[1920x1080][BDRIP][Hi10p][' + crc(number) + '].mkv';
+  const reference = filenameReference('## Ordinary Story\n\n### 2nd Season\n\n' +
+    [...range(1, 25).map(dual), ...range(1, 13).map(bdrip)].map(name => '`' + name + '`').join('\n'));
+  const names = [...range(1, 13).map(dual), ...range(1, 13).map(bdrip), ...range(14, 25).map(dual)];
+  const posts = [{ id: 1, kind: 'cover', caption: 'Ordinary Story 2nd Season [22 GiB]\n\nFicha técnica' },
+    ...names.map((filename, index) => ({ id: index + 2, kind: 'document', filename, sizeBytes: 1000 + index }))];
+  posts.push({ ...posts.at(-1), id: 99 });
+  assert.ok(!verifyRebuiltTopic({ letter: 'O', posts, reference }).ok);
+  const plan = planLetterRebuild({ letter: 'O', currentPosts: posts, intakeWorks: [], reference, complete: true });
+  const byId = new Map(posts.map(post => [post.id, post]));
+  assert.deepEqual(plan.order.slice(1).map(id => byId.get(id).filename), [...range(1, 25).map(dual), ...range(1, 13).map(bdrip)]);
+  assert.deepEqual(plan.excludeIds, [99]);
+  const rebuilt = plan.order.map((id, index) => ({ ...byId.get(id), id: 1000 + index }));
+  assert.deepEqual(verifyRebuiltTopic({ letter: 'O', posts: rebuilt, reference }).issues.order, []);
+});
+
+test('copies a work posted twice in Requests once, but keeps archive parts whose names were cut short', () => {
+  const post = (id, filename, sizeBytes) => ({ id, kind: 'document', filename, sizeBytes });
+  const posts = [post(1, '[Elite] Quiet Film [BD 1080p] [E806F691].part1.rar', 40), post(2, '[Elite] Quiet Film [BD 1080p] [E806F691].part2.rar', 30),
+    post(3, '[Elite] Quiet Film [BD 1080p] [E806F691].part1.rar', 40), post(4, '[Elite] Quiet Film [BD 1080p] [E806F691].part2.rar', 30),
+    post(5, 'Elite_Quiet_Garden.rar', 40), post(6, 'Elite_Quiet_Garden.rar', 40)];
+  const intakeWorks = [{ title: 'Quiet Film', film: true, posts: posts.slice(0, 4) }, { title: 'Quiet Garden', posts: posts.slice(4) }];
+  const plan = planLetterRebuild({ letter: 'Q', currentPosts: [], intakePosts: posts, intakeWorks, complete: true });
+  assert.deepEqual(plan.ids.toSorted((a, b) => a - b), [1, 2, 5, 6]);
 });
