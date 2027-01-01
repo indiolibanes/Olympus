@@ -52,9 +52,10 @@ export function rebuildCheck(config, verify, writer, restoreWait, now = Date.now
 
   function describe(entry) {
     const phase = entry.outcome?.phase ?? (entry.retryAt > now() ? 'waiting' : running?.entry === entry ? 'checking' : 'queued');
-    const { reason, topics, clearable, total, detached } = entry.outcome ?? {};
+    const { reason, topics, clearable, backup, backedUp, total, detached } = entry.outcome ?? {};
     return { id: entry.id, run: entry.run, letter: entry.plan.letter, phase, ...(phase === 'waiting' && { retryAt: entry.retryAt }),
       ...(reason && { reason }), ...(topics && { topics }), ...(clearable && { clearable }),
+      ...(backup && { backup }), ...(backedUp && { backedUp }),
       ...(total && { total }), ...(detached && { detached }), ...(entry.authorized && !entry.outcome && { authorized: true }) };
   }
 
@@ -79,13 +80,24 @@ export function rebuildCheck(config, verify, writer, restoreWait, now = Date.now
     if (found.blocked === 'unavailable') return stop('destination', 'group_unavailable');
     if (found.blocked) return { ...blocked, topics: [] };
     if (!found.targets) return { retry: found };
-    const clearable = found.targets.length > 0 && found.targets.every(target => target.allowed && !target.missing.length);
-    return { ...blocked, topics: found.targets.map(summary), ...(clearable && { clearable }) };
+    const allowed = found.targets.length > 0 && found.targets.every(target => target.allowed);
+    const clearable = allowed && found.targets.every(target => !target.missing.length);
+    // Files that exist only in a destination can be copied back first, when the owner agrees.
+    const backup = allowed && !clearable && Boolean(found.keep);
+    return { ...blocked, topics: found.targets.map(summary), ...(clearable && { clearable }), ...(backup && { backup }) };
   }
 
   // The authorized write: check again, empty what is safe to empty, check the empty destinations and approve.
   async function write(entry, signal) {
     let result = await verify(entry.plan, signal);
+    // A safety copy never deletes and never starts the reconstruction: the letter has to be selected again.
+    if (entry.authorized.backup) {
+      if (result.issue?.code !== 'destination_not_empty' || result.issue.detail === 'archived_rebuild') return { retry: result };
+      const kept = await writer.keep(entry.plan, signal);
+      if (kept.state === 'mirror_changed') return judge(entry, result, signal);
+      if (kept.state !== 'kept') return { retry: kept };
+      return { phase: 'blocked', reason: { side: 'source', code: 'selection_changed' }, backedUp: true };
+    }
     if (result.issue?.code === 'destination_not_empty' && result.issue.detail !== 'archived_rebuild') {
       const cleared = await writer.clear(entry.plan, signal);
       // Something in a destination lost its copy, or the permission changed: show what is there now.
@@ -117,7 +129,7 @@ export function rebuildCheck(config, verify, writer, restoreWait, now = Date.now
       let result;
       if (entry.authorized) {
         outcome = await write(entry, controller.signal);
-        result = outcome.retry ?? { state: outcome.done ? 'mirror_progress' : 'mirror_preview' };
+        result = outcome.retry ?? { state: outcome.done ? 'mirror_progress' : outcome.backedUp ? 'kept' : 'mirror_preview' };
       } else {
         result = await verify(entry.plan, controller.signal);
         outcome = ['busy', 'rate_limited', 'unavailable'].includes(result.state) ? undefined :
@@ -198,11 +210,11 @@ export function rebuildCheck(config, verify, writer, restoreWait, now = Date.now
     const entry = current;
     if (entry?.run !== run) return { state: 'rebuild_check_conflict', ...(entry && { check: describe(entry) }) };
     if (awaiting(entry)) return { state: entry.authorized ? 'rebuild_check' : 'rebuild_check_conflict', check: describe(entry) };
-    const { phase, clearable, detached = 0 } = entry.outcome;
-    if (phase !== 'ready' && !clearable) return { state: 'rebuild_check_conflict', check: describe(entry) };
+    const { phase, clearable, backup, detached = 0 } = entry.outcome;
+    if (phase !== 'ready' && !clearable && !backup) return { state: 'rebuild_check_conflict', check: describe(entry) };
     changing = true;
     try {
-      const authorized = { detached };
+      const authorized = { detached, ...(backup && { backup }) };
       await save({ ...entry, retryAt: 0, outcome: undefined, authorized });
       Object.assign(entry, { outcome: undefined, result: undefined, authorized, retryAt: 0, failures: 0 });
       schedule(0);

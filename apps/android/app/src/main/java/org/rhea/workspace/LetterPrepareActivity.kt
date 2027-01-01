@@ -21,10 +21,17 @@ private fun previewFrom(value: JSONObject) = LetterPreview(
     publications = value.optJSONObject("counts")?.optInt("publications") ?: 0,
     fromRequests = value.optJSONObject("counts")?.optInt("fromRequests") ?: 0,
     inTopic = value.optJSONObject("counts")?.optInt("inTopic") ?: 0,
+    occupied = value.optBoolean("occupied"),
 )
 
 /** Prepares a new letter in the reader: preview, destination topic and the durable check, without the browser. */
 class LetterPrepareActivity : ModuleScreen() {
+    companion object {
+        /** Opens the screen already working on a letter: preparing it again, or checking the result. */
+        const val EXTRA_LETTER = "org.rhea.workspace.LETTER"
+        const val EXTRA_REVIEW = "org.rhea.workspace.REVIEW"
+    }
+
     private lateinit var content: LinearLayout
     private var letter = ""
     private var preparation: JSONObject? = null
@@ -37,6 +44,12 @@ class LetterPrepareActivity : ModuleScreen() {
         body.alphaAdd(content, 10)
         letter = savedInstanceState?.getString("letter").orEmpty()
         render()
+        val asked = intent.getStringExtra(EXTRA_LETTER).orEmpty()
+        if (savedInstanceState != null || asked.length != 1 || asked !in LETTERS) return
+        if (intent.getBooleanExtra(EXTRA_REVIEW, false)) {
+            letter = asked
+            review(asked)
+        } else prepare(asked)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -77,6 +90,9 @@ class LetterPrepareActivity : ModuleScreen() {
         }
         if (preview.reason.isNotEmpty()) alphaAdd(alphaText(letterReason(preview.reason, preview.letter), 14,
             alphaSkin().accent), 8)
+        if (preview.occupied && preview.ready) alphaAdd(alphaText("Os tópicos de destino já têm publicações. " +
+            "A conferência mostra o que há neles e só reescreve com a sua autorização.", 14,
+            alphaSkin().muted), 8)
         when (letterStep(preview)) {
             LetterStep.SEND -> alphaAdd(alphaButton("Enviar para conferência", primary = true) { send() }, 12)
             LetterStep.CREATE_REPLACEMENT -> alphaAdd(alphaButton("Criar tópico [NEW]", primary = true) {
@@ -174,7 +190,8 @@ class LetterPrepareActivity : ModuleScreen() {
         for (topic in result.objects("topics")) {
             val group = if (topic.optString("group") == "backup") "Backup" else "Principal"
             val selected = if (topic.optBoolean("selected")) " · destino da reconstrução" else ""
-            alphaAdd(alphaText("$group · ${topic.optString("title")} · ${topic.optInt("total")} publicações$selected", 13), 6)
+            val total = if (topic.optBoolean("unread")) "não lido" else "${topic.optInt("total")} publicações"
+            alphaAdd(alphaText("$group · ${topic.optString("title")} · $total$selected", 13), 6)
         }
         val message = when (reason) {
             "receipt" -> "O leitor ainda não tem um registro concluído com os dois destinos."
@@ -182,7 +199,7 @@ class LetterPrepareActivity : ModuleScreen() {
             "content" -> "Há diferenças de nomes, ordem, capas ou letra."
             "unique" -> "Há conteúdo antigo sem cópia confirmada nos destinos."
             "reference" -> "Conecte o Drive para conferir com o Markdown de referência."
-            "history" -> "A leitura dos tópicos ficou incompleta."
+            "history" -> "O Telegram não confirmou a lista ou o histórico dos tópicos."
             "permission" -> "O leitor precisa de permissão para organizar os dois grupos."
             "settled" -> "A letra já está organizada."
             "draft" -> "Há um reparo pendente. Confira a reconstrução antes de organizar a letra."
@@ -190,7 +207,11 @@ class LetterPrepareActivity : ModuleScreen() {
         }
         alphaAdd(alphaText(message, 14), 8)
         if (reason in setOf("receipt", "copies", "content", "unique")) {
-            alphaAdd(alphaButton("Solicitar reescrita") { prepare(letter) }, 10)
+            alphaAdd(alphaButton("Solicitar reescrita", primary = true) { prepare(letter) }, 10)
+        }
+        if (reason == "history") {
+            alphaAdd(alphaButton("Conferir de novo", primary = true) { review(letter) }, 10)
+            alphaAdd(alphaButton("Preparar a letra") { prepare(letter) }, 8)
         }
         if (approval.isNotEmpty()) {
             alphaAdd(alphaButton("Revisar exclusão e renomeação", primary = true) { confirmReview(result, approval) }, 10)

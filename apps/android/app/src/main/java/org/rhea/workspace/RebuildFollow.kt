@@ -130,11 +130,13 @@ internal data class RebuildCheck(
     val letter: String, val phase: String, val run: String = "", val retryAt: Long = 0,
     val reason: RebuildIssue? = null, val topics: List<RebuildTopic>? = null, val clearable: Boolean = false,
     val total: Int = 0, val detached: Int = 0, val authorized: Boolean = false,
+    /** The reader can copy the files that exist only in a destination back to the letter first. */
+    val backup: Boolean = false, val backedUp: Boolean = false,
 ) {
     val canCancel get() = run.isNotEmpty() && phase in listOf("queued", "checking", "waiting")
 }
 
-internal enum class CheckAction { AUTHORIZE, RETRY, CANCEL }
+internal enum class CheckAction { AUTHORIZE, BACKUP, PREPARE, RETRY, CANCEL }
 
 /** What the screen says about a check: where it is, what it means and the one thing left to do. */
 internal data class CheckStep(
@@ -172,6 +174,11 @@ private fun blockedStep(check: RebuildCheck): CheckStep {
     fun stopped(headline: String, detail: String) =
         CheckStep(1, "Parada", headline, detail, secondary = CheckAction.RETRY)
     val code = check.reason?.code.orEmpty()
+    if (check.backedUp) {
+        return CheckStep(1, "Cópia feita", "Cópia de segurança guardada",
+            "Os arquivos agora também estão no tópico atual da letra. Prepare a letra de novo para incluí-los " +
+                "e autorizar a reescrita.", primary = CheckAction.PREPARE)
+    }
     if (code == "destination_not_empty") {
         val topics = check.topics
         return when {
@@ -184,9 +191,13 @@ private fun blockedStep(check: RebuildCheck): CheckStep {
             topics == null -> CheckStep(1, "Conferir de novo", "Um destino já tem arquivos",
                 "Confira de novo para o leitor verificar as cópias e liberar a autorização.",
                 primary = CheckAction.RETRY)
+            check.backup -> CheckStep(2, "Falta autorizar", "Autorize a cópia de segurança",
+                "Há arquivos que só existem nos tópicos abaixo. O leitor os copia para o tópico atual da letra, " +
+                    "sem apagar nada. Depois você prepara a letra de novo para reescrever.",
+                primary = CheckAction.BACKUP, secondary = CheckAction.RETRY)
             topics.any { it.missing > 0 } -> stopped("Há arquivos sem cópia",
-                "Nada é apagado enquanto eles existirem só no destino. Guarde-os no grupo titular e monte a " +
-                    "seleção de novo na página web.")
+                "Nada é apagado enquanto eles existirem só no destino. Copie-os para o tópico atual da letra " +
+                    "e confira de novo.")
             topics.isNotEmpty() -> stopped("A conta não pode apagar nesse grupo",
                 "Dê à conta a permissão Apagar mensagens e confira de novo.")
             else -> stopped("O leitor não esvazia este tópico sozinho",
@@ -194,8 +205,8 @@ private fun blockedStep(check: RebuildCheck): CheckStep {
         }
     }
     return when (code) {
-        "selection_changed" -> stopped("A origem mudou desde a seleção",
-            "Prepare a letra de novo para montar outra seleção.")
+        "selection_changed" -> CheckStep(1, "Parada", "A origem mudou desde a seleção",
+            "Prepare a letra de novo para montar outra seleção.", primary = CheckAction.PREPARE)
         "topic_missing" -> stopped("Falta um dos tópicos", "O leitor não encontrou um dos tópicos previstos.")
         "topic_closed" -> stopped("Um tópico está fechado", "Reabra o tópico no Telegram e confira de novo.")
         "topic_name" -> stopped("O nome de um tópico mudou", "Devolva o nome ao tópico e confira de novo.")

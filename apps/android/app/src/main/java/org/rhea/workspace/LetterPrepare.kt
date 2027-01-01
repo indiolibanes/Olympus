@@ -12,7 +12,8 @@ internal data class LetterWork(val title: String, val season: Int, val files: In
 }
 
 internal data class LetterPreview(val letter: String, val phase: String, val read: Int, val retryAt: Long,
-    val reason: String, val publications: Int, val fromRequests: Int, val inTopic: Int) {
+    val reason: String, val publications: Int, val fromRequests: Int, val inTopic: Int,
+    val occupied: Boolean = false) {
     val reading get() = phase == "reading"
     val ready get() = phase == "ready"
 }

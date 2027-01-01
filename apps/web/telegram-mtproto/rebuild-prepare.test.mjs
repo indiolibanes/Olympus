@@ -52,11 +52,17 @@ test('a letter whose topic is empty is ready and only reads', async () => {
   assert.ok(inputFor('rebuildcheck', { selection: preparation.selection }));
 });
 
-test('an occupied destination and a missing one are reported, never chosen', async () => {
-  const occupied = await run({ extra: [[21, 'Letter T [NEW]']], posts: { 20: [video(40, 'Old show - 01.mkv')],
-    21: [video(50, 'Old show - 01.mkv')] } });
-  assert.equal(occupied.preparation.reason, 'occupied');
-  assert.equal(occupied.preparation.selection, undefined);
+test('an occupied destination goes on to the check, which asks before rewriting it', async () => {
+  const { preparation, calls } = await run({ extra: [[21, 'Letter T [NEW]']],
+    posts: { 20: [video(40, 'Old show - 01.mkv')], 21: [video(50, 'Old show - 01.mkv')] } });
+  assert.equal(preparation.phase, 'ready');
+  assert.equal(preparation.occupied, true);
+  assert.equal(preparation.selection.replacementTopicId, 21);
+  assert.ok(inputFor('rebuildcheck', { selection: preparation.selection }));
+  assert.ok(calls.every(([operation]) => operation === 'forumtopics' || operation === 'forumpage'));
+});
+
+test('a missing destination is reported, never chosen', async () => {
   const missing = await run({ posts: { 20: [video(40, 'Old show - 01.mkv')] } });
   assert.equal(missing.preparation.reason, 'destination');
 });

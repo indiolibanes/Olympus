@@ -239,7 +239,8 @@ export function mtprotoResult(state, extra = {}, operation) {
     // A conflict after the reader forgot its check carries nothing to describe.
     if (state !== 'rebuild_check_idle' && state !== 'rebuild_check_cancel_conflict' &&
         !(state === 'rebuild_check_conflict' && !extra.check)) {
-      const { id, run, letter, phase, retryAt, reason, topics, clearable, total, detached, authorized } = extra.check ?? {};
+      const { id, run, letter, phase, retryAt, reason, topics, clearable, backup, backedUp, total,
+        detached, authorized } = extra.check ?? {};
       if (!jobToken(id) || (run !== undefined && !jobToken(run)) || !forumLetter(letter) ||
           !['queued', 'checking', 'waiting', 'ready', 'blocked', 'cancelled'].includes(phase) ||
           (state === 'rebuild_check_cancelled' && (phase !== 'cancelled' || !run)) ||
@@ -258,6 +259,7 @@ export function mtprotoResult(state, extra = {}, operation) {
           ...(Array.isArray(examples) && { examples: examples.slice(0, 5).map(name => String(name).slice(0, 120)) }),
         })) }),
         ...(clearable === true && { clearable }), ...(authorized === true && { authorized }),
+        ...(backup === true && { backup }), ...(backedUp === true && { backedUp }),
         ...(count(total) && total > 0 && { total }), ...(count(detached) && detached > 0 && { detached }) };
     }
   }

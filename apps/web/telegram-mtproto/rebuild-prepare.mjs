@@ -135,7 +135,6 @@ export function rebuildPrepare({ read, now = Date.now,
       plan.order.length + plan.excludeIds.length > rebuildLimit ? 'limit' :
       plan.checks.protectedGroups || currentPosts.some(post => post.protected) ? 'protected' :
       !target ? 'destination' :
-      occupied ? 'occupied' :
       !backup ? 'backup' : undefined;
     const selection = reason ? undefined : organizationInput('rebuildpreview', {
       currentTopicId: direct ? null : topic?.id ?? null, replacementTopicId: target.id,
@@ -156,6 +155,8 @@ export function rebuildPrepare({ read, now = Date.now,
     ].filter(([, entries]) => entries.length).map(([title, entries]) => ({ title, total: entries.length, entries: list(entries) }));
     return {
       ...(reason ? { reason } : selection ? { selection } : { reason: 'invalid' }),
+      // Not a stop: the check reads the destination, and rewrites it only with the owner's authorization.
+      ...(occupied && { occupied }),
       source: { id: source.id, title: source.title },
       ...(topic && { current: { id: topic.id, title: topic.title } }),
       ...(target && { target: { id: target.id, title: target.title } }),

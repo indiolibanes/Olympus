@@ -149,7 +149,7 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
   let measurements;
   const isComplete = log => rebuildActivity(log, false, now(), 0, false).phase === 'done';
   const check = config.rebuildEnabled && config.encryptionKey ?
-    rebuildCheck(config, verifyCheck, { targets: rewriteTargets, clear: clearTargets, approve: approveCheck },
+    rebuildCheck(config, verifyCheck, { targets: rewriteTargets, keep: keepTargets, clear: clearTargets, approve: approveCheck },
       until => holdUntil('read', until), now) : undefined;
 
   // Every step of a check takes the single Telegram lane, and answers "busy" instead of queueing behind a copy.
@@ -192,6 +192,15 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
   // `blocked` has no state: the check reports the occupied destination itself. A refusal to read is retried.
   function rewriteTargets(plan, checkSignal) {
     return withTargets('rebuildpreview', plan, checkSignal, found => found);
+  }
+
+  // Only adds posts to the current letter topic; the next selection then includes them.
+  function keepTargets(plan, checkSignal) {
+    return withTargets('rebuildtopiccopy', plan, checkSignal, async ({ targets, keep }, signal) => {
+      if (!keep || !targets?.length) return { state: 'mirror_changed' };
+      const kept = await keep(signal);
+      return kept === null ? { state: 'unavailable' } : { state: 'kept', kept };
+    });
   }
 
   // Deletes only after reading both sides again: one file without a copy in the titular group keeps every topic.
