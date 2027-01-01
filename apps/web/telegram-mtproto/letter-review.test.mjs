@@ -178,3 +178,17 @@ test('restricts letter labels, reader input and operation-specific replies', asy
   assert.equal(mtprotoResult('rebuild_letter_review', report, 'rebuildletterreview').status, 200);
   assert.equal(mtprotoResult('rebuild_letter_review', report, 'rebuildletterapply').status, 503);
 });
+
+test('a forum total that leaves the General topic out is a complete reading', async () => {
+  const { params, forums, mutations } = fixture();
+  forums.get('222').topics.unshift({ ...forums.get('111').topics[0] });
+  const invoke = params.invoke;
+  params.invoke = async request => {
+    const result = await invoke(request);
+    return request.className === 'messages.GetForumTopics' ? { ...result, count: result.count - 1 } : result;
+  };
+  const review = await reviewLetterTopics(params);
+  assert.equal(review.reason, undefined);
+  assert.equal(typeof review.apply, 'function');
+  assert.deepEqual(mutations, []);
+});
