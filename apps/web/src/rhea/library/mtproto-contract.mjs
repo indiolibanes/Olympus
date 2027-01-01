@@ -349,6 +349,15 @@ export function mtprotoResult(state, extra = {}, operation) {
           filename: row.filename.slice(0, 512), main: row.main, backup: row.backup,
         })) };
       }
+      if (extra.issues !== undefined) {
+        const kinds = ['name', 'order', 'cover', 'repeated', 'letter', 'duplicate'];
+        if (!Array.isArray(extra.issues) || extra.issues.length > 2 * kinds.length || extra.issues.some(row =>
+          !kinds.includes(row?.kind) || !body.topics.some(topic => topic.group === row.group && topic.id === row.topicId) ||
+          !publications(row.total) || !row.total || !Array.isArray(row.examples) || row.examples.length > 12 ||
+          row.examples.some(value => typeof value !== 'string'))) return mtprotoResult('unavailable');
+        body.issues = extra.issues.map(row => ({ group: row.group, topicId: row.topicId, kind: row.kind, total: row.total,
+          examples: row.examples.map(value => value.slice(0, 256)) }));
+      }
       if (extra.coverage !== undefined) {
         if (!['complete', 'updated'].includes(extra.coverage) || !body.comparison ||
             body.comparison.missingMain || body.comparison.missingBackup || body.comparison.unidentified ||

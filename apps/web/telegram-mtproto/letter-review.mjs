@@ -82,6 +82,24 @@ function compareFiles(sides, active) {
   return { missingMain, missingBackup, examples, unidentified };
 }
 
+const issueExamples = 12;
+
+// What the owner has to fix in one topic. A file posted twice is reported here; it is never removed by a review.
+function topicIssues(letter, row, reference) {
+  const posts = row.posts.map(post => forumPost(post, false, row.topic.id));
+  const { issues } = verifyRebuiltTopic({ letter, posts, reference });
+  const seen = new Set();
+  const duplicate = [];
+  for (const [index, post] of row.posts.entries()) {
+    const key = posts[index].kind === 'document' && mediaKey(post);
+    if (!key) continue;
+    if (seen.has(key)) duplicate.push(posts[index].filename);
+    seen.add(key);
+  }
+  return Object.entries({ ...issues, duplicate }).filter(([, list]) => list.length).map(([kind, list]) =>
+    ({ kind, total: list.length, examples: list.slice(0, issueExamples).map(value => String(value ?? '').slice(0, 256)) }));
+}
+
 // Both groups already carry the final names: the main group holds only the letter, and anything else in the backup
 // is archived.
 const finishedNames = (main, backup, letter) => main.topics.length === 1 && main.topics[0].topic.title === letter &&
@@ -185,7 +203,11 @@ export async function reviewLetterTopics({ invoke, privateChat, peerFor, config,
   const baselineBackup = copy ?? fallback(backup, ['letter', 'replacement']);
   const comparison = baselineMain && baselineBackup && !baselineMain.unread && !baselineBackup.unread ?
     compareFiles(sides, { main: baselineMain, backup: baselineBackup }) : undefined;
-  const report = { letter, topics, ...(comparison && { comparison }) };
+  const reference = filenameReference(markdown ?? '');
+  const issues = reference.count ? [['main', baselineMain], ['backup', baselineBackup]].flatMap(([group, row]) =>
+    row && !row.unread && row.posts.length ?
+      topicIssues(letter, row, reference).map(issue => ({ group, topicId: row.topic.id, ...issue })) : []) : [];
+  const report = { letter, topics, ...(comparison && { comparison }), ...(issues.length && { issues }) };
   if (sides.some(side => side.incomplete) || topics.some(topic => topic.unread)) return { ...report, reason: 'history' };
   // A finished letter may have been edited by hand since its copy, so the receipt no longer describes it. While
   // both groups hold the same files there is nothing to organize, and a rewrite must not be suggested.
@@ -203,7 +225,6 @@ export async function reviewLetterTopics({ invoke, privateChat, peerFor, config,
     return { ...report, reason: 'copies' };
   }
 
-  const reference = filenameReference(markdown ?? '');
   if (!reference.count) return { ...report, reason: 'reference' };
   for (const row of [local, copy]) {
     const posts = row.posts.map(post => forumPost(post, false, row.topic.id));
