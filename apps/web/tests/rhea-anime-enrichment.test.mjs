@@ -259,3 +259,11 @@ test('reads a studio short name and a glued capitalised tag as the fansub', () =
   assert.equal(title('QXKaito_no_Sora_01_BD_1080p.mkv', reference), 'Kaito no Sora');
   assert.equal(title('GammaKaito_no_Sora_01_BD_1080p.mkv', reference), 'GammaKaito no Sora');
 });
+
+test('a film announced by "Gekijouban" is filed under the name that follows', async () => {
+  const { forumTitleLetter } = await import('../src/rhea/library/anime-enrichment.mjs');
+  assert.equal(forumTitleLetter('Gekijouban Karakai Example'), 'K');
+  assert.equal(forumTitleLetter('Gekijou-ban: Yuru Example'), 'Y');
+  assert.equal(forumTitleLetter('Gekijouban'), 'G');
+  assert.equal(forumTitleLetter('Gintama Example'), 'G');
+});
