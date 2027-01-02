@@ -775,7 +775,8 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
         const record = await rebuildForTopic(config, replacementTopicId);
         const scope = { ...rebuildMirror(config, input), audit: true };
         const controller = mirrorControl({ ...config, mirror: scope }, now);
-        return withClient(saved, client => controller.handle(action, { record }, client), { deadline: rebuildDeadline });
+        return withClient(saved, client => controller.handle(action, { record }, client),
+          { deadline: rebuildDeadline, waitShortFloods: true });
       }
       if (repairOfTopicId && ['mirrorpreview', 'mirrorapprove'].includes(action)) {
         const record = await rebuildForTopic(config, repairOfTopicId);

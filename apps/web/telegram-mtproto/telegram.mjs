@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { alphabeticDestination } from '../src/rhea/library/anime-enrichment.mjs';
 import { forumId, forumLetter, letterTopicTitle, repairTopicTitle } from '../src/rhea/library/forum-contract.mjs';
 import { Api, TelegramClient } from 'teleproto';
@@ -44,6 +45,25 @@ const peerErrors = new Set(['CHANNEL_PRIVATE', 'CHANNEL_INVALID', 'INVITE_HASH_I
 const sessionErrors = new Set(['AUTH_KEY_UNREGISTERED', 'SESSION_REVOKED', 'SESSION_EXPIRED', 'AUTH_KEY_DUPLICATED']);
 const writeMethods = new Set(['messages.SendMedia', 'messages.SendMultiMedia', 'messages.SendMessage', 'messages.ForwardMessages', 'messages.EditMessage',
   'messages.CreateForumTopic', 'messages.EditForumTopic', 'messages.DeleteTopicHistory', 'channels.DeleteMessages', 'upload.SaveFilePart', 'upload.SaveBigFilePart']);
+
+// Telegram asks for short pauses in the middle of long histories. Giving up there would make the next attempt
+// read everything again and stop at the same place, so an operation that asks for it waits and reads the same page again.
+const shortWaitSeconds = 35;
+const replyMarginMs = 10_000;
+
+export async function waitOutShortFlood(send, { deadlineAt, signal, sleep = delay, now = Date.now }) {
+  for (;;) {
+    try {
+      return await send();
+    } catch (error) {
+      const seconds = Number(/^FLOOD(?:_PREMIUM)?_WAIT_(\d+)$/.exec(error?.errorMessage ?? '')?.[1] ?? error?.seconds);
+      const pause = (seconds + 1) * 1000;
+      if (!Number.isInteger(seconds) || seconds < 1 || seconds > shortWaitSeconds ||
+          now() + pause + replyMarginMs > deadlineAt) throw error;
+      await sleep(pause, undefined, { signal });
+    }
+  }
+}
 
 // With keepAliveMs, one authorized connection serves consecutive operations instead of reconnecting for each
 // request, and the owner check and the invite resolution (messages.CheckChatInvite, which Telegram rate-limits
@@ -173,7 +193,9 @@ export function telegramClient(config, makeClient = (session, options) =>
       const kind = writeMethods.has(query.className) ? 'write' : 'read';
       operation.onRpc?.(kind);
       try {
-        return await client.invoke(new Api.InvokeWithoutUpdates({ query }), undefined, { ...options, abortSignal: operation.signal });
+        const send = () => client.invoke(new Api.InvokeWithoutUpdates({ query }), undefined, { ...options, abortSignal: operation.signal });
+        return await (query.className === 'messages.GetReplies' && operation.deadlineAt
+          ? waitOutShortFlood(send, operation) : send());
       } catch (error) {
         const code = error?.errorMessage;
         if (peerErrors.has(code)) entry.chats.clear();
@@ -472,12 +494,13 @@ export function telegramClient(config, makeClient = (session, options) =>
   // The control decides which operations may overlap (a read-only inventory beside a background batch). The deadline
   // bounds each operation; a background batch may ask for a longer one. A timed-out or failed connection is never
   // reused, and it closes when its last operation ends.
-  return async function withClient(saved, operation, { deadline = 22_000, onRpc, signal } = {}) {
+  return async function withClient(saved, operation, { deadline = 22_000, onRpc, signal, waitShortFloods = false } = {}) {
     const controller = new AbortController();
     const active = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
     let abort;
     const slot = {};
-    const context = { signal: active, onRpc, sent: 0 };
+    const context = { signal: active, onRpc, sent: 0,
+      ...(waitShortFloods && { deadlineAt: Date.now() + deadline }) };
     let reusable = true;
     const timer = setTimeout(() => controller.abort(new Error('Provider deadline exceeded.')), deadline);
     try {
