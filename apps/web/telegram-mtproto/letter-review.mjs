@@ -82,6 +82,26 @@ function compareFiles(sides, active) {
   return { missingMain, missingBackup, examples, unidentified };
 }
 
+// A rebuild rewrites every cover caption, so the old post is never an exact copy again. It still counts as
+// replaced when it is only a title with an optional size and both destinations have a cover for that title.
+// Anything else the caption carries (notes, links, more lines) keeps the exact-copy rule.
+const captionSize = /\s*\[\s*\d+(?:[.,]\d+)?\s*(?:[KMGT]i?B|bytes)\s*\]$/iu;
+const plainMarks = new Set(['MessageEntityBold', 'MessageEntityItalic']);
+const maxReplacedCovers = 500;
+
+function coverTitle(post) {
+  const text = (post.message ?? '').trim();
+  if (!post.media?.photo || !text || text.includes('\n') ||
+      post.entities?.some(entity => !plainMarks.has(entity.className))) return null;
+  return text.replace(captionSize, '').normalize('NFKC').toLowerCase().replace(/[:*]/gu, ' ')
+    .replace(/\s+/gu, ' ').trim() || null;
+}
+
+const coversByTitle = row => new Map(row.posts.flatMap(post => {
+  const title = coverTitle(post);
+  return title ? [[title, post.message.trim()]] : [];
+}));
+
 const issueExamples = 12;
 
 // What the owner has to fix in one topic. A file posted twice is reported here; it is never removed by a review.
@@ -239,13 +259,26 @@ export async function reviewLetterTopics({ invoke, privateChat, peerFor, config,
   // its exact content is still present somewhere in the backup group.
   const backups = new Set(backup.topics.flatMap(row => row.posts.filter(post => !mediaKey(post))
     .map(post => digest(identity(post).slice(0, 6)))));
+  const localCovers = coversByTitle(local);
+  const backupCovers = coversByTitle(copy);
+  const replaced = [];
   for (const row of oldMain) {
     for (const post of row.posts) {
       const key = mediaKey(post);
-      if (key ? !localFiles.has(key) || !backupFiles.has(key) :
-        !backups.has(digest(identity(post).slice(0, 6)))) return { ...report, reason: 'unique' };
+      if (key) {
+        if (!localFiles.has(key) || !backupFiles.has(key)) return { ...report, reason: 'unique' };
+        continue;
+      }
+      if (backups.has(digest(identity(post).slice(0, 6)))) continue;
+      const title = coverTitle(post);
+      if (!title || !localCovers.has(title) || !backupCovers.has(title) || replaced.length >= maxReplacedCovers) {
+        return { ...report, reason: 'unique' };
+      }
+      replaced.push({ old: post.message.trim().slice(0, 200), next: localCovers.get(title).slice(0, 200) });
     }
   }
+  // The owner sees these before approving, and the approval counts them.
+  if (replaced.length) report.replaced = replaced;
   report.coverage = local.topic.title === letter && copy.topic.title === letter ? 'updated' : 'complete';
   if (main.topics.some(row => row !== local || row.topic.title !== letter) ||
       backup.topics.some(row => row.topic.title !== (row === copy ? letter : letter + ' [OLD]'))) {
