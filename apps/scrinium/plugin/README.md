@@ -35,10 +35,22 @@ portfolio: false
 Needs a fine-grained GitHub token with Contents write on both repositories. The command
 **Publicar a nota agora** skips the wait. Private and Share still go through the reviewed publication.
 
+## Parallaxis
+
+A note with `parallaxis: <slug>` edits a text that is already published there. Both actions are commands:
+
+- **Trazer o texto da Parallaxis** fills a note that has only properties with the text on the site.
+- **Atualizar na Parallaxis** replaces the body on the site and sets `updated`. A `title`, `subtitle` or
+  `description` in the note also replaces the site's; the cover, translation and other properties stay.
+
+A translation is a separate text with its own slug. If the text changed on the site since this device
+last read or sent it, nothing is sent. New texts are still created by pull request.
+
 ## Files
 
 `rhea-drive-backup/` is the built plugin as delivered by its owner. Since 0.5.3 it is edited here: the
 restore errors are shown as written and a first-run guide was added. Since 0.5.4 a deletion or rename made on one
 side is applied on the other (to the vault's `.trash`) instead of coming back as a conflict. Since 0.5.5 a failed sync says why and names the file, and a confirmed one shows its profile. Since 0.5.6 the `horologiarius` and `portfolio`
-properties publish a note automatically. A new delivery must keep these changes.
+properties publish a note automatically. Since 0.5.7 two commands fetch and update a
+Parallaxis text. A new delivery must keep these changes.
 `licenses/` holds the notices of the bundled libraries.

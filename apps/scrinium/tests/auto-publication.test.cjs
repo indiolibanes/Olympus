@@ -36,7 +36,7 @@ function github(files = {}) {
     writes.push(method + ' ' + repo + ' ' + target);
     if (method === 'DELETE') delete store[target];
     else store[target] = Buffer.from(data.content, 'base64').toString();
-    return answer(200, {});
+    return answer(200, {content: {sha: 'sha:' + store[target]}});
   };
   return {files, writes, handler};
 }
@@ -148,4 +148,47 @@ test('what the site build would refuse stays out', async () => {
   await device({'A.md': note('horologiarius: true', 'Ver [a outra](Pasta/Outra.md) e [o site](https://example.com).')}, remote).publishNote('A.md');
   const text = remote.files.horologiarius[blog + '/Notes/a.md'];
   assert.match(text, /^Ver a outra e \[o site\]\(https:\/\/example\.com\)\./m);
+});
+
+const essay = '---\ntitle: "Antes"\nslug: review\ndescription: "d"\npublished: 2026-12-19\ncover:\n  src: /media/a.webp\ntranslation: review-en\ndraft: false\n---\n\nTexto antigo.\n';
+const essayPath = 'essays/content/review.md';
+
+function parallaxisDevice(text, remote) {
+  const notes = {'R.md': text};
+  const owner = device(notes, remote);
+  owner.settings.parallaxis = {};
+  owner.app.vault.modify = async (f, value) => { notes[f.path] = value; };
+  return {owner, notes, run: direction => owner.parallaxis({path: 'R.md'}, direction)};
+}
+
+test('a Parallaxis text is fetched into an empty note and updated keeping its properties', async () => {
+  const remote = github({portfolio: {[essayPath]: essay}});
+  const {notes, run} = parallaxisDevice('---\nparallaxis: review\n---\n', remote);
+  await run('fetch');
+  assert.equal(notes['R.md'], '---\nparallaxis: review\n---\n\nTexto antigo.\n');
+  await run('send');
+  assert.deepEqual(remote.writes, []);
+  notes['R.md'] = '---\nparallaxis: review\nsubtitle: "Novo"\n---\n\nVoz corrigida. %% nota %%\n';
+  await run('send');
+  const sent = remote.files.portfolio[essayPath];
+  assert.match(sent, /^subtitle: "Novo"$/m);
+  assert.match(sent, /^published: 2026-12-19\nupdated: \d{4}-\d{2}-\d{2}$/m);
+  assert.match(sent, /^cover:\n {2}src: \/media\/a\.webp\ntranslation: review-en$/m);
+  assert.match(sent, /\n\nVoz corrigida\.\n$/);
+});
+
+test('Parallaxis never overwrites local writing, a newer site text or an unknown slug', async () => {
+  const remote = github({portfolio: {[essayPath]: essay}});
+  const {notes, run} = parallaxisDevice('---\nparallaxis: review\n---\n\nMeu rascunho.\n', remote);
+  await run('fetch');
+  assert.match(notes['R.md'], /Meu rascunho/);
+  await run('send');
+  remote.files.portfolio[essayPath] = essay.replace('antigo', 'editado no site');
+  notes['R.md'] += 'Mais.\n';
+  await run('send');
+  assert.match(notices.join(), /mudou no site/);
+  assert.equal(remote.writes.length, 1);
+  notes['R.md'] = '---\nparallaxis: outro\n---\n\nX\n';
+  await run('send');
+  assert.equal(remote.writes.length, 1);
 });

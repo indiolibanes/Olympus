@@ -19066,6 +19066,72 @@ async function syncSite({ site, wanted, meta, body, notePath, record, token, tra
 }
 // end auto-publication
 
+// src/parallaxis.mjs
+// A note with `parallaxis: <slug>` edits a text that is already on Parallaxis, by command only.
+// Only the body, the revision date and a title, subtitle or description given in the note change:
+// the site's build refuses unknown properties, and the cover and translation must survive.
+var parallaxisRepo = "indiolibanes/portfolio";
+function parallaxisBody(body) {
+  const text = String(body).replace(/%%[\s\S]*?(%%|$)/gu, "");
+  if (/!\[\[/u.test(text) || Array.from(text.matchAll(/!\[([^\]]*)\]\(\s*<?([^\s)>]+)/gu))
+    .some((image) => !image[1].trim() || !/^\/media\/[a-z0-9]+(?:[-_][a-z0-9]+)*\.(?:avif|webp|png|jpe?g|gif)$/.test(image[2]))) {
+    throw Error("Na Parallaxis as imagens precisam estar em /media/ e ter descrição.");
+  }
+  return text.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/gu, (all, target, alias) => alias ?? target.split("#")[0].split("/").at(-1) ?? "").trim() + "\n";
+}
+function parallaxisUpdate(current, meta, body, today) {
+  const parts = /^(---\r?\n)([\s\S]*?)(\r?\n---\r?\n)([\s\S]*)$/.exec(current);
+  if (!parts) throw Error("O arquivo do site não tem as propriedades esperadas.");
+  const text = parallaxisBody(body);
+  if (!text.trim()) throw Error("A nota está vazia.");
+  const lines = parts[2].split(/\r?\n/u);
+  const set = (key, value, after) => {
+    const line = key + ": " + value;
+    const at = lines.findIndex((item) => item.startsWith(key + ":"));
+    if (at >= 0) lines[at] = line;
+    else lines.splice(lines.findIndex((item) => item.startsWith(after + ":")) + 1 || lines.length, 0, line);
+  };
+  for (const key of ["title", "subtitle", "description"]) {
+    if (typeof meta[key] === "string" && meta[key].trim()) set(key, JSON.stringify(meta[key].replace(/\s+/gu, " ").trim()), "slug");
+  }
+  const next = (header) => "---\n" + header.join("\n") + "\n---\n\n" + text;
+  if (next(lines) === current) return current;
+  const published = /^published: (\d{4}-\d{2}-\d{2})$/mu.exec(parts[2])?.[1];
+  set("updated", published && published > today ? published : today, "published");
+  return next(lines);
+}
+// direction "send" publishes the note's text; "fetch" returns the site's text. `seen` is the file version
+// this device last read or wrote, so that an edit made elsewhere is not silently undone.
+async function parallaxisSync({ direction, meta, body, seen, token, transport, today }) {
+  const slug = typeof meta?.parallaxis === "string" ? meta.parallaxis.trim() : "";
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) throw Error("Escreva nas propriedades parallaxis: e o endereço do texto, como na URL.");
+  const path = "/contents/essays/content/" + slug + ".md";
+  async function request(method, url, data) {
+    let response;
+    try {
+      response = await transport({ url: "https://api.github.com/repos/" + parallaxisRepo + url, method, throw: false,
+        headers: { Accept: "application/vnd.github+json", Authorization: "Bearer " + token, "X-GitHub-Api-Version": "2022-11-28" },
+        ...data && { contentType: "application/json", body: JSON.stringify(data) } });
+    } catch {
+      throw new GitHubError(0);
+    }
+    if (response.status === 404) throw Error("Não há texto “" + slug + "” na Parallaxis, ou o token não alcança o portfólio.");
+    if (response.status < 200 || response.status >= 300) throw new GitHubError(response.status);
+    return response.json;
+  }
+  const file = await request("GET", path + "?ref=main");
+  const current = decode(file);
+  if (current == null) throw Error("Não foi possível ler o texto do site.");
+  const url = "https://parallaxis.indiolibanes.dev/textos/" + slug + "/";
+  if (direction === "fetch") return { state: "fetched", slug, sha: file.sha, url, body: current.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n\s*/u, "") };
+  if (seen && seen !== file.sha) throw Error("O texto mudou no site. Traga-o para uma nota vazia antes de atualizar.");
+  const markdown = parallaxisUpdate(current, meta, body, today);
+  if (markdown === current) return { state: "unchanged", slug, sha: file.sha, url };
+  const result = await request("PUT", path, { message: "Update a Parallaxis text from Scrinium", branch: "main", content: encode(markdown), sha: file.sha });
+  return { state: "updated", slug, sha: result?.content?.sha, url };
+}
+// end parallaxis
+
 // src/publication-ui.ts
 async function reviewActiveNote(app, access) {
   const file = app.workspace.getActiveFile();
@@ -19776,6 +19842,7 @@ var Scrinium = class extends import_obsidian3.Plugin {
       realAnchor: saved?.realAnchor,
       autoPaused: saved?.autoPaused===true,
       published: saved?.published && typeof saved.published === "object" ? saved.published : {},
+      parallaxis: saved?.parallaxis && typeof saved.parallaxis === "object" ? saved.parallaxis : {},
       publishPending: Array.isArray(saved?.publishPending) ? saved.publishPending.filter(path=>typeof path==="string") : []
     };
     if(saved)await this.saveCleanSettings(this.settings);
@@ -19789,6 +19856,9 @@ var Scrinium = class extends import_obsidian3.Plugin {
     this.addSettingTab(this.tab);
     this.mountSyncIndicator();
     this.addCommand({id:"publish-note-now",name:"Publicar a nota agora",callback:()=>{const file=this.app.workspace.getActiveFile();if(file)void this.publishNote(file.path,true);}});
+    for(const [id,name,direction] of [["update-parallaxis","Atualizar na Parallaxis","send"],["fetch-parallaxis","Trazer o texto da Parallaxis","fetch"]]){
+      this.addCommand({id,name,callback:()=>{const file=this.app.workspace.getActiveFile();if(file)void this.parallaxis(file,direction);}});
+    }
     this.addCommand({id:"start-guide",name:"Começar (guia)",callback:()=>new StartModal(this).open()});
     this.app.workspace?.onLayoutReady?.(()=>{
       if(!this.stopped)this.watchPublications();
@@ -19874,7 +19944,7 @@ var Scrinium = class extends import_obsidian3.Plugin {
       instance:settings.instance,origin:settings.origin,includeAttachments:settings.includeAttachments,
       encryptedBackup:backup,syncAnchor:pick(settings.syncAnchor,receiptFields),
       realAnchor:anchor,autoPaused:settings.autoPaused===true,
-      published:settings.published??{},publishPending:settings.publishPending??[]
+      published:settings.published??{},publishPending:settings.publishPending??[],parallaxis:settings.parallaxis??{}
     });
   }
 
@@ -19977,6 +20047,34 @@ var Scrinium = class extends import_obsidian3.Plugin {
       }
     }
     if(!failed)await forget();
+  }
+
+  async parallaxis(file,direction) {
+    const say=text=>new import_obsidian3.Notice(text,10000);
+    if(this.parallaxisBusy)return;
+    this.parallaxisBusy=true;
+    try{
+      const token=this.publicationToken();
+      if(!token)return say("Configure o GitHub no Scrinium para publicar.");
+      const raw=await this.app.vault.read(file);
+      const {meta,body}=ScriniumEditorial.readMetadata(raw);
+      // Fetching only fills a note that has no text yet, so nothing written here is lost.
+      if(direction==="fetch" && body.trim())return say("Esta nota já tem texto. Traga o da Parallaxis para uma nota só com as propriedades.");
+      const now=new Date();
+      const today=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+      const result=await parallaxisSync({direction,meta,body,seen:body.trim()?this.settings.parallaxis[meta.parallaxis]:undefined,
+        token,transport:import_obsidian3.requestUrl,today});
+      if(result.state==="fetched"){
+        const head=/^\uFEFF?---\r?\n[\s\S]*?\r?\n---(\r?\n|$)/.exec(raw)?.[0].trimEnd();
+        if(!head)return say("Escreva a propriedade parallaxis no início da nota.");
+        await this.app.vault.modify(file,head+"\n\n"+result.body);
+      }
+      this.settings.parallaxis[result.slug]=result.sha;
+      await this.saveCleanSettings(this.settings);
+      say(result.state==="fetched"?"Texto trazido da Parallaxis.":(result.state==="unchanged"?"Já está igual na Parallaxis: ":"Enviado à Parallaxis: ")+result.url);
+    }catch(error){
+      say("Parallaxis: "+(error instanceof Error?error.message:"falha no envio."));
+    }finally{this.parallaxisBusy=false;}
   }
 
   async editEditorialMetadata() {
