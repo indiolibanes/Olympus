@@ -299,8 +299,9 @@ export async function reviewLetterTopics({ invoke, privateChat, peerFor, config,
   async function edit(side, row, title, closed) {
     if (row.topic.title === title && closed === undefined) return true;
     try {
+      // Telegram refuses a change that closes a topic and sets anything else (TOPIC_CLOSE_SEPARATELY).
       await invoke(new Api.messages.EditForumTopic({ peer: side.peer, topicId: row.topic.id,
-        title, ...(closed !== undefined && { closed }) }), { maxRetryCount: 0 });
+        ...(closed === undefined ? { title } : { closed }) }), { maxRetryCount: 0 });
       const reply = await invoke(new Api.messages.GetForumTopicsByID({ peer: side.peer, topics: [row.topic.id] }));
       return reply.topics?.some(value => value.className === 'ForumTopic' && value.id === row.topic.id &&
         value.title === title && (closed === undefined || Boolean(value.closed) === closed));
