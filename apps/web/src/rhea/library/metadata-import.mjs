@@ -47,6 +47,10 @@ export function alternateNames(group) {
   const local = group.film && /^(.{4,}?)\s+[-–—]\s+\S/u.exec(name ?? '')?.[1];
   if (local) names.push(local);
   if (fileNamed(group)) names.push(group.title.replace(/\b(\d{1,2}(?:st|nd|rd|th))$/iu, '$1 Season'));
+  // The release mark of a file is not part of the name of the extra it carries ("… - Hajimete no v2").
+  if (group.edition && !group.film && group.referenceSeries && /\sv\d$/iu.test(group.title ?? '')) {
+    names.push(group.title.replace(/\sv\d$/iu, ''));
+  }
   return [...new Set(names)].filter(value => value.length >= 4 && value.length <= 120);
 }
 const fileNamed = group => Boolean(group.edition && !group.film && !group.referenceTitle && group.referenceSeries && group.title &&
@@ -56,6 +60,27 @@ function chooseNamed(group, candidates, name) {
   const named = candidates.filter(candidate => candidate && formatFits(group, candidate) &&
     candidate.titles?.some(alias => typeof alias === 'string' && compactTitle(alias) === wanted));
   return named.length === 1 ? { ...named[0], match: 'title' } : undefined;
+}
+
+// A later season or an extra is often unknown under the query that names it: the work itself lists them.
+const plainTitle = group => group.season > 1 || group.edition ? group.referenceSeries ?? group.title : '';
+// Only the formats an extra can have, so a recap or a film never stands in for a special.
+const extraFits = (group, candidate) => !group.edition || ({ Movie: ['MOVIE'], ONA: ['ONA'] }[editionKind(group.edition)] ??
+  ['OVA', 'SPECIAL']).includes(candidate.format);
+// The provider may spell the work apart ("Kawai-sou" for "Kawaisou") and search only finds the series that way.
+function respelled(group, candidates) {
+  const series = group.referenceSeries ?? group.title;
+  const wanted = compactTitle(series);
+  for (const candidate of candidates) {
+    for (const alias of candidate.titles ?? []) {
+      const words = typeof alias === 'string' ? alias.split(/\s+/u) : [];
+      for (let count = 1; count <= words.length; count++) {
+        const prefix = words.slice(0, count).join(' ').replace(/[:꞉,]+$/u, '');
+        if (compactTitle(prefix) === wanted && looseTitle(prefix) !== looseTitle(series)) return prefix;
+      }
+    }
+  }
+  return '';
 }
 
 // A season shown in two parts has an entry for each ("2nd Season", "2nd Season Part 2"). Files numbered across both
@@ -154,6 +179,7 @@ export function chooseCandidate(group, found = []) {
   const season = group.edition ? undefined : group.season ?? 1;
   const split = splitSeason(group, candidates, base);
   if (split) return split;
+  const series = !group.edition && !group.film && episodes.size > 1;
   const scored = [];
   const named = [];
   const related = [];
@@ -173,6 +199,8 @@ export function chooseCandidate(group, found = []) {
         score = Math.max(score, 60);
       }
     }
+    // Several episodes are never filed under the specials of a work just because the name begins the same way.
+    if (score === 60 && series && candidate.format === 'SPECIAL') score = 0;
     if (score >= 85 && !fits && countsExtras(group, candidate)) named.push({ candidate, score });
     if (score && fits) scored.push({ candidate, score });
     // The plain title opens the count of a work whose sequels only add a subtitle ("Clannad", "Clannad: After Story").
@@ -256,6 +284,20 @@ export async function importMetadata(groups, { lookup, sleep, cached, remember, 
       candidates = result.candidates;
       queries.set(query, candidates);
     }
+    const ask = async name => {
+      await sleep(spacingMs);
+      if (signal?.aborted) return [];
+      requests++;
+      const result = await lookup(name);
+      if (fatalLookup.has(result.state)) { fatal = result; return []; }
+      return result.state === 'candidates' ? result.candidates : [];
+    };
+    const merge = more => [...new Map([...candidates, ...more].map(item => [item.id, item])).values()];
+    const plain = plainTitle(group);
+    if (!candidates.length && plain && plain !== query) {
+      candidates = (await ask(plain)).filter(candidate => extraFits(group, candidate));
+      if (signal?.aborted || fatal) break;
+    }
     // Files that name their own extra say more than its position among the extras of the series.
     let choice = fileNamed(group) ? undefined : chooseCandidate(group, candidates);
     for (const name of choice ? [] : alternateNames(group)) {
@@ -271,6 +313,12 @@ export async function importMetadata(groups, { lookup, sleep, cached, remember, 
     }
     if (signal?.aborted) break;
     if (fileNamed(group)) choice ??= chooseCandidate(group, candidates);
+    const spelled = !choice && !group.edition ? respelled(group, candidates) : '';
+    if (spelled) {
+      candidates = merge(await ask(spelled));
+      if (signal?.aborted || fatal) break;
+      choice = chooseCandidate(group, candidates);
+    }
     // MAL truncates long searches, so a franchise name can hide a specific subtitled entry.
     // Search the distinctive subtitle as well, but still match against the full original title.
     const subtitle = query.length > 64 ? query.split(/[:꞉]\s*/u).slice(1).join(' ').replace(/\s*\([^)]*\)\s*$/u, '').trim() : '';
