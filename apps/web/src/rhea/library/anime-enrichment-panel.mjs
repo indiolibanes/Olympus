@@ -590,6 +590,7 @@ function clearRebuild() {
   get('retry-destinations').hidden = true;
   get('metadata-panel').hidden = get('rebuild-works').hidden = true;
   get('reverse').hidden = get('reverse-review').hidden = get('reverse-retry').hidden = get('reverse-prepare').hidden = true;
+  get('reverse-keep').hidden = true;
   get('reverse-review').open = false;
   get('reverse-counts').replaceChildren();
   get('reverse-details').replaceChildren();
@@ -1319,6 +1320,15 @@ letterReviewRepair.addEventListener('click', async () => {
   if (!selection || !repairableLetter(selection.reason)) return;
   letterReviewRepair.disabled = true;
   try {
+    // The Requests queue may be loaded without this panel having taken it yet ("Escolher letra").
+    if (!source) {
+      const intake = forumEnrichmentSnapshot();
+      if (intake) load(intake);
+      if (!source) {
+        letterReviewStatus.textContent = 'Carregue as publicações de Requests antes de preparar a reescrita.';
+        return;
+      }
+    }
     const index = await inLane(() => readForumTopics(undefined, new AbortController().signal));
     if (letterReview !== selection) return;
     if (!index.topics || !source || source.channelId !== index.channelId) {
@@ -1566,7 +1576,9 @@ async function checkReverseAudit(selection, plan) {
       ['Fichas existentes sem equivalente no novo plano', audit.preserve],
     ];
     const needsRepair = selection.repairRequested || issues.slice(0, 6).some(([, ids]) => ids.length);
-    const protectsExisting = Boolean(audit.sources.length || audit.preserve.length);
+    // A repair writes new topics, so a sheet the plan leaves out stays where it is; the owner only has to accept that.
+    // Publications of the earlier record that the sources no longer hold still stop it, here and in the reader.
+    const protectsExisting = Boolean(audit.sources.length);
     const groups = issues.filter(([, ids]) => ids.length).map(([label, ids]) =>
       [label, ids.map(id => '#' + id)]);
     if (unresolved.length) groups.push(['Obras sem ficha recuperada do catálogo', unresolved]);
@@ -1598,6 +1610,9 @@ async function checkReverseAudit(selection, plan) {
     get('reverse-review').hidden = !groups.length;
     const canRepair = needsRepair && !protectsExisting && sheetGate().state === 'ready';
     get('reverse-prepare').hidden = !canRepair;
+    get('reverse-keep').hidden = !canRepair || !audit.preserve.length;
+    get('reverse-keep-confirm').checked = false;
+    get('reverse-prepare').disabled = !get('reverse-keep').hidden;
     say('reverse-status', protectsExisting ? 'Revise as origens e as fichas existentes antes de montar a versão reparada.' :
       canRepair ? 'Foram encontradas diferenças. O novo tópico será conferido antes de você publicar a versão reparada.' :
       needsRepair ? 'Foram encontradas diferenças. O reparo aguarda uma importação válida do MyAnimeList.' :
@@ -1611,11 +1626,15 @@ async function checkReverseAudit(selection, plan) {
   }
 }
 
+get('reverse-keep-confirm').addEventListener('change', event => {
+  get('reverse-prepare').disabled = !event.target.checked;
+});
+
 get('reverse-retry').addEventListener('click', () => {
   const selection = rebuildSelection;
   if (!selection?.auditTopic || selection.repairTopic) return;
   selection.auditStarted = false;
-  get('reverse-prepare').hidden = get('reverse-retry').hidden = true;
+  get('reverse-prepare').hidden = get('reverse-retry').hidden = get('reverse-keep').hidden = true;
   letterMetadata?.controller.abort();
   letterMetadata = undefined;
   renderRebuildPlan(rebuildInventory);
@@ -1647,7 +1666,7 @@ get('reverse-prepare').addEventListener('click', async () => {
     if (result.state === 'rebuild_topic_ready' && result.channelId === selection.channelId) {
       selection.repairTopic = result.topic;
       selection.backup = { state: 'found', topic: backup.topic, channelId: backup.channelId };
-      button.hidden = true;
+      button.hidden = get('reverse-keep').hidden = true;
       say('reverse-status', 'Os dois novos destinos estão prontos para revisão.');
       renderRebuildPlan(rebuildInventory);
     } else {

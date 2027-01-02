@@ -1494,7 +1494,7 @@ def scenario_review_names(playwright):
 def scenario_reverse_audit(playwright):
     fresh_state(execute=True, reverse_audit={'expected': 3, 'actual': 2, 'matched': 2, 'missing': [1201],
                                             'sheets': [1201], 'covers': [1201], 'order': [4000],
-                                            'changed': [], 'unexpected': [], 'sources': [], 'preserve': []})
+                                            'changed': [], 'unexpected': [], 'sources': [], 'preserve': [4000]})
     original = TOPICS[30]
     TOPICS[30] = [doc(2201, '[Fixture] Kestrel Archive - 01 [1080p].mkv'),
                   doc(2202, '[Fixture] Kestrel Archive - 03 [1080p].mkv')]
@@ -1511,7 +1511,12 @@ def scenario_reverse_audit(playwright):
             expect(panel.get_by_role('heading', name=label)).to_be_visible()
         expect(panel.get_by_role('heading', name='Episódios a conferir nas origens')).to_be_visible()
         expect(panel.get_by_text('Kestrel Archive · Temporada 1 · Episódios faltantes: 02.')).to_be_visible()
-        panel.get_by_role('button', name='Preparar reparo em ordem').click()
+        # A sheet the plan leaves out stays in the current topic, and the owner has to accept that first.
+        prepare = panel.get_by_role('button', name='Preparar reparo em ordem')
+        expect(panel.get_by_role('heading', name='Fichas existentes sem equivalente no novo plano')).to_be_visible()
+        expect(prepare).to_be_disabled()
+        panel.get_by_role('checkbox').check()
+        prepare.click()
         approve = page.get_by_role('button', name='Autorizar escrita')
         expect(approve).to_be_enabled()
         approve.click()
