@@ -104,6 +104,13 @@ function fillsCover(posts, cover) {
   return (match[3] ? [1024] : [1000, 1024]).some(base => Math.abs(bytes / base ** exponent - amount) <= slack);
 }
 
+// An earlier record can name covers this plan replaces with new sheets. Those still in the sources are not lost;
+// a recorded file the plan leaves out is, and so is anything the sources no longer hold.
+export function recordedAbsences(ids, sourcePosts) {
+  const headers = new Set(sourcePosts.filter(post => post.kind === 'cover' || post.kind === 'note').map(post => post.id));
+  return { lost: ids.filter(id => !headers.has(id)), unused: ids.filter(id => headers.has(id)) };
+}
+
 // A source topic is written cover first, then its files. When the names disagree (the Markdown calls the work by
 // its series, the cover by its season or special, or each uses another translation), the files right under a
 // cover that found none are its files — when they share its first word or a long one, or add up to its size.
