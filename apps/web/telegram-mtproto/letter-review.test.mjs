@@ -39,7 +39,10 @@ function fixture() {
         messages: (rows.get(msgId) ?? []).map((post, index) => raw(peer.channelId, msgId, post, index)).reverse() };
       mutations.push([className, (peer ?? channel).channelId.toString(), topicId ?? topMsgId]);
       if (className === 'messages.EditForumTopic') {
-        Object.assign(side.topics.find(row => row.id === topicId), { title, ...(request.closed && { closed: true }) });
+        // As Telegram does: closing cannot come with another change.
+        if (request.closed !== undefined && title !== undefined) throw new Error('TOPIC_CLOSE_SEPARATELY');
+        Object.assign(side.topics.find(row => row.id === topicId),
+          { ...(title !== undefined && { title }), ...(request.closed && { closed: true }) });
         return {};
       }
       if (className === 'channels.DeleteMessages') {
