@@ -781,7 +781,8 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
       if (repairOfTopicId && ['mirrorpreview', 'mirrorapprove'].includes(action)) {
         const record = await rebuildForTopic(config, repairOfTopicId);
         const present = new Set([...order, ...(excludeIds ?? [])]);
-        if (record?.selection.order.some(id => !present.has(id))) {
+        const absent = record?.selection.order.filter(id => !present.has(id)) ?? [];
+        if (absent.length && !(saved && await withClient(saved, client => client.keptHeaders(absent)) === true)) {
           return { state: 'mirror_ineligible', issue: { side: 'source', code: 'selection_changed' } };
         }
       }
