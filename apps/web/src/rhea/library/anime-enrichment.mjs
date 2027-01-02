@@ -350,7 +350,8 @@ export function forumFilmSeries(title) {
 export function forumTitleLetter(title) {
   // The cover may write the number ("5-toubun no Hanayome"); the owner keeps every season in G.
   if (forumFilmSeries(title) || /^(?:5|go)toubunnohanayome/u.test(titleKey(title).replace(/[^\p{L}\p{N}]/gu, ''))) return 'G';
-  const [initial = ''] = titleSortKey(title);
+  // "Gekijouban" only says it is a film: the work is filed under the name that follows it.
+  const [initial = ''] = titleSortKey(String(title).replace(/^\s*gekijou[ -]?ban[\s:_-]+(?=\S)/iu, ''));
   if (/^[a-z]$/.test(initial)) return initial.toUpperCase();
   if (/^\p{Nd}$/u.test(initial)) return '#';
 }
