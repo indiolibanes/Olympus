@@ -224,8 +224,11 @@ test('counts an old title cover as replaced only when both destinations have a c
   const { params, forums, mutations } = fixture();
   const old = (message, extra) => ({ message, media: { className: 'MessageMediaPhoto', photo: { id: '81' } }, ...extra });
   const renamed = { ...cover, message: 'Ordinary Story' };
-  forums.get('111').rows.set(20, [{ ...renamed, message: 'Ordinary Story [6,31 GiB]' }, file]);
-  forums.get('222').rows.set(50, [{ ...renamed, message: 'Ordinary Story [6,31 GiB]' }, file]);
+  // The rebuilt cover carries its sheet, with a link, under the title.
+  const sheet = { ...renamed, message: 'Ordinary Story [6,31 GiB]\n\nFicha técnica · Ordinary Story',
+    entities: [{ className: 'MessageEntityTextUrl' }] };
+  forums.get('111').rows.set(20, [sheet, file]);
+  forums.get('222').rows.set(50, [sheet, file]);
   // Case and a colon are not part of the title; "!" and a season are.
   forums.get('111').rows.set(10, [old('ORDINARY: STORY [6.78GB]'), file]);
   const review = await reviewLetterTopics(params);

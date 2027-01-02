@@ -83,23 +83,29 @@ function compareFiles(sides, active) {
 }
 
 // A rebuild rewrites every cover caption, so the old post is never an exact copy again. It still counts as
-// replaced when it is only a title with an optional size and both destinations have a cover for that title.
-// Anything else the caption carries (notes, links, more lines) keeps the exact-copy rule.
+// replaced when it is only a title with an optional size and both destinations have a cover headed by that
+// title. The new cover may carry a sheet under it. Anything else in the old caption (notes, links, more lines)
+// keeps the exact-copy rule.
 const captionSize = /\s*\[\s*\d+(?:[.,]\d+)?\s*(?:[KMGT]i?B|bytes)\s*\]$/iu;
 const plainMarks = new Set(['MessageEntityBold', 'MessageEntityItalic']);
 const maxReplacedCovers = 500;
 
-function coverTitle(post) {
+const headingLine = post => (post.message ?? '').trim().split('\n')[0].trim();
+const titleKey = line => line.replace(captionSize, '').normalize('NFKC').toLowerCase().replace(/[:*]/gu, ' ')
+  .replace(/\s+/gu, ' ').trim() || null;
+
+// The title of an old cover that holds nothing but that title.
+function bareTitle(post) {
   const text = (post.message ?? '').trim();
-  if (!post.media?.photo || !text || text.includes('\n') ||
+  if (!post.media?.photo || text.includes('\n') ||
       post.entities?.some(entity => !plainMarks.has(entity.className))) return null;
-  return text.replace(captionSize, '').normalize('NFKC').toLowerCase().replace(/[:*]/gu, ' ')
-    .replace(/\s+/gu, ' ').trim() || null;
+  return titleKey(text);
 }
 
 const coversByTitle = row => new Map(row.posts.flatMap(post => {
-  const title = coverTitle(post);
-  return title ? [[title, post.message.trim()]] : [];
+  const line = headingLine(post);
+  const title = post.media?.photo && titleKey(line);
+  return title ? [[title, line]] : [];
 }));
 
 const issueExamples = 12;
@@ -270,7 +276,7 @@ export async function reviewLetterTopics({ invoke, privateChat, peerFor, config,
         continue;
       }
       if (backups.has(digest(identity(post).slice(0, 6)))) continue;
-      const title = coverTitle(post);
+      const title = bareTitle(post);
       if (!title || !localCovers.has(title) || !backupCovers.has(title) || replaced.length >= maxReplacedCovers) {
         return { ...report, reason: 'unique' };
       }
