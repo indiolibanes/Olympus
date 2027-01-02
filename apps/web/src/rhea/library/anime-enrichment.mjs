@@ -23,7 +23,7 @@ export const sortAnimeEpisodes = posts => [...posts].sort(order);
 
 // Underscore releases such as "#Group_Title_Words_12_Final_BD_1920x1080_HEVC_10Bit_6C697CD8.mkv":
 // strip the group tag and the technical tail, then read the last number as the episode.
-const releaseTail = /^(?:\d{3,4}x\d{3,4}|\d{3,4}p|bd(?:rip)?|blu-?ray|web(?:-?dl|rip)?|dvd(?:rip)?|hevc|x26[45]|h\.?26[45]|avc|\d{1,2}bit|flac|aac|ac3|eac3|opus|dual|multi|final|end|[0-9a-f]{8})$/iu;
+const releaseTail = /^(?:\d{3,4}x\d{3,4}|\d{3,4}p|bd(?:rip)?|blu-?ray|web(?:-?dl|rip)?|dvd(?:rip)?|hevc|x26[45]|h\.?26[45]|avc|\d{1,2}bit|flac|aac|ac3|eac3|opus|dual|multi|final|end|(?:flac|aac|opus)?[0-9a-f]{8})$/iu;
 
 const normalizeCodec = value => value.replace(/(^|_)(E?AC)_3(?=_|$)/giu, (_match, separator, codec) => separator + codec + '3');
 
@@ -49,7 +49,7 @@ function underscoreRelease(normalized) {
   const base = normalizeCodec(normalized.replace(videoExtension, ''));
   if (/[\[\]()]/u.test(base) || !base.includes('_')) return null;
   const tokens = base.replace(/^#[^_\s]+[_\s]+/u, '').split(/[_\s]+/u).filter(Boolean);
-  while (tokens.length > 2 && releaseTail.test(tokens.at(-1))) tokens.pop();
+  while (tokens.length > 2 && tokens.at(-1).split('+').every(tag => releaseTail.test(tag))) tokens.pop();
   const episode = /^(?:E|EP)?(\d{1,3})(?:v[1-9])?$/iu.exec(tokens.at(-1) ?? '');
   const title = tokens.slice(0, -1).join(' ');
   if (!episode || !/\p{L}/u.test(title) || /(?:^|\s)[ST]?\d{1,3}$/iu.test(title)) return null;
@@ -58,13 +58,17 @@ function underscoreRelease(normalized) {
 
 // Only a known release prefix and an explicit encoding suffix qualify an unnumbered underscore filename.
 function unnumberedRelease(filename, reference) {
-  const base = filename.replace(videoExtension, '');
+  // "Title_BD_1080p_part2.rar" arrives here with the part still in its name.
+  const base = filename.replace(videoExtension, '').replace(/_part\d{1,2}$/iu, '');
   if (!base.includes('_') || !releaseFansub(base, reference)) return;
   const label = normalizeCodec(stripFansubPrefix(base, reference));
   const tokens = label.split(/_+/u).filter(Boolean);
   const length = tokens.length;
   while (tokens.length > 1 && releaseTail.test(tokens.at(-1))) tokens.pop();
   if (tokens.length >= 2 && tokens.length < length && !/^\d+$/u.test(tokens.at(-1))) return movieTitle(tokens.join(' '));
+  // A name cut short for every episode of a listed release still proves the work, not which episode each file is.
+  const [first] = reference?.episodeRun?.(filename) ?? [];
+  return first === undefined ? undefined : reference.match(first).series;
 }
 
 // Release names from the Markdown also write "Title S2 - 03" or "Title - 19 [BD]": read them only for a name
@@ -83,8 +87,29 @@ function referenceEpisode(name) {
 // A film or special without an episode number: "Title (1984) [1080p].mkv".
 const yearTitled = /^(?:\[[^\[\]]+\][ ._-]*)*([^\[\]()]+?)[ ._-]*[(\[](?:19|20)\d{2}[)\]]/iu;
 
+// "Title S2 - 03" states its season: the number before the dash is not part of an episode range.
+const seasonDashEpisode = /^(?:\[[^\[\]]+\][ ._-]*)*([^\[\]()]+?)[ ._]+S(\d{1,2})[ ._]+[-–][ ._]+(\d{1,3})(?:v\d)?(?=$|\.(?:mkv|mp4|avi|webm)$|[ ._]*[\[(])/iu;
+// "[Group] Title 2 - 06": one digit ending the title before a two-digit episode is the sequel number, not a range.
+const sequelDashEpisode = /^(?:\[[^\[\]]+\][ ._-]*)+([^\[\]()]+? [2-9]) - (\d{2})(?:v\d)?(?:[ ._-]*\[[^\[\]]+\])*[ ._-]*\.(?:mkv|mp4|avi|webm)$/iu;
+// "Group_Subs_T02_E03_Title_BD_1080p": the work is named after the episode, what precedes it names the groups.
+const episodeBeforeTitle = /^.*?subs?\b.*?[_ .]+[ST](\d{1,2})[_ .]+E(\d{1,3})[_ .]+(.+?)(?:\.(?:mkv|mp4|avi|webm))?$/iu;
+
+function namedSeasonEpisode(normalized) {
+  const dashed = seasonDashEpisode.exec(normalized);
+  if (dashed) return { title: dashed[1].replace(/[_.]+/g, ' ').trim(), season: Number(dashed[2]), episode: Number(dashed[3]) };
+  const sequel = sequelDashEpisode.exec(normalized);
+  if (sequel) return { title: sequel[1].replace(/[_.]+/g, ' ').trim(), episode: Number(sequel[2]) };
+  const leading = episodeBeforeTitle.exec(normalized.replace(/_/g, ' '));
+  if (!leading) return null;
+  const tokens = leading[3].split(/ +/u);
+  while (tokens.length > 1 && releaseTail.test(tokens.at(-1))) tokens.pop();
+  const title = tokens.join(' ');
+  return /\p{L}/u.test(title) ? { title, season: Number(leading[1]), episode: Number(leading[2]) } : null;
+}
+
 function numberedFansubEpisode(filename) {
-  const normalized = filename.normalize('NFKC');
+  // "_17_V2_" is the second version of episode 17.
+  const normalized = filename.normalize('NFKC').replace(/_(\d{1,3})_(v[1-9])(?=_)/giu, '_$1$2');
   if (/\d+[ ._-]*[-–+&][ ._-]*(?:EP?)?\d/iu.test(normalized)) return null;
   const match = numberedFansubTitle.exec(normalized) ?? numberedTitle.exec(normalized);
   if (!match) return underscoreRelease(normalized);
@@ -214,6 +239,11 @@ export function groupTopicDocuments(posts, reference, { unordered = false, linke
     if (archive.part !== undefined && metadata.part === undefined) metadata.part = archive.part;
     if (exact?.episode !== undefined && metadata.episode === undefined) metadata.episode = exact.episode;
     const extra = (reference || captionTitle) && videoExtension.test(label) ? releaseExtra(label) : undefined;
+    const seasonal = extra ? null : namedSeasonEpisode(parsedName.normalize('NFKC'));
+    if (seasonal) {
+      metadata.season ??= seasonal.season;
+      metadata.episode ??= seasonal.episode;
+    }
     const numbered = !extra && metadata.episode === undefined ? numberedFansubEpisode(label) : null;
     if (numbered) metadata.episode = numbered.episode;
     if (extra?.number !== undefined && metadata.episode === undefined) metadata.episode = extra.number;
@@ -233,7 +263,7 @@ export function groupTopicDocuments(posts, reference, { unordered = false, linke
       (/(?:\b(?:movies?|filmes?|films?)\b|[\[(](?:19|20)\d{2}[\])]|[\[(](?:\d{3,4}p|bd(?:rip)?|blu-?ray|web(?:-?dl|rip)?)(?:[^\])]*[\])]))/iu.test(label)) ?
       movieTitle(label) : unordered && !exact && metadata.episode === undefined
         ? unnumberedRelease(canonical ?? parsedName, reference) : undefined;
-    const detected = extra?.title || numbered?.title || (metadata.episode !== undefined && titleFromFilename(label)) ||
+    const detected = extra?.title || seasonal?.title || numbered?.title || (metadata.episode !== undefined && titleFromFilename(label)) ||
       (metadata.episode === undefined && !section && yearTitle(label)) || standalone;
     const explicit = exact && matchedTitle(exact, detected, label);
     const disc = !exact?.film && kokoroDiscEpisode.exec(label);
