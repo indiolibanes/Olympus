@@ -337,7 +337,7 @@ def respond(route):
         assert sorted(order) == sorted([post['id'] for post in TOPICS.get(current, [])] + data['ids'])
         if state.get('reverse_audit'):
             assert data == {**state['audit_input'], 'repairOfTopicId': 31, 'repairAttempt': state['repair_attempt'],
-                            'replacementTopicId': 44, 'backupTopicId': 84}
+                            'replacementTopicId': 44, 'backupTopicId': 84, 'keptSheets': 1}
         if state.get('empty_current'):
             assert data['useCurrentTopic'] and current is None and data['replacementTopicId'] == 30
             assert data['backupTopicId'] == 80 and len(data['ids']) == 37

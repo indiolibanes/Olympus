@@ -2173,7 +2173,13 @@ test('repairs a letter into two empty topics and verifies the new cover and ever
       { id: requested.id, kind: 'insert', text: 'Fixture [1 GiB]\n\nFicha técnica · Fixture',
         bold: 'Fixture'.length, url: 'https://cdn.myanimelist.net/images/anime/9/3.jpg' },
     ] };
-  await copy(plan);
+  // A sheet the plan leaves out stays in the repaired topic; the owner has to accept it by count.
+  w.store[9].push({ ...w.store[9][0], id: 900, media: undefined, groupedId: undefined, entities: [],
+    message: 'Outra Obra [1 GiB]\n\nFicha técnica · Outra Obra' });
+  old[1].posts = [...w.store[9]];
+  const refused = await w.call('preview', plan);
+  assert.equal(refused.state, 'mirror_ineligible', JSON.stringify(refused));
+  await copy({ ...plan, keptSheets: 1 });
   assert.deepEqual(w.sends[10], [file.id, 2_147_483_647, requested.id, extra.id]);
   assert.deepEqual(w.sends[19], w.sends[10]);
   const activity = (await w.queue()).activity;
