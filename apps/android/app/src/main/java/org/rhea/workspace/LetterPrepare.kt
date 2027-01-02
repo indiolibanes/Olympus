@@ -48,3 +48,18 @@ internal fun letterReason(reason: String, letter: String): String = when (reason
     "timeout" -> "A leitura demorou demais. Prepare de novo."
     else -> "O leitor não conseguiu preparar a letra. Prepare de novo."
 }
+
+/** One kind of difference a letter review found in one of the two groups. */
+internal fun letterIssue(group: String, kind: String, total: Int): String {
+    val place = if (group == "backup") "Backup" else "Principal"
+    val label = when (kind) {
+        "name" -> "Nomes fora do padrão"
+        "order" -> "Obras fora de ordem"
+        "cover" -> "Obras sem capa"
+        "repeated" -> "Capas repetidas"
+        "letter" -> "Obras de outra letra"
+        "duplicate" -> "Arquivos repetidos"
+        else -> "Outras diferenças"
+    }
+    return "$place · $label: $total"
+}

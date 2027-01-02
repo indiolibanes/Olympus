@@ -168,7 +168,8 @@ class LetterPrepareActivity : ModuleScreen() {
         letterReview = null
         render()
         val result = try {
-            api.request(ENDPOINT + "rebuildletterreview", JSONObject().put("letter", value), readMillis = CREATE_MILLIS)
+            api.request(ENDPOINT + "rebuildletterreview", JSONObject().put("letter", value), readMillis = CREATE_MILLIS,
+                maxChars = PREVIEW_CHARS)
         } catch (error: NativeApiError) {
             if (error.status == 401) throw error
             say(rebuildState(error.state))
@@ -206,6 +207,14 @@ class LetterPrepareActivity : ModuleScreen() {
             else -> if (approval.isNotEmpty()) "Os dois destinos conferem." else "A conferência ficou pendente."
         }
         alphaAdd(alphaText(message, 14), 8)
+        for (issue in result.objects("issues")) {
+            alphaAdd(alphaText(letterIssue(issue.optString("group"), issue.optString("kind"), issue.optInt("total")), 13,
+                weight = true), 10)
+            val examples = issue.optJSONArray("examples") ?: continue
+            for (index in 0 until examples.length()) {
+                alphaAdd(alphaText(examples.optString(index), 12, alphaSkin().muted), 2)
+            }
+        }
         if (reason in setOf("receipt", "copies", "content", "unique")) {
             alphaAdd(alphaButton("Solicitar reescrita", primary = true) { prepare(letter) }, 10)
         }

@@ -23,4 +23,13 @@ class LetterPrepareTest {
         assertEquals("1 arquivo · sem capa · do Requests", work.summary)
         assertEquals("Numbers", letterName("#"))
     }
+
+    @Test
+    fun namesWhatAReviewFoundInBothLanguages() {
+        val translator = java.io.File("src/main/assets/en.tsv").useLines { Translator.parse(it) }
+        assertEquals("Principal · Obras sem capa: 3", letterIssue("main", "cover", 3))
+        assertEquals("Backup · Arquivos repetidos: 13", letterIssue("backup", "duplicate", 13))
+        assertEquals("Main · Works without a cover: 3", translator.translate(letterIssue("main", "cover", 3)))
+        assertEquals("Backup · Repeated files: 13", translator.translate(letterIssue("backup", "duplicate", 13)))
+    }
 }
