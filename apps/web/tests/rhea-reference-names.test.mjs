@@ -89,3 +89,13 @@ test('reads episode templates written without brackets', () => {
   assert.notEqual(lookup.match('Group_Ordinary_Story_Episódio_22_1080p_BDRip.mkv').reason, 'exact');
   assert.equal(lookup.match('Group_Quiet_Town_Episódio_07_1080p.mkv').episode, 7);
 });
+
+test('a part heading names an encode, not a new title for the season', () => {
+  const reference = filenameReference(['### Ordinary Story', '#### 2nd Season — Ordinary Story 2nd Season',
+    '##### Part 1 — HEVC', '- `[Group] Ordinary Story 2nd - 01 [HEVC]`', '##### Part 2',
+    '- `[Group] Ordinary Story 2nd - 14 [HEVC]`'].join('\n'));
+  for (const name of ['[Group] Ordinary Story 2nd - 01 [HEVC].mkv', '[Group] Ordinary Story 2nd - 14 [HEVC].mkv']) {
+    const match = reference.match(name);
+    assert.deepEqual([match.series, match.title, match.season], ['Ordinary Story', 'Ordinary Story 2nd Season', 2]);
+  }
+});
