@@ -55,6 +55,7 @@ const collectionHeading = /^(?:animes?|missing|(?:(?:letter|letra)\s+)?[a-z])$/i
 // "## Movies" lists films one per line, inside folders such as "### Standalone" or "### Studio Ghibli"; a deeper
 // heading ("#### Byousoku 5 Centimeter") is one work with several files.
 const movieCollection = /^(?:movies?|films?|filmes?|longas?(?:[ -]metragens?)?)$/iu;
+const partHeading = /^(?:Part|Parte)\s+(?:\d{1,2}|[IVX]{1,4})\b/iu;
 const editionWords = /\b(?:movies?|films?|filmes?|ovas?|oads?|onas?|specials?|especial|especiais|extras?|spin[ -]?off|gekijouban)\b/iu;
 const movieEdition = /\b(?:movies?|films?|filmes?|gekijouban)\b/iu;
 
@@ -280,7 +281,8 @@ export function filenameReference(markdown) {
         const inner = sectionOf(title);
         if (inner.season !== undefined) season = inner.season;
         if (inner.edition) edition = inner.edition;
-        if (inner.alternate) alternate = inner.alternate;
+        // "Part 1 — HEVC" names an encode of the season, not the work: the season keeps its title.
+        if (inner.alternate && !partHeading.test(title)) alternate = inner.alternate;
       }
       continue;
     }
