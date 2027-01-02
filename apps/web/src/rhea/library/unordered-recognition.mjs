@@ -2,7 +2,8 @@ import { groupTopicDocuments } from './anime-enrichment.mjs';
 import { titleSortKey } from './catalog.mjs';
 
 const numberedFile = /^(?:(?:\[[^\[\]]+\])[ ._-]*)*(?:S\d{1,3}[ ._-]*)?(?:EP?[ ._-]*)?\d{1,4}(?:v\d+)?(?:[ ._-]*\[[^\[\]]+\])*\.(?:mkv|mp4|avi|webm)$/iu;
-const titleOf = value => titleSortKey(value.referenceSeries ?? value.title);
+// An underscore name cannot tell "Takagi-san" from "Takagi san".
+const titleOf = value => titleSortKey((value.referenceSeries ?? value.title)?.replace(/-/gu, ' '));
 
 function identitiesAgree(left, right) {
   return titleOf(left) === titleOf(right) &&
