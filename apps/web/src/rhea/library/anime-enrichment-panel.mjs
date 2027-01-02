@@ -5,7 +5,7 @@ import { aniListIdFromLink, animeFormats, animeProviders, lookupAnime, lookupMes
 import { animeProviderPreference, onAnimeProviderChange, saveAnimeProvider } from './anime-provider-preference.mjs';
 import { formatWait, sharedTelegramPause as pause } from './telegram-wait.mjs';
 import { manualAnimeMetadata } from './manual-anime-metadata.mjs';
-import { intakeLetterBatches, letterRebuildTopics, planLetterRebuild } from './letter-rebuild.mjs';
+import { intakeLetterBatches, letterRebuildTopics, planLetterRebuild, recordedAbsences } from './letter-rebuild.mjs';
 import { rebuildIntakeScan, rebuildLetterPageLimit, rebuildLimit } from './organization-contract.mjs';
 import { forumLetters, forumPageSize, letterTopicTitle } from './forum-contract.mjs';
 import { discoveredRebuildPair } from './destination-check.mjs';
@@ -1566,6 +1566,7 @@ async function checkReverseAudit(selection, plan) {
       const anchor = group.header?.id ?? group.lead?.[0] ?? group.posts[0]?.id;
       return coversUnavailable.has(anchor);
     }).map(group => workLabel(group));
+    const recorded = recordedAbsences(audit.sources, source.posts);
     const issues = [
       ['Arquivos ou publicações que faltam', audit.missing],
       ['Fichas técnicas que faltam', audit.sheets],
@@ -1573,13 +1574,14 @@ async function checkReverseAudit(selection, plan) {
       ['Publicações fora de ordem', audit.order],
       ['Conteúdo, formatação ou vínculos diferentes', audit.changed],
       ['Publicações sem correspondência nas origens', audit.unexpected],
-      ['Publicações do registro anterior ausentes nas origens', audit.sources],
+      ['Publicações do registro anterior ausentes nas origens', recorded.lost],
+      ['Capas e avisos antigos que continuam na origem', recorded.unused],
       ['Fichas existentes sem equivalente no novo plano', audit.preserve],
     ];
     const needsRepair = selection.repairRequested || issues.slice(0, 6).some(([, ids]) => ids.length);
     // A repair writes new topics, so a sheet the plan leaves out stays where it is; the owner only has to accept that.
-    // Publications of the earlier record that the sources no longer hold still stop it, here and in the reader.
-    const protectsExisting = Boolean(audit.sources.length);
+    // A recorded publication this plan would lose still stops it; an old cover that stays in the sources does not.
+    const protectsExisting = Boolean(recorded.lost.length);
     const groups = issues.filter(([, ids]) => ids.length).map(([label, ids]) =>
       [label, ids.map(id => '#' + id)]);
     if (unresolved.length) groups.push(['Obras sem ficha recuperada do catálogo', unresolved]);

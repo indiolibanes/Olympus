@@ -75,3 +75,9 @@ test('several numbered episodes never take the sheet of a film', () => {
   const group = { title: 'Sample World', posts: [{ id: 1, episode: 1 }, { id: 2, episode: 2 }] };
   assert.equal(chooseCandidate(group, [{ id: 1, titles: ['Sample World'], format: 'MOVIE', episodes: 1 }]), undefined);
 });
+
+test('only a recorded file or a vanished publication counts as lost by a rewrite', async () => {
+  const { recordedAbsences } = await import('../src/rhea/library/letter-rebuild.mjs');
+  const posts = [{ id: 1, kind: 'cover' }, { id: 2, kind: 'note' }, { id: 3, kind: 'document' }];
+  assert.deepEqual(recordedAbsences([1, 2, 3, 4], posts), { lost: [3, 4], unused: [1, 2] });
+});

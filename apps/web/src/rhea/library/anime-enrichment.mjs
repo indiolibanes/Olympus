@@ -102,6 +102,8 @@ function namedSeasonEpisode(normalized) {
   if (!leading) return null;
   const tokens = leading[3].split(/ +/u);
   while (tokens.length > 1 && releaseTail.test(tokens.at(-1))) tokens.pop();
+  // "T02 … Title 2" says the season twice; the title proper is the one the other seasons share.
+  if (tokens.length > 1 && Number(leading[1]) > 1 && tokens.at(-1) === String(Number(leading[1]))) tokens.pop();
   const title = tokens.join(' ');
   return /\p{L}/u.test(title) ? { title, season: Number(leading[1]), episode: Number(leading[2]) } : null;
 }
@@ -363,7 +365,8 @@ export function groupTopicDocuments(posts, reference, { unordered = false, linke
 // "Title!!" in the filenames can be "Title!!!" in the Markdown heading. The written title must be identical,
 // so "K-On!" never joins "K-On!!".
 function joinUnlistedFiles(groups) {
-  const written = group => JSON.stringify([titleKey(group.title, { foldDiacritics: false }), group.season ?? null,
+  // Underscore names lose the hyphen of "Takagi-san".
+  const written = group => JSON.stringify([titleKey(group.title.replace(/-/gu, ' '), { foldDiacritics: false }), group.season ?? null,
     group.edition ?? null]);
   const listed = new Map();
   for (const group of groups.values()) {

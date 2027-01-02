@@ -293,10 +293,10 @@ test('reads release name shapes that used to leave files outside every work', ()
     ['Made Up Sequel-san 2', undefined, 6],
     ['Made Up Blades', undefined, 12],
     ['Made Up Romance', undefined, 17],
-    ['Made Up Neighbor 2', 2, 1],
+    ['Made Up Neighbor', 2, 1],
     ['Long Running Comedy', undefined, undefined],
     ['Quiet Film', undefined, undefined],
-    ['Made Up Neighbor 2', 2, 10],
+    ['Made Up Neighbor', 2, 10],
   ]);
 });
 
@@ -309,4 +309,15 @@ test('files an unlisted archive under the work its fansub note announces', () =>
   assert.deepEqual(titles([cover, note, file]), ['Made Up Film']);
   assert.notDeepEqual(titles([cover, { ...note, replyToId: undefined }, file]), ['Made Up Film']);
   assert.notDeepEqual(titles([cover, note, { ...file, filename: 'Someone_Nome_Traduzido_BD_1080p_part1.rar' }]), ['Made Up Film']);
+});
+
+test('an unlisted episode of an underscore release stays with its hyphenated work and album', async () => {
+  const { recognizeUnorderedTopic } = await import('../src/rhea/library/unordered-recognition.mjs');
+  const reference = filenameReference(['## Animes', '### Made Up Nei-ghbor', '#### 2nd Season',
+    '- `[XySubs] T02 E01 - Made Up Nei-ghbor 2 [BD 1080p]`', '- `[XySubs] T02 E03 - Made Up Nei-ghbor 2 [BD 1080p]`'].join('\n'));
+  const posts = [1, 2, 3].map(episode => ({ id: episode, kind: 'document', albumId: '1',
+    filename: 'XySubs_T02_E0' + episode + '_Made_Up_Nei_ghbor_2_BD_1080p.mkv' }));
+  const result = recognizeUnorderedTopic(posts, reference);
+  assert.deepEqual(result.unassignedPosts, []);
+  assert.deepEqual(result.groups.map(group => group.posts.map(post => post.episode)), [[1, 2, 3]]);
 });
