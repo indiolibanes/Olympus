@@ -46,6 +46,25 @@ test('reports a flattened name that no caption corrects', () => {
   assert.deepEqual(result.issues.name, ['Alpha_Sample_Story_-_02_BD.mkv']);
 });
 
+test('only a flattened name missing from the list leaves the topic settled', () => {
+  assert.equal(check(good.map(post => post.id === 3 ? { ...post, caption: '' } : post)).settled, false);
+  const shorter = filenameReference(`## S
+
+### Sample Story
+
+[Alpha] Sample Story - 01 [BD].mkv
+
+### Sleepy Days
+
+[Beta] Sleepy Days - 01.mkv
+`);
+  const result = verifyRebuiltTopic({ letter: 'S', reference: shorter,
+    posts: [...good.map(post => post.id === 3 ? { ...post, caption: '' } : post), cover(2.5, 'Sample Story -')] });
+  assert.deepEqual(result.issues.name, ['Alpha_Sample_Story_-_02_BD.mkv']);
+  assert.equal(result.ok, false);
+  assert.equal(result.settled, true, JSON.stringify(result.issues));
+});
+
 test('reports episodes out of order and a work split by another', () => {
   const swapped = [good[0], { ...good[2], id: 2 }, { ...good[1], id: 3 }, good[3], good[4]];
   assert.deepEqual(check(swapped).issues.order, ['Sample Story']);

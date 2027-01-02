@@ -61,11 +61,16 @@ export function verifyRebuiltTopic({ letter, posts, reference }) {
   // Files that repeat one name are right when each carries the name of its own place in the sending order.
   const inOrder = new Set(runsByUploadOrder(documents, reference).flatMap(run => run.files)
     .filter(file => hasReleaseCaption(documents.find(post => post.id === file.id).caption, file.name)).map(file => file.id));
+  // A flattened name the list does not have is one a rewrite cannot replace either.
+  let unlisted = 0;
   for (const post of documents) {
     if (inOrder.has(post.id)) continue;
     const match = reference.match(post.filename ?? '');
     const listed = match?.reason === 'exact' && match.series;
-    if (listed ? !rightName(post, match) : flattened(post.filename ?? '')) issues.name.push(post.filename);
+    if (listed ? !rightName(post, match) : flattened(post.filename ?? '')) {
+      issues.name.push(post.filename);
+      if (!listed) unlisted++;
+    }
   }
   const plan = planLetterRebuild({ letter, currentPosts: posts, intakeWorks: [], reference, complete: true });
   for (const excluded of plan.excluded) issues.letter.push(excluded.title);
@@ -91,5 +96,9 @@ export function verifyRebuiltTopic({ letter, posts, reference }) {
   }
   // Names stay one per file: an upload that cut them short leaves many files with the same one.
   for (const key of Object.keys(issues)) if (key !== 'name') issues[key] = [...new Set(issues[key])];
-  return { ok: documents.length > 0 && Object.values(issues).every(list => !list.length), files: documents.length, issues };
+  // `settled`: nothing is left that another rewrite would change, so the old topics may be cleared.
+  const settled = documents.length > 0 && Object.entries(issues)
+    .every(([key, list]) => list.length === (key === 'name' ? unlisted : 0));
+  return { ok: documents.length > 0 && Object.values(issues).every(list => !list.length), settled,
+    files: documents.length, issues };
 }
