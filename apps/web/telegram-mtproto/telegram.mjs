@@ -268,6 +268,25 @@ export function telegramClient(config, makeClient = (session, options) =>
             const channel = await privateChat(scope, { refresh: true });
             return Boolean(channel?.megagroup && channel.forum && !channel.broadcast);
           },
+          // Old covers and notes a repair replaces are not lost while Requests still holds them; a file never qualifies.
+          async keptHeaders(ids) {
+            if (!config.forum || !await isOwner()) return false;
+            const channel = await privateChat(config.forum);
+            if (!channel?.megagroup || !channel.forum || channel.broadcast) return false;
+            const input = new Api.InputChannel({ channelId: channel.id, accessHash: channel.accessHash });
+            for (let start = 0; start < ids.length; start += 100) {
+              const batch = ids.slice(start, start + 100);
+              const result = await invoke(new Api.channels.GetMessages({
+                channel: input, id: batch.map(id => new Api.InputMessageID({ id })),
+              }));
+              const found = new Map(result.messages?.map(message => [message.id, message]));
+              if (!batch.every(id => {
+                const message = found.get(id);
+                return message?.className === 'Message' && !message.media?.document && !message.replyTo?.forumTopic;
+              })) return false;
+            }
+            return true;
+          },
           async forumInventory(operation, input) {
             const backup = operation === 'forumtopics' && input.scope === 'backup';
             const forum = backup ? config.backupForum : config.forum;

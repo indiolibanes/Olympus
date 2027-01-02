@@ -206,6 +206,7 @@ async function world(t, { current = 206, selected = 37, requests = 120, backupCo
     method: 'POST', headers: { Authorization: 'Bearer ' + config.key, 'X-Rhea-Access-Subject': config.actor },
     body: JSON.stringify(input),
   }))).json();
+  const reader = task => withClient(null, task);
   const operations = async (query, command) => (await adapter(new Request(
     'https://adapter.example/v1/operations?' + new URLSearchParams(query), {
       method: command ? 'POST' : 'GET',
@@ -220,7 +221,7 @@ async function world(t, { current = 206, selected = 37, requests = 120, backupCo
     'https://adapter.example/v1/rebuildcancel', { method: 'POST',
       headers: { Authorization: 'Bearer ' + config.key, 'X-Rhea-Access-Subject': subject },
       body: JSON.stringify({ job, confirm }) }))).json();
-  return { plan, call, queue, currentTransport: () => activeTransport, forum, operations, checkStatus, cancel, config, store, sends, reads, fault, names, closed, picked, deletions, forwards, restart: () => { adapter = start(); }, enableQueue: () => adapter.resumeRebuilds(), advance: ms => { clock += ms; },
+  return { reader, plan, call, queue, currentTransport: () => activeTransport, forum, operations, checkStatus, cancel, config, store, sends, reads, fault, names, closed, picked, deletions, forwards, restart: () => { adapter = start(); }, enableQueue: () => adapter.resumeRebuilds(), advance: ms => { clock += ms; },
     attempts, deletions, journal: join(directory, 'letter-rebuild-pilot.jsonl') };
 }
 
@@ -2084,6 +2085,16 @@ test('creates numeric topics once per group before any copy request', async t =>
     assert.deepEqual(await w.call('destinations', { letter: '#', target }), result);
   }
   assert.deepEqual(w.sends, { 9: [], 18: [] });
+});
+
+test('only headers Requests still holds may be left out of a repair', async t => {
+  const w = await world(t, { current: 2, selected: 1, requests: 1, titles: { 8: 'Letter β', 9: 'Letter β [NEW]' } });
+  const [file] = w.store[1];
+  w.store[1].push({ className: 'Message', id: 700, message: 'Old cover', media: { className: 'MessageMediaPhoto' } });
+  const kept = ids => w.reader(client => client.keptHeaders(ids));
+  assert.equal(await kept([700]), true);
+  assert.equal(await kept([700, file.id]), false);
+  assert.equal(await kept([701]), false);
 });
 
 test('audits the original and Requests against Letter β [NEW] and promotes a verified ordered repair', async t => {
