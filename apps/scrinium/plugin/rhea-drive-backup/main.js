@@ -18924,6 +18924,148 @@ async function openEditorialDraft(plan, token, transport, active = () => {
   }
 }
 
+// src/auto-publication.mjs
+// A note goes to a public site with one property each: `horologiarius: true` and `portfolio: true`.
+// `false` takes back what Scrinium published; a note without the property is never touched.
+var autoSites = {
+  horologiarius: { label: "Horologiarius", repository: "indiolibanes/horologiarius", repositoryPrivate: true,
+    root: "horologium/src/content/blog", sections: { Essay: "Essays", Note: "Notes", Reading: "Readings" },
+    url: (section, slug) => "https://horologiarius.com/blog/" + section.toLowerCase() + "/" + slug + "/" },
+  portfolio: { label: "Portfólio", repository: "indiolibanes/portfolio", repositoryPrivate: false,
+    root: "src/content/publications", sections: null,
+    url: (section, slug) => "https://indiolibanes.dev/publicacoes/" + slug + "/" }
+};
+var autoIdleMillis = 120000;
+var autoSlug = (text) => String(text).normalize("NFKD").replace(/\p{M}+/gu, "").toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "").slice(0, 80).replace(/-+$/u, "");
+var autoFlags = (meta) => Object.fromEntries(Object.keys(autoSites).filter((key) => typeof meta?.[key] === "boolean").map((key) => [key, meta[key]]));
+function autoBody(body) {
+  // Obsidian comments are private, and a wikilink means nothing outside the vault.
+  const text = String(body).replace(/%%[\s\S]*?(%%|$)/gu, "");
+  if (/!\[\[/u.test(text) || Array.from(text.matchAll(/!\[[^\]]*\]\(\s*<?([^\s)>]+)/gu)).some((match) => !/^https:\/\//i.test(match[1]))) {
+    throw Error("Troque os anexos locais por links HTTPS antes de publicar.");
+  }
+  if (/^\s*(?:import|export)\s/mu.test(text) || /<[a-zA-Z!/?]/u.test(text)) throw Error("Use Markdown sem HTML ou código executável.");
+  // A link to another file of the vault would be a broken, and refused, address on the site.
+  return text.replace(/(?<!!)\[([^\]]*)\]\((?!<?(?:https?:\/\/|mailto:|#))[^)]*\)/gu, "$1").replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/gu, (all, target, alias) => alias ?? target.split("#")[0].split("/").at(-1) ?? "").trim() + "\n";
+}
+function autoSummary(body) {
+  for (const block of body.split(/\n\s*\n/u)) {
+    if (/^\s*(#|>|!|\||```|[-*+] |\d+\. |---)/u.test(block)) continue;
+    const text = block.replace(/!\[[^\]]*\]\([^)]*\)/gu, "").replace(/\[([^\]]+)\]\([^)]*\)/gu, "$1").replace(/[*_`~=]/gu, "").replace(/\s+/gu, " ").trim();
+    if (text) return text.length <= 200 ? text : text.slice(0, 200).replace(/\s+\S*$/u, "") + "…";
+  }
+  return "";
+}
+function autoDate(value, name) {
+  const text = value instanceof Date ? value.toISOString().slice(0, 10) : String(value);
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(text) || new Date(text + "T00:00:00Z").toISOString().slice(0, 10) !== text) throw Error("Use AAAA-MM-DD em " + name + ".");
+  return text;
+}
+function autoNote(site, meta, body, notePath, id, dates) {
+  if (/^10 Library\/Highlights\/Books\//i.test(notePath) || meta.origin === "readwise" || meta.origin === "imported") throw Error("Conteúdo importado não é publicado.");
+  if (meta.status === "draft") throw Error("A nota está com status draft. Remova ou mude o status para publicar.");
+  const text = autoBody(body);
+  if (!text.trim()) throw Error("A nota está vazia.");
+  // The Horologiarius build refuses a feed entry this short, and one refused note stops every later deploy.
+  if (site === "horologiarius" && text.trim().length < 300) throw Error("O texto precisa de pelo menos 300 caracteres.");
+  const line = (value, max, name) => {
+    const result = String(value ?? "").replace(/\s+/gu, " ").trim();
+    if (!result || result.length > max) throw Error("Preencha " + name + " com até " + max + " caracteres.");
+    return result;
+  };
+  const name = notePath.split("/").at(-1).replace(/\.md$/i, "");
+  const title = line(meta.title ?? name, 180, "title");
+  const slug = autoSlug(meta.publishSlug ?? name);
+  if (!slug) throw Error("Defina publishSlug com letras ou números.");
+  const type = { essay: "Essay", essays: "Essay", note: "Note", notes: "Note", reading: "Reading", readings: "Reading" }[String(meta.type ?? "note").toLowerCase()];
+  if (!type) throw Error("Em type, use Essay, Note ou Reading.");
+  const quote = (value) => JSON.stringify(value);
+  const head = ["title: " + quote(title), "description: " + quote(line(meta.description ?? autoSummary(text), 750, "description")), "pubDate: " + dates.pubDate];
+  if (dates.updatedDate && dates.updatedDate >= dates.pubDate) head.push("updatedDate: " + dates.updatedDate);
+  head.push("type: " + quote(type), 'status: "published"');
+  const topics = Array.isArray(meta.topics) ? meta.topics.filter((topic) => typeof topic === "string" && topic.trim()).slice(0, 30) : [];
+  if (topics.length) head.push("topics:", ...topics.map((topic) => "  - " + quote(line(topic, 80, "topics"))));
+  head.push("language: " + quote(line(meta.language ?? "pt-BR", 35, "language")));
+  const optional = (key) => { if (typeof meta[key] === "string" && meta[key].trim()) head.push(key + ": " + quote(line(meta[key], 1000, key))); };
+  if (site === "horologiarius") ["translationKey", "genre", "series", "centralIdea"].forEach(optional);
+  optional("author");
+  head.push('origin: "authored"');
+  if (typeof meta.featured === "boolean") head.push("featured: " + meta.featured);
+  if (site === "horologiarius") ["sourceTitle", "sourceAuthor", "sourceUrl"].forEach(optional);
+  // Only this line ties the file to the note; the sites ignore it.
+  head.push("scriniumId: " + quote(id));
+  const section = autoSites[site].sections?.[type] ?? "";
+  return { slug, section, title, markdown: "---\n" + head.join("\n") + "\n---\n\n" + text,
+    path: autoSites[site].root + (section ? "/" + section : "") + "/" + slug + ".md", url: autoSites[site].url(section, slug) };
+}
+var autoHeader = (markdown, key) => new RegExp("^" + key + ': "?([^"\\n]*)"?$', "mu").exec(markdown.split("\n---")[0])?.[1];
+// Publishes, updates or removes one note on one site. Resolves to what happened, or null for nothing to do.
+async function syncSite({ site, wanted, meta, body, notePath, record, token, transport, today, active = () => {} }) {
+  const config = autoSites[site];
+  const id = record?.id ?? bytesToHex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(notePath)))).slice(0, 24);
+  async function request(method, path, body2, allowMissing = false) {
+    active();
+    let response;
+    try {
+      response = await transport({ url: "https://api.github.com/repos/" + config.repository + path, method, throw: false,
+        headers: { Accept: "application/vnd.github+json", Authorization: "Bearer " + token, "X-GitHub-Api-Version": "2022-11-28" },
+        ...body2 ? { contentType: "application/json", body: JSON.stringify(body2) } : {} });
+    } catch {
+      throw new GitHubError(0);
+    }
+    if (allowMissing && response.status === 404) return null;
+    if (response.status < 200 || response.status >= 300) throw new GitHubError(response.status);
+    return response.json;
+  }
+  const repo = await request("GET", "");
+  if (repo?.private !== config.repositoryPrivate || repo.full_name?.toLowerCase() !== config.repository) throw Error("O repositório não corresponde ao destino autorizado.");
+  const file = (path) => "/contents/" + path.split("/").map(encodeURIComponent).join("/");
+  const read = async (path) => {
+    const data = await request("GET", file(path) + "?ref=main", null, true);
+    return data && { sha: data.sha, text: decode(data) ?? "" };
+  };
+  const known = record?.sites?.[site];
+  const remove = (path, sha) => request("DELETE", file(path), { message: "Remove a note from Scrinium", branch: "main", sha });
+  const tree = await request("GET", "/git/trees/main?recursive=1");
+  if (tree?.truncated) throw Error("Não foi possível listar o site inteiro. Nada foi enviado.");
+  const files = (tree?.tree ?? []).map((item) => item.path).filter((path) => path.startsWith(config.root + "/") && /\.mdx?$/u.test(path));
+  const slugOf = (path) => autoSlug(path.split("/").at(-1).replace(/\.mdx?$/u, ""));
+  // This note's files on the site, and any other file with the address it would have. Looking at the site
+  // and not only at this device's record lets another device, or a new install, update and remove.
+  const name = notePath.split("/").at(-1).replace(/\.md$/i, "");
+  const slugs = new Set([autoSlug(meta.publishSlug ?? name), known && slugOf(known)].filter(Boolean));
+  const own = new Map(), others = [];
+  for (const path of files.filter((path) => path === known || slugs.has(slugOf(path)))) {
+    const found = await read(path);
+    if (!found) continue;
+    if (autoHeader(found.text, "scriniumId") === id) own.set(path, found);
+    else others.push(path);
+  }
+  if (!wanted) {
+    if (!own.size) return null;
+    for (const [path, found] of own) await remove(path, found.sha);
+    return { state: "removed", id, path: null };
+  }
+  const first = own.get(known) ?? own.values().next().value;
+  const dates = (updated) => ({
+    pubDate: autoDate(meta.pubDate ?? (first && autoHeader(first.text, "pubDate")) ?? today, "pubDate"),
+    updatedDate: meta.updatedDate != null ? autoDate(meta.updatedDate, "updatedDate") : updated
+  });
+  const kept = () => first ? autoHeader(first.text, "updatedDate") : undefined;
+  let plan = autoNote(site, meta, body, notePath, id, dates(kept()));
+  const prefix = config.root + "/" + (plan.section ? plan.section + "/" : "");
+  if (others.some((path) => path.startsWith(prefix) && slugOf(path) === plan.slug)) throw Error("Já existe um texto em " + plan.url + " que o Scrinium não publicou. Ele não foi alterado.");
+  const target = [...own.keys()].find((path) => path.startsWith(prefix) && slugOf(path) === plan.slug) ?? plan.path;
+  const previous = own.get(target);
+  const stale = [...own].filter(([path]) => path !== target);
+  if (previous?.text === plan.markdown && !stale.length) return { state: "unchanged", id, path: target, url: plan.url };
+  if (first && previous?.text !== plan.markdown && meta.updatedDate == null) plan = autoNote(site, meta, body, notePath, id, dates(today));
+  await request("PUT", file(target), { message: "Publish a note from Scrinium", branch: "main", content: encode(plan.markdown), ...previous && { sha: previous.sha } });
+  for (const [path, found] of stale) await remove(path, found.sha);
+  return { state: first ? "updated" : "published", id, path: target, url: plan.url };
+}
+// end auto-publication
+
 // src/publication-ui.ts
 async function reviewActiveNote(app, access) {
   const file = app.workspace.getActiveFile();
@@ -19059,7 +19201,7 @@ var PublicationTokenModal = class extends import_obsidian2.Modal {
   onOpen() {
     this.titleEl.setText("Credencial de publica\xE7\xE3o");
     this.contentEl.createEl("p", {
-      text: "Use um token refinado limitado aos repositórios indiolibanes/horologiarius e, se usar o Portfólio, indiolibanes/portfolio, com escrita em Contents e Pull requests."
+      text: "Use um token refinado limitado aos repositórios indiolibanes/horologiarius e, se usar o Portfólio, indiolibanes/portfolio, com escrita em Contents e Pull requests. Notas com horologiarius: true ou portfolio: true são publicadas sozinhas."
     });
     let value = "";
     new import_obsidian2.Setting(this.contentEl).setName("Token do GitHub").addText((text) => {
@@ -19632,7 +19774,9 @@ var Scrinium = class extends import_obsidian3.Plugin {
       syncAnchor: saved?.syncAnchor,
       webQaAnchor: saved?.webQaAnchor,
       realAnchor: saved?.realAnchor,
-      autoPaused: saved?.autoPaused===true
+      autoPaused: saved?.autoPaused===true,
+      published: saved?.published && typeof saved.published === "object" ? saved.published : {},
+      publishPending: Array.isArray(saved?.publishPending) ? saved.publishPending.filter(path=>typeof path==="string") : []
     };
     if(saved)await this.saveCleanSettings(this.settings);
     this.addCommand({id:"sync-horologiarius-now",name:"Sincronizar agora",callback:()=>void this.syncNow()});
@@ -19644,8 +19788,10 @@ var Scrinium = class extends import_obsidian3.Plugin {
     this.tab = new ScriniumSettings(this);
     this.addSettingTab(this.tab);
     this.mountSyncIndicator();
+    this.addCommand({id:"publish-note-now",name:"Publicar a nota agora",callback:()=>{const file=this.app.workspace.getActiveFile();if(file)void this.publishNote(file.path,true);}});
     this.addCommand({id:"start-guide",name:"Começar (guia)",callback:()=>new StartModal(this).open()});
     this.app.workspace?.onLayoutReady?.(()=>{
+      if(!this.stopped)this.watchPublications();
       if(!this.stopped && !this.settings.realAnchor && !this.settings.autoPaused)new StartModal(this).open();
     });
     const identity=await this.storedIdentity();
@@ -19653,6 +19799,7 @@ var Scrinium = class extends import_obsidian3.Plugin {
     else this.setSyncState("pending",this.settings.autoPaused?"Sincronização automática bloqueada.":identity?"Conecte o Google Drive.":"Vincule a chave deste cofre.");
   }
   onunload() {
+    for(const timer of this.publishTimers?.values()??[])clearTimeout(timer);
     this.removeSyncIndicator();
     this.stopAutoReal();
     this.stopAutoQa();
@@ -19726,7 +19873,8 @@ var Scrinium = class extends import_obsidian3.Plugin {
     await this.saveData({
       instance:settings.instance,origin:settings.origin,includeAttachments:settings.includeAttachments,
       encryptedBackup:backup,syncAnchor:pick(settings.syncAnchor,receiptFields),
-      realAnchor:anchor,autoPaused:settings.autoPaused===true
+      realAnchor:anchor,autoPaused:settings.autoPaused===true,
+      published:settings.published??{},publishPending:settings.publishPending??[]
     });
   }
 
@@ -19749,6 +19897,86 @@ var Scrinium = class extends import_obsidian3.Plugin {
 
   confirmMassChange(impact,identity) {
     return new Promise(resolve=>new RealChangeConfirmation(this,impact,identity,resolve).open());
+  }
+
+  watchPublications() {
+    const vault=this.app.vault;
+    if(typeof vault?.on!=="function")return;
+    // Registered after the layout is ready, so that loading the vault does not count as writing.
+    const changed=file=>{if(file?.extension==="md")this.schedulePublication(file.path);};
+    for(const event of ["create","modify"]){const ref=vault.on(event,changed);this.registerEvent?.(ref);}
+    const renamed=vault.on("rename",(file,oldPath)=>{
+      const record=this.settings.published[oldPath];
+      if(record){delete this.settings.published[oldPath];this.settings.published[file.path]=record;}
+      this.settings.publishPending=this.settings.publishPending.filter(path=>path!==oldPath);
+      changed(file);
+    });
+    this.registerEvent?.(renamed);
+    for(const path of this.settings.publishPending)this.schedulePublication(path);
+  }
+
+  // Waits for the writing to stop, and remembers the note in case Obsidian closes first.
+  schedulePublication(path) {
+    this.publishTimers??=new Map();
+    clearTimeout(this.publishTimers.get(path));
+    this.publishTimers.set(path,setTimeout(()=>void this.publishNote(path),autoIdleMillis));
+  }
+
+  publishNote(path,asked=false) {
+    this.publishTimers??=new Map();
+    clearTimeout(this.publishTimers.get(path));
+    this.publishQueue=(this.publishQueue??Promise.resolve()).then(()=>this.publishNow(path,asked)).catch(()=>{});
+    return this.publishQueue;
+  }
+
+  async publishNow(path,asked) {
+    if(this.stopped)return;
+    const file=this.app.vault.getAbstractFileByPath(path);
+    const forget=async()=>{
+      if(!this.settings.publishPending.includes(path))return;
+      this.settings.publishPending=this.settings.publishPending.filter(item=>item!==path);
+      await this.saveCleanSettings(this.settings);
+    };
+    if(!file || path.split("/").some(part=>part.startsWith(".")))return forget();
+    let meta,body;
+    try{({meta,body}=ScriniumEditorial.readMetadata(await this.app.vault.read(file)));}
+    catch{if(asked)new import_obsidian3.Notice("Corrija as propriedades da nota antes de publicar.");return;}
+    const flags=Object.entries(autoFlags(meta));
+    if(!flags.length){
+      if(asked)new import_obsidian3.Notice("Marque horologiarius: true ou portfolio: true na nota.");
+      return forget();
+    }
+    if(flags.some(([,wanted])=>wanted) && (meta.private===true || meta.share===true)){
+      new import_obsidian3.Notice("A nota está marcada como private ou share. Ela não foi publicada.");
+      return forget();
+    }
+    if(!this.settings.publishPending.includes(path)){
+      this.settings.publishPending.push(path);
+      await this.saveCleanSettings(this.settings);
+    }
+    const token=this.publicationToken();
+    if(!token){new import_obsidian3.Notice("Configure o GitHub no Scrinium para publicar.");return;}
+    const now=new Date();
+    const today=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+    let failed=false;
+    for(const [site,wanted] of flags){
+      try{
+        const result=await syncSite({site,wanted,meta,body,notePath:path,record:this.settings.published[path],token,
+          transport:import_obsidian3.requestUrl,today,active:()=>{if(this.stopped)throw Error("O Scrinium foi encerrado.");}});
+        if(!result){continue;}
+        const current=this.settings.published[path]??{id:result.id,sites:{}};
+        if(result.path)current.sites[site]=result.path;else delete current.sites[site];
+        if(Object.keys(current.sites).length)this.settings.published[path]=current;else delete this.settings.published[path];
+        await this.saveCleanSettings(this.settings);
+        const label=autoSites[site].label;
+        if(result.state==="removed")new import_obsidian3.Notice("Retirada do "+label+".");
+        else if(result.state!=="unchanged" || asked)new import_obsidian3.Notice((result.state==="unchanged"?"Já está no ":"Enviada ao ")+label+": "+result.url,8000);
+      }catch(error){
+        failed=true;
+        new import_obsidian3.Notice(autoSites[site].label+": "+(error instanceof Error?error.message:"falha no envio."),10000);
+      }
+    }
+    if(!failed)await forget();
   }
 
   async editEditorialMetadata() {
