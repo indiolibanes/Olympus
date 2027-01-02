@@ -121,7 +121,7 @@ export async function archiveCancelledRebuild(config, job) {
 
 export function rebuildMirror(config, input, selection) {
   const { sourceTopicId, currentTopicId, replacementTopicId, backupTopicId, letter, ids, beforeId, insertions, order,
-    coverIds, blockIds, excludeIds, publications, useCurrentTopic, repairOfTopicId, repairAttempt } = input;
+    coverIds, blockIds, excludeIds, publications, useCurrentTopic, repairOfTopicId, repairAttempt, keptSheets } = input;
   return {
     source: { ...config.forum, topicId: currentTopicId },
     intake: { ...config.forum, topicId: sourceTopicId },
@@ -131,7 +131,7 @@ export function rebuildMirror(config, input, selection) {
     }),
     ...(repairOfTopicId && { previous: { ...config.forum, topicId: repairOfTopicId } }),
     rebuild: { letter, ids, beforeId, insertions, order, coverIds, blockIds, excludeIds, publications, useCurrentTopic,
-      repairOfTopicId, repairAttempt, selection },
+      repairOfTopicId, repairAttempt, keptSheets, selection },
   };
 }
 
@@ -937,7 +937,9 @@ export function mirrorControl(config, now = Date.now, recoveryPath) {
       if (operation === 'mirrorapprove' && rebuild?.order) approval.authorized = true;
       const reused = emptied ?? (operation === 'mirrorapprove' && rebuild?.order ? reusablePlan(client, approvalReuseMs) : undefined);
       const plan = reused ?? await inspect(client);
-      if (rebuild?.repairOfTopicId && auditRebuild(plan.posts, await plan.transport.readPrevious()).preserve.length) {
+      // A sheet the plan leaves out stays in the current topic; more than the owner accepted stops the repair.
+      if (rebuild?.repairOfTopicId &&
+          auditRebuild(plan.posts, await plan.transport.readPrevious()).preserve.length > (rebuild.keptSheets ?? 0)) {
         return { state: operation === 'mirrorpreview' ? 'mirror_ineligible' : 'mirror_changed',
           issue: { side: 'destination', code: 'selection_changed' } };
       }

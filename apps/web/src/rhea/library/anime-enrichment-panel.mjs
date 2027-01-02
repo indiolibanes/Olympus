@@ -604,14 +604,15 @@ function clearRebuild() {
   get('inventory-alert').hidden = true;
 }
 
-function reconstructionInput(plan, publications, targetTopicId, { backupTopicId, repairOfTopicId, repairAttempt, useCurrentTopic } = {}) {
+function reconstructionInput(plan, publications, targetTopicId,
+  { backupTopicId, repairOfTopicId, repairAttempt, useCurrentTopic, keptSheets } = {}) {
   const { current, letter } = rebuildSelection;
   const coverIds = plan.groups.filter(group => group.header && group.posts.length)
     .flatMap(group => [group.header, group.nextHeader].filter(Boolean).map(header => header.id));
   return { currentTopicId: useCurrentTopic ? null : current?.id ?? null, replacementTopicId: targetTopicId,
     ...(useCurrentTopic && { useCurrentTopic }), sourceTopicId: source.topicId,
     ...(backupTopicId !== undefined && { backupTopicId }), ...(repairOfTopicId && { repairOfTopicId }),
-    ...(repairAttempt !== undefined && { repairAttempt }),
+    ...(repairAttempt !== undefined && { repairAttempt }), ...(keptSheets && { keptSheets }),
     letter, beforeId: null, ids: plan.ids, order: plan.order,
     ...(coverIds.length && { coverIds }), ...(plan.blockIds.length && { blockIds: plan.blockIds }),
     ...(plan.excludeIds.length && { excludeIds: plan.excludeIds }), ...(publications.length && { publications }) };
@@ -623,7 +624,7 @@ function plannedPublications(plan) {
 }
 
 function prepareReconstruction(plan) {
-  const { target, useCurrentTopic, auditTopic, backup, preserveExisting, repairAttempt } = rebuildSelection;
+  const { target, useCurrentTopic, auditTopic, backup, preserveExisting, repairAttempt, keptSheets } = rebuildSelection;
   const publications = preserveExisting ? [] : plannedPublications(plan);
   const sheets = publications.filter(item => item.kind !== 'name').length;
   const pictures = publications.filter(item => item.url).length;
@@ -635,7 +636,7 @@ function prepareReconstruction(plan) {
   ].filter(Boolean));
   publication.prepare(reconstructionInput(plan, publications, target.id, {
     backupTopicId: backup.topic.id,
-    ...(auditTopic ? { repairOfTopicId: auditTopic.id, repairAttempt } : { useCurrentTopic }),
+    ...(auditTopic ? { repairOfTopicId: auditTopic.id, repairAttempt, keptSheets } : { useCurrentTopic }),
   }), plan.order,
     { target: target.title, backup: backup?.topic?.title });
   setStep('review');
@@ -1612,6 +1613,7 @@ async function checkReverseAudit(selection, plan) {
     get('reverse-prepare').hidden = !canRepair;
     get('reverse-keep').hidden = !canRepair || !audit.preserve.length;
     get('reverse-keep-confirm').checked = false;
+    selection.keptSheets = audit.preserve.length;
     get('reverse-prepare').disabled = !get('reverse-keep').hidden;
     say('reverse-status', protectsExisting ? 'Revise as origens e as fichas existentes antes de montar a versão reparada.' :
       canRepair ? 'Foram encontradas diferenças. O novo tópico será conferido antes de você publicar a versão reparada.' :
