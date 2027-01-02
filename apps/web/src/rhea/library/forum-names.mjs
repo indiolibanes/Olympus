@@ -418,6 +418,19 @@ export function filenameReference(markdown) {
       return names.length > 1 && names.every((number, index) => number === index + 1) ?
         names.map(number => found.get(number)) : undefined;
     },
+    // The same cut name proves the work even when the list skips an episode; which file is which stays unknown.
+    runSeries(filename) {
+      const key = transportKey(filename);
+      if (key.length < runMinimum) return undefined;
+      const series = new Set();
+      let listed = 0;
+      for (const candidate of prefixMatches(transportKeys, key + ' ')) {
+        if (!/^\d{1,3}(?= |$)/u.test(candidate.slice(key.length + 1))) continue;
+        for (const entry of byTransport.get(candidate).values()) series.add(entry.series);
+        listed++;
+      }
+      return listed > 1 && series.size === 1 ? series.values().next().value : undefined;
+    },
     stripPrefix: filename => {
       const separated = filename.replace(unbracketed, '').replace(knownFansub, '');
       return separated === filename ? stripGlued(filename) : separated;

@@ -67,8 +67,7 @@ function unnumberedRelease(filename, reference) {
   while (tokens.length > 1 && releaseTail.test(tokens.at(-1))) tokens.pop();
   if (tokens.length >= 2 && tokens.length < length && !/^\d+$/u.test(tokens.at(-1))) return movieTitle(tokens.join(' '));
   // A name cut short for every episode of a listed release still proves the work, not which episode each file is.
-  const [first] = reference?.episodeRun?.(filename) ?? [];
-  return first === undefined ? undefined : reference.match(first).series;
+  return reference?.runSeries?.(filename);
 }
 
 // Release names from the Markdown also write "Title S2 - 03" or "Title - 19 [BD]": read them only for a name
@@ -92,7 +91,7 @@ const seasonDashEpisode = /^(?:\[[^\[\]]+\][ ._-]*)*([^\[\]()]+?)[ ._]+S(\d{1,2}
 // "[Group] Title 2 - 06": one digit ending the title before a two-digit episode is the sequel number, not a range.
 const sequelDashEpisode = /^(?:\[[^\[\]]+\][ ._-]*)+([^\[\]()]+? [2-9]) - (\d{2})(?:v\d)?(?:[ ._-]*\[[^\[\]]+\])*[ ._-]*\.(?:mkv|mp4|avi|webm)$/iu;
 // "Group_Subs_T02_E03_Title_BD_1080p": the work is named after the episode, what precedes it names the groups.
-const episodeBeforeTitle = /^.*?subs?\b.*?[_ .]+[ST](\d{1,2})[_ .]+E(\d{1,3})[_ .]+(.+?)(?:\.(?:mkv|mp4|avi|webm))?$/iu;
+const episodeBeforeTitle = /^.*?subs?\b.*?[_ .]+[ST](\d{1,2})[_ .]+E(\d{1,3})(?:v\d)?[_ .]+(.+?)(?:\.(?:mkv|mp4|avi|webm))?$/iu;
 
 function namedSeasonEpisode(normalized) {
   const dashed = seasonDashEpisode.exec(normalized);
@@ -208,6 +207,8 @@ export function groupTopicDocuments(posts, reference, { unordered = false, linke
   const unassignedPosts = [];
   const conflicts = [];
   let section;
+  // "Fansub [size]" replying to a cover announces that this release of the covered work follows.
+  let announced;
   for (const post of [...posts].sort((a, b) => a.id - b.id)) {
     const firstLine = post.caption?.split(/\r?\n/u, 1)[0] ?? '';
     const caption = seriesCaption.exec(firstLine)?.[1]?.trim();
@@ -221,6 +222,11 @@ export function groupTopicDocuments(posts, reference, { unordered = false, linke
       if (hint) sections.push({ id: post.id, title: hint, trusted: Boolean(explicit || hasSheet || post.declaredSize),
         ...(unordered && { kind: post.kind, season: captionMetadata.season }) });
       section = !unordered && explicit ? sections.at(-1) : undefined;
+    }
+    if (unordered && post.kind !== 'document') {
+      const covered = post.kind === 'note' && !captionTitle && sections.find(item => item.id === post.replyToId);
+      const fansub = covered && /^(.+?) Fansubs?\b/iu.exec(post.heading ?? firstLine)?.[1];
+      announced = fansub ? { fansub: titleKey(fansub), title: covered.title } : undefined;
     }
     if (post.kind !== 'document') continue;
     const filename = post.filename ?? '';
@@ -283,7 +289,10 @@ export function groupTopicDocuments(posts, reference, { unordered = false, linke
     }
     for (const [field, value] of Object.entries(captionMetadata)) metadata[field] ??= value;
     if (linked && metadata.season === undefined) metadata.season = linked.season;
-    const knownTitle = (explicit || (disc && !disc[1] && kokoroConnect) || captionTitle || detected ||
+    // Only an archive the list does not know takes the announced work: its own name may be a translated title.
+    const announcedTitle = announced && !exact && archive.archive && metadata.episode === undefined &&
+      titleKey(releaseFansub(filename, reference) ?? '') === announced.fansub ? announced.title : undefined;
+    const knownTitle = (explicit || announcedTitle || (disc && !disc[1] && kokoroConnect) || captionTitle || detected ||
       section?.title || linked?.title || '').trim();
     // This disc release can continue the TV numbering (14–17) or number Michi Random separately (01–04).
     const episode = discEpisode ?? metadata.episode;

@@ -271,7 +271,7 @@ test('a film announced by "Gekijouban" is filed under the name that follows', as
 test('reads release name shapes that used to leave files outside every work', () => {
   const reference = filenameReference(['## Animes', '### Long Running Comedy', '#### 1st Season',
     '- `[Group] Long Running Comedy Of The Student Council - 01 [BD][1080p].mkv`',
-    '- `[Group] Long Running Comedy Of The Student Council - 02 [BD][1080p].mkv`',
+    '- `[Group] Long Running Comedy Of The Student Council - 03 [BD][1080p].mkv`',
     '## Movies', '- `[Other] Quiet Film [BD 1080p FLAC][4FA234F0]`'].join('\n'));
   const names = [
     '[Group] Made Up Hero S2 - 01.mkv',
@@ -281,6 +281,7 @@ test('reads release name shapes that used to leave files outside every work', ()
     'OtherSubs_ _Xy_T02_E01_Made_Up_Neighbor_2_BD_1080p.mkv',
     'Group_Long_Running_Comedy_Of_The_Student_Council.mkv',
     'Other_Quiet_Film_BD_1080p_FLAC4FA234F0_part1.rar',
+    'XySubs_&_Zz_T02_E10v2_Made_Up_Neighbor_2_BD_1080p.mkv',
   ];
   const grouped = groupTopicDocuments(names.map((filename, index) => ({ id: index + 1, kind: 'document', filename })),
     reference, { unordered: true });
@@ -295,5 +296,17 @@ test('reads release name shapes that used to leave files outside every work', ()
     ['Made Up Neighbor 2', 2, 1],
     ['Long Running Comedy', undefined, undefined],
     ['Quiet Film', undefined, undefined],
+    ['Made Up Neighbor 2', 2, 10],
   ]);
+});
+
+test('files an unlisted archive under the work its fansub note announces', () => {
+  const reference = filenameReference('## Movies\n- `[Other] Translated Name [BD 1080p][4FA234F0]`');
+  const cover = { id: 1, kind: 'cover', caption: 'Made Up Film [1GB]', heading: 'Made Up Film', declaredSize: '1GB' };
+  const note = { id: 2, kind: 'note', replyToId: 1, caption: 'Other Fansub [1GB]', heading: 'Other Fansub' };
+  const file = { id: 3, kind: 'document', filename: 'Other_Nome_Traduzido_BD_1080p_part1.rar' };
+  const titles = posts => groupTopicDocuments(posts, reference, { unordered: true }).groups.map(group => group.title);
+  assert.deepEqual(titles([cover, note, file]), ['Made Up Film']);
+  assert.notDeepEqual(titles([cover, { ...note, replyToId: undefined }, file]), ['Made Up Film']);
+  assert.notDeepEqual(titles([cover, note, { ...file, filename: 'Someone_Nome_Traduzido_BD_1080p_part1.rar' }]), ['Made Up Film']);
 });
