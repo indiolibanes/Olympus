@@ -108,8 +108,16 @@ const coversByTitle = row => new Map(row.posts.flatMap(post => {
   return title ? [[title, line]] : [];
 }));
 
-// A rebuilt film is titled "X (Movie)" when the old cover only said "X".
-const coverFor = (covers, title) => covers.get(title) ?? covers.get(title + ' (movie)');
+// The title of an older generated sheet, which a rebuild writes again.
+function sheetTitle(post) {
+  const text = (post.message ?? '').trim();
+  return post.media?.photo && /\n\s*\nFicha técnica · /u.test(text) ? titleKey(headingLine(post)) : null;
+}
+
+// A rebuilt film may gain "Movie" or "(Movie)" in its title. The exact title wins when both exist.
+const withoutMovie = title => title.replace(/\(movie\)|\bmovie\b/gu, ' ').replace(/\s+/gu, ' ').trim();
+const coverFor = (covers, title) => covers.get(title) ??
+  [...covers].find(([key]) => /\bmovie\b/u.test(key) && withoutMovie(key) === title)?.[1];
 
 const issueExamples = 12;
 
@@ -274,17 +282,22 @@ export async function reviewLetterTopics({ invoke, privateChat, peerFor, config,
   for (const row of oldMain) {
     for (const post of row.posts) {
       const key = mediaKey(post);
+      // Identifiers only: which publication keeps the old topics.
+      const kept = () => {
+        console.info('[rhea-telegram] letter review keeps', { letter, topicId: row.topic.id, postId: post.id });
+        return { ...report, reason: 'unique' };
+      };
       if (key) {
-        if (!localFiles.has(key) || !backupFiles.has(key)) return { ...report, reason: 'unique' };
+        if (!localFiles.has(key) || !backupFiles.has(key)) return kept();
         continue;
       }
       if (backups.has(digest(identity(post).slice(0, 6)))) continue;
-      const title = bareTitle(post);
+      const title = bareTitle(post) ?? sheetTitle(post);
       if (!title || !coverFor(localCovers, title) || !coverFor(backupCovers, title) ||
           replaced.length >= maxReplacedCovers) {
-        return { ...report, reason: 'unique' };
+        return kept();
       }
-      replaced.push({ old: post.message.trim().slice(0, 200), next: coverFor(localCovers, title).slice(0, 200) });
+      replaced.push({ old: headingLine(post).slice(0, 200), next: coverFor(localCovers, title).slice(0, 200) });
     }
   }
   // The owner sees these before approving, and the approval counts them.
