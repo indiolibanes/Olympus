@@ -254,7 +254,7 @@ export async function reviewLetterTopics({ invoke, privateChat, peerFor, config,
   if (!reference.count) return { ...report, reason: 'reference' };
   for (const row of [local, copy]) {
     const posts = row.posts.map(post => forumPost(post, false, row.topic.id));
-    if (!verifyRebuiltTopic({ letter, posts, reference }).ok) return { ...report, reason: 'content' };
+    if (!verifyRebuiltTopic({ letter, posts, reference }).settled) return { ...report, reason: 'content' };
   }
   if (comparison.missingMain || comparison.missingBackup || comparison.unidentified) return { ...report, reason: 'unique' };
   const oldMain = main.topics.filter(row => row !== local);
