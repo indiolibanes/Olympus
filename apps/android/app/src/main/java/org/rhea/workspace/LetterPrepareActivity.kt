@@ -207,6 +207,8 @@ class LetterPrepareActivity : ModuleScreen() {
             else -> if (approval.isNotEmpty()) "Os dois destinos conferem." else "A conferência ficou pendente."
         }
         alphaAdd(alphaText(message, 14), 8)
+        val replaced = result.objects("replaced").count()
+        if (replaced > 0) alphaAdd(alphaText("Capas antigas substituídas: $replaced", 13), 6)
         for (issue in result.objects("issues")) {
             alphaAdd(alphaText(letterIssue(issue.optString("group"), issue.optString("kind"), issue.optInt("total")), 13,
                 weight = true), 10)
@@ -230,21 +232,26 @@ class LetterPrepareActivity : ModuleScreen() {
     private fun confirmReview(result: JSONObject, approval: String) {
         val value = result.optString("letter")
         val count = result.objects("topics").count { it.optString("group") == "main" && !it.optBoolean("selected") }
+        val replaced = result.objects("replaced").map { it.optString("old") }.toList()
+        val covers = if (replaced.isEmpty()) "" else
+            "\n\nCapas antigas substituídas: ${replaced.size}\n" + replaced.joinToString("\n") { "• $it" }
         AlertDialog.Builder(this)
             .setTitle("Organizar a letra $value?")
             .setMessage("Os destinos verificados passam a se chamar $value. A exclusão de $count tópico(s) no grupo " +
-                "principal é definitiva. Os outros tópicos do backup ficam como $value [OLD].")
-            .setPositiveButton("Confirmar") { _, _ -> applyReview(approval) }
+                "principal é definitiva. Os outros tópicos do backup ficam como $value [OLD]." + covers)
+            .setPositiveButton("Confirmar") { _, _ -> applyReview(approval, replaced.size) }
             .setNegativeButton("Voltar", null)
             .show()
     }
 
-    private fun applyReview(approval: String) = work("Organizando os tópicos…") {
+    private fun applyReview(approval: String, replaced: Int) = work("Organizando os tópicos…") {
         val api = access ?: return@work
         letterReview = null
         render()
         val state = try {
-            api.request(ENDPOINT + "rebuildletterapply", JSONObject().put("approval", approval).put("confirm", true),
+            val body = JSONObject().put("approval", approval).put("confirm", true)
+            if (replaced > 0) body.put("replaced", replaced)
+            api.request(ENDPOINT + "rebuildletterapply", body,
                 readMillis = CREATE_MILLIS).optString("state")
         } catch (error: NativeApiError) {
             if (error.status == 401) throw error
