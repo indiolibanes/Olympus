@@ -1294,6 +1294,15 @@ get('letter-review-form').addEventListener('submit', async event => {
       row.append(details);
       letterReviewResults.append(row);
     }
+    if (result.replaced?.length) {
+      const row = node('li');
+      const details = node('details');
+      const list = node('ul');
+      list.append(...result.replaced.map(cover => node('li', cover.old + ' → ' + cover.next)));
+      details.append(node('summary', 'Capas antigas com capa nova do mesmo anime: ' + result.replaced.length), list);
+      row.append(details);
+      letterReviewResults.append(row);
+    }
     letterReviewResults.hidden = !result.topics.length;
     letterReviewApply.hidden = !result.approval;
     letterReviewRepair.hidden = !repairableLetter(result.reason);
@@ -1334,7 +1343,8 @@ letterReviewApply.addEventListener('click', () => {
   const count = letterReview.topics.filter(topic => topic.group === 'main' && !topic.selected).length;
   get('letter-review-confirmation').textContent = 'Os destinos verificados passam a se chamar “' + letterReview.letter +
     '”. Exclusão definitiva no grupo principal: ' + count + ' tópico(s). Os outros tópicos do backup serão preservados como “' +
-    letterReview.letter + ' [OLD]”.';
+    letterReview.letter + ' [OLD]”.' + (letterReview.replaced?.length ? ' Capas antigas apagadas, substituídas por capas novas: ' +
+      letterReview.replaced.map(cover => cover.old).join('; ') + '.' : '');
   letterReviewDialog.returnValue = '';
   letterReviewDialog.showModal();
 });
@@ -1342,12 +1352,13 @@ letterReviewApply.addEventListener('click', () => {
 letterReviewDialog.addEventListener('close', async () => {
   if (letterReviewDialog.returnValue !== 'apply' || !letterReview?.approval) return;
   const { approval } = letterReview;
+  const replaced = letterReview.replaced?.length;
   letterReview = undefined;
   letterReviewApply.hidden = true;
   const generation = ++letterReviewGeneration;
   letterReviewStatus.textContent = 'Conferindo novamente e organizando os tópicos…';
   try {
-    const result = await inLane(() => maintenance('rebuildletterapply', { approval, confirm: true }));
+    const result = await inLane(() => maintenance('rebuildletterapply', { approval, confirm: true, ...(replaced && { replaced }) }));
     if (generation !== letterReviewGeneration) return;
     letterReviewStatus.textContent = result.state === 'rebuild_letter_done' ? 'Letra organizada nos dois grupos.' :
       result.state === 'rebuild_letter_partial' ? result.removed + ' de ' + result.total +

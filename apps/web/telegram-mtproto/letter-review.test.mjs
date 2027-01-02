@@ -220,6 +220,30 @@ test('a failed backup rename stops the operation before primary writes', async (
   assert.deepEqual(mutations, []);
 });
 
+test('counts an old title cover as replaced only when both destinations have a cover for that title', async () => {
+  const { params, forums, mutations } = fixture();
+  const old = (message, extra) => ({ message, media: { className: 'MessageMediaPhoto', photo: { id: '81' } }, ...extra });
+  const renamed = { ...cover, message: 'Ordinary Story' };
+  forums.get('111').rows.set(20, [{ ...renamed, message: 'Ordinary Story [6,31 GiB]' }, file]);
+  forums.get('222').rows.set(50, [{ ...renamed, message: 'Ordinary Story [6,31 GiB]' }, file]);
+  // Case and a colon are not part of the title; "!" and a season are.
+  forums.get('111').rows.set(10, [old('ORDINARY: STORY [6.78GB]'), file]);
+  const review = await reviewLetterTopics(params);
+  assert.equal(review.reason, undefined);
+  assert.deepEqual(review.replaced, [{ old: 'ORDINARY: STORY [6.78GB]', next: 'Ordinary Story [6,31 GiB]' }]);
+  const report = { ...review, approval: 'a'.repeat(43) };
+  const response = mtprotoResult('rebuild_letter_review', report, 'rebuildletterreview');
+  assert.deepEqual((await response.json()).replaced, review.replaced);
+  assert.deepEqual(mutations, []);
+  for (const caption of ['Ordinary Story!', 'Ordinary Story 2nd Season', 'Ordinary Story\nFansub notes']) {
+    forums.get('111').rows.set(10, [old(caption), file]);
+    assert.equal((await reviewLetterTopics(params)).reason, 'unique', caption);
+  }
+  forums.get('111').rows.set(10, [old('Ordinary Story', { entities: [{ className: 'MessageEntityTextUrl' }] }), file]);
+  assert.equal((await reviewLetterTopics(params)).reason, 'unique');
+  assert.deepEqual(mutations, []);
+});
+
 test('restricts letter labels, reader input and operation-specific replies', async () => {
   assert.ok(belongsToLetter('O', topic(20, 'O [OLD]')));
   assert.ok(belongsToLetter('O', topic(20, 'Letter O [NEW] [PREVIOUS 40]')));
@@ -227,6 +251,8 @@ test('restricts letter labels, reader input and operation-specific replies', asy
   assert.ok(!belongsToLetter('O', topic(20, 'Old stories')));
   assert.equal(inputFor('rebuildletterapply', { approval: 'a'.repeat(43) }), null);
   assert.ok(inputFor('rebuildletterapply', { approval: 'a'.repeat(43), confirm: true }));
+  assert.equal(inputFor('rebuildletterapply', { approval: 'a'.repeat(43), confirm: true, replaced: 8 }).replaced, 8);
+  assert.equal(inputFor('rebuildletterapply', { approval: 'a'.repeat(43), confirm: true, replaced: 0 }), null);
   const value = await reviewLetterTopics(fixture().params);
   const report = { ...value, approval: 'a'.repeat(43) };
   assert.equal(mtprotoResult('rebuild_letter_review', report, 'rebuildletterreview').status, 200);

@@ -100,8 +100,11 @@ export function inputFor(operation, value) {
       { letter: value.letter, reference: value.reference } : null;
   }
   if (operation === 'rebuildletterapply') {
-    return value?.confirm === true && approvalToken(value.approval) && Object.keys(value).length === 2 ?
-      { approval: value.approval, confirm: true } : null;
+    const replaced = value?.replaced;
+    const counted = Number.isInteger(replaced) && replaced > 0 && replaced <= 500;
+    return value?.confirm === true && approvalToken(value.approval) && (replaced === undefined || counted) &&
+      Object.keys(value).length === (counted ? 3 : 2) ?
+      { approval: value.approval, confirm: true, ...(counted && { replaced }) } : null;
   }
   if (operation === 'rebuildinspect') {
     return value && Object.keys(value).length === 2 && forumLetter(value.letter) &&
@@ -357,6 +360,11 @@ export function mtprotoResult(state, extra = {}, operation) {
           row.examples.some(value => typeof value !== 'string'))) return mtprotoResult('unavailable');
         body.issues = extra.issues.map(row => ({ group: row.group, topicId: row.topicId, kind: row.kind, total: row.total,
           examples: row.examples.map(value => value.slice(0, 256)) }));
+      }
+      if (extra.replaced !== undefined) {
+        if (!Array.isArray(extra.replaced) || extra.replaced.length > 500 || extra.replaced.some(row =>
+          typeof row?.old !== 'string' || typeof row.next !== 'string')) return mtprotoResult('unavailable');
+        body.replaced = extra.replaced.map(row => ({ old: row.old.slice(0, 200), next: row.next.slice(0, 200) }));
       }
       if (extra.coverage !== undefined) {
         if (!['complete', 'updated'].includes(extra.coverage) || !body.comparison ||

@@ -273,7 +273,9 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
     const approved = letterApproval;
     const blocked = () => ({ state: 'rebuild_letter_changed' });
     letterApproval = undefined;
-    if (!preview && (!approved || approved.approval !== input.approval || approved.expires <= now())) return blocked();
+    if (!preview && (!approved || approved.approval !== input.approval || approved.expires <= now() ||
+      // Only an interface that showed the replaced covers knows how many there are.
+      (input.replaced ?? 0) !== approved.replaced)) return blocked();
     const { letter, reference } = preview ? input : approved;
     const record = await completedLetter(config, letter);
     return withClient(saved, async client => {
@@ -281,7 +283,8 @@ export function mtprotoControl(config, store, withClient, now = Date.now) {
       if (!preview) return apply && evidence === approved.evidence ? apply() : blocked();
       if (!apply) return { state: 'rebuild_letter_review', ...report };
       const approval = randomBytes(32).toString('base64url');
-      letterApproval = { approval, letter, reference, evidence, expires: now() + 5 * 60_000 };
+      letterApproval = { approval, letter, reference, evidence, replaced: report.replaced?.length ?? 0,
+        expires: now() + 5 * 60_000 };
       return { state: 'rebuild_letter_review', ...report, approval };
     }, { deadline: rebuildDeadline });
   }
