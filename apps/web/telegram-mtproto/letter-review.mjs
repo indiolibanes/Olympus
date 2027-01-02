@@ -108,6 +108,9 @@ const coversByTitle = row => new Map(row.posts.flatMap(post => {
   return title ? [[title, line]] : [];
 }));
 
+// A rebuilt film is titled "X (Movie)" when the old cover only said "X".
+const coverFor = (covers, title) => covers.get(title) ?? covers.get(title + ' (movie)');
+
 const issueExamples = 12;
 
 // What the owner has to fix in one topic. A file posted twice is reported here; it is never removed by a review.
@@ -277,10 +280,11 @@ export async function reviewLetterTopics({ invoke, privateChat, peerFor, config,
       }
       if (backups.has(digest(identity(post).slice(0, 6)))) continue;
       const title = bareTitle(post);
-      if (!title || !localCovers.has(title) || !backupCovers.has(title) || replaced.length >= maxReplacedCovers) {
+      if (!title || !coverFor(localCovers, title) || !coverFor(backupCovers, title) ||
+          replaced.length >= maxReplacedCovers) {
         return { ...report, reason: 'unique' };
       }
-      replaced.push({ old: post.message.trim().slice(0, 200), next: localCovers.get(title).slice(0, 200) });
+      replaced.push({ old: post.message.trim().slice(0, 200), next: coverFor(localCovers, title).slice(0, 200) });
     }
   }
   // The owner sees these before approving, and the approval counts them.

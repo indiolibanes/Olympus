@@ -241,6 +241,14 @@ test('counts an old title cover as replaced only when both destinations have a c
   const response = mtprotoResult('rebuild_letter_review', report, 'rebuildletterreview');
   assert.deepEqual((await response.json()).replaced, review.replaced);
   assert.deepEqual(mutations, []);
+  const film = { ...sheet, message: 'Ordinary Story (Movie) [6,31 GiB]\n\nFicha técnica · Ordinary Story (Movie)' };
+  forums.get('111').rows.set(20, [film, file]);
+  forums.get('222').rows.set(50, [film, file]);
+  forums.get('111').rows.set(10, [old('Ordinary Story'), file]);
+  assert.deepEqual((await reviewLetterTopics(params)).replaced,
+    [{ old: 'Ordinary Story', next: 'Ordinary Story (Movie) [6,31 GiB]' }]);
+  forums.get('111').rows.set(20, [sheet, file]);
+  forums.get('222').rows.set(50, [sheet, file]);
   for (const caption of ['Ordinary Story!', 'Ordinary Story 2nd Season', 'Ordinary Story\nFansub notes']) {
     forums.get('111').rows.set(10, [old(caption), file]);
     assert.equal((await reviewLetterTopics(params)).reason, 'unique', caption);
