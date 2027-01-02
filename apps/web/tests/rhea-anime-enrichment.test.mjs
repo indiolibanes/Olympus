@@ -267,3 +267,33 @@ test('a film announced by "Gekijouban" is filed under the name that follows', as
   assert.equal(forumTitleLetter('Gekijouban'), 'G');
   assert.equal(forumTitleLetter('Gintama Example'), 'G');
 });
+
+test('reads release name shapes that used to leave files outside every work', () => {
+  const reference = filenameReference(['## Animes', '### Long Running Comedy', '#### 1st Season',
+    '- `[Group] Long Running Comedy Of The Student Council - 01 [BD][1080p].mkv`',
+    '- `[Group] Long Running Comedy Of The Student Council - 02 [BD][1080p].mkv`',
+    '## Movies', '- `[Other] Quiet Film [BD 1080p FLAC][4FA234F0]`'].join('\n'));
+  const names = [
+    '[Group] Made Up Hero S2 - 01.mkv',
+    '[Group] Made Up Sequel-san 2 - 06 [60329601].mkv',
+    'Group_Made_Up_Blades_12_FINAL_BDRIP_H264+AAC_741C94FB.mkv',
+    '[AB]Made_Up_Romance_17_V2_[1280x720][h264][E325CC6E].mkv',
+    'OtherSubs_ _Xy_T02_E01_Made_Up_Neighbor_2_BD_1080p.mkv',
+    'Group_Long_Running_Comedy_Of_The_Student_Council.mkv',
+    'Other_Quiet_Film_BD_1080p_FLAC4FA234F0_part1.rar',
+  ];
+  const grouped = groupTopicDocuments(names.map((filename, index) => ({ id: index + 1, kind: 'document', filename })),
+    reference, { unordered: true });
+  assert.deepEqual(grouped.unassignedPosts, []);
+  const found = new Map(grouped.groups.flatMap(group => group.posts.map(post =>
+    [post.filename, [group.title, post.season, post.episode]])));
+  assert.deepEqual(names.map(name => found.get(name)), [
+    ['Made Up Hero', 2, 1],
+    ['Made Up Sequel-san 2', undefined, 6],
+    ['Made Up Blades', undefined, 12],
+    ['Made Up Romance', undefined, 17],
+    ['Made Up Neighbor 2', 2, 1],
+    ['Long Running Comedy', undefined, undefined],
+    ['Quiet Film', undefined, undefined],
+  ]);
+});
