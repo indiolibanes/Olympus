@@ -249,6 +249,10 @@ test('counts an old title cover as replaced only when both destinations have a c
     [{ old: 'Ordinary Story', next: 'Ordinary Story (Movie) [6,31 GiB]' }]);
   forums.get('111').rows.set(20, [sheet, file]);
   forums.get('222').rows.set(50, [sheet, file]);
+  forums.get('111').rows.set(10, [old('Ordinary Story [6 GB]\n\nFicha técnica · Ordinary Story\nOlder text',
+    { entities: [{ className: 'MessageEntityTextUrl' }] }), file]);
+  assert.deepEqual((await reviewLetterTopics(params)).replaced,
+    [{ old: 'Ordinary Story [6 GB]', next: 'Ordinary Story [6,31 GiB]' }]);
   for (const caption of ['Ordinary Story!', 'Ordinary Story 2nd Season', 'Ordinary Story\nFansub notes']) {
     forums.get('111').rows.set(10, [old(caption), file]);
     assert.equal((await reviewLetterTopics(params)).reason, 'unique', caption);
